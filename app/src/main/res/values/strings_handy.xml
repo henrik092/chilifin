@@ -102,4 +102,13 @@
     <string name="handy_watched_lower">watched</string>
     <string name="handy_season_episode">Season %1$d · Episode %2$d</string>
     <string name="handy_no_description">No description available.</string>
+
+    <!-- Errors: own message first, the raw error text at most as a small second line -->
+    <string name="handy_error_home">Couldn\'t load the home page</string>
+    <string name="handy_error_row">Couldn\'t load this row</string>
+    <string name="handy_error_libraries">Couldn\'t load your libraries</string>
+    <string name="handy_error_library">Couldn\'t load this library</string>
+    <string name="handy_error_movie">Couldn\'t load the movie</string>
+    <string name="handy_error_show">Couldn\'t load the show</string>
+    <string name="handy_search_no_libraries">No movie or show library to search</string>
 </resources>

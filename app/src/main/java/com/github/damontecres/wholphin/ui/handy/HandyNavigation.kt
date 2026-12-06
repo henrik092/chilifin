@@ -2,8 +2,8 @@
 
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Seiten und Rückstapel innerhalb der angemeldeten App (unterhalb von SetupDestination.AppContent).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Pages and back stack inside the signed-in app (below SetupDestination.AppContent).
 
 import android.content.Context
 import android.widget.Toast
@@ -22,8 +22,8 @@ import java.util.UUID
 import kotlin.random.Random
 
 /**
- * Eine Seite der Handy-Oberfläche. Seiten, die mehrfach im Stapel liegen können, tragen eine
- * Zufallsnummer [nr], damit zwei Einträge für denselben Titel nicht denselben Schlüssel haben.
+ * A page of the phone UI. Pages that can be on the stack more than once carry a random
+ * number [nr], so that two entries for the same item do not share the same key.
  */
 @Serializable
 sealed interface HandyZiel : NavKey {
@@ -36,7 +36,7 @@ sealed interface HandyZiel : NavKey {
     @Serializable
     data object Bibliotheken : HandyZiel
 
-    /** Raster aller Titel einer Bibliothek, Sammlung oder eines Ordners. */
+    /** Grid of all items of a library, collection or folder. */
     @Serializable
     data class Raster(
         val id: UUID,
@@ -51,7 +51,7 @@ sealed interface HandyZiel : NavKey {
         val nr: Long,
     ) : HandyZiel
 
-    /** Serienseite; mit Staffel und Folge, wenn sie von einer Folge aus geöffnet wird. */
+    /** Series page; with season and episode when it is opened from an episode. */
     @Serializable
     data class Serie(
         val id: UUID,
@@ -63,7 +63,7 @@ sealed interface HandyZiel : NavKey {
     ) : HandyZiel
 }
 
-/** Die Reiter der Leiste unten. Downloads kommt in Schritt 2.7 dazu. */
+/** The tabs of the bottom bar. Downloads is added in step 2.7. */
 enum class HandyReiter(
     @param:StringRes val titel: Int,
     val wurzel: HandyZiel,
@@ -85,14 +85,14 @@ private fun NavKey.ohneNr(): NavKey =
     }
 
 /**
- * Bewegt sich durch die Handy-Seiten. Ein einziger Stapel für alle Reiter: Zurück geht immer
- * zur vorigen Seite, auf der Startseite (Stapel mit einem Eintrag) verlässt Zurück die App.
+ * Moves through the phone pages. One single stack for all tabs: Back always goes to the
+ * previous page; on the home page (stack with one entry) Back leaves the app.
  */
 class HandyNavigator(
     private val stapel: MutableList<NavKey>,
     private val context: Context,
 ) {
-    /** Der Reiter, zu dem die oberste Seite gehört. */
+    /** The tab the topmost page belongs to. */
     val aktuellerReiter: HandyReiter
         get() {
             val wurzel = stapel.lastOrNull { ziel -> HandyReiter.entries.any { it.wurzel == ziel } }
@@ -110,8 +110,8 @@ class HandyNavigator(
     }
 
     /**
-     * Reiter wählen: Liegt seine Wurzel schon im Stapel, geht es dorthin zurück, sonst kommt sie
-     * oben drauf. Die Startseite bleibt immer ganz unten.
+     * Selects a tab: if its root is already on the stack, goes back to it, otherwise it is
+     * pushed on top. The home page always stays at the very bottom.
      */
     fun reiterWaehlen(reiter: HandyReiter) {
         val index = stapel.lastIndexOf(reiter.wurzel)
@@ -131,8 +131,8 @@ class HandyNavigator(
     }
 
     /**
-     * Öffnet die passende Seite für einen Titel. Folgen und Staffeln öffnen ihre Serie mit der
-     * richtigen Staffel. [sammlungsTyp] ist die Art der Bibliothek, aus der ein Ordner kommt.
+     * Opens the matching page for an item. Episodes and seasons open their series with the
+     * right season. [sammlungsTyp] is the type of library a folder comes from.
      */
     fun oeffnen(
         item: BaseItem,
@@ -158,7 +158,7 @@ class HandyNavigator(
                     if (serie != null && staffel != null) {
                         HandyZiel.Serie(serie, staffel, d.parentIndexNumber, item.id, d.indexNumber, neueNr())
                     } else {
-                        // Folge ohne Serie (selten): wie einen Film zeigen
+                        // Episode without a series (rare): show it like a movie
                         HandyZiel.Film(item.id, neueNr())
                     }
                 }
@@ -196,8 +196,8 @@ class HandyNavigator(
     }
 
     /**
-     * Die eine Stelle, über die alle Abspielen-Knöpfe laufen. Schritt 2.4 ersetzt nur diese
-     * Funktion durch den Player.
+     * The single place all play buttons go through. Step 2.4 replaces only this function
+     * with the player.
      */
     fun abspielen(item: BaseItem) {
         val titel =

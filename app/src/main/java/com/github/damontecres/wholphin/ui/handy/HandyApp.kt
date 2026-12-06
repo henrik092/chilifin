@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Rahmen der angemeldeten App: Leiste unten (im Querformat links) und eigener Rückstapel.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Frame of the signed-in app: bar at the bottom (on the left in landscape) and own back stack.
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -64,7 +64,7 @@ import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
 import javax.inject.Inject
 
-/** Bibliotheksarten, die die Handy-Oberfläche zeigen kann (Musik, Live-TV usw. noch nicht). */
+/** Library types the phone UI can show (music, live TV etc. not yet). */
 private val gezeigteArten =
     setOf(
         CollectionType.MOVIES,
@@ -77,8 +77,8 @@ private val gezeigteArten =
     )
 
 /**
- * Bibliotheken des angemeldeten Benutzers, über Wholphins NavDrawerService. Wird einmal für die
- * ganze App erzeugt und von Startseite (Filter-Chips) und Bibliotheksseite geteilt.
+ * Libraries of the signed-in user, via Wholphin's NavDrawerService. Created once for the whole
+ * app and shared by the home page (filter chips) and the library page.
  */
 @HiltViewModel
 class HandyBibliothekenViewModel
@@ -92,8 +92,8 @@ class HandyBibliothekenViewModel
         val bibliotheken: StateFlow<DataLoadingState<List<Library>>> = _bibliotheken
 
         /**
-         * true, sobald Wholphins NavDrawerService die Bibliotheken kennt. Wholphins SearchViewModel
-         * liest sie nur einmal beim Erzeugen; vorher erzeugt, sucht es nur nach Personen.
+         * true as soon as Wholphin's NavDrawerService knows the libraries. Wholphin's SearchViewModel
+         * reads them only once when it is created; created earlier, it searches only for people.
          */
         val sucheBereit: StateFlow<Boolean> =
             navDrawerService.state
@@ -117,14 +117,14 @@ class HandyBibliothekenViewModel
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: Bibliotheken laden fehlgeschlagen")
+                    Timber.e(ex, "chillfin: loading libraries failed")
                     _bibliotheken.value = DataLoadingState.Error(exception = ex)
                 }
             }
         }
     }
 
-/** Angemeldete App auf dem Handy: Seiten mit Leiste unten. */
+/** Signed-in app on the phone: pages with a bar at the bottom. */
 @Composable
 fun HandyApp(
     current: CurrentUser,
@@ -141,8 +141,8 @@ fun HandyApp(
 
     CompositionLocalProvider(LocalHandyNavigator provides navigator) {
         val aktuell = navigator.aktuellerReiter
-        // Hoch- und Querformat teilen denselben Aufbau, damit beim Drehen nichts neu entsteht
-        // (Scrollposition, ViewModels). Im Querformat sitzt die Leiste links statt unten.
+        // Portrait and landscape share the same structure so nothing is recreated on rotation
+        // (scroll position, ViewModels). In landscape the bar sits on the left instead of the bottom.
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
@@ -233,7 +233,11 @@ private fun Seite(
         }
 
         HandyZiel.Suche -> {
-            HandySuchSeite(sucheBereit = sucheBereit)
+            HandySuchSeite(
+                sucheBereit = sucheBereit,
+                bibliotheken = bibliotheken,
+                onBibliothekenNochmal = onBibliothekenNochmal,
+            )
         }
 
         HandyZiel.Bibliotheken -> {

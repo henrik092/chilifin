@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Logik kommt unverändert aus Wholphins SwitchServerViewModel.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Logic comes unchanged from Wholphin's SwitchServerViewModel.
 
 import android.Manifest
 import android.os.Build
@@ -60,7 +60,7 @@ import com.github.damontecres.wholphin.ui.setup.ServerState
 import com.github.damontecres.wholphin.ui.setup.SwitchServerViewModel
 import com.github.damontecres.wholphin.util.LoadingState
 
-/** Server wählen oder hinzufügen, für Touch. */
+/** Choose or add a server, for touch. */
 @Composable
 fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()

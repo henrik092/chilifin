@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Suche mit Bildschirmtastatur. Gesucht wird mit Wholphins SearchViewModel (je Art eine Anfrage).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Search with the on-screen keyboard. Searching uses Wholphin's SearchViewModel (one request per type).
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,12 +52,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.ui.search.SearchViewModel
+import com.github.damontecres.wholphin.util.DataLoadingState
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.BaseItemKind
 
-/** Ergebnisgruppen in dieser Reihenfolge; andere Arten (Personen, Musik …) kann das Handy noch nicht öffnen. */
+/** Result groups in this order; the phone cannot open other types (people, music …) yet. */
 private val gruppen: List<Pair<BaseItemKind, Int>> =
     listOf(
         BaseItemKind.MOVIE to R.string.handy_group_movies,
@@ -69,31 +71,47 @@ private val gruppen: List<Pair<BaseItemKind, Int>> =
     )
 
 /**
- * Reiter „Suche“. Wholphins SearchViewModel liest die Bibliotheken nur beim Erzeugen; deshalb
- * entsteht es erst, wenn sie bekannt sind ([sucheBereit]), spätestens nach drei Sekunden.
+ * "Search" tab. Wholphin's SearchViewModel reads the libraries only when it is created; therefore
+ * it is created once they are known ([sucheBereit]), at the latest after three seconds. If they
+ * arrive later, a new ViewModel is created under a new key, because the first one would search
+ * only for people forever.
  */
 @Composable
-fun HandySuchSeite(sucheBereit: Boolean) {
+fun HandySuchSeite(
+    sucheBereit: Boolean,
+    bibliotheken: DataLoadingState<List<Library>>,
+    onBibliothekenNochmal: () -> Unit,
+) {
     var abgewartet by remember { mutableStateOf(sucheBereit) }
     LaunchedEffect(sucheBereit) {
         if (!sucheBereit) delay(3000)
         abgewartet = true
     }
     if (abgewartet) {
-        SuchInhalt()
+        SuchInhalt(
+            viewModel = hiltViewModel(key = "handy-suche-$sucheBereit"),
+            sucheBereit = sucheBereit,
+            bibliotheken = bibliotheken,
+            onBibliothekenNochmal = onBibliothekenNochmal,
+        )
     } else {
         HandyLaden()
     }
 }
 
 @Composable
-private fun SuchInhalt(viewModel: SearchViewModel = hiltViewModel()) {
+private fun SuchInhalt(
+    viewModel: SearchViewModel,
+    sucheBereit: Boolean,
+    bibliotheken: DataLoadingState<List<Library>>,
+    onBibliothekenNochmal: () -> Unit,
+) {
     val navigator = handyNavigator()
     val state by viewModel.state.collectAsState()
     var suche by rememberSaveable { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val fokusManager = LocalFocusManager.current
-    // Tastatur nur beim ersten Öffnen zeigen, nicht bei der Rückkehr von einem Ergebnis.
+    // Show the keyboard only on first opening, not when returning from a result.
     var ersterStart by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (ersterStart) {
@@ -101,14 +119,14 @@ private fun SuchInhalt(viewModel: SearchViewModel = hiltViewModel()) {
             fokus.requestFocus()
         }
     }
-    // Erst suchen, wenn eine Weile nicht getippt wurde.
-    // Kommen die Suchbereiche erst nach dem Tippen an, dieselbe Suche erzwungen wiederholen.
+    // Search only after typing has paused for a while.
+    // If the search types arrive only after typing, repeat the same search with force.
     val bereiche = state.includedSearchableTypes.size
     var gesuchtMitBereichen by remember { mutableIntStateOf(-1) }
     // The query last handed to the ViewModel. Until the debounce has run, the results on screen
     // belong to an older query (or to none).
     var gesendet by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(suche, bereiche) {
+    LaunchedEffect(viewModel, suche, bereiche) {
         delay(400)
         val erzwingen = gesuchtMitBereichen != -1 && gesuchtMitBereichen != bereiche
         viewModel.search(suche.trim(), force = erzwingen)
@@ -168,6 +186,32 @@ private fun SuchInhalt(viewModel: SearchViewModel = hiltViewModel()) {
                 Hinweis(stringResource(R.string.handy_search_prompt), Modifier.padding(innen))
             }
 
+            // No group to show: the libraries (or the ViewModel's search types) are not known yet.
+            // "Nothing found" would be wrong here.
+            sichtbar.isEmpty() -> {
+                val initFertig = state.possibleSearchableTypes.isNotEmpty()
+                when {
+                    !sucheBereit && bibliotheken is DataLoadingState.Error -> {
+                        HandyFehler(
+                            stringResource(R.string.handy_error_libraries),
+                            onNochmal = onBibliothekenNochmal,
+                            modifier = Modifier.padding(innen),
+                            detail = bibliotheken.localizedMessage,
+                        )
+                    }
+
+                    // Known and still nothing to search: no movie or show library at all.
+                    (sucheBereit && initFertig) ||
+                        (bibliotheken is DataLoadingState.Success && bibliotheken.data.isEmpty()) -> {
+                        Hinweis(stringResource(R.string.handy_search_no_libraries), Modifier.padding(innen))
+                    }
+
+                    else -> {
+                        HandyLaden(Modifier.padding(innen))
+                    }
+                }
+            }
+
             hatTreffer -> {
                 Ergebnisse(ergebnisse, innen, oeffnen)
             }
@@ -184,9 +228,10 @@ private fun SuchInhalt(viewModel: SearchViewModel = hiltViewModel()) {
             fehler.isNotEmpty() -> {
                 // No hits and at least one group failed: "nothing found" would be misleading.
                 HandyFehler(
-                    fehler.first().ex.localizedMessage ?: stringResource(R.string.handy_search_error),
+                    stringResource(R.string.handy_search_error),
                     onNochmal = { viewModel.search(anfrage, force = true) },
                     modifier = Modifier.padding(innen),
+                    detail = fehler.first().ex.localizedMessage,
                 )
             }
 
@@ -235,10 +280,11 @@ private fun Ergebnisse(
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             GruppenTitel(stringResource(name), sucht = false)
                             Text(
-                                ergebnis.ex.localizedMessage ?: stringResource(R.string.handy_search_error),
+                                stringResource(R.string.handy_search_error),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            HandyFehlerDetail(ergebnis.ex.localizedMessage)
                         }
                     }
                 }

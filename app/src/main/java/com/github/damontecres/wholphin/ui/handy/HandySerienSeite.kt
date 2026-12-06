@@ -1,9 +1,9 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Serienseite nach Entwurf B: Poster und Titel nebeneinander, Knopf für die nächste Folge,
-// Staffeln als Reiter, alle Folgen der Staffel als Liste, Folge antippen öffnet ein Blatt von unten.
-// Serie, Staffeln und Folgen kommen aus Wholphins SeriesViewModel (Seitenart OVERVIEW).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Series page after draft B: poster and title side by side, button for the next episode,
+// seasons as tabs, all episodes of the season as a list, tapping an episode opens a bottom sheet.
+// Series, seasons and episodes come from Wholphin's SeriesViewModel (page type OVERVIEW).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +73,7 @@ import com.github.damontecres.wholphin.ui.detail.series.SeriesPageType
 import com.github.damontecres.wholphin.ui.detail.series.SeriesViewModel
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.seriesProductionYears
+import com.github.damontecres.wholphin.util.BlockingList
 import com.github.damontecres.wholphin.util.DataLoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -83,7 +86,9 @@ import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import java.util.UUID
@@ -91,10 +96,10 @@ import javax.inject.Inject
 import kotlin.time.Duration
 
 /**
- * Nächste Folge einer Serie für den Knopf oben: die angefangene oder nächste ungesehene Folge
- * (Jellyfins „Als Nächstes“), bei noch nicht begonnenen Serien die erste Folge. Wholphins SeriesViewModel kann das nur
- * abspielen (playNextUp), nicht anzeigen. "First episode" means the first one of the first regular
- * season, not a special from season 0.
+ * Next episode of a series for the button at the top, in this order: an episode that was started
+ * and not finished, Jellyfin's "next up" (if anything was watched), otherwise the first episode.
+ * Wholphin's SeriesViewModel can only play that (playNextUp), not show it. "First episode" means
+ * the first one of the first regular season, not a special from season 0.
  */
 @HiltViewModel
 class HandyNaechsteFolgeViewModel
@@ -109,8 +114,29 @@ class HandyNaechsteFolgeViewModel
             viewModelScope.launchIO {
                 try {
                     val felder = listOf(ItemFields.OVERVIEW, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO)
-                    // Noch nichts gesehen: immer die erste Folge. Jellyfins „Als Nächstes“ liefert
-                    // sonst bei Folgen ohne Nummer mitunter eine Folge aus einer späteren Staffel.
+                    // Started and not finished: resume that one (the most recently played).
+                    val angefangen =
+                        api.itemsApi
+                            .getItems(
+                                GetItemsRequest(
+                                    parentId = serienId,
+                                    recursive = true,
+                                    includeItemTypes = listOf(BaseItemKind.EPISODE),
+                                    filters = listOf(ItemFilter.IS_RESUMABLE),
+                                    sortBy = listOf(ItemSortBy.DATE_PLAYED),
+                                    sortOrder = listOf(SortOrder.DESCENDING),
+                                    fields = felder,
+                                    enableUserData = true,
+                                    limit = 1,
+                                ),
+                            ).content.items
+                            .firstOrNull()
+                    if (angefangen != null) {
+                        _folge.value = BaseItem(angefangen)
+                        return@launchIO
+                    }
+                    // Nothing watched yet: always the first episode. Otherwise Jellyfin's "next up"
+                    // sometimes returns an episode from a later season for episodes without a number.
                     val schonGesehen =
                         api.itemsApi
                             .getItems(
@@ -138,7 +164,7 @@ class HandyNaechsteFolgeViewModel
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: nächste Folge für %s nicht geladen", serienId)
+                    Timber.e(ex, "chillfin: next episode for %s not loaded", serienId)
                 }
             }
         }
@@ -173,7 +199,7 @@ class HandyNaechsteFolgeViewModel
         }
     }
 
-/** Beschriftung des Knopfs: „Folge 3 abspielen“, bei mehreren Staffeln „S2 · Folge 3 abspielen“. */
+/** Button label: "Play episode 3", with several seasons "Play S2 · E3". */
 @Composable
 private fun naechsteText(
     folge: BaseItem,
@@ -201,31 +227,35 @@ private fun naechsteText(
     }
 }
 
-/** Anzahl der Zeilen in der Liste vor der ersten Folge (Kopf, Beschreibung, Staffeln). */
+/** Number of list rows before the first episode (header, description, seasons). */
 private const val ZEILEN_VOR_FOLGEN = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HandySerienSeite(
     ziel: HandyZiel.Serie,
-    viewModel: SeriesViewModel =
+    naechsteViewModel: HandyNaechsteFolgeViewModel = hiltViewModel(),
+) {
+    // SeriesViewModel loads the series only in its init block and has no public way to repeat
+    // that. If that fails, "Try again" creates a fresh ViewModel under a new key (as in HandyRaster).
+    var neuerVersuch by rememberSaveable(ziel.id) { mutableIntStateOf(0) }
+    val viewModel =
         hiltViewModel<SeriesViewModel, SeriesViewModel.Factory>(
+            key = "handy-serie-${ziel.id}-$neuerVersuch",
             creationCallback = {
                 val staffelFolge =
                     ziel.staffelId?.let { SeasonEpisodeIds(it, ziel.staffelNummer, ziel.folgeId, ziel.folgeNummer) }
                 it.create(ziel.id, staffelFolge, SeriesPageType.OVERVIEW)
             },
-        ),
-    naechsteViewModel: HandyNaechsteFolgeViewModel = hiltViewModel(),
-) {
+        )
     val navigator = handyNavigator()
     val state by viewModel.state.collectAsState()
     val position by viewModel.position.collectAsState()
     val naechste by naechsteViewModel.folge.collectAsState()
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
 
-    // Nächste Folge bei jeder Rückkehr neu holen (später: nach dem Abspielen).
-    LifecycleResumeEffect(ziel.id) {
+    // Fetch the next episode again on every return (later: after playback) and on "Try again".
+    LifecycleResumeEffect(ziel.id, neuerVersuch) {
         naechsteViewModel.laden(ziel.id)
         onPauseOrDispose { }
     }
@@ -233,8 +263,8 @@ fun HandySerienSeite(
     val seasons = state.seasons
     val serienLaden = state.series
 
-    // Ohne vorgegebene Staffel die Staffel der nächsten Folge zeigen, nicht einfach die erste
-    // (die ist oft „Specials“). Nur einmal, danach entscheidet der Benutzer.
+    // Without a given season show the season of the next episode, not simply the first one
+    // (that is often "Specials"). Only once; after that the user decides.
     var staffelGewaehlt by rememberSaveable { mutableStateOf(ziel.staffelId != null) }
     // Season the user (or the effect below) asked for last. A slower answer for a season tapped
     // earlier can overwrite the episode list; then this season is loaded again.
@@ -258,11 +288,30 @@ fun HandySerienSeite(
             staffelGewaehlt = true
             return@LaunchedEffect
         }
-        val index = seasons.indices.firstOrNull { seasons[it]?.id == staffelId }
-        val staffel = index?.let { seasons[it] }
-        // Season not loaded (yet): leave staffelGewaehlt false so a later run can still match.
-        if (index == null || staffel == null) return@LaunchedEffect
-        if (index != position.seasonTabIndex) staffelLaden(index, staffel)
+        // The seasons come as a pager (20 per page). For series with more seasons the wanted one may
+        // not be loaded yet, and loading a page does not re-run this effect. The waiting accessors
+        // fetch the missing pages here instead.
+        val treffer =
+            try {
+                val liste = seasons as? BlockingList<BaseItem?>
+                if (liste != null) {
+                    val index = liste.indexOfBlocking { it?.id == staffelId }
+                    if (index >= 0) liste.getBlocking(index)?.let { index to it } else null
+                } else {
+                    seasons.indices.firstOrNull { seasons[it]?.id == staffelId }?.let { i -> seasons[i]?.let { i to it } }
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: season of the next episode not found")
+                null
+            }
+        // The user may have picked a season while the pages were loading.
+        if (staffelGewaehlt) return@LaunchedEffect
+        treffer?.let { (index, staffel) ->
+            if (index != viewModel.position.value.seasonTabIndex) staffelLaden(index, staffel)
+        }
+        // Not found: keep the season the ViewModel picked.
         staffelGewaehlt = true
     }
 
@@ -286,7 +335,12 @@ fun HandySerienSeite(
             }
 
             is DataLoadingState.Error -> {
-                HandyFehler(serienLaden.localizedMessage, onNochmal = null, modifier = Modifier.padding(innen))
+                HandyFehler(
+                    stringResource(R.string.handy_error_show),
+                    onNochmal = { neuerVersuch++ },
+                    modifier = Modifier.padding(innen),
+                    detail = serienLaden.localizedMessage,
+                )
             }
 
             is DataLoadingState.Success -> {
@@ -298,7 +352,7 @@ fun HandySerienSeite(
                 val passend = episoden !is EpisodeList.Success || angefordert == null || episoden.seasonId == angefordert
                 val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
-                // Von einer Folge aus geöffnet: einmal zu ihr scrollen.
+                // Opened from an episode: scroll to it once.
                 var hingescrollt by rememberSaveable { mutableStateOf(ziel.folgeId == null) }
                 LaunchedEffect(episoden) {
                     if (!hingescrollt && episoden is EpisodeList.Success && episoden.seasonId == ziel.staffelId) {
@@ -318,7 +372,7 @@ fun HandySerienSeite(
                         SerienKopf(serie, seasons.size, naechste, onAbspielen = { navigator.abspielen(it) })
                     }
                     item(key = "beschreibung") {
-                        // Im Querformat steht die Beschreibung im Kopf neben dem Poster.
+                        // In landscape the description sits in the header next to the poster.
                         if (!quer) serie.data.overview?.let { KurzeBeschreibung(it, Modifier.padding(horizontal = 16.dp)) }
                     }
                     item(key = "staffeln") {
@@ -338,13 +392,23 @@ fun HandySerienSeite(
 
                         episoden is EpisodeList.Error -> {
                             item(key = "fehler") {
-                                Text(
-                                    episoden.message
-                                        ?: episoden.exception?.localizedMessage
-                                        ?: stringResource(R.string.handy_episodes_not_loaded),
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(16.dp),
-                                )
+                                Column(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.handy_episodes_not_loaded),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    HandyFehlerDetail(episoden.message ?: episoden.exception?.localizedMessage)
+                                    Button(onClick = {
+                                        val index = position.seasonTabIndex
+                                        val staffel = seasons.getOrNull(index)
+                                        // No season to load (e.g. the season list itself failed): start over.
+                                        if (staffel != null) staffelLaden(index, staffel) else neuerVersuch++
+                                    }) { Text(stringResource(R.string.handy_try_again)) }
+                                }
                             }
                         }
 
@@ -359,7 +423,7 @@ fun HandySerienSeite(
                                     )
                                 }
                             }
-                            // Zugriff auf folgen[index] lädt fehlende Seiten nach.
+                            // Accessing folgen[index] loads missing pages.
                             items(count = folgen.size, key = { "folge-${episoden.seasonId}-$it" }) { index ->
                                 FolgenZeile(folgen[index], onClick = { blatt = it })
                             }
@@ -429,7 +493,7 @@ private fun SerienKopf(
     }
 }
 
-/** Wenige Zeilen, Antippen klappt den ganzen Text auf. */
+/** A few lines; tapping expands the full text. */
 @Composable
 private fun KurzeBeschreibung(
     text: String,
@@ -495,7 +559,7 @@ private fun StaffelReiter(
     }
 }
 
-/** „1. Titel der Folge“ */
+/** "1. Episode title" */
 private fun folgenTitel(folge: BaseItem): String = listOfNotNull(folge.indexNumber?.let { "$it." }, folge.name).joinToString(" ")
 
 @Composable
@@ -570,7 +634,7 @@ private fun FolgenZeile(
     }
 }
 
-/** Blatt von unten: Bild, Titel, Beschreibung und Abspielen. */
+/** Bottom sheet: image, title, description and play. */
 @Composable
 private fun FolgenBlatt(
     folge: BaseItem,
@@ -616,7 +680,7 @@ private fun FolgenBlatt(
             )
         }
         if (quer) {
-            // Im Querformat Bild und Kopf nebeneinander, sonst bleibt für den Text kaum Platz.
+            // In landscape image and header side by side, otherwise there is hardly any room for the text.
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 bild(Modifier.width(240.dp))
                 Box(Modifier.weight(1f)) { kopf() }

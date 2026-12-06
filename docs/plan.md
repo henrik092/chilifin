@@ -233,6 +233,16 @@ refresh indicator shows briefly on every return to the home page; after a fast f
 large grid the visible page probably loads only after the skipped ones (not measured); search and movie page load a few
 things the phone does not show.
 
+A second review round on the pull request (Claude Fable and the Codex review bot on GitHub)
+found no blocker. Fixed from it: German code comments translated; search no longer says "Nothing
+found" when the libraries arrive late; season of the next episode found also beyond 20 seasons;
+"Try again" on the series page (also reloads the play button) and in the episode list; a
+started episode is offered first ("Resume"); "Try again" on the movie page shows a spinner; own
+error texts in English and German instead of raw exception texts. Checked again in the emulator:
+movie and series page with network off show "Couldn't load …" with "Try again" and load after
+the network is back; search works. Not reproducible with the test account: the "Resume" case
+(nothing started).
+
 Not checkable in the emulator: watched marks and progress bars (the test account has hardly
 watched anything, and changing watched state on the server was not part of the test).
 Open: Henrik on the S25.

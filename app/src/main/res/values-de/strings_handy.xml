@@ -102,4 +102,13 @@
     <string name="handy_watched_lower">gesehen</string>
     <string name="handy_season_episode">Staffel %1$d · Folge %2$d</string>
     <string name="handy_no_description">Keine Beschreibung vorhanden.</string>
+
+    <!-- Errors: own message first, the raw error text at most as a small second line -->
+    <string name="handy_error_home">Startseite konnte nicht geladen werden</string>
+    <string name="handy_error_row">Diese Reihe konnte nicht geladen werden</string>
+    <string name="handy_error_libraries">Bibliotheken konnten nicht geladen werden</string>
+    <string name="handy_error_library">Diese Bibliothek konnte nicht geladen werden</string>
+    <string name="handy_error_movie">Film konnte nicht geladen werden</string>
+    <string name="handy_error_show">Serie konnte nicht geladen werden</string>
+    <string name="handy_search_no_libraries">Keine Film- oder Serienbibliothek zum Durchsuchen</string>
 </resources>

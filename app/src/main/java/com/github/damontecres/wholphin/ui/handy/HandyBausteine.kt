@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Bausteine, die mehrere Handy-Seiten nutzen.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Building blocks used by several phone pages.
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,7 +49,7 @@ import org.jellyfin.sdk.model.extensions.ticks
 import kotlin.time.Duration
 
 /**
- * Querformat-Bild: bei Folgen das Bild der Folge, sonst Thumb oder Hintergrund. Items with
+ * Landscape image: for episodes the episode's image, otherwise thumb or backdrop. Items with
  * neither (e.g. home videos, folders) fall back to their primary image instead of staying empty.
  */
 @Composable
@@ -77,7 +77,7 @@ private fun hatBreitesBild(item: BaseItem): Boolean {
         (item.type == BaseItemKind.SEASON && d.parentThumbItemId != null)
 }
 
-/** Hochformat-Bild (Poster). */
+/** Portrait image (poster). */
 @Composable
 fun posterBild(
     item: BaseItem,
@@ -87,14 +87,19 @@ fun posterBild(
     return remember(item, breite) { urls.getItemImageUrl(item, ImageType.PRIMARY, fillWidth = breite) }
 }
 
-/** „S1 · F3 · noch 14 min“ bei Folgen, „2019 · 112 min“ sonst. */
+/** "S1 · E3 · 14 min left" for episodes, "2019 · 112 min" otherwise. */
 @Composable
 fun folgenText(item: BaseItem): String? {
     val d = item.data
     val teile = mutableListOf<String>()
     if (item.type == BaseItemKind.EPISODE) {
-        d.parentIndexNumber?.let { teile.add(stringResource(R.string.handy_season_short, it)) }
-        d.indexNumber?.let { teile.add(stringResource(R.string.handy_episode_short, it)) }
+        val staffel = d.parentIndexNumber
+        val folge = d.indexNumber
+        when {
+            staffel != null && folge != null -> teile.add(stringResource(R.string.handy_season_episode_short, staffel, folge))
+            staffel != null -> teile.add(stringResource(R.string.handy_season_short, staffel))
+            folge != null -> teile.add(stringResource(R.string.handy_episode_short, folge))
+        }
     } else {
         d.productionYear?.let { teile.add(it.toString()) }
     }
@@ -112,7 +117,7 @@ fun folgenText(item: BaseItem): String? {
     return teile.joinToString(" · ").ifBlank { null }
 }
 
-/** Gesehener Anteil zwischen 0 und 1, null wenn nicht angefangen. */
+/** Watched share between 0 and 1, null if not started. */
 fun fortschritt(item: BaseItem): Float? =
     item.data.userData
         ?.playedPercentage
@@ -120,7 +125,7 @@ fun fortschritt(item: BaseItem): Float? =
         ?.div(100f)
         ?.takeIf { it > 0f }
 
-/** Laufzeit als „1 h 52 min“ oder „24 min“. */
+/** Runtime as "1 h 52 min" or "24 min". */
 @Composable
 fun dauerText(dauer: Duration?): String? {
     if (dauer == null || dauer <= Duration.ZERO) return null
@@ -136,14 +141,14 @@ fun dauerText(dauer: Duration?): String? {
 
 fun laufzeit(item: BaseItem): Duration? = item.data.runTimeTicks?.ticks
 
-/** Restzeit eines angefangenen Titels, sonst null. */
+/** Remaining time of a started item, otherwise null. */
 fun restzeit(item: BaseItem): Duration? {
     if (item.playbackPosition <= Duration.ZERO) return null
     val gesamt = laufzeit(item) ?: return null
     return (gesamt - item.playbackPosition).takeIf { it > Duration.ZERO }
 }
 
-/** Kopfzeile mit Zurück-Pfeil für Unterseiten. */
+/** Top bar with a back arrow for sub-pages. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HandyKopf(
@@ -161,12 +166,16 @@ fun HandyKopf(
     )
 }
 
-/** Fehlertext mit „Nochmal versuchen“. */
+/**
+ * Error with "Try again". [text] is an own, translated message; [detail] (e.g. the raw exception
+ * text, often English) appears at most as a smaller second line.
+ */
 @Composable
 fun HandyFehler(
     text: String,
     onNochmal: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    detail: String? = null,
 ) {
     Column(
         modifier.fillMaxSize().padding(20.dp),
@@ -174,6 +183,7 @@ fun HandyFehler(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(text, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        HandyFehlerDetail(detail, Modifier.padding(top = 6.dp))
         if (onNochmal != null) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = onNochmal) { Text(stringResource(R.string.handy_try_again)) }
@@ -181,7 +191,25 @@ fun HandyFehler(
     }
 }
 
-/** Fortschrittsbalken in Akzentfarbe ohne Endpunkt. */
+/** Raw error text as a small, muted line below an own message; nothing if blank. */
+@Composable
+fun HandyFehlerDetail(
+    detail: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (detail.isNullOrBlank()) return
+    Text(
+        detail,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+/** Progress bar in the accent color without an end dot. */
 @Composable
 fun HandyFortschritt(
     wert: Float,
@@ -197,8 +225,8 @@ fun HandyFortschritt(
 }
 
 /**
- * Kachel mit Bild und Titel für Raster und Reihen. [item] null zeigt einen Platzhalter, solange
- * die Seite der Liste noch lädt.
+ * Tile with image and title for grids and rows. A null [item] shows a placeholder while the
+ * list's page is still loading.
  */
 @Composable
 fun HandyKachel(

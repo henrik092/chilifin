@@ -1,8 +1,8 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Bibliotheken und Raster aller Titel. Die Titel lädt Wholphins CollectionFolderViewModel
-// seitenweise nach (ApiRequestPager), so bleiben auch Bibliotheken mit Tausenden Titeln flüssig.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Libraries and grid of all items. Wholphin's CollectionFolderViewModel loads the items page by
+// page (ApiRequestPager), so even libraries with thousands of items stay smooth.
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +63,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import java.util.UUID
 
-/** Reiter „Bibliothek“: Liste der Bibliotheken des Benutzers. */
+/** "Library" tab: list of the user's libraries. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HandyBibliothekenSeite(
@@ -86,7 +86,12 @@ fun HandyBibliothekenSeite(
             }
 
             is DataLoadingState.Error -> {
-                HandyFehler(bibliotheken.localizedMessage, onNochmal, Modifier.padding(innen))
+                HandyFehler(
+                    stringResource(R.string.handy_error_libraries),
+                    onNochmal,
+                    Modifier.padding(innen),
+                    detail = bibliotheken.localizedMessage,
+                )
             }
 
             is DataLoadingState.Success -> {
@@ -139,7 +144,7 @@ private fun CollectionType.symbol(): ImageVector =
         else -> Icons.Default.Face
     }
 
-/** Eigene Seite mit dem Raster einer Bibliothek, Sammlung oder eines Ordners. */
+/** Own page with the grid of a library, collection or folder. */
 @Composable
 fun HandyRasterSeite(ziel: HandyZiel.Raster) {
     val navigator = handyNavigator()
@@ -155,7 +160,7 @@ fun HandyRasterSeite(ziel: HandyZiel.Raster) {
     }
 }
 
-/** Titel einer Bibliothek: Filme nur Filme, Serien nur Serien, sonst alles direkt darin. */
+/** Items of a library: movies only movies, shows only series, otherwise everything directly inside. */
 private fun rasterFilter(sammlungsTyp: CollectionType?): Pair<GetItemsFilter, Boolean> =
     when (sammlungsTyp) {
         CollectionType.MOVIES -> GetItemsFilter(includeItemTypes = listOf(BaseItemKind.MOVIE)) to true
@@ -163,15 +168,15 @@ private fun rasterFilter(sammlungsTyp: CollectionType?): Pair<GetItemsFilter, Bo
         else -> GetItemsFilter() to false
     }
 
-/** Breite Bilder für Videoordner (z. B. Mitschnitte), sonst Poster. */
+/** Wide images for video folders (e.g. recordings), otherwise posters. */
 private fun breiteKacheln(sammlungsTyp: CollectionType?) =
     sammlungsTyp == CollectionType.HOMEVIDEOS ||
         sammlungsTyp == CollectionType.MUSICVIDEOS ||
         sammlungsTyp == CollectionType.FOLDERS
 
 /**
- * Raster aller Titel unter [id]. Nutzt Wholphins CollectionFolderViewModel, ohne die am Fernseher
- * gespeicherte Sortierung und Filter der Bibliothek zu lesen oder zu ändern.
+ * Grid of all items below [id]. Uses Wholphin's CollectionFolderViewModel without reading or
+ * changing the library's sort and filter saved on the TV.
  */
 @Composable
 fun HandyRaster(
@@ -181,6 +186,8 @@ fun HandyRaster(
 ) {
     // The ViewModel loads the library item only in its init block and has no public way to
     // repeat that. If that step fails, "Try again" creates a fresh ViewModel under a new key.
+    // On the home page each library chip keeps its own ViewModel in the home entry's store for as
+    // long as that entry lives. Accepted: bounded by the number of libraries (plus retries).
     var neuerVersuch by rememberSaveable(id) { mutableIntStateOf(0) }
     val viewModel =
         hiltViewModel<CollectionFolderViewModel, CollectionFolderViewModel.Factory>(
@@ -207,7 +214,12 @@ fun HandyRaster(
         }
 
         is DataLoadingState.Error -> {
-            HandyFehler(bibliothek.localizedMessage, onNochmal = { neuerVersuch++ }, modifier = modifier)
+            HandyFehler(
+                stringResource(R.string.handy_error_library),
+                onNochmal = { neuerVersuch++ },
+                modifier = modifier,
+                detail = bibliothek.localizedMessage,
+            )
             return
         }
 
@@ -220,7 +232,8 @@ fun HandyRaster(
 
         is DataLoadingState.Error -> {
             HandyFehler(
-                items.localizedMessage,
+                stringResource(R.string.handy_error_library),
+                detail = items.localizedMessage,
                 onNochmal = {
                     // Reloads the list with the same sort and filter. With useSavedLibraryDisplayInfo
                     // = false this saves nothing to the library settings.
@@ -246,7 +259,7 @@ fun HandyRaster(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = modifier.fillMaxSize(),
                 ) {
-                    // Zugriff auf liste[index] lädt die fehlende Seite im Hintergrund nach.
+                    // Accessing liste[index] loads the missing page in the background.
                     items(count = liste.size) { index ->
                         val item = liste[index]
                         HandyKachel(
@@ -269,7 +282,7 @@ private fun jahrOderAnzahl(item: BaseItem): String? =
         else -> item.data.productionYear?.toString()
     }
 
-/** Kleiner Ladekreis in der Mitte, für Zellen ohne eigene Größe. */
+/** Small loading spinner in the middle, for cells without their own size. */
 @Composable
 fun HandyLadenKlein(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {

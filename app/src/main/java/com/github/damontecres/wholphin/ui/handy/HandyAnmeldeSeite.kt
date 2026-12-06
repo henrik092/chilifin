@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Logik kommt unverändert aus Wholphins SwitchUserViewModel.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Logic comes unchanged from Wholphin's SwitchUserViewModel.
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -66,7 +66,7 @@ import com.github.damontecres.wholphin.ui.setup.SwitchUserViewModel
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.launch
 
-/** Benutzer wählen und anmelden, für Touch. */
+/** Choose and sign in a user, for touch. */
 @Composable
 fun HandyAnmeldeSeite(
     server: JellyfinServer,
@@ -79,7 +79,7 @@ fun HandyAnmeldeSeite(
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    // null = Liste der Benutzer; sonst Anmeldeformular für diesen Benutzer (Name leer = neuer Benutzer)
+    // null = list of users; otherwise sign-in form for this user (empty name = new user)
     var formular by remember { mutableStateOf<Formular?>(null) }
     var meldung by remember { mutableStateOf<String?>(null) }
     var wechselt by remember { mutableStateOf(false) }
@@ -88,7 +88,7 @@ fun HandyAnmeldeSeite(
         if (wechselt) return
         meldung = null
         if (user.accessToken == null || user.requireLogin || user.hasPin) {
-            // PIN-Abfrage gibt es auf dem Handy noch nicht; das Jellyfin-Passwort ersetzt sie.
+            // There is no PIN prompt on the phone yet; the Jellyfin password replaces it.
             formular = Formular(user)
         } else {
             wechselt = true
@@ -129,8 +129,8 @@ fun HandyAnmeldeSeite(
     }
 
     BackHandler {
-        // Kam man über „Benutzer wechseln“, ist noch jemand angemeldet: zurück zur Startseite.
-        // trySwitchUser speichert dabei den Server wieder als zuletzt benutzt (init() hat das gelöscht).
+        // Coming from "Switch user", someone is still signed in: back to the home page.
+        // trySwitchUser saves the server as last used again (init() deleted that).
         val aktuell = viewModel.serverRepository.current.value
         if (aktuell != null && aktuell.server.id == server.id && !aktuell.user.isProtected) {
             benutzerGewaehlt(aktuell.user)
@@ -273,7 +273,7 @@ private fun AnmeldeFormular(
     val state by viewModel.state.collectAsState()
     var name by rememberSaveable { mutableStateOf(benutzer?.name ?: "") }
     var passwort by rememberSaveable { mutableStateOf("") }
-    // login() meldet keinen Ladezustand; gesendet gilt, bis ein Fehler kommt oder die Seite wechselt.
+    // login() reports no loading state; gesendet holds until an error arrives or the page changes.
     var gesendet by remember { mutableStateOf(false) }
     val laeuft = gesendet && state.switchUserState !is LoadingState.Error
     val quickConnect = state.quickConnectStatus

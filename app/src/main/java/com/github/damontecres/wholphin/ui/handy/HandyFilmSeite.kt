@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Filmseite. Daten aus Wholphins MovieViewModel (dasselbe wie am Fernseher).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Movie page. Data from Wholphin's MovieViewModel (the same as on the TV).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +47,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.detail.movie.MovieViewModel
 import com.github.damontecres.wholphin.util.DataLoadingState
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 @Composable
@@ -57,13 +60,17 @@ fun HandyFilmSeite(
 ) {
     val navigator = handyNavigator()
     val state by viewModel.state.collectAsState()
-    // Bei der Rückkehr (später: nach dem Abspielen) neu laden, damit der Fortschritt stimmt.
-    // Beim ersten Mal lädt das ViewModel selbst.
+    // Reload on return (later: after playback) so the progress is up to date.
+    // The first time, the ViewModel loads by itself.
     var ersterStart by rememberSaveable { mutableStateOf(true) }
     LifecycleResumeEffect(ziel.id) {
         if (ersterStart) ersterStart = false else viewModel.init()
         onPauseOrDispose { }
     }
+    // MovieViewModel.init() does not set Loading itself; without this flag "Try again" would keep
+    // showing the old error until the new answer arrives.
+    var neuLaden by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { HandyKopf(state.movie?.name ?: "", onZurueck = { navigator.zurueck() }) },
@@ -74,7 +81,25 @@ fun HandyFilmSeite(
             }
 
             is DataLoadingState.Error -> {
-                HandyFehler(laden.localizedMessage, { viewModel.init() }, Modifier.padding(innen))
+                if (neuLaden) {
+                    HandyLaden(Modifier.padding(innen))
+                } else {
+                    HandyFehler(
+                        stringResource(R.string.handy_error_movie),
+                        onNochmal = {
+                            neuLaden = true
+                            scope.launch {
+                                try {
+                                    viewModel.init().join()
+                                } finally {
+                                    neuLaden = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(innen),
+                        detail = laden.localizedMessage,
+                    )
+                }
             }
 
             is DataLoadingState.Success -> {
@@ -84,7 +109,7 @@ fun HandyFilmSeite(
     }
 }
 
-/** „2019 · Drama, Krimi · 1 h 52 min · FSK 12“ */
+/** "2019 · Drama, Crime · 1 h 52 min · FSK 12" */
 @Composable
 fun filmDetails(film: BaseItem): String =
     buildList {
@@ -154,8 +179,8 @@ fun Beschreibung(text: String) {
 }
 
 /**
- * Knopf „Abspielen“ bzw. „Fortsetzen“; bei angefangenen Titeln mit Fortschritt und Restzeit
- * darunter. [text] ersetzt die Beschriftung (z. B. „Folge 3 abspielen“).
+ * "Play" or "Resume" button; for started items with progress and remaining time below it.
+ * [text] replaces the label (e.g. "Play episode 3").
  */
 @Composable
 fun AbspielenKnopf(

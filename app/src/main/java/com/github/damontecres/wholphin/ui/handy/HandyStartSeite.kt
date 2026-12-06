@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Daten kommen unverändert aus Wholphins HomeViewModel (dieselben Reihen wie am Fernseher).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Data comes unchanged from Wholphin's HomeViewModel (the same rows as on the TV).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,8 +82,8 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 
 /**
- * Startseite nach Entwurf B „Übersicht“: Kopf mit Suchfeld und Konto, darunter Filter-Chips.
- * „Alles“ zeigt die Reihen der Startseite, ein Chip je Bibliothek deren Titel.
+ * Home page after draft B, "overview": header with search field and account, filter chips
+ * below. "All" shows the home rows, one chip per library shows its items.
  */
 @Composable
 fun HandyStartSeite(
@@ -98,11 +98,11 @@ fun HandyStartSeite(
     val navigator = handyNavigator()
     val onItem: (BaseItem) -> Unit = { navigator.oeffnen(it) }
     val onAbspielen: (BaseItem) -> Unit = { navigator.abspielen(it) }
-    // null = „Alles“, sonst die ID der gewählten Bibliothek
+    // null = "All", otherwise the ID of the chosen library
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
     val liste = bibliotheken.successValue.orEmpty()
     val gewaehlteBibliothek = liste.firstOrNull { it.itemId.toString() == gewaehlt }
-    // Jeder Chip behält seine eigene Scrollposition.
+    // Each chip keeps its own scroll position.
     val chipZustand = rememberSaveableStateHolder()
 
     Scaffold(
@@ -144,7 +144,7 @@ private fun StartKopf(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
     ) {
         Text("chillfin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        // Sieht aus wie ein Suchfeld, öffnet aber den Reiter „Suche“ mit Tastatur.
+        // Looks like a search field, but opens the "Search" tab with the keyboard.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -233,7 +233,7 @@ private fun FilterChips(
     }
 }
 
-/** Chip „Alles“: die Reihen der Startseite wie bisher. */
+/** "All" chip: the home rows as before. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Alles(
@@ -249,7 +249,12 @@ private fun Alles(
         }
 
         is LoadingState.Error -> {
-            HandyFehler(laden.localizedMessage, onNeuLaden, Modifier.padding(innen))
+            HandyFehler(
+                stringResource(R.string.handy_error_home),
+                onNeuLaden,
+                Modifier.padding(innen),
+                detail = laden.localizedMessage,
+            )
         }
 
         LoadingState.Success -> {
@@ -275,7 +280,7 @@ private fun Reihen(
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
 ) {
-    // Die erste Weiterschauen-Reihe bekommt oben die große Karte, wie im Entwurf.
+    // The first continue-watching row gets the big card at the top, as in the draft.
     val ersteWeiter =
         reihen.indexOfFirst {
             it is HomeRowLoadingState.Success && istWeiterschauen(it.rowType) && it.items.any { i -> i != null }
@@ -333,10 +338,11 @@ private fun Reihen(
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             ReihenTitel(reihe.title.getString())
                             Text(
-                                reihe.localizedMessage,
+                                stringResource(R.string.handy_error_row),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            HandyFehlerDetail(reihe.localizedMessage)
                         }
                     }
                 }
@@ -369,7 +375,7 @@ private fun GrosseKarte(
     val hintergrund =
         remember(item) { urls.getItemImageUrl(item, ImageType.BACKDROP, fillWidth = 1080) }
     val bild = hintergrund ?: breitesBild(item)
-    // Im Querformat flacher, sonst füllt die Karte den ganzen Bildschirm.
+    // Flatter in landscape, otherwise the card fills the whole screen.
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     Box(
         Modifier
