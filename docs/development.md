@@ -195,6 +195,21 @@ loop'"). After the build it started cleanly.
 
 ## Emulator
 
+**Where emulators run (since 2026-12-06, Henrik's approval).** On 2026-12-06 at 18:55 two
+emulators plus a Gradle build filled the T3 Box's 14 GB RAM and all swap (load about 70, T3
+partly unreachable). Since then:
+
+1. First call T3's `device_list`. If the host `rik-pc` (main PC, 62 GB RAM) is ready, start the
+   emulators there with `device_open` (hostId `rik-pc`); it has `chillfin-handy` and
+   `chillfin-tv` with 4 GB each.
+2. `adb` in the T3 Box's shell does not see the devices on the main PC. Install, input and
+   screenshots go through the command that `device_open` returns.
+3. If the main PC is off or not ready: emulators on the T3 Box, but **at most one at a time and
+   never in parallel with a Gradle build**.
+4. Gradle builds always run on the T3 Box, at most one at a time (`tools/gradle-gedrosselt.sh`).
+
+The commands below are for the local case on the T3 Box.
+
 ```bash
 export ANDROID_HOME=~/Android/Sdk
 "$ANDROID_HOME/emulator/emulator" -avd chillfin-tv -port 5584 -no-window -no-audio \
