@@ -36,9 +36,6 @@ class PlaybackKeyHandler(
     private val onSeekToNext: () -> Unit,
     private val onPSeekToPrevious: () -> Unit,
 ) {
-    private var leftHandledByRepeat = false
-    private var rightHandledByRepeat = false
-
     fun onKeyEvent(it: KeyEvent): Boolean {
         if (it.type == KeyEventType.KeyUp) onInteraction.invoke()
 
@@ -141,7 +138,6 @@ class PlaybackKeyHandler(
                 val repeatCount = event.nativeKeyEvent.repeatCount
                 if (repeatCount > 0) {
                     if (repeatCount < HOLD_TO_SEEK_REPEAT_START_COUNT) {
-                        setHandledByRepeat(isBack = isBack, handled = false)
                         return true
                     }
                     val multiplier =
@@ -149,19 +145,16 @@ class PlaybackKeyHandler(
                             repeatCount = repeatCount - HOLD_TO_SEEK_REPEAT_START_COUNT,
                             durationMs = normalizedDurationMs(),
                         )
-                    setHandledByRepeat(isBack = isBack, handled = true)
                     seekWithMultiplier(isBack = isBack, multiplier = multiplier)
                 } else {
-                    setHandledByRepeat(isBack = isBack, handled = false)
+                    // ChiliFin: seek as soon as the key goes down instead of when it is released,
+                    // so a press feels instant. Holding still accelerates from the 8th repeat on.
+                    seekWithMultiplier(isBack = isBack, multiplier = 1)
                 }
                 true
             }
 
             KeyEventType.KeyUp -> {
-                if (!handledByRepeat(isBack = isBack)) {
-                    seekWithMultiplier(isBack = isBack, multiplier = 1)
-                }
-                setHandledByRepeat(isBack = isBack, handled = false)
                 true
             }
 
@@ -197,24 +190,6 @@ class PlaybackKeyHandler(
             updateSkipIndicator(durationMs)
         }
     }
-
-    private fun setHandledByRepeat(
-        isBack: Boolean,
-        handled: Boolean,
-    ) {
-        if (isBack) {
-            leftHandledByRepeat = handled
-        } else {
-            rightHandledByRepeat = handled
-        }
-    }
-
-    private fun handledByRepeat(isBack: Boolean): Boolean =
-        if (isBack) {
-            leftHandledByRepeat
-        } else {
-            rightHandledByRepeat
-        }
 
     private fun normalizedDurationMs(): Long = getDurationMs().coerceAtLeast(0L)
 }
