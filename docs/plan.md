@@ -11,7 +11,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 and 2.7 checked in the emulator |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
@@ -155,7 +155,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server. Checked in the emulator 2026-12-06 (below), open on the S25 |
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
 | 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there |
-| 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
+| 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later. Checked in the emulator 2026-12-06 (below), open on the S25 |
 
 ### Step 2.2, as it went on 2026-12-06
 
@@ -306,6 +306,68 @@ changed; the TV never sets the new field, so it stays `null` and the TV's bitrat
 applies as before. Not run
 on the TV emulator or the stick in this step.
 
+### Step 2.7, as it went on 2026-12-06
+
+Implemented and checked in the emulator by one agent (Claude Opus), branch `t3/downloads`. New
+files in `ui/handy/` (`HandyDownloads.kt` store and queue, `HandyDownloadArbeit.kt` workers,
+`HandyDownloadLogik.kt` pure rules, `HandyDownloadKnopf.kt` button and dialog,
+`HandyDownloadSeite.kt` Downloads page and offline area, `HandyOfflineSpieler.kt`), strings in
+`strings_handy.xml` (English and German). One Wholphin file changed: `AndroidManifest.xml`
+(foreground service permissions and WorkManager's `SystemForegroundService` with type
+`dataSync`, marked `chillfin:`). Reasons in `decisions.md`.
+
+- **Download button** on the movie page, per episode and per season. The dialog shows
+  "Original" and "Smaller" with the expected sizes, the audio track for "Smaller", what happens
+  to subtitles, and a warning when free space is below the size plus 500 MB.
+- **Downloads** as a tab (portrait) and in the side rail (landscape): grouped by movies and
+  series, progress, size, state with reason ("Waiting for Wi-Fi", "Waiting for a network",
+  "Failed" with retry), delete with confirmation, total space used and free.
+- **Offline player** in the phone player's look: resume, audio and subtitle menus, saved position
+  on pause and close. A downloaded title also plays from the file when online.
+- **Offline start:** without the server the app opens "Offline · your downloads" with "Connect".
+
+| Checked in the emulator (`chillfin-handy-2` on the main PC, Android 16, test account) | Result |
+|---|---|
+| "Original" of High School DxD S1E1, airplane mode during the download | work stops cleanly, row "Waiting", `.part` kept; after airplane mode off the server answers 206 from byte 195,618,088; md5 of the finished file equals the server file |
+| "Smaller" of DxD S1E1 with German audio | server log: VAAPI transcode `h264_vaapi` 1280×720 at 3.8 Mbit/s, `-map 0:2`, 13 s at 18.9×, process ended afterwards; 127.8 MB against 129 MB estimated |
+| "Smaller" of Hunter x Hunter S4E6 (source 2.9 Mbit/s) | server only remuxes (copy), 221.6 MB against 217 MB estimated; dialog shows the "hardly gets smaller" hint; ASS subtitle saved as its own file |
+| Cold start in airplane mode | offline area with the downloads at once, no server list |
+| Offline player | seeking in the TS file, pause saves the position, landscape, ASS subtitles rendered, audio switch (DTS Japanese/German), PGS subtitles listed with unique names, a second title gets a fresh player |
+| Progress sync after airplane mode | position arrives with the exact `lastPlayedDate`; watched to the end → played, play count 1; a newer server position (set on the server meanwhile) is taken over locally, not overwritten; a failed first attempt is retried |
+| "Connect" from the offline area | home page, "Continue watching" shows the synced progress |
+| Online, play a downloaded episode | local file, resumes at the saved position |
+| Delete with confirmation | entry and files gone, store empty |
+| Wi-Fi off, mobile data on, setting off | row "Wartet auf WLAN" (German UI); switching "Download over mobile data" on re-queues the work, download of 163 MB finishes over mobile data |
+| English and German, portrait and landscape | Downloads page, dialog, settings |
+| Notification while downloading | permission asked on the first download (granted by the user); `dumpsys`: `SystemForegroundService` in the foreground with type `dataSync`, channel `chillfin_downloads`; notification shows title and progress bar, goes away when done |
+| Unit tests | 508 of 508 green (26 new in `HandyDownloadLogikTest`: download states, sizes, space, progress, sync rule, subtitles, list grouping, JSON store, time zone) |
+| Crashes (`logcat -b crash`) | none |
+
+Afterwards the test downloads were deleted and the test account's watched state of the three
+episodes reset (unplayed, position 0).
+
+Observations, not fixed in this step:
+
+- In the emulator the download dialog once took about 60 s and a search once ran into a 6 s
+  connect timeout; the main PC reaches the server in under 1 ms and neither could be repeated.
+  Taken as emulator network hiccups.
+- "Smaller" saves space only for sources above 4 Mbit/s (see `decisions.md`).
+- Wholphin's `SuggestionsWorkerTest.returns_retry_on_network_error` failed twice under heavy load
+  on the T3 Box (`UncompletedCoroutinesError`, load average about 28) and passed on the rerun; not
+  touched by this step.
+
+Open:
+
+- Henrik on the S25: touch feel, download and offline playback with the real decoders (in the emulator some codecs are missing).
+- Android 15+ limit of 6 hours per day for `dataSync` foreground work: only matters for very
+  long queues, not tested.
+- A phone clock that is minutes off can decide the sync wrongly (rule in `decisions.md`); not
+  tested.
+- Downloading on the go over Tailscale and real mobile data (the emulator's mobile network is
+  simulated).
+- TV: not affected by design (no TV page changed, the TV never starts the download service);
+  not run on the TV emulator or the stick in this step.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -319,9 +381,8 @@ What already exists for this and what is missing:
 - **Remote control:** needs new code on **both** sides. On the TV, Wholphin can let a running
   playback be paused, stopped and seeked, but cannot start one from outside. The connection only
   exists while the app is open on the stick. The phone side is missing entirely.
-- **Downloading:** there is nothing for it in the Wholphin code. This is the biggest chunk and
-  comes last. A possible code source is the official Jellyfin Android app (GPL-2.0). To decide
-  beforehand: original file or a version downscaled by the server, storage location, upper limit.
+- **Downloading:** built in step 2.7 (own code in `ui/handy/`, nothing taken over from other
+  apps); Henrik's choices and the agent's decisions are in `decisions.md`.
 
 Wishes for the TV run alongside as soon as Henrik names any
 ([`wishes.md`](wishes.md)).

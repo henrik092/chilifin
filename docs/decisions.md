@@ -30,7 +30,7 @@ warning when space runs short. Decisions of the agent in step 2.7, reversible:
   entries at most. Rejected: new Room entities in Wholphin's database (schema version and
   migrations in Wholphin files).
 - **Wi-Fi only by default**, switchable in the phone settings ("Download over mobile data").
-  WorkManager waits for an unmetered network; the Downloads page says "Waits for Wi-Fi".
+  WorkManager waits for an unmetered network; the Downloads page says "Waiting for Wi-Fi".
   Reason: an episode as "Original" is often 1–4 GB; on mobile data that is expensive and easy to
   trigger by mistake. Rejected: ask every time (annoying), always allowed.
 - **Downloads run as WorkManager foreground work**, one after the other, with a progress
@@ -74,6 +74,30 @@ warning when space runs short. Decisions of the agent in step 2.7, reversible:
   for a foreground service. The TV never starts this service.
 - **Season download** is a button above the episode list; it queues all episodes of the season
   that are not virtual and not downloaded yet, with one choice (Original/Smaller) for all.
+- **Times from and to the SDK are converted in the phone's time zone.** The Jellyfin SDK (1.7.1)
+  models `DateTime` as `LocalDateTime` and its serializer reads and writes it in
+  `ZoneId.systemDefault()`, not in UTC. The first version converted with `ZoneOffset.UTC`; in
+  the emulator (Europe/Berlin) the `lastPlayedDate` sent arrived one hour too early, so a newer
+  local position could lose against the server. Fixed with `sdkZeitInMs`/`msInSdkZeit`, a unit
+  test serializes with the SDK's own `DateTimeSerializer` and checks both directions.
+- **"Smaller" often gains little.** The server only re-encodes when the source is above the
+  target bitrate; a source below 4 Mbit/s is remuxed (`-codec:v copy`) and comes out about as
+  large as the original (checked: 221 MB against 217 MB estimated for a 2.9 Mbit/s episode). The
+  dialog then says "This file is already below 4 Mbit/s, so it hardly gets smaller" instead of
+  the usual hint (rule: "Smaller" is less than 90 % of "Original"). Rejected: hide "Smaller" in
+  that case (the TS file still has the extracted text subtitles and a single audio track, which
+  can be wanted).
+- **The offline player gets its own ViewModel store per title** inside the offline area
+  (`EigenerViewModelSpeicher` in `HandyDownloadSeite.kt`). Reason: the offline area runs before
+  sign-in, outside Navigation3, so `hiltViewModel()` would hand the second title the first
+  title's ViewModel (and its released player). Rejected: a `key` on the ViewModel (the old
+  players would stay in memory until the activity ends).
+- **The waiting row names the reason:** "Waiting for Wi-Fi" when mobile data is not allowed and
+  the phone is on mobile data, "Waiting for a network" without any network. The page listens to
+  network changes (`registerDefaultNetworkCallback`) while it is shown. Changing the setting
+  "Download over mobile data" re-queues the work with the new constraint (`REPLACE`), so it
+  starts at once; a download already running is restarted by that ("Original" continues from
+  its `.part` file, "Smaller" starts over).
 
 ## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
 
