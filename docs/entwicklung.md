@@ -9,6 +9,11 @@
 | TV-Emulator | Gerät `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080) | nach Bedarf |
 | ADB zum Fire TV | `adb` aus dem System, Stick `192.168.178.240:5555` | offen |
 
+Auf der T3 Box liegt ein zweites Android SDK unter `~/t3-android/sdk`. Es gehört zum Nachtbau der
+T3-Code-App und wird mit ihm irgendwann gelöscht (Homelab-Repo `prox-controll`,
+`services/t3-box/README.md` → „Android-Nightly-Build“). chillfin benutzt es nicht mit, sondern hat
+sein eigenes.
+
 ## Einrichten
 
 ```bash
@@ -28,9 +33,13 @@ been accepted“ ab.
 ## Geprüft am 2026-12-06 auf der T3 Box
 
 - **Bau:** Wholphin `v1.1.2` unverändert mit `./gradlew :app:assembleDefaultDebug` gebaut. Erster
-  Lauf 6 min 38 s (mit allen Downloads). Ergebnis: vier APKs (alle Architekturen 56 MB,
-  `armeabi-v7a` für den Stick 42 MB, `arm64-v8a` 43 MB, `x86_64` für den Emulator 43 MB), ohne die
-  nativen Zusatzbausteine (siehe `wholphin-grundlage.md`).
+  Lauf 6 min 38 s (mit allen Downloads, noch ungedrosselt). Ergebnis: vier APKs (alle
+  Architekturen 56 MB, `armeabi-v7a` für den Stick 42 MB, `arm64-v8a` 43 MB, `x86_64` für den
+  Emulator 43 MB), ohne die nativen Zusatzbausteine (siehe `wholphin-grundlage.md`).
+- **Gedrosselter Bau:** `tools/gradle-gedrosselt.sh clean :app:assembleDefaultDebug` baut alles neu
+  in 3 min 22 s (Downloads schon vorhanden): 22 CPU-Minuten, Speicherspitze 6,7 GB, nichts
+  ausgelagert, dieselben vier APKs. Die Grenzen waren am laufenden Bau wirksam (nachgesehen in
+  dessen systemd-Gruppe). Nicht gemessen: wie stark andere Agents währenddessen gebremst werden.
 - **Emulator:** startet ohne Fenster in rund 20 Sekunden. Der Bau ließ sich installieren und zeigt
   die Serverauswahl.
 - **Einrichtungsskript:** frisch in einem leeren Ordner gelaufen (ohne `--emulator`) und mit
@@ -42,17 +51,29 @@ Installation auf dem Stick, alles auf dem Haupt-PC.
 ## Bauen
 
 ```bash
-export ANDROID_HOME=~/Android/Sdk
-./gradlew :app:assembleDefaultDebug      # Debug, alle Architekturen
+tools/gradle-gedrosselt.sh :app:assembleDefaultDebug      # Debug, alle Architekturen
 ```
+
+**Auf der T3 Box immer über dieses Skript bauen**, nie mit `./gradlew` direkt. Die Box teilen sich
+mehrere Agents. Ein ungedrosselter Android-Bau hat sie beim T3-Code-Nachtbau schon einmal
+ausgebremst (über 10 GB RAM, 3,4 GB ausgelagert; Homelab-Repo, `services/t3-box/README.md` →
+„Android-Nightly-Build“). Das Skript setzt `ANDROID_HOME`, wenn es fehlt, und begrenzt den Bau:
+
+- CPU nur, wenn sonst niemand sie braucht (`CPUWeight=idle`, `nice 19`)
+- höchstens 9 GB RAM und 1 GB Swap, darüber bricht der Bau ab, statt die Box mitzureißen
+- 4 Gradle-Worker, kein Daemon (nach dem Bau bleibt kein Speicher belegt)
+
+Auf dem Haupt-PC schadet das Skript nicht. Dort geht auch `./gradlew` direkt, dann vorher
+`export ANDROID_HOME=~/Android/Sdk`.
 
 Die Fassungsnummer bildet Wholphins Build-Skript aus den Git-Tags (`git describe`, Anzahl der Tags
 `v*` und `p*`). Tags überträgt `repo-sync` nicht. Deshalb stellt Phase 1 die Nummer auf die Zahl
 der Commits um (`wholphin-grundlage.md` → „Fassungsnummer“). Bis dahin gilt: Der Probe-Bau braucht
 einen Klon mit Wholphins Tags.
 
-**Bau und Emulator nicht gleichzeitig.** Die T3 Box hat 14 GB RAM. Lief der Emulator während des
-Baus an, brach er ab („hanging thread 'QEMU2 main loop'“). Nach dem Bau startete er sauber.
+**Bau und Emulator nicht gleichzeitig.** Die T3 Box hat 15 GB RAM, der Bau braucht davon knapp
+7 GB. Lief der Emulator während des Baus an, brach er ab („hanging thread 'QEMU2 main loop'“).
+Nach dem Bau startete er sauber.
 
 ## Emulator
 

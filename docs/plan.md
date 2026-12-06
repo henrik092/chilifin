@@ -26,6 +26,8 @@ Erledigt und geprüft (2026-12-06):
 - Android-Bauwerkzeuge und TV-Emulator auf der T3 Box, eingerichtet mit
   `tools/android-sdk-einrichten.sh`.
 - Wholphin `v1.1.2` baut auf der T3 Box unverändert und startet im Emulator.
+- Gebaut wird auf der T3 Box gedrosselt (`tools/gradle-gedrosselt.sh`), damit andere Agents nicht
+  ausgebremst werden.
 
 Offen:
 
@@ -96,6 +98,10 @@ Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
 
 Was dafür schon da ist und was fehlt:
 
+- **Aufs Handy bringen:** Für die T3-Code-App gibt es schon einen Weg, der sich übernehmen lässt:
+  Die T3 Box stellt die APK auf einer Seite bereit, die nur im Tailnet erreichbar ist, und das
+  Handy installiert von dort (Homelab-Repo, `services/t3-box/README.md` →
+  „Android-Nightly-Build“).
 - **Unterwegs:** Henriks Handy ist im Tailnet, `titan` leitet ins Heimnetz weiter (seit 2026-11-07).
   Damit sollte dieselbe Serveradresse unterwegs gehen, **für Jellyfin ungeprüft**. Wholphin kennt
   nur eine Bitraten-Grenze für alle Netze.
@@ -153,5 +159,5 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 | GitHub-Token mit `read:packages`, nur falls der Bau der Zusatzbausteine aus den Quellen scheitert | Schritt 1.7 |
 | Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen | für Arbeit am PC |
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
-| Handy einmal per ADB koppeln (Kopplungscode vom Handy) | Phase 2 |
+| App aufs Handy holen: über eine Download-Seite im Tailnet, wie bei „T3 Code Dev“. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
 | Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |
