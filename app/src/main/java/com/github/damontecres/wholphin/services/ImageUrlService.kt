@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import com.github.damontecres.wholphin.data.model.BaseItem
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.trickplayApi
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -264,6 +265,17 @@ class ImageUrlService
         }
 
         fun getUserImageUrl(userId: UUID) = api.imageApi.getUserImageUrl(userId)
+
+        /** ChiliFin: URL of one trickplay sheet, the same URL playback prefetches */
+        fun getTrickplaySheetUrl(
+            itemId: UUID,
+            width: Int,
+            sheetIndex: Int,
+            mediaSourceId: UUID?,
+        ): String? {
+            if (api.baseUrl.isNullOrBlank()) return null
+            return api.trickplayApi.getTrickplayTileImageUrl(itemId, width, sheetIndex, mediaSourceId)
+        }
 
         /**
          * Just a convenient way to get the image URL and remember it
