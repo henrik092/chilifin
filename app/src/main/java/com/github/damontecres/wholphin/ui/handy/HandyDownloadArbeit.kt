@@ -23,11 +23,14 @@ import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -250,6 +253,11 @@ class HandyDownloadWorker
                     downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.KEIN_PLATZ)) }
                     return true
                 }
+                if (!currentCoroutineContext().isActive) {
+                    // The cancelled call ends with an IOException: this is a stop, not a network error.
+                    withContext(NonCancellable) { unterbrochen(id) }
+                    throw CancellationException("stopped").apply { initCause(ex) }
+                }
                 if (ex is IOException || ex is ApiClientException) {
                     val nachher =
                         downloads.aendern(id) {
@@ -304,8 +312,16 @@ class HandyDownloadWorker
                         .apply { if (vorhanden > 0) header("Range", "bytes=$vorhanden-") }
                         .build()
                 val call = client.newCall(anfrage)
-                // A blocking read does not react to cancellation; cancelling the call does.
-                val abbruch = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+                // A blocking read does not react to cancellation; cancelling the call does. The
+                // watcher is a child of this block, so it is cancelled as soon as the work is.
+                val abbruch =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            call.cancel()
+                        }
+                    }
                 try {
                     call.execute().use { antwort ->
                         if (!antwort.isSuccessful) throw HttpFehler(antwort.code)
@@ -358,7 +374,7 @@ class HandyDownloadWorker
                         gesamt
                     }
                 } finally {
-                    abbruch.dispose()
+                    abbruch.cancel()
                 }
             }
 
