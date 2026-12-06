@@ -2,6 +2,79 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Download for offline on the phone (step 2.7)
+
+Henrik set: per download "Original" (file as on the server) or "Smaller" (server transcode,
+about 4 Mbit/s, at most 1080p); storage in the app's external files folder, no upper limit, a
+warning when space runs short. Decisions of the agent in step 2.7, reversible:
+
+- **"Smaller" is a progressive MPEG-TS transcode** (`/Videos/{id}/stream.ts`, `static=false`,
+  H.264 video 3.8 Mbit/s plus AAC 192 kbit/s, max 1920×1080), written to one file. Reason: Media3
+  can seek in a TS file without an index (binary search over the timestamps), and the server
+  delivers it in one request. Checked with the test account: a 4.1-minute episode came out as
+  128 MB, 1280×720 H.264 + AAC 2.0 at 4.1 Mbit/s, in under 20 s. Rejected: fragmented MP4 or MKV
+  from the transcoder (no index, not seekable in Media3); Media3's HLS `DownloadManager` (own
+  database and cache format next to the JSON store, much more code); a server-side "sync/convert"
+  job (the server's API has no such endpoint, checked in its OpenAPI on 2026-12-06). The size shown before the choice is bitrate × runtime
+  (plus 4 % TS overhead); if the source has a lower bitrate, its bitrate is used.
+- **"Smaller" cannot resume, "Original" can.** The transcode answers without `Range`; an
+  interrupted "Smaller" download starts over. "Original" (`/Items/{id}/Download`) continues
+  from the `.part` file with a `Range` request (server answers 206).
+- **The transcode uses its own device id** (`<device id>-download`). Reason: Jellyfin ends the
+  transcode jobs of a device when that device starts a new playback; with the same id, watching
+  something online would cut off a running download.
+- **Own JSON store, not Wholphin's Room database** (`filesDir/chillfin/downloads.json`, written
+  atomically via a temp file). Holds title, series, season, episode number, description,
+  runtime, files, subtitles, state and local progress; images are saved next to the video.
+  Reason: no migration in Wholphin's schema, no conflict on Wholphin merges, a few hundred
+  entries at most. Rejected: new Room entities in Wholphin's database (schema version and
+  migrations in Wholphin files).
+- **Wi-Fi only by default**, switchable in the phone settings ("Download over mobile data").
+  WorkManager waits for an unmetered network; the Downloads page says "Waits for Wi-Fi".
+  Reason: an episode as "Original" is often 1–4 GB; on mobile data that is expensive and easy to
+  trigger by mistake. Rejected: ask every time (annoying), always allowed.
+- **Downloads run as WorkManager foreground work**, one after the other, with a progress
+  notification (channel "Downloads", low importance). Network errors retry up to three times
+  with exponential back-off, then the entry shows "Failed" with "Try again". Limits accepted:
+  Android 12+ refuses a foreground start from the background (the work then runs without
+  notification); Android 15 limits `dataSync` foreground services to 6 hours per day.
+  Notification permission is asked on Android 13+ when the first download starts; without it the
+  download still runs.
+- **Subtitles:** external subtitles are downloaded as files for both choices. For "Smaller" also
+  embedded text subtitles (SRT, ASS/SSA, WebVTT…) are extracted by the server as separate files,
+  because the TS transcode does not carry them. Image subtitles (PGS, VobSub) are only in the
+  "Original" file; for "Smaller" the dialog says so. Rejected: burning in one subtitle (fixes the
+  choice at download time and needs a full video re-encode).
+- **The offline player is separate from Wholphin's `PlaybackViewModel`** (Media3 from Wholphin's
+  `PlayerFactory`, same decoders), with the phone player's look (shared `SpielerFlaeche`). Audio
+  and subtitle choice via Media3 track selection; sideloaded subtitle files. Reason: Wholphin's
+  ViewModel needs the server for every step (playback info, reporting). **No live session
+  reporting while playing a local file**, only the position afterwards; Henrik's "now playing"
+  on the server does not show offline playback.
+- **A downloaded item is always played from the local file**, also when online. Reason: no
+  traffic, no transcode, same behavior everywhere. The start position is the newer one of local
+  and server position (`startPosition`).
+- **Progress sync: last write wins by timestamp, a newer server position is never overwritten.**
+  Each local change stores position, watched flag and time, and marks it as "to send". The sync
+  (WorkManager, needs a network) reads the server's `lastPlayedDate` first: if it is newer than
+  the local change, the server state is taken over locally; otherwise the local state is sent
+  (`updateItemUserData` with position and `lastPlayedDate`, or `markPlayed` at ≥ 90 %).
+  Positions under 5 % count as 0. Risk: the rule compares the phone's clock with the server's; a
+  phone clock running several minutes wrong can decide wrongly. Rejected: always send (would
+  overwrite progress made on the TV in the meantime), always keep the server (offline progress
+  would be lost).
+- **App start without server:** if the server is not reachable at start and there are finished
+  downloads, the phone shows the Downloads page with "Connect" instead of Wholphin's server list.
+  Before sign-in there is a "Downloads (offline)" button. Reason: Wholphin's start sends an
+  offline app to the server list, which would hide the downloads. Implemented in the phone UI
+  only; Wholphin's start logic is unchanged.
+- **One Wholphin file changed: `AndroidManifest.xml`** (marked `chillfin:`): permissions
+  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`, and WorkManager's
+  `SystemForegroundService` with `foregroundServiceType="dataSync"`. Android 14+ requires the type
+  for a foreground service. The TV never starts this service.
+- **Season download** is a button above the episode list; it queues all episodes of the season
+  that are not virtual and not downloaded yet, with one choice (Original/Smaller) for all.
+
 ## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
 
 Decisions of the agent in steps 2.4 and 2.5, reversible:
