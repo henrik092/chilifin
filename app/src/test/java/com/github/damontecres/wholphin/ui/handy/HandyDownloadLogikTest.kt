@@ -252,6 +252,18 @@ class HandyDownloadLogikTest {
     }
 
     @Test
+    fun kleinerLohntSichNurBeiEchterErsparnis() {
+        // HEVC 1080p episode: 252 MB original, about 129 MB converted
+        assertTrue(kleinerLohntSich(252_000_000, 129_000_000))
+        // DVD episode at 1.4 Mbit/s: the server only repacks it, about as big
+        assertFalse(kleinerLohntSich(209_000_000, 217_000_000))
+        assertFalse(kleinerLohntSich(200_000_000, 190_000_000))
+        // unknown sizes: offer it normally
+        assertTrue(kleinerLohntSich(null, 100))
+        assertTrue(kleinerLohntSich(100, null))
+    }
+
+    @Test
     fun sdkZeitWieDasSdkSieSendet() {
         // The SDK writes a DateTime as local time of the given zone with offset; the instant must
         // be exactly the epoch milliseconds stored on the phone, also outside UTC.

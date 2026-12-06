@@ -233,7 +233,21 @@ class HandyOfflineSpielerViewModel
                     }
                 }
             }
-            return OfflineSpuren(ton, tonGewaehlt, untertitel, utGewaehlt)
+            return OfflineSpuren(eindeutig(ton), tonGewaehlt, eindeutig(untertitel), utGewaehlt)
+        }
+
+        /** Two tracks with the same name (e.g. two "German" subtitles) get their number added. */
+        private fun eindeutig(spuren: List<SimpleMediaStream>): List<SimpleMediaStream> {
+            val doppelt = spuren.groupingBy { it.displayTitle }.eachCount().filterValues { it > 1 }.keys
+            if (doppelt.isEmpty()) return spuren
+            return spuren.mapIndexed { i, spur ->
+                if (spur.displayTitle in doppelt) {
+                    val nr = resources?.getString(R.string.handy_track_number, i + 1) ?: "#${i + 1}"
+                    spur.copy(displayTitle = "${spur.displayTitle} · $nr")
+                } else {
+                    spur
+                }
+            }
         }
 
         /** "German · AC3 5.1" from the track's format; the label (e.g. "Signs & Songs") as second line. */

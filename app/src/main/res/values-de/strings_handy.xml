@@ -154,7 +154,8 @@
     <string name="handy_download_original">Original</string>
     <string name="handy_download_original_hint">Die Datei wie auf dem Server, mit allen Tonspuren und Untertiteln</string>
     <string name="handy_download_smaller">Kleiner</string>
-    <string name="handy_download_smaller_hint">Vom Server umgewandelt: etwa 4 Mbit/s, höchstens 1080p, eine Tonspur</string>
+    <string name="handy_download_smaller_hint">Vom Server umgewandelt: etwa 4\u00a0Mbit/\u2060s, höchstens 1080p, eine Tonspur</string>
+    <string name="handy_download_smaller_no_gain">Die Datei liegt schon unter 4\u00a0Mbit/\u2060s und wird kaum kleiner</string>
     <string name="handy_download_size_about">etwa %1$s</string>
     <string name="handy_download_size_unknown">Größe unbekannt</string>
     <string name="handy_download_not_allowed">Für diesen Benutzer auf dem Server nicht erlaubt</string>
@@ -167,6 +168,7 @@
     <string name="handy_download_details_error">Dateiinfos konnten nicht geladen werden</string>
     <string name="handy_download_queued">In der Warteschlange</string>
     <string name="handy_download_waiting_wifi">Wartet auf WLAN</string>
+    <string name="handy_download_waiting_network">Wartet auf ein Netz</string>
     <string name="handy_download_progress">%1$s von %2$s</string>
     <string name="handy_download_progress_unknown">%1$s geladen</string>
     <string name="handy_download_done">Heruntergeladen</string>

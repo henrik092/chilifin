@@ -169,6 +169,15 @@ fun groesseKleiner(
     return (bitrate * TS_AUFSCHLAG * laufzeitMs / 1000.0 / 8.0).toLong()
 }
 
+/**
+ * true if "smaller" saves space worth mentioning (at least 10 %). A source already below the target
+ * bitrate is only repacked by the server and stays about as big; unknown sizes count as worth it.
+ */
+fun kleinerLohntSich(
+    originalBytes: Long?,
+    kleinerBytes: Long?,
+): Boolean = originalBytes == null || kleinerBytes == null || kleinerBytes < originalBytes * 0.9
+
 /** Space that must stay free besides the download (the phone needs room for itself). */
 const val PLATZ_RESERVE = 500L * 1024 * 1024
 

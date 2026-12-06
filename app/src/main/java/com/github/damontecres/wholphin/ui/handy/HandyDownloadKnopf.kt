@@ -104,8 +104,16 @@ class HandyDownloadsViewModel
             viewModelScope.launchIO { _platz.value = downloads.belegtBytes() to downloads.freiBytes() }
         }
 
-        /** true if queued downloads wait because only mobile data is there and it is not allowed. */
-        fun wartetAufWlan(): Boolean = !mobilErlaubt.value && aktuellesNetz(context) == HandyNetz.MOBIL && netzVorhanden(context)
+        /**
+         * Why queued downloads cannot run right now, as a string resource, or null if they can: no
+         * Wi-Fi while mobile data is not allowed (also in airplane mode), or no network at all.
+         */
+        fun warteGrund(): Int? =
+            when {
+                !mobilErlaubt.value && aktuellesNetz(context) == HandyNetz.MOBIL -> R.string.handy_download_waiting_wifi
+                !netzVorhanden(context) -> R.string.handy_download_waiting_network
+                else -> null
+            }
 
         fun loeschen(itemId: UUID) {
             viewModelScope.launchIO { downloads.loeschen(itemId) }
@@ -310,7 +318,11 @@ fun HandyDownloadKnopf(
         }
     Box(modifier) {
         IconButton(onClick = { if (eintrag == null) waehlen = true else menue = true }) {
-            DownloadZustandSymbol(eintrag, stringResource(R.string.handy_download_state, zustandText))
+            DownloadZustandSymbol(
+                eintrag,
+                // "Download" alone for a title not downloaded yet, otherwise "Download: Queued" etc.
+                if (eintrag == null) zustandText else stringResource(R.string.handy_download_state, zustandText),
+            )
         }
         DropdownMenu(expanded = menue, onDismissRequest = { menue = false }) {
             if (eintrag?.zustand == DownloadZustand.FEHLER) {
@@ -516,7 +528,14 @@ fun HandyDownloadDialog(
                         )
                         ArtZeile(
                             titel = stringResource(R.string.handy_download_smaller),
-                            hinweis = stringResource(R.string.handy_download_smaller_hint),
+                            hinweis =
+                                stringResource(
+                                    if (kleinerLohntSich(w.original, w.kleiner)) {
+                                        R.string.handy_download_smaller_hint
+                                    } else {
+                                        R.string.handy_download_smaller_no_gain
+                                    },
+                                ),
                             groesse = w.kleiner?.let { groesseText(context, it) },
                             ungefaehr = true,
                             gewaehlt = gewaehlt == DownloadArt.KLEINER,

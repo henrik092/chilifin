@@ -154,7 +154,8 @@
     <string name="handy_download_original">Original</string>
     <string name="handy_download_original_hint">The file as on the server, with all audio tracks and subtitles</string>
     <string name="handy_download_smaller">Smaller</string>
-    <string name="handy_download_smaller_hint">Converted by the server: about 4 Mbit/s, at most 1080p, one audio track</string>
+    <string name="handy_download_smaller_hint">Converted by the server: about 4\u00a0Mbit/\u2060s, at most 1080p, one audio track</string>
+    <string name="handy_download_smaller_no_gain">This file is already below 4\u00a0Mbit/\u2060s, so it hardly gets smaller</string>
     <string name="handy_download_size_about">about %1$s</string>
     <string name="handy_download_size_unknown">size unknown</string>
     <string name="handy_download_not_allowed">Not allowed for this user on the server</string>
@@ -167,6 +168,7 @@
     <string name="handy_download_details_error">Couldn\'t load the file details</string>
     <string name="handy_download_queued">Queued</string>
     <string name="handy_download_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="handy_download_waiting_network">Waiting for a network</string>
     <string name="handy_download_progress">%1$s of %2$s</string>
     <string name="handy_download_progress_unknown">%1$s loaded</string>
     <string name="handy_download_done">Downloaded</string>

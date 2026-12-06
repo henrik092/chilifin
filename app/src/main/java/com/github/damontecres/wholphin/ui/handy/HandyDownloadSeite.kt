@@ -5,6 +5,9 @@ package com.github.damontecres.wholphin.ui.handy
 // delete, total space used) and the offline area that the app shows when the server cannot be
 // reached at start. Everything here comes from the phone's own files, no server needed.
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +41,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,9 +61,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
+import timber.log.Timber
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -81,13 +93,43 @@ fun HandyDownloadsSeite(
     // Count the space again when a download finishes or is deleted, and on every return.
     val fertige = alle.values.count { it.zustand == DownloadZustand.FERTIG }
     LaunchedEffect(alle.size, fertige) { viewModel.platzZaehlen() }
-    var wlanPruefung by remember { mutableStateOf(0) }
+    var netzPruefung by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
         viewModel.platzZaehlen()
-        wlanPruefung++
+        netzPruefung++
         onPauseOrDispose { }
     }
-    val wartetAufWlan = remember(wlanPruefung, mobil, alle.size) { viewModel.wartetAufWlan() }
+    // Check again when the network changes while the page is open (e.g. airplane mode).
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val rueckruf =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    netzPruefung++
+                }
+
+                override fun onLost(network: Network) {
+                    netzPruefung++
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: NetworkCapabilities,
+                ) {
+                    netzPruefung++
+                }
+            }
+        val angemeldet =
+            try {
+                cm?.registerDefaultNetworkCallback(rueckruf)
+                cm != null
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: network changes not observed")
+                false
+            }
+        onDispose { if (angemeldet) cm?.unregisterNetworkCallback(rueckruf) }
+    }
+    val warteGrund = remember(netzPruefung, mobil, alle.size) { viewModel.warteGrund() }
     var zuLoeschen by remember { mutableStateOf<HandyDownload?>(null) }
     val (serien, filme) = remember(alle) { fuerListe(alle.values) }
 
@@ -135,7 +177,7 @@ fun HandyDownloadsSeite(
                     item(key = "serie-${erste.serienId}") { SerienKopfZeile(erste, viewModel) }
                     folgen.forEach { d ->
                         item(key = "dl-${d.itemId}") {
-                            DownloadZeile(d, viewModel, wartetAufWlan, onAbspielen, onLoeschen = { zuLoeschen = it })
+                            DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                         }
                     }
                 }
@@ -144,7 +186,7 @@ fun HandyDownloadsSeite(
                 item(key = "filme") { DownloadAbschnitt(stringResource(R.string.handy_downloads_movies)) }
                 filme.forEach { d ->
                     item(key = "dl-${d.itemId}") {
-                        DownloadZeile(d, viewModel, wartetAufWlan, onAbspielen, onLoeschen = { zuLoeschen = it })
+                        DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                     }
                 }
             }
@@ -202,7 +244,7 @@ private fun SerienKopfZeile(
 private fun DownloadZeile(
     d: HandyDownload,
     viewModel: HandyDownloadsViewModel,
-    wartetAufWlan: Boolean,
+    warteGrund: Int?,
     onAbspielen: (UUID) -> Unit,
     onLoeschen: (HandyDownload) -> Unit,
 ) {
@@ -249,7 +291,7 @@ private fun DownloadZeile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ZustandZeile(d, wartetAufWlan)
+                ZustandZeile(d, warteGrund)
                 if (d.zustand == DownloadZustand.LAEUFT) {
                     val anteil = d.anteil()
                     if (anteil != null) {
@@ -289,7 +331,7 @@ private fun DownloadZeile(
 @Composable
 private fun ZustandZeile(
     d: HandyDownload,
-    wartetAufWlan: Boolean,
+    warteGrund: Int?,
 ) {
     val context = LocalContext.current
     val artText =
@@ -342,18 +384,19 @@ private fun ZustandZeile(
         }
 
         DownloadZustand.WARTET -> {
-            Text(
-                "$artText · " +
-                    stringResource(
-                        if (wartetAufWlan) {
-                            R.string.handy_download_waiting_wifi
-                        } else {
-                            R.string.handy_download_queued
-                        },
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = farbe,
-            )
+            // An interrupted original keeps its part and continues from there; show how far it got.
+            val gesamt = d.gesamtBytes
+            val teile =
+                listOfNotNull(
+                    artText,
+                    stringResource(warteGrund ?: R.string.handy_download_queued),
+                    if (d.geladenBytes > 0 && gesamt != null) {
+                        stringResource(R.string.handy_download_progress, groesseText(context, d.geladenBytes), groesseText(context, gesamt))
+                    } else {
+                        null
+                    },
+                )
+            Text(teile.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = farbe)
         }
 
         DownloadZustand.FEHLER -> {
@@ -376,7 +419,11 @@ fun HandyOfflineBereich(
     if (id != null) {
         val ziel = remember(id) { HandyZiel.OfflineAbspielen(UUID.fromString(id), null, null, 0) }
         BackHandler { spielt = null }
-        HandyOfflineSpieler(ziel, onSchliessen = { spielt = null })
+        // Outside the page navigation there is no ViewModel store per page; without its own, the
+        // activity's store would hand the next title the old player and never release it.
+        EigenerViewModelSpeicher(id) {
+            HandyOfflineSpieler(ziel, onSchliessen = { spielt = null })
+        }
     } else {
         HandyDownloadsSeite(
             onAbspielen = { spielt = it.toString() },
@@ -392,4 +439,32 @@ fun HandyOfflineBereich(
             },
         )
     }
+}
+
+/**
+ * Gives [inhalt] its own ViewModel store that lives as long as [schluessel] stays the same and is
+ * cleared when it leaves the composition (so ViewModels there get onCleared). Hilt ViewModels are
+ * created with the factory and extras of the surrounding owner (the activity).
+ */
+@Composable
+private fun EigenerViewModelSpeicher(
+    schluessel: Any,
+    inhalt: @Composable () -> Unit,
+) {
+    val aussen = checkNotNull(LocalViewModelStoreOwner.current)
+    val besitzer = remember(schluessel) { EigenerBesitzer(aussen) }
+    DisposableEffect(besitzer) { onDispose { besitzer.viewModelStore.clear() } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides besitzer) { inhalt() }
+}
+
+private class EigenerBesitzer(
+    aussen: ViewModelStoreOwner,
+) : ViewModelStoreOwner,
+    HasDefaultViewModelProviderFactory {
+    private val fabrik = aussen as? HasDefaultViewModelProviderFactory
+    override val viewModelStore = ViewModelStore()
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+        get() = fabrik?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = fabrik?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }
