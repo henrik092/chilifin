@@ -72,7 +72,7 @@ Gradle aborts with "licences have not been accepted".
   directly (`DirectPlay`, in the log "Loaded FfmpegAudioRenderer"). The MPV player (Settings →
   Advanced Settings → Playback Backend) plays an episode, `libmpv` is loaded. The AV1 decoder is
   built in, but not tried out (not on the stick either, see below).
-- **Launch from outside:** `app.chilifin.PLAYBACK` with `itemId` starts playback (this is how the
+- **Launch from outside:** `app.chillfin.PLAYBACK` with `itemId` starts playback (this is how the
   tests above ran).
 - **Permissions:** the APK no longer requests `REQUEST_INSTALL_PACKAGES` (checked with `aapt2`).
 - **Update:** the newer release version (1973) could be installed over the older one (1972).
