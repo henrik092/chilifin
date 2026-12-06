@@ -195,6 +195,21 @@ loop'"). After the build it started cleanly.
 
 ## Emulator
 
+**Where emulators run (since 2026-12-06, Henrik's approval).** On 2026-12-06 at 18:55 two
+emulators plus a Gradle build filled the T3 Box's 14 GB RAM and all swap (load about 70, T3
+partly unreachable). Since then:
+
+1. First call T3's `device_list`. If the host `rik-pc` (main PC, 62 GB RAM) is ready, start the
+   emulators there with `device_open` (hostId `rik-pc`); it has `chillfin-handy` and
+   `chillfin-tv` with 4 GB each.
+2. `adb` in the T3 Box's shell does not see the devices on the main PC. Install, input and
+   screenshots go through the command that `device_open` returns.
+3. If the main PC is off or not ready: emulators on the T3 Box, but **at most one at a time and
+   never in parallel with a Gradle build**.
+4. Gradle builds always run on the T3 Box, at most one at a time (`tools/gradle-gedrosselt.sh`).
+
+The commands below are for the local case on the T3 Box.
+
 ```bash
 export ANDROID_HOME=~/Android/Sdk
 "$ANDROID_HOME/emulator/emulator" -avd chillfin-tv -port 5584 -no-window -no-audio \
@@ -240,10 +255,12 @@ test builds only while the stick is in standby or with Henrik's approval.
   `adb shell cmd package compile -m speed -f app.chilifin`
 - Start via ADB: `am start -n app.chilifin/com.github.damontecres.wholphin.MainActivity`. The
   package ID is new, the class name stays Wholphin's.
-- **State on the stick (2026-12-06):** ChiliFin `1.1.2-0-gf1a6fa57` (1975) is installed.
-  Henrik's account and the test account are signed in, Henrik's is active. Everything that plays
-  runs under the test account: switch in ChiliFin first (side bar at the very top → choose
-  account), check on the server which account is active, switch back afterwards.
+- **State on the stick (2026-12-06):** the old build `app.chillfin` `1.1.2-0-gc0449798` (1989)
+  with Henrik's account and the test account (Henrik's active), and the renamed `app.chilifin`
+  release `1.1.2-0-g71fbe738` (2028) with the test account only. Everything that plays runs
+  under the test account: in `app.chillfin` switch first (side bar at the very top → choose
+  account), check on the server which account is active, switch back afterwards. The move to
+  `app.chilifin` only is open (`plan.md` → "Rename to ChiliFin").
 - For the comparison set the same backdrop style in ChiliFin as in Wholphin ("Image only", set
   that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
   frames, measured 2026-11-29).
@@ -334,3 +351,63 @@ uninstall it and sign in again.
 - Wholphin's build file only signs release versions in its own CI (environment variables
   `CI` and `KEY_ALIAS`). For ChiliFin there is the signing configuration `chilifin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.
+
+## PC application (steps 3.1 to 3.3)
+
+`desktop/` is a separate Gradle build (own `settings.gradle.kts` and wrapper), not part of the
+Android build. It includes the Kotlin Multiplatform module `shared/` (Jellyfin logic) and builds
+the PC application on top of it: Compose Desktop for the UI, mpv for playback, Compose draws the
+video frame and the controls on top. What came out of it: `plan.md` → "Step 3.1, as it went"
+and "Steps 3.2 and 3.3, as they went". The Android SDK is not needed for it: without
+`ANDROID_HOME` the android target of `shared/` is left out.
+
+Requirements on Linux (T3 Box since 2026-12-06):
+
+- libmpv: `sudo apt-get install --no-install-recommends libmpv2` (installed on the T3 Box,
+  together with `liblua5.2-0`, `libmujs3`, `libsixel1`, `libxpresent1`). `libmpv-dev` is not
+  needed; the binding loads `libmpv.so.2` directly.
+- A full Java 21 for running (with AWT windows). The T3 Box only has Ubuntu's "headless" Java,
+  therefore a Temurin 21 JRE lies in `~/.local/share/chillfin/jdk-21.0.13.1+2-jre`
+  (from api.adoptium.net, SHA-256 compared). Building works with the system JDK.
+
+```bash
+cd desktop
+../tools/gradle-gedrosselt.sh test         # unit tests of shared/ and desktop/ (JVM)
+../tools/gradle-gedrosselt.sh :shared:jvmTest   # only shared/
+../tools/gradle-gedrosselt.sh stage        # build/stage: all jars + chilifin-desktop.sh
+../tools/gradle-gedrosselt.sh windowsZip   # build/distributions/chilifin-desktop-windows-x64.zip
+
+export CHILIFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # only on the T3 Box
+build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] \
+    [--lang=en|de] [--size=<w>x<h>] [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
+```
+
+- Without arguments the app opens the sign-in page or, with a stored sign-in, the home page.
+  `--help` lists the flags.
+- `--renderer=auto` (default): OpenGL in a hidden GLFW window, the software renderer when OpenGL
+  is missing or itself runs on the CPU (llvmpipe and similar). `egl` is an OpenGL context without
+  any window (Linux with Mesa only), for measuring.
+- `--mute` or `CHILIFIN_MUTE=1`: no audio output (`ao=null`). **Always on the T3 Box.**
+- `--stats` shows renderer, hardware decoder, video size and play method in the player.
+- `--play` plays a file or URL without a server (no progress reports), e.g. a generated test
+  video.
+- Files: `settings.json` and `session.json` (the token, owner-only) in `~/.config/chilifin`,
+  on Windows `%APPDATA%\chilifin`; `CHILIFIN_CONFIG_DIR` overrides the folder (use a scratch
+  folder for tests). Image cache: `~/.cache/chilifin/images`, on Windows
+  `%LOCALAPPDATA%\chilifin\cache`, at most 300 MB.
+- The start script sets `-Xmx768m`; `CHILIFIN_JAVA_OPTS` adds JVM options.
+- Keys in the player: Space or K play/pause, ←/→ ±10 s, ↑/↓ volume, M mute, F or double-click
+  fullscreen, Esc leaves fullscreen and then the player, S skip intro, N next episode.
+- Measuring without a window (frames per second and CPU of the whole process):
+  `java -cp 'build/stage/lib/*' app.chilifin.desktop.BenchKt <file> <sw|gl|egl> 1920x1080 10 [hwdec]`.
+- **On the T3 Box** the app only runs in an own agent display (`agent-desktop` MCP server,
+  `agent_launch`), with `--mute`, with the test account `chillfin-test` and a scratch
+  `CHILIFIN_CONFIG_DIR`. Close the window after each check, never two instances at once (the box
+  has 14 GB RAM). That display has no GPU for windows: Skia draws in software and `auto` picks
+  mpv's software renderer. Measure the GPU path there with `egl`.
+- Test videos are generated, not in the repo, e.g.
+  `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -c:a aac -shortest test.mp4`.
+
+**Windows** (built on Linux, not tried on Windows yet): unpack the zip, add Java 21 and
+`libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chilifin-desktop.bat`.
+Details in `desktop/dist/windows/README.txt`, which is part of the zip.

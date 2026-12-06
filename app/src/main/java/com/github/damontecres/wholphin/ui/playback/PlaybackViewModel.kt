@@ -294,8 +294,10 @@ class PlaybackViewModel
             musicService.stop()
             this.preferences = userPreferencesService.getCurrent()
             val maxBitrate =
-                preferences.appPreferences.playbackPreferences.maxBitrate
-                    .takeIf { it > 0 } ?: AppPreference.DEFAULT_BITRATE
+                // chillfin: limit chosen by the phone UI for the current network (step 2.5), TV unchanged
+                (destination as? Destination.Playback)?.maxBitrate?.takeIf { it > 0 }
+                    ?: preferences.appPreferences.playbackPreferences.maxBitrate
+                        .takeIf { it > 0 } ?: AppPreference.DEFAULT_BITRATE
             _state.update {
                 it.copy(
                     nextUp = null,
@@ -384,7 +386,9 @@ class PlaybackViewModel
 
             val intros =
                 // If not resuming playback & cinema mode is enabled, get potential intros
-                if (positionMs == 0L && preferences.appPreferences.playbackPreferences.cinemaMode) {
+                // chillfin: below 1 s, not 0: a remote start adds a running number of 1 to 999 ms to
+                // the position so every remote start gets its own player page (FernsteuerungEmpfaenger).
+                if (positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
                     api.userLibraryApi
                         .getIntros(
                             itemId = playlistItem.id,

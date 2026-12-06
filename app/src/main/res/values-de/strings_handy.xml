@@ -8,8 +8,6 @@
     <string name="handy_back">Zurück</string>
     <string name="handy_unknown_page">Unbekannte Seite: %1$s</string>
     <string name="handy_cannot_open">Diese Art von Eintrag kann ChiliFin auf dem Handy noch nicht öffnen</string>
-    <string name="handy_play_coming">%1$s: Abspielen kommt im nächsten Schritt</string>
-    <string name="handy_title_fallback">Titel</string>
 
     <!-- Shared -->
     <string name="handy_try_again">Nochmal versuchen</string>
@@ -111,4 +109,118 @@
     <string name="handy_error_movie">Film konnte nicht geladen werden</string>
     <string name="handy_error_show">Serie konnte nicht geladen werden</string>
     <string name="handy_search_no_libraries">Keine Film- oder Serienbibliothek zum Durchsuchen</string>
+
+    <!-- Player (step 2.4) -->
+    <string name="handy_player_error">Dieser Titel konnte nicht abgespielt werden</string>
+    <string name="handy_play_pause">Abspielen oder Pause</string>
+    <string name="handy_seek_back_10">10 Sekunden zurück</string>
+    <string name="handy_seek_forward_10">10 Sekunden vor</string>
+    <string name="handy_audio_track">Tonspur</string>
+    <string name="handy_subtitles">Untertitel</string>
+    <string name="handy_subtitles_off">Aus</string>
+    <string name="handy_fullscreen">Vollbild</string>
+    <string name="handy_fullscreen_exit">Vollbild beenden</string>
+    <string name="handy_next_episode">Nächste Folge</string>
+    <string name="handy_next_episode_in">Startet in %1$d s</string>
+    <string name="handy_play_now">Jetzt abspielen</string>
+    <string name="handy_skip_intro">Intro überspringen</string>
+    <string name="handy_skip_credits">Abspann überspringen</string>
+    <string name="handy_skip_recap">Rückblick überspringen</string>
+    <string name="handy_skip_preview">Vorschau überspringen</string>
+    <string name="handy_skip_commercial">Werbung überspringen</string>
+
+    <!-- Settings (step 2.5) -->
+    <string name="handy_settings">Einstellungen</string>
+    <string name="handy_settings_quality">Wiedergabequalität</string>
+    <string name="handy_quality_hint">Der Player prüft das Netz bei jedem Start der Wiedergabe. Bei niedrigeren Grenzen rechnet der Server das Video kleiner.</string>
+    <string name="handy_quality_wifi">Höchste Qualität im WLAN</string>
+    <string name="handy_quality_mobile">Höchste Qualität über mobile Daten</string>
+    <string name="handy_quality_unlimited">Unbegrenzt (Originaldatei)</string>
+    <string name="handy_network_now">Aktuelles Netz: %1$s</string>
+    <string name="handy_network_wifi">WLAN</string>
+    <string name="handy_network_mobile">mobile Daten</string>
+    <!-- Fernsteuerung (Schritt 2.6) -->
+    <string name="handy_remote_button">Auf dem Fernseher abspielen</string>
+    <string name="handy_remote_title">Abspielen auf</string>
+    <string name="handy_remote_this_phone">Dieses Handy</string>
+    <string name="handy_remote_searching">Suche Geräte …</string>
+    <string name="handy_remote_none">Kein Gerät gefunden. Öffne ChiliFin auf dem Fernseher und melde dich mit demselben Konto an.</string>
+    <string name="handy_remote_error">Geräte konnten nicht geladen werden</string>
+    <string name="handy_remote_refresh">Erneut suchen</string>
+    <string name="handy_remote_starting">„%1$s“ startet auf %2$s</string>
+    <string name="handy_remote_unreachable">%1$s ist nicht erreichbar. Ist ChiliFin dort geöffnet?</string>
+    <string name="handy_remote_on">auf %1$s</string>
+    <string name="handy_remote_nothing_playing">Es läuft nichts</string>
+    <string name="handy_remote_not_reachable">Nicht erreichbar</string>
+    <string name="handy_remote_stop">Stopp</string>
+    <string name="handy_remote_expand">Steuerung zeigen</string>
+    <string name="handy_remote_collapse">Steuerung ausblenden</string>
+    <string name="handy_remote_disconnect">Wieder auf diesem Handy abspielen</string>
+
+    <!-- Downloads (Schritt 2.7) -->
+    <string name="handy_tab_downloads">Downloads</string>
+    <string name="handy_download">Herunterladen</string>
+    <string name="handy_download_title">Für offline herunterladen</string>
+    <string name="handy_download_season_title">Staffel herunterladen</string>
+    <string name="handy_download_season">Staffel herunterladen</string>
+    <plurals name="handy_download_season_count">
+        <item quantity="one">%1$d Folge noch nicht heruntergeladen</item>
+        <item quantity="other">%1$d Folgen noch nicht heruntergeladen</item>
+    </plurals>
+    <string name="handy_download_season_none">Alle Folgen dieser Staffel sind heruntergeladen oder in der Warteschlange.</string>
+    <string name="handy_download_original">Original</string>
+    <string name="handy_download_original_hint">Die Datei wie auf dem Server, mit allen Tonspuren und Untertiteln</string>
+    <string name="handy_download_smaller">Kleiner</string>
+    <string name="handy_download_smaller_hint">Vom Server umgewandelt: etwa 4\u00a0Mbit/\u2060s, höchstens 1080p, eine Tonspur</string>
+    <string name="handy_download_smaller_no_gain">Die Datei liegt schon unter 4\u00a0Mbit/\u2060s und wird kaum kleiner</string>
+    <string name="handy_download_size_about">etwa %1$s</string>
+    <string name="handy_download_size_unknown">Größe unbekannt</string>
+    <string name="handy_download_not_allowed">Für diesen Benutzer auf dem Server nicht erlaubt</string>
+    <string name="handy_download_image_subtitles">Bild-Untertitel (PGS, VobSub) gibt es nur im Original.</string>
+    <string name="handy_download_free">%1$s frei auf diesem Handy</string>
+    <string name="handy_download_space_warning">Zu wenig Platz: etwa %1$s nötig, %2$s frei (dazu 500 MB Reserve).</string>
+    <string name="handy_download_anyway">Trotzdem herunterladen</string>
+    <string name="handy_download_start">Herunterladen</string>
+    <string name="handy_download_wifi_hint">Downloads warten auf WLAN. Mobile Daten lassen sich in den Einstellungen erlauben.</string>
+    <string name="handy_download_details_error">Dateiinfos konnten nicht geladen werden</string>
+    <string name="handy_download_queued">In der Warteschlange</string>
+    <string name="handy_download_waiting_wifi">Wartet auf WLAN</string>
+    <string name="handy_download_waiting_network">Wartet auf ein Netz</string>
+    <string name="handy_download_progress">%1$s von %2$s</string>
+    <string name="handy_download_progress_unknown">%1$s geladen</string>
+    <string name="handy_download_done">Heruntergeladen</string>
+    <string name="handy_download_failed">Download fehlgeschlagen</string>
+    <string name="handy_download_error_space">Zu wenig Speicherplatz</string>
+    <string name="handy_download_error_signed_out">Vom Server abgemeldet</string>
+    <string name="handy_download_error_network">Netzwerkfehler</string>
+    <string name="handy_download_error_http">Serverfehler %1$s</string>
+    <string name="handy_download_error_incomplete">Die Umwandlung auf dem Server endete zu früh</string>
+    <string name="handy_download_error_interrupted">Zu oft unterbrochen, bitte erneut versuchen</string>
+    <string name="handy_download_delete">Download löschen</string>
+    <string name="handy_download_cancel">Download abbrechen</string>
+    <string name="handy_download_delete_title">Download löschen?</string>
+    <string name="handy_download_delete_text">„%1$s“ wird von diesem Handy entfernt.</string>
+    <string name="handy_delete">Löschen</string>
+    <string name="handy_download_state">Download: %1$s</string>
+    <string name="handy_downloads_empty">Noch nichts heruntergeladen. Filme und Folgen haben einen Download-Knopf.</string>
+    <string name="handy_downloads_summary">%1$s belegt · %2$s frei</string>
+    <string name="handy_downloads_series">Serien</string>
+    <string name="handy_downloads_movies">Filme</string>
+    <string name="handy_downloads_offline">Offline · deine Downloads</string>
+    <string name="handy_offline_connect">Verbinden</string>
+    <string name="handy_offline_not_reachable">Server nicht erreichbar</string>
+    <string name="handy_offline_open">Downloads (offline)</string>
+    <string name="handy_offline_player_error">Die heruntergeladene Datei lässt sich nicht abspielen</string>
+    <string name="handy_track_forced">erzwungen</string>
+    <string name="handy_track_number">Spur %1$d</string>
+    <string name="handy_download_channel">Downloads</string>
+    <string name="handy_download_notification_title">Wird heruntergeladen</string>
+    <string name="handy_download_notification_episode">%1$s · S%2$d F%3$d</string>
+    <plurals name="handy_download_more_queued">
+        <item quantity="one">noch %1$d in der Warteschlange</item>
+        <item quantity="other">noch %1$d in der Warteschlange</item>
+    </plurals>
+    <string name="handy_settings_downloads">Downloads</string>
+    <string name="handy_download_mobile">Über mobile Daten herunterladen</string>
+    <string name="handy_download_mobile_hint">Aus: Downloads warten auf WLAN.</string>
 </resources>

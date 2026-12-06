@@ -1,0 +1,721 @@
+package com.github.damontecres.wholphin.ui.handy
+
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Download for offline (step 2.7): the background work. HandyDownloadWorker loads the queued
+// downloads one after another (WorkManager foreground work with a progress notification, so it
+// keeps running when the app is left); HandySyncWorker sends progress watched offline to the
+// server once it is reachable. URLs and item data come from the Jellyfin SDK; only the raw bytes
+// of the video, the subtitles and the images are fetched with the app's OkHttp client.
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.playStateApi
+import org.jellyfin.sdk.api.client.extensions.subtitleApi
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import org.jellyfin.sdk.api.client.extensions.videosApi
+import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
+import org.jellyfin.sdk.model.ClientInfo
+import org.jellyfin.sdk.model.DeviceInfo
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.UpdateUserItemDataDto
+import timber.log.Timber
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** Error keys stored in [HandyDownload.fehler]; the UI turns them into text. */
+object DownloadFehler {
+    const val KEIN_PLATZ = "no_space"
+    const val ABGEMELDET = "signed_out"
+    const val NICHT_ERLAUBT = "not_allowed"
+    const val NETZ = "network"
+    const val HTTP = "http_"
+    const val UNBEKANNT = "unknown"
+
+    /** The server's conversion ended before the end of the title ("smaller"). */
+    const val UNVOLLSTAENDIG = "incomplete"
+
+    /** A "smaller" download was stopped too often ([MAX_ABBRUECHE_KLEINER]). */
+    const val ABGEBROCHEN = "interrupted"
+}
+
+/** The download was deleted while it was running. */
+private class Entfernt : Exception()
+
+/** The converted file is shorter than the title: counts like a network error (try again). */
+private class Unvollstaendig(
+    text: String,
+) : IOException(text)
+
+/** The part file does not fit the server's file any more: load from the start. */
+private class NeuStarten(
+    text: String,
+) : Exception(text)
+
+private class HttpFehler(
+    val code: Int,
+) : IOException("HTTP $code")
+
+@HiltWorker
+class HandyDownloadWorker
+    @AssistedInject
+    constructor(
+        @Assisted private val context: Context,
+        @Assisted params: WorkerParameters,
+        private val downloads: HandyDownloads,
+        @StandardOkHttpClient okHttpClient: OkHttpClient,
+        private val clientInfo: ClientInfo,
+        private val deviceInfo: DeviceInfo,
+    ) : CoroutineWorker(context, params) {
+        // Converting on the server can take a moment before the first bytes arrive.
+        private val client =
+            okHttpClient
+                .newBuilder()
+                .readTimeout(90, TimeUnit.SECONDS)
+                .build()
+
+        private var letzteMeldung = 0L
+
+        override suspend fun doWork(): Result =
+            // A replaced worker may still be putting its download back into the queue; wait for it.
+            downloads.arbeitsSperre.withLock {
+                kanalAnlegen(context)
+                vordergrund(null)
+                downloads.laufendeZuruecksetzen()
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val naechster = downloads.naechster() ?: break
+                    if (!einen(naechster)) {
+                        // Network error: WorkManager tries again later (with backoff)
+                        return@withLock Result.retry()
+                    }
+                }
+                Result.success()
+            }
+
+        /** Starts the foreground service with the notification. May be refused in the background. */
+        private suspend fun vordergrund(d: HandyDownload?) {
+            try {
+                setForeground(foregroundInfo(d))
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                // Android 12+ refuses a foreground service started from the background. The work
+                // still runs (WorkManager's normal time limit); a stopped original resumes later.
+                Timber.w(ex, "chillfin: download notification not shown")
+            }
+        }
+
+        private fun foregroundInfo(d: HandyDownload?): ForegroundInfo {
+            val anteil = d?.anteil()
+            val rest = downloads.alle.value.values.count { it.zustand == DownloadZustand.WARTET }
+            val builder =
+                NotificationCompat
+                    .Builder(context, KANAL)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle(d?.let { anzeigeTitel(it) } ?: context.getString(R.string.handy_download_notification_title))
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setSilent(true)
+                    .setProgress(100, ((anteil ?: 0f) * 100).toInt(), anteil == null)
+                    .setContentIntent(appOeffnen(context))
+            if (rest > 0) builder.setContentText(context.resources.getQuantityString(R.plurals.handy_download_more_queued, rest, rest))
+            val notification = builder.build()
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ForegroundInfo(MELDUNG_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                ForegroundInfo(MELDUNG_ID, notification)
+            }
+        }
+
+        private fun anzeigeTitel(d: HandyDownload): String =
+            if (d.serienName != null && d.staffelNummer != null && d.folgenNummer != null) {
+                context.getString(R.string.handy_download_notification_episode, d.serienName, d.staffelNummer, d.folgenNummer)
+            } else {
+                d.titel
+            }
+
+        /**
+         * Loads one download completely. Returns false on a network error (the worker then retries
+         * later); true otherwise, also when this download failed for good or was deleted.
+         */
+        private suspend fun einen(start: HandyDownload): Boolean {
+            val id = start.itemId
+            var d = downloads.aendern(id) { it.mit(DownloadEreignis.Gestartet) } ?: return true
+            vordergrund(d)
+            try {
+                val (api, token) =
+                    withContext(Dispatchers.IO) { downloads.apiFuer(d.serverId, d.userId) }
+                        ?: throw ZustandFehler(DownloadFehler.ABGEMELDET)
+                val item = api.userLibraryApi.getItem(itemId = id, userId = d.userId).content
+                val quelle =
+                    item.mediaSources?.firstOrNull { it.id == d.mediaSourceId } ?: item.mediaSources?.firstOrNull()
+                if (d.art == DownloadArt.ORIGINAL && item.canDownload == false) throw ZustandFehler(DownloadFehler.NICHT_ERLAUBT)
+                val auth =
+                    AuthorizationHeaderBuilder.buildHeader(
+                        clientName = clientInfo.name,
+                        clientVersion = clientInfo.version,
+                        deviceId = deviceInfo.id,
+                        deviceName = deviceInfo.name,
+                        accessToken = token,
+                    )
+                downloads.ordner(id).mkdirs()
+                platzPruefen()
+
+                // Images first, so the Downloads tab shows them while the video is loading.
+                if (d.bild == null) {
+                    d = bilderLaden(api, auth, item, d)
+                }
+                // Subtitles (small) before the video
+                val untertitel = quelle?.let { untertitelLaden(api, auth, item, it, d) } ?: emptyList()
+                d = downloads.aendern(id) { it.copy(untertitel = untertitel) } ?: throw Entfernt()
+
+                val name =
+                    if (d.art == DownloadArt.ORIGINAL) "video." + dateiEndung(quelle?.container) else "video.$KLEINER_CONTAINER"
+                val sitzung = UUID.randomUUID().toString().replace("-", "")
+                val url =
+                    if (d.art == DownloadArt.ORIGINAL) {
+                        api.libraryApi.getDownloadUrl(id)
+                    } else {
+                        Timber.i("chillfin: download %s: converting, play session %s", id, sitzung)
+                        api.videosApi.getVideoStreamByContainerUrl(
+                            itemId = id,
+                            container = KLEINER_CONTAINER,
+                            static = false,
+                            mediaSourceId = quelle?.id ?: d.mediaSourceId,
+                            // Own device id for the conversion, so starting playback on this phone
+                            // (same device) does not end the server's conversion job of the download.
+                            deviceId = deviceInfo.id + "-download",
+                            playSessionId = sitzung,
+                            videoCodec = "h264",
+                            audioCodec = "aac",
+                            videoBitRate = KLEINER_VIDEO_BITRATE,
+                            audioBitRate = KLEINER_AUDIO_BITRATE,
+                            audioChannels = 2,
+                            maxWidth = KLEINER_MAX_BREITE,
+                            maxHeight = KLEINER_MAX_HOEHE,
+                            audioStreamIndex = d.tonSpur,
+                        )
+                    }
+                val teil = downloads.datei(id, "$name.part")
+                val gesamt =
+                    try {
+                        videoLaden(url, auth, teil, d)
+                    } catch (ex: NeuStarten) {
+                        Timber.w("chillfin: download %s: %s, loading from the start", id, ex.message)
+                        withContext(Dispatchers.IO) { teil.delete() }
+                        videoLaden(url, auth, teil, d.copy(gesamtBytes = null, stand = null))
+                    }
+                if (d.art == DownloadArt.KLEINER) {
+                    // The server ends the converted stream normally also when its conversion
+                    // stopped early; only the file's own duration shows that.
+                    val dauer = withContext(Dispatchers.IO) { tsDauer(teil) }
+                    Timber.i("chillfin: download %s: converted file %s ms, runtime %s ms", id, dauer, d.laufzeitMs)
+                    if (!kleinerVollstaendig(dauer, d.laufzeitMs)) {
+                        throw Unvollstaendig("converted file has $dauer of ${d.laufzeitMs} ms")
+                    }
+                }
+                val ziel = downloads.datei(id, name)
+                if (!teil.renameTo(ziel)) throw IOException("rename failed")
+                downloads.aendern(id) {
+                    it
+                        .copy(datei = name, geladenBytes = ziel.length(), gesamtBytes = gesamt ?: ziel.length())
+                        .mit(DownloadEreignis.Fertig)
+                } ?: throw Entfernt()
+                Timber.i("chillfin: download %s done (%s, %d bytes)", id, d.art, ziel.length())
+                // Take over the server's position now, so offline playback right after the
+                // download starts where the user stopped, not only after the next app start.
+                downloads.syncAnstossen()
+                return true
+            } catch (ex: Entfernt) {
+                Timber.i("chillfin: download %s deleted while running", id)
+                withContext(NonCancellable + Dispatchers.IO) { downloads.ordner(id).deleteRecursively() }
+                return true
+            } catch (ex: CancellationException) {
+                // Stopped by WorkManager (network gone, setting changed): back into the queue.
+                withContext(NonCancellable) { unterbrochen(id) }
+                throw ex
+            } catch (ex: ZustandFehler) {
+                Timber.w("chillfin: download %s failed: %s", id, ex.schluessel)
+                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(ex.schluessel)) }
+                // A converted part cannot be continued; it would only take the space that is missing.
+                if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                return true
+            } catch (ex: HttpFehler) {
+                Timber.w("chillfin: download %s: server answered %d", id, ex.code)
+                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.HTTP + ex.code)) }
+                return true
+            } catch (ex: InvalidStatusException) {
+                Timber.w("chillfin: download %s: server answered %d", id, ex.status)
+                downloads.aendern(id) {
+                    it.mit(DownloadEreignis.Fehler(if (ex.status == 401) DownloadFehler.ABGEMELDET else DownloadFehler.HTTP + ex.status))
+                }
+                return true
+            } catch (ex: Exception) {
+                if (keinPlatz(ex)) {
+                    Timber.w(ex, "chillfin: download %s: storage full", id)
+                    downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.KEIN_PLATZ)) }
+                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                    return true
+                }
+                if (!currentCoroutineContext().isActive) {
+                    // The cancelled call ends with an IOException: this is a stop, not a network error.
+                    withContext(NonCancellable) { unterbrochen(id) }
+                    throw CancellationException("stopped").apply { initCause(ex) }
+                }
+                if (ex is IOException || ex is ApiClientException) {
+                    val nachher =
+                        downloads.aendern(id) {
+                            val versuche = it.versuche + 1
+                            if (versuche >= MAX_VERSUCHE) {
+                                val schluessel = if (ex is Unvollstaendig) DownloadFehler.UNVOLLSTAENDIG else DownloadFehler.NETZ
+                                it.copy(versuche = versuche).mit(DownloadEreignis.Fehler(schluessel))
+                            } else {
+                                it.copy(versuche = versuche).mit(DownloadEreignis.Unterbrochen)
+                            }
+                        }
+                    Timber.w(ex, "chillfin: download %s: network error (attempt %d)", id, nachher?.versuche)
+                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                    return nachher?.zustand != DownloadZustand.WARTET
+                }
+                Timber.e(ex, "chillfin: download %s failed", id)
+                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.UNBEKANNT)) }
+                return true
+            }
+        }
+
+        /**
+         * Back into the queue. A converted file cannot be continued, so it starts again from zero;
+         * after [MAX_ABBRUECHE_KLEINER] interruptions in a row it fails instead of making the server
+         * convert it again and again (e.g. when Android keeps stopping the work in the background).
+         */
+        private suspend fun unterbrochen(id: UUID) {
+            val d =
+                downloads.aendern(id) { alt ->
+                    if (alt.art == DownloadArt.KLEINER && alt.zustand == DownloadZustand.LAEUFT) {
+                        val abbrueche = alt.abbrueche + 1
+                        if (abbrueche >= MAX_ABBRUECHE_KLEINER) {
+                            alt.copy(abbrueche = abbrueche).mit(DownloadEreignis.Fehler(DownloadFehler.ABGEBROCHEN))
+                        } else {
+                            alt.copy(abbrueche = abbrueche).mit(DownloadEreignis.Unterbrochen)
+                        }
+                    } else {
+                        alt.mit(DownloadEreignis.Unterbrochen)
+                    }
+                }
+            if (d?.art == DownloadArt.KLEINER) kleinerVerwerfen(id)
+        }
+
+        /** Stops with "not enough space" before the phone's storage is full. */
+        private fun platzPruefen() {
+            if (downloads.freiBytes() < PLATZ_MINDESTENS) throw ZustandFehler(DownloadFehler.KEIN_PLATZ)
+        }
+
+        /** Duration of a converted MPEG-TS file from its first and last 2 MB; null if not readable. */
+        private fun tsDauer(datei: File): Long? =
+            try {
+                RandomAccessFile(datei, "r").use { f ->
+                    val laenge = f.length()
+                    val stueck = minOf(laenge, 2L * 1024 * 1024).toInt()
+                    val anfang = ByteArray(stueck).also { f.readFully(it) }
+                    f.seek(laenge - stueck)
+                    val ende = ByteArray(stueck).also { f.readFully(it) }
+                    tsDauerMs(anfang, ende)
+                }
+            } catch (ex: IOException) {
+                Timber.w(ex, "chillfin: duration of %s not readable", datei)
+                null
+            }
+
+        private suspend fun kleinerVerwerfen(id: UUID) {
+            withContext(Dispatchers.IO) { downloads.datei(id, "video.$KLEINER_CONTAINER.part").delete() }
+            downloads.aendern(id) { it.copy(geladenBytes = 0, gesamtBytes = null) }
+        }
+
+        /**
+         * Loads [url] into [teil]. Continues an existing part with an HTTP Range request (the server
+         * supports it for the original file); if the server answers with the whole file instead,
+         * starts again. Returns the total size if the server reported it.
+         */
+        private suspend fun videoLaden(
+            url: String,
+            auth: String,
+            teil: File,
+            d: HandyDownload,
+        ): Long? =
+            withContext(Dispatchers.IO) {
+                val id = d.itemId
+                val vorhanden = if (d.art == DownloadArt.ORIGINAL && teil.exists()) teil.length() else 0L
+                if (vorhanden == 0L) teil.delete()
+                val anfrage =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .header("Authorization", auth)
+                        .apply {
+                            if (vorhanden > 0) {
+                                header("Range", "bytes=$vorhanden-")
+                                // The server answers with the whole file (200) if it changed meanwhile
+                                d.stand?.let { header("If-Range", it) }
+                            }
+                        }
+                        .build()
+                val call = client.newCall(anfrage)
+                // A blocking read does not react to cancellation; cancelling the call does. The
+                // watcher is a child of this block, so it is cancelled as soon as the work is.
+                val abbruch =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            call.cancel()
+                        }
+                    }
+                try {
+                    call.execute().use { antwort ->
+                        if (antwort.code == 416 && vorhanden > 0) {
+                            // Nothing after the part: it is complete if it has the whole size
+                            // (e.g. the app was killed between the last byte and the rename).
+                            val gesamt = contentRangeGesamt(antwort.header("Content-Range")) ?: d.gesamtBytes
+                            if (gesamt == vorhanden) return@use gesamt
+                            throw NeuStarten("range not satisfiable ($vorhanden of $gesamt)")
+                        }
+                        if (!antwort.isSuccessful) throw HttpFehler(antwort.code)
+                        val fortsetzen = vorhanden > 0 && antwort.code == 206
+                        val start = if (fortsetzen) vorhanden else 0L
+                        val laenge = antwort.body.contentLength()
+                        val gesamt =
+                            if (fortsetzen) {
+                                val bereich = antwort.header("Content-Range")
+                                val gesamt = contentRangeGesamt(bereich)
+                                // The part must belong to the same file: same total size, and the
+                                // server continues exactly at its end. Otherwise load from the start.
+                                if (d.gesamtBytes != null && gesamt != d.gesamtBytes) {
+                                    throw NeuStarten("file on the server changed ($gesamt instead of ${d.gesamtBytes} bytes)")
+                                }
+                                if (bereich?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull() != vorhanden) {
+                                    throw NeuStarten("server continues elsewhere ($bereich)")
+                                }
+                                gesamt
+                            } else {
+                                laenge.takeIf { it > 0 }
+                            }
+                        Timber.i(
+                            "chillfin: download %s: HTTP %d, from %d, total %s",
+                            id,
+                            antwort.code,
+                            start,
+                            gesamt,
+                        )
+                        var geladen = start
+                        // Saved at once: a resume later compares the server's size with this one.
+                        val stand = antwort.header("ETag") ?: antwort.header("Last-Modified")
+                        downloads.aendern(id) { it.copy(geladenBytes = geladen, gesamtBytes = gesamt, stand = stand) } ?: throw Entfernt()
+                        FileOutputStream(teil, fortsetzen).use { aus ->
+                            antwort.body.byteStream().use { ein ->
+                                val puffer = ByteArray(256 * 1024)
+                                var letzteSicherung = System.currentTimeMillis()
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    if (downloads.eintrag(id) == null) throw Entfernt()
+                                    val n = ein.read(puffer)
+                                    if (n < 0) break
+                                    aus.write(puffer, 0, n)
+                                    geladen += n
+                                    val jetzt = System.currentTimeMillis()
+                                    if (jetzt - letzteMeldung >= 1000) {
+                                        letzteMeldung = jetzt
+                                        platzPruefen()
+                                        val sichern = jetzt - letzteSicherung >= 10_000
+                                        if (sichern) letzteSicherung = jetzt
+                                        val neu =
+                                            downloads.aendern(id, sichern = sichern) { it.copy(geladenBytes = geladen) }
+                                                ?: throw Entfernt()
+                                        vordergrund(neu)
+                                    }
+                                }
+                            }
+                        }
+                        if (gesamt != null && geladen < gesamt) throw IOException("incomplete: $geladen of $gesamt")
+                        gesamt
+                    }
+                } finally {
+                    abbruch.cancel()
+                }
+            }
+
+        /** Episode image (or movie poster) and series poster. Missing images are not an error. */
+        private suspend fun bilderLaden(
+            api: ApiClient,
+            auth: String,
+            item: BaseItemDto,
+            d: HandyDownload,
+        ): HandyDownload {
+            val bild =
+                bildLaden(
+                    api.imageApi.getItemImageUrl(itemId = item.id, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90),
+                    auth,
+                    downloads.datei(item.id, "bild.jpg"),
+                )
+            val poster =
+                item.seriesId?.let { serie ->
+                    bildLaden(
+                        api.imageApi.getItemImageUrl(itemId = serie, imageType = ImageType.PRIMARY, fillWidth = 300, quality = 90),
+                        auth,
+                        downloads.datei(item.id, "poster.jpg"),
+                    )
+                }
+            return downloads.aendern(item.id) {
+                it.copy(bild = bild?.let { "bild.jpg" }, poster = poster?.let { "poster.jpg" })
+            } ?: throw Entfernt()
+        }
+
+        private suspend fun bildLaden(
+            url: String,
+            auth: String,
+            ziel: File,
+        ): File? =
+            try {
+                kleineDateiLaden(url, auth, ziel)
+                ziel
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: image not loaded")
+                null
+            }
+
+        /**
+         * Subtitles stored as own files (see [untertitelFormat]): for the original only external
+         * ones, for "smaller" all text subtitles (the converted file carries none). A missing
+         * subtitle is not an error.
+         */
+        private suspend fun untertitelLaden(
+            api: ApiClient,
+            auth: String,
+            item: BaseItemDto,
+            quelle: MediaSourceInfo,
+            d: HandyDownload,
+        ): List<OfflineUntertitel> {
+            val quellId = quelle.id ?: return emptyList()
+            return quelle.mediaStreams
+                .orEmpty()
+                .filter { it.type == MediaStreamType.SUBTITLE }
+                .mapNotNull { spur ->
+                    val format =
+                        untertitelFormat(spur.codec, d.art, spur.isExternal, spur.isTextSubtitleStream) ?: return@mapNotNull null
+                    val name = "untertitel-${spur.index}.$format"
+                    try {
+                        kleineDateiLaden(
+                            api.subtitleApi.getSubtitleUrl(
+                                routeItemId = item.id,
+                                routeMediaSourceId = quellId,
+                                routeIndex = spur.index,
+                                routeFormat = format,
+                            ),
+                            auth,
+                            downloads.datei(item.id, name),
+                        )
+                        OfflineUntertitel(
+                            datei = name,
+                            mimeTyp = untertitelMimeTyp(format),
+                            sprache = spur.language,
+                            titel = spur.displayTitle ?: spur.title,
+                            standard = spur.isDefault,
+                            erzwungen = spur.isForced,
+                        )
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: subtitle %d of %s not loaded", spur.index, item.id)
+                        null
+                    }
+                }
+        }
+
+        private suspend fun kleineDateiLaden(
+            url: String,
+            auth: String,
+            ziel: File,
+        ) = withContext(Dispatchers.IO) {
+            val anfrage =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("Authorization", auth)
+                    .build()
+            client.newCall(anfrage).execute().use { antwort ->
+                if (!antwort.isSuccessful) throw HttpFehler(antwort.code)
+                val tmp = File(ziel.parentFile, ziel.name + ".tmp")
+                tmp.outputStream().use { aus -> antwort.body.byteStream().use { it.copyTo(aus) } }
+                if (!tmp.renameTo(ziel)) throw IOException("rename failed")
+            }
+        }
+
+        private fun keinPlatz(ex: Throwable): Boolean {
+            var e: Throwable? = ex
+            while (e != null) {
+                val text = e.message ?: ""
+                if ("ENOSPC" in text || "No space left" in text) return true
+                e = e.cause
+            }
+            return false
+        }
+
+        private class ZustandFehler(
+            val schluessel: String,
+        ) : Exception(schluessel)
+
+        companion object {
+            private const val KANAL = "chilifin_downloads"
+            private const val MELDUNG_ID = 0x0C411F
+
+            fun kanalAnlegen(context: Context) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                if (manager.getNotificationChannel(KANAL) != null) return
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        KANAL,
+                        context.getString(R.string.handy_download_channel),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+            }
+
+            private fun appOeffnen(context: Context): PendingIntent? =
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                }
+        }
+    }
+
+/**
+ * Sends positions and "watched" from offline playback to the server, and takes over newer server
+ * positions for downloaded items (rule: [syncEntscheidung]). Runs when a network is there; if the
+ * server cannot be reached, WorkManager tries again later.
+ */
+@HiltWorker
+class HandySyncWorker
+    @AssistedInject
+    constructor(
+        @Assisted context: Context,
+        @Assisted params: WorkerParameters,
+        private val downloads: HandyDownloads,
+    ) : CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result {
+            var nochmal = false
+            val apis = mutableMapOf<Pair<UUID, UUID>, ApiClient?>()
+            // Also remainders of deleted downloads whose progress is still to be sent
+            for (d in downloads.zumAbgleich()) {
+                try {
+                    val api =
+                        apis.getOrPut(d.serverId to d.userId) {
+                            withContext(Dispatchers.IO) { downloads.apiFuer(d.serverId, d.userId) }?.first
+                        } ?: continue
+                    einen(api, d)
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: InvalidStatusException) {
+                    // e.g. the item was removed on the server or the user signed out: nothing to send
+                    Timber.w("chillfin: progress of %s not synced, server answered %d", d.itemId, ex.status)
+                    if (d.rest && ex.status == 404) downloads.restVerwerfen(d)
+                } catch (ex: Exception) {
+                    Timber.w(ex, "chillfin: progress of %s not synced, trying later", d.itemId)
+                    nochmal = d.syncOffen || nochmal
+                }
+            }
+            return if (nochmal) Result.retry() else Result.success()
+        }
+
+        private suspend fun einen(
+            api: ApiClient,
+            d: HandyDownload,
+        ) {
+            val daten = api.itemsApi.getItemUserData(itemId = d.itemId, userId = d.userId).content
+            val serverAm = daten.lastPlayedDate?.let { sdkZeitInMs(it) }
+            when (syncEntscheidung(d.fortschrittAm, d.syncOffen, serverAm)) {
+                SyncEntscheidung.SENDEN -> {
+                    val zeit = msInSdkZeit(d.fortschrittAm)
+                    if (d.gesehen) {
+                        api.playStateApi.markPlayedItem(itemId = d.itemId, userId = d.userId, datePlayed = zeit)
+                    } else {
+                        // "played" stays as it is on the server (re-watching does not unmark it)
+                        api.itemsApi.updateItemUserData(
+                            itemId = d.itemId,
+                            userId = d.userId,
+                            data =
+                                UpdateUserItemDataDto(
+                                    playbackPositionTicks = d.positionMs * TICKS_PRO_MS,
+                                    lastPlayedDate = zeit,
+                                ),
+                        )
+                    }
+                    Timber.i("chillfin: progress of %s sent (%d ms, watched %s)", d.itemId, d.positionMs, d.gesehen)
+                    // A change made meanwhile stays open for the next run. A remainder is done now.
+                    downloads.nachAbgleich(d) { if (it.fortschrittAm == d.fortschrittAm) it.copy(syncOffen = false) else it }
+                }
+
+                SyncEntscheidung.SERVER_UEBERNEHMEN -> {
+                    Timber.i("chillfin: newer progress of %s taken over from the server", d.itemId)
+                    downloads.nachAbgleich(d) {
+                        if (it.fortschrittAm == d.fortschrittAm) {
+                            it.copy(
+                                positionMs = daten.playbackPositionTicks / TICKS_PRO_MS,
+                                gesehen = daten.played,
+                                fortschrittAm = serverAm ?: it.fortschrittAm,
+                                syncOffen = false,
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+
+                // Both sides agree
+                SyncEntscheidung.NICHTS -> {}
+            }
+        }
+
+        companion object {
+            const val TICKS_PRO_MS = 10_000L
+        }
+    }

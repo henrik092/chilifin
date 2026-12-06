@@ -8,8 +8,6 @@
     <string name="handy_back">Back</string>
     <string name="handy_unknown_page">Unknown page: %1$s</string>
     <string name="handy_cannot_open">ChiliFin can\'t open this kind of item on the phone yet</string>
-    <string name="handy_play_coming">%1$s: playback comes in the next step</string>
-    <string name="handy_title_fallback">Title</string>
 
     <!-- Shared -->
     <string name="handy_try_again">Try again</string>
@@ -111,4 +109,118 @@
     <string name="handy_error_movie">Couldn\'t load the movie</string>
     <string name="handy_error_show">Couldn\'t load the show</string>
     <string name="handy_search_no_libraries">No movie or show library to search</string>
+
+    <!-- Player (step 2.4) -->
+    <string name="handy_player_error">Couldn\'t play this title</string>
+    <string name="handy_play_pause">Play or pause</string>
+    <string name="handy_seek_back_10">Back 10 seconds</string>
+    <string name="handy_seek_forward_10">Forward 10 seconds</string>
+    <string name="handy_audio_track">Audio track</string>
+    <string name="handy_subtitles">Subtitles</string>
+    <string name="handy_subtitles_off">Off</string>
+    <string name="handy_fullscreen">Full screen</string>
+    <string name="handy_fullscreen_exit">Exit full screen</string>
+    <string name="handy_next_episode">Next episode</string>
+    <string name="handy_next_episode_in">Starts in %1$d s</string>
+    <string name="handy_play_now">Play now</string>
+    <string name="handy_skip_intro">Skip intro</string>
+    <string name="handy_skip_credits">Skip credits</string>
+    <string name="handy_skip_recap">Skip recap</string>
+    <string name="handy_skip_preview">Skip preview</string>
+    <string name="handy_skip_commercial">Skip ad</string>
+
+    <!-- Settings (step 2.5) -->
+    <string name="handy_settings">Settings</string>
+    <string name="handy_settings_quality">Playback quality</string>
+    <string name="handy_quality_hint">The player checks the network each time playback starts. Lower limits make the server convert the video to a smaller size.</string>
+    <string name="handy_quality_wifi">Max quality on Wi-Fi</string>
+    <string name="handy_quality_mobile">Max quality on mobile data</string>
+    <string name="handy_quality_unlimited">Unlimited (original file)</string>
+    <string name="handy_network_now">Current network: %1$s</string>
+    <string name="handy_network_wifi">Wi-Fi</string>
+    <string name="handy_network_mobile">mobile data</string>
+    <!-- Remote control (step 2.6) -->
+    <string name="handy_remote_button">Play on TV</string>
+    <string name="handy_remote_title">Play on</string>
+    <string name="handy_remote_this_phone">This phone</string>
+    <string name="handy_remote_searching">Looking for devices …</string>
+    <string name="handy_remote_none">No device found. Open ChiliFin on the TV and sign in with the same account.</string>
+    <string name="handy_remote_error">Couldn\'t load the devices</string>
+    <string name="handy_remote_refresh">Search again</string>
+    <string name="handy_remote_starting">Starting “%1$s” on %2$s</string>
+    <string name="handy_remote_unreachable">%1$s can\'t be reached. Is ChiliFin open there?</string>
+    <string name="handy_remote_on">on %1$s</string>
+    <string name="handy_remote_nothing_playing">Nothing playing</string>
+    <string name="handy_remote_not_reachable">Not reachable</string>
+    <string name="handy_remote_stop">Stop</string>
+    <string name="handy_remote_expand">Show controls</string>
+    <string name="handy_remote_collapse">Hide controls</string>
+    <string name="handy_remote_disconnect">Play on this phone again</string>
+
+    <!-- Downloads (step 2.7) -->
+    <string name="handy_tab_downloads">Downloads</string>
+    <string name="handy_download">Download</string>
+    <string name="handy_download_title">Download for offline</string>
+    <string name="handy_download_season_title">Download season</string>
+    <string name="handy_download_season">Download season</string>
+    <plurals name="handy_download_season_count">
+        <item quantity="one">%1$d episode not downloaded yet</item>
+        <item quantity="other">%1$d episodes not downloaded yet</item>
+    </plurals>
+    <string name="handy_download_season_none">All episodes of this season are downloaded or queued.</string>
+    <string name="handy_download_original">Original</string>
+    <string name="handy_download_original_hint">The file as on the server, with all audio tracks and subtitles</string>
+    <string name="handy_download_smaller">Smaller</string>
+    <string name="handy_download_smaller_hint">Converted by the server: about 4\u00a0Mbit/\u2060s, at most 1080p, one audio track</string>
+    <string name="handy_download_smaller_no_gain">This file is already below 4\u00a0Mbit/\u2060s, so it hardly gets smaller</string>
+    <string name="handy_download_size_about">about %1$s</string>
+    <string name="handy_download_size_unknown">size unknown</string>
+    <string name="handy_download_not_allowed">Not allowed for this user on the server</string>
+    <string name="handy_download_image_subtitles">Image subtitles (PGS, VobSub) are only included in the original.</string>
+    <string name="handy_download_free">%1$s free on this phone</string>
+    <string name="handy_download_space_warning">Not enough space: about %1$s needed, %2$s free (plus 500 MB reserve).</string>
+    <string name="handy_download_anyway">Download anyway</string>
+    <string name="handy_download_start">Download</string>
+    <string name="handy_download_wifi_hint">Downloads wait for Wi-Fi. You can allow mobile data in the settings.</string>
+    <string name="handy_download_details_error">Couldn\'t load the file details</string>
+    <string name="handy_download_queued">Queued</string>
+    <string name="handy_download_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="handy_download_waiting_network">Waiting for a network</string>
+    <string name="handy_download_progress">%1$s of %2$s</string>
+    <string name="handy_download_progress_unknown">%1$s loaded</string>
+    <string name="handy_download_done">Downloaded</string>
+    <string name="handy_download_failed">Download failed</string>
+    <string name="handy_download_error_space">Not enough storage space</string>
+    <string name="handy_download_error_signed_out">Signed out of the server</string>
+    <string name="handy_download_error_network">Network error</string>
+    <string name="handy_download_error_http">Server error %1$s</string>
+    <string name="handy_download_error_incomplete">The server\'s conversion ended too early</string>
+    <string name="handy_download_error_interrupted">Stopped too often, please try again</string>
+    <string name="handy_download_delete">Delete download</string>
+    <string name="handy_download_cancel">Cancel download</string>
+    <string name="handy_download_delete_title">Delete download?</string>
+    <string name="handy_download_delete_text">“%1$s” will be removed from this phone.</string>
+    <string name="handy_delete">Delete</string>
+    <string name="handy_download_state">Download: %1$s</string>
+    <string name="handy_downloads_empty">Nothing downloaded yet. Movies and episodes have a download button.</string>
+    <string name="handy_downloads_summary">%1$s used · %2$s free</string>
+    <string name="handy_downloads_series">Series</string>
+    <string name="handy_downloads_movies">Movies</string>
+    <string name="handy_downloads_offline">Offline · your downloads</string>
+    <string name="handy_offline_connect">Connect</string>
+    <string name="handy_offline_not_reachable">Server not reachable</string>
+    <string name="handy_offline_open">Downloads (offline)</string>
+    <string name="handy_offline_player_error">Couldn\'t play the downloaded file</string>
+    <string name="handy_track_forced">forced</string>
+    <string name="handy_track_number">Track %1$d</string>
+    <string name="handy_download_channel">Downloads</string>
+    <string name="handy_download_notification_title">Downloading</string>
+    <string name="handy_download_notification_episode">%1$s · S%2$d E%3$d</string>
+    <plurals name="handy_download_more_queued">
+        <item quantity="one">%1$d more queued</item>
+        <item quantity="other">%1$d more queued</item>
+    </plurals>
+    <string name="handy_settings_downloads">Downloads</string>
+    <string name="handy_download_mobile">Download over mobile data</string>
+    <string name="handy_download_mobile_hint">Off: downloads wait for Wi-Fi.</string>
 </resources>

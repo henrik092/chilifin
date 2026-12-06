@@ -4,12 +4,13 @@ package com.github.damontecres.wholphin.ui.handy
 // Frame of the signed-in app: bar at the bottom (on the left in landscape) and own back stack.
 
 import android.content.Context
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -24,17 +25,24 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -56,10 +64,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
 import javax.inject.Inject
@@ -90,15 +95,6 @@ class HandyBibliothekenViewModel
     ) : ViewModel() {
         private val _bibliotheken = MutableStateFlow<DataLoadingState<List<Library>>>(DataLoadingState.Pending)
         val bibliotheken: StateFlow<DataLoadingState<List<Library>>> = _bibliotheken
-
-        /**
-         * true as soon as Wholphin's NavDrawerService knows the libraries. Wholphin's SearchViewModel
-         * reads them only once when it is created; created earlier, it searches only for people.
-         */
-        val sucheBereit: StateFlow<Boolean> =
-            navDrawerService.state
-                .map { it.allLibraries.isNotEmpty() }
-                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         init {
             laden()
@@ -131,22 +127,42 @@ fun HandyApp(
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     bibliothekenViewModel: HandyBibliothekenViewModel = hiltViewModel(),
+    fernViewModel: HandyFernsteuerungViewModel = hiltViewModel(),
+    downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
     val stapel = rememberNavBackStack(HandyZiel.Start)
+    // After the app was killed in the background, Android restores this stack. Do not restart
+    // playback by itself then (Wholphin does the same on the TV in MainActivity).
+    remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen } }
     val context = LocalContext.current
-    val navigator = remember(stapel, context) { HandyNavigator(stapel, context) }
+    val aktuellerBenutzer by rememberUpdatedState(current)
+    val navigator =
+        remember(stapel, context, fernViewModel) {
+            HandyNavigator(stapel, context, fernViewModel::abspielen) { id ->
+                // Only own downloads whose file is there play from the phone (step 2.7)
+                downloadsViewModel.lokalAbspielbar(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
+            }
+        }
+    // Remote control (step 2.6): sheet to choose the device, and starts sent from other devices.
+    var fernAuswahlOffen by rememberSaveable { mutableStateOf(false) }
+    val fern = remember(fernViewModel) { HandyFern(fernViewModel) { fernAuswahlOffen = true } }
+    LaunchedEffect(navigator) {
+        fernViewModel.eingehendeStarts.collect { navigator.vonFernAbspielen(it.itemId, it.positionMs, it.zufall) }
+    }
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
-    val sucheBereit by bibliothekenViewModel.sucheBereit.collectAsState()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
-    CompositionLocalProvider(LocalHandyNavigator provides navigator) {
+    CompositionLocalProvider(LocalHandyNavigator provides navigator, LocalHandyFern provides fern) {
         val aktuell = navigator.aktuellerReiter
+        // The player fills the whole screen: no bar, no insets (it handles them itself).
+        val spielerOben = stapel.lastOrNull().let { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
         // Portrait and landscape share the same structure so nothing is recreated on rotation
         // (scroll position, ViewModels). In landscape the bar sits on the left instead of the bottom.
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = if (spielerOben) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
             bottomBar = {
-                if (!quer) {
+                if (!quer && !spielerOben) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         HandyReiter.entries.forEach { reiter ->
                             NavigationBarItem(
@@ -167,7 +183,7 @@ fun HandyApp(
             },
         ) { innen ->
             Row(Modifier.fillMaxSize().padding(innen).consumeWindowInsets(innen)) {
-                if (quer) {
+                if (quer && !spielerOben) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         windowInsets = WindowInsets(0),
@@ -188,11 +204,11 @@ fun HandyApp(
                         }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                     NavDisplay(
                         backStack = stapel,
                         onBack = { navigator.zurueck() },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         entryDecorators =
                             listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
@@ -200,14 +216,19 @@ fun HandyApp(
                             ),
                         entryProvider = { key ->
                             NavEntry(key) {
-                                Seite(key, current, bibliotheken, sucheBereit, onBenutzerWechseln, onServerWechseln) {
+                                Seite(key, current, bibliotheken, onBenutzerWechseln, onServerWechseln) {
                                     bibliothekenViewModel.laden()
                                 }
                             }
                         },
                     )
+                    // Remote panel above the bottom bar while a device is chosen (not over the player).
+                    if (!spielerOben) FernBedienung(fernViewModel)
                 }
             }
+        }
+        if (fernAuswahlOffen) {
+            FernZielAuswahl(fernViewModel) { fernAuswahlOffen = false }
         }
     }
 }
@@ -217,7 +238,6 @@ private fun Seite(
     key: NavKey,
     current: CurrentUser,
     bibliotheken: DataLoadingState<List<Library>>,
-    sucheBereit: Boolean,
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     onBibliothekenNochmal: () -> Unit,
@@ -234,7 +254,6 @@ private fun Seite(
 
         HandyZiel.Suche -> {
             HandySuchSeite(
-                sucheBereit = sucheBereit,
                 bibliotheken = bibliotheken,
                 onBibliothekenNochmal = onBibliothekenNochmal,
             )
@@ -256,15 +275,35 @@ private fun Seite(
             HandySerienSeite(key)
         }
 
+        is HandyZiel.Abspielen -> {
+            HandySpieler(key)
+        }
+
+        HandyZiel.Einstellungen -> {
+            HandyEinstellungenSeite()
+        }
+
+        HandyZiel.Downloads -> {
+            val navigator = handyNavigator()
+            HandyDownloadsSeite(onAbspielen = { navigator.offlineAbspielen(it) })
+        }
+
+        is HandyZiel.OfflineAbspielen -> {
+            val navigator = handyNavigator()
+            HandyOfflineSpieler(key, onSchliessen = { navigator.spielerSchliessen(key) })
+        }
+
         else -> {
             Text(stringResource(R.string.handy_unknown_page, key.toString()))
         }
     }
 }
 
+@Composable
 private fun HandyReiter.symbol(): ImageVector =
     when (this) {
         HandyReiter.START -> Icons.Default.Home
         HandyReiter.SUCHE -> Icons.Default.Search
         HandyReiter.BIBLIOTHEK -> Icons.AutoMirrored.Filled.List
+        HandyReiter.DOWNLOADS -> ImageVector.vectorResource(R.drawable.handy_download)
     }

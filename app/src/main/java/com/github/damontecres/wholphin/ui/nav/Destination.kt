@@ -91,6 +91,8 @@ sealed class Destination(
         val forceTranscoding: Boolean = false,
         val backend: PlayerBackend? = null,
         val shuffle: Boolean = false,
+        // chillfin: the phone player passes the limit for the current network (step 2.5); null = setting
+        val maxBitrate: Long? = null,
     ) : Destination(true) {
         constructor(item: BaseItem) : this(item.id, item.resumeMs)
     }

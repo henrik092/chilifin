@@ -61,9 +61,45 @@ sealed interface HandyZiel : NavKey {
         val folgeNummer: Int?,
         val nr: Long,
     ) : HandyZiel
+
+    /**
+     * Player for a movie or an episode, starting at [positionMs] (0 = from the start).
+     * [fortsetzen]: the position is the item's resume position as the page knew it; the player
+     * asks the server for the current one right before it starts (the page may be older than the
+     * last stop report). [zufall]: shuffle, from a remote "Play" command.
+     */
+    @Serializable
+    data class Abspielen(
+        val id: UUID,
+        val positionMs: Long,
+        val nr: Long,
+        val fortsetzen: Boolean = false,
+        val zufall: Boolean = false,
+    ) : HandyZiel
+
+    /** Settings of the phone (quality per network). */
+    @Serializable
+    data object Einstellungen : HandyZiel
+
+    /** Downloads tab (step 2.7). */
+    @Serializable
+    data object Downloads : HandyZiel
+
+    /**
+     * Offline player for a downloaded item. [serverPositionMs] and [serverAm] are the server's
+     * resume position and last playback (epoch ms) when the item was opened online; the newer of
+     * server and local position wins.
+     */
+    @Serializable
+    data class OfflineAbspielen(
+        val id: UUID,
+        val serverPositionMs: Long?,
+        val serverAm: Long?,
+        val nr: Long,
+    ) : HandyZiel
 }
 
-/** The tabs of the bottom bar. Downloads is added in step 2.7. */
+/** The tabs of the bottom bar. */
 enum class HandyReiter(
     @param:StringRes val titel: Int,
     val wurzel: HandyZiel,
@@ -71,6 +107,7 @@ enum class HandyReiter(
     START(R.string.handy_tab_home, HandyZiel.Start),
     SUCHE(R.string.handy_tab_search, HandyZiel.Suche),
     BIBLIOTHEK(R.string.handy_tab_library, HandyZiel.Bibliotheken),
+    DOWNLOADS(R.string.handy_tab_downloads, HandyZiel.Downloads),
 }
 
 private fun neueNr() = Random.nextLong()
@@ -81,6 +118,8 @@ private fun NavKey.ohneNr(): NavKey =
         is HandyZiel.Raster -> copy(nr = 0)
         is HandyZiel.Film -> copy(nr = 0)
         is HandyZiel.Serie -> copy(nr = 0)
+        is HandyZiel.Abspielen -> copy(nr = 0)
+        is HandyZiel.OfflineAbspielen -> copy(nr = 0)
         else -> this
     }
 
@@ -91,6 +130,10 @@ private fun NavKey.ohneNr(): NavKey =
 class HandyNavigator(
     private val stapel: MutableList<NavKey>,
     private val context: Context,
+    /** Remote control (step 2.6): starts the item on the chosen device; false = play here. */
+    private val fernAbspielen: (BaseItem) -> Boolean = { false },
+    /** true if the item is downloaded completely (step 2.7): then it plays from the phone. */
+    private val heruntergeladen: (UUID) -> Boolean = { false },
 ) {
     /** The tab the topmost page belongs to. */
     val aktuellerReiter: HandyReiter
@@ -196,18 +239,60 @@ class HandyNavigator(
     }
 
     /**
-     * The single place all play buttons go through. Step 2.4 replaces only this function
-     * with the player.
+     * The single place all play buttons go through: opens the player, at the item's resume
+     * position if it was started. While a device is chosen for remote control, the item starts
+     * there instead.
      */
     fun abspielen(item: BaseItem) {
-        val titel =
-            if (item.type == BaseItemKind.EPISODE) item.name ?: item.title else item.title ?: item.name
-        Toast
-            .makeText(
-                context,
-                context.getString(R.string.handy_play_coming, titel ?: context.getString(R.string.handy_title_fallback)),
-                Toast.LENGTH_SHORT,
-            ).show()
+        if (fernAbspielen(item)) return
+        if (heruntergeladen(item.id)) {
+            // Downloaded items play from the phone, also when online (no streaming needed).
+            val serverAm =
+                item.data.userData
+                    ?.lastPlayedDate
+                    ?.let { sdkZeitInMs(it) }
+            hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
+        } else {
+            hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr(), fortsetzen = true))
+        }
+    }
+
+    /**
+     * Plays a download from the Downloads tab (local position only). A download of another account
+     * or one whose file is missing streams instead.
+     */
+    fun offlineAbspielen(id: UUID) {
+        if (heruntergeladen(id)) {
+            hinzufuegen(HandyZiel.OfflineAbspielen(id, null, null, neueNr()))
+        } else {
+            hinzufuegen(HandyZiel.Abspielen(id, 0L, neueNr()))
+        }
+    }
+
+    /**
+     * Another device asked this phone to play [id] (Jellyfin's remote "Play" command, step
+     * 2.6). Always plays here; a player that is already open is replaced.
+     */
+    fun vonFernAbspielen(
+        id: UUID,
+        positionMs: Long,
+        zufall: Boolean = false,
+    ) {
+        stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
+        stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr(), zufall = zufall))
+    }
+
+    /** Closes the player [ziel] (back button, end of playback, stop from outside). */
+    fun spielerSchliessen(ziel: HandyZiel) {
+        if (stapel.lastOrNull() == ziel) {
+            zurueck()
+        } else {
+            stapel.remove(ziel)
+        }
+    }
+
+    fun einstellungenOeffnen() {
+        hinzufuegen(HandyZiel.Einstellungen)
     }
 }
 

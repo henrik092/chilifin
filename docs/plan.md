@@ -11,8 +11,8 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 and 2.3 checked in the emulator |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | open |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | built: 2.1 done, 2.2 to 2.7 and the review fixes checked in the emulator, remote control also on the stick (incl. pause/resume and user switch); all open on the S25 |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 to 3.3 checked on Linux (T3 Box, own agent display); Windows and a real desktop open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
@@ -30,7 +30,7 @@ ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, 
 | GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
 | Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
 | Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
-| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | open, after the merge, on the stick only in standby or with Henrik's yes |
+| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | stick: release 2028 of `app.chilifin` installed on 2026-12-06 with the test account only (`app.chillfin` with Henrik's account untouched). Open after the merge: Henrik's account, the removals, uninstalling `app.chillfin`; the phone |
 
 ## Phase 0: Preparation
 
@@ -166,10 +166,10 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.1 | Designs for the phone UI (plain, dark). Henrik chooses | done 2026-12-06: design "Overview" (`decisions.md`) |
 | 2.2 | Experiment: one phone screen on the existing logic, TV/phone switch | runs on phone and stick from the same build. Checked in the emulator 2026-12-06 (below), open on S25 and stick |
 | 2.3 | Browsing: home page, libraries, movie and series page, episode page with all episodes of the season, search | Checked in the emulator 2026-12-06 (below), open on the S25 |
-| 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server |
-| 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale |
-| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there |
-| 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
+| 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server. Checked in the emulator 2026-12-06 (below), open on the S25 |
+| 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
+| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there. Checked 2026-12-06 in emulators; on the stick start and stop checked, pause not proven there (TV in standby, below); open on the S25 |
+| 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later. Checked in the emulator 2026-12-06 (below), open on the S25 |
 
 ### Step 2.2, as it went on 2026-12-06
 
@@ -199,7 +199,7 @@ this no longer happens during sign-in. And the form stayed locked after an error
 and cancel. Minor items from the review are implemented as well. Still open: after "remove
 server", servers found on the network disappear until the page is opened again; if "Sign in
 automatically" is off, the phone does not hide the home page when leaving (Wholphin on the TV
-does).
+does). Both fixed after the review ("Fixes after the review" below).
 
 Not included yet (comes from 2.3 on): detail pages, playback, search, bottom bar, filter chips,
 PIN entry (PIN users sign in with their Jellyfin password for now). Own texts were in German in
@@ -245,7 +245,8 @@ after fast tab taps, Specials as "first episode", a possible crash with series w
 IDs, grey wide tiles without thumb, double tap opening a page twice. Left open (small): the
 refresh indicator shows briefly on every return to the home page; after a fast fling through a
 large grid the visible page probably loads only after the skipped ones (not measured); search and movie page load a few
-things the phone does not show.
+things the phone does not show. Fixed after the review except the fast fling (see "Fixes after
+the review" below).
 
 A second review round on the pull request (Claude Fable and the Codex review bot on GitHub)
 found no blocker. Fixed from it: German code comments translated; search no longer says "Nothing
@@ -261,6 +262,346 @@ Not checkable in the emulator: watched marks and progress bars (the test account
 watched anything, and changing watched state on the server was not part of the test).
 Open: Henrik on the S25.
 
+### Step 2.4 and 2.5, as it went on 2026-12-06
+
+Implemented and checked in the emulator by one agent (Claude Opus). New files in `ui/handy/`
+(`HandySpieler.kt`, `HandyQualitaet.kt`, `HandyEinstellungenSeite.kt`), two marked lines in
+Wholphin (`Destination.Playback.maxBitrate`, its use in `PlaybackViewModel.init`). Reasons in
+`decisions.md`.
+
+- **Player** on Wholphin's `PlaybackViewModel` (same reporting, segments, next up, track
+  selection as on the TV). Top: back, title (series and "S1 · E2 · name"), audio and subtitle
+  menus. Middle: −10 s, play/pause, +10 s. Bottom: time bar, played and remaining time, next
+  episode (if there is one), fullscreen. Tap shows and hides the controls, they fade out after
+  4 s; double tap left/right jumps ±10 s. "Skip intro" (also credits, recap, preview,
+  commercial) appears per media segment and hides itself after 10 s; at the end a card "Next
+  episode" with countdown, "Play now" and cancel.
+- **Portrait and landscape:** in landscape the system bars are hidden; turning the phone does
+  not restart playback. Subtitles move up above the time bar while the controls are shown.
+- **Settings page** (account menu → Settings): "Max quality on Wi-Fi" (default unlimited) and
+  "Max quality on mobile data" (default 8 Mbit/s), plus the network the phone is on now. The
+  player reads the network once at the start (`ConnectivityManager`). The TV's bitrate setting is
+  neither used nor changed by the phone.
+
+| Checked in the emulator (`chillfin-handy`, test account) | Result |
+|---|---|
+| Apollo 11 over Wi-Fi | log "network WLAN, max bitrate 2147483647", server reports DirectPlay |
+| Same film, mobile limit 1 Mbit/s, Wi-Fi off (cellular only) | log "network MOBIL, max bitrate 1048576", server transcodes to 960×540 at 1 Mbit/s, reason `ContainerBitrateExceedsLimit`; Wi-Fi on again → DirectPlay |
+| Subtitles: choose external SRT in the menu | server shows the subtitle stream, text visible; in landscape above the time bar while the controls are shown |
+| Turn to landscape during playback | no restart (no new stream request), position continues, system bars hidden |
+| +10 s / −10 s buttons, double tap left and right, tap on the time bar | jumps as expected (e.g. 0:21 → 0:11, 0:51 → 0:41 paused) |
+| Film to the end | player closes, film page again, server: played |
+| Frieren S1E1: "Skip intro" | jumps from 0:37 to 1:33 (intro ends at 1:30); "Skip credits" in the credits |
+| Audio menu (Japanese Opus / Portuguese AAC) | switch works, position stays, server shows the new audio stream |
+| Back during an episode at 2:34 | server keeps the position, series page shows "Resume episode 1, 23 min left"; resume starts at 2:33 |
+| End of episode 1 | card "Next episode … Starts in 12 s", episode 1 played, episode 2 starts by itself |
+| Home button during playback, back into the app | playback stopped and reported (as on the TV), player closed |
+| System back gesture in the player | player closes, session ends |
+| Settings page, English and German, portrait and landscape | works; choice is kept |
+| Player and "Intro überspringen" with device language German | German texts |
+| Unit tests | 482 of 482 green (12 new for network rules, limits, time text) |
+| Crashes (`logcat -b crash`) | none |
+
+Observations, not fixed in this step:
+
+- Jellyfin only stores a position after 5 % of the runtime (server setting); a film stopped at
+  4:27 of 93 min is not "started" afterwards. Server behavior, not chillfin's.
+- The film page does not reload after the player closes, so its button still says "Play" from
+  the start. The series page reloads. Small, belongs to the leftovers of 2.3. Fixed after the
+  review.
+- The episode list shows no progress bars (leftover of 2.3). Checked after the review: it shows
+  them (the test account had no started episodes before); it now also refreshes.
+- In the emulator the server transcodes the Frieren episodes anyway (emulator decoders:
+  `AudioCodecNotSupported`, `VideoProfileNotSupported`); on the S25 that should be direct play.
+- Once, episode 2 stood still for a few seconds after the automatic start (transcode buffering in
+  the emulator); started by hand it ran normally.
+
+Open: Henrik on the S25 (touch feel, rotation with the real sensor, picture quality of the
+limits), and the real test over mobile data with Tailscale (does the phone count Tailscale over
+mobile data as "mobile", does the episode play). The TV is not affected by design: no TV page
+changed; the TV never sets the new field, so it stays `null` and the TV's bitrate setting
+applies as before. Not run
+on the TV emulator or the stick in this step.
+
+### Step 2.6, as it went on 2026-12-06
+
+Implemented and checked by one agent (Claude Opus) on the branch `t3/remote-control`. Reasons in
+`decisions.md` ("Remote control from the phone").
+
+- **TV:** new class `services/FernsteuerungEmpfaenger.kt` listens for Jellyfin's remote "Play"
+  command while the app is in the foreground and a user is signed in, and opens Wholphin's
+  player like the `PLAYBACK` intent does (position from the command, `StartIndex` for lists,
+  "shuffle" supported, "play next/last" and "instant mix" ignored). A running player is closed
+  first; on the setup pages nothing happens. Pause, seek and stop stay Wholphin's own handling.
+  The only Wholphin file changed is `MainActivity.kt` (one injected field, marked
+  `// chillfin:`). The TV UI does not change.
+- **Phone:** a cast button in the top bar of the home, movie and series pages opens "Play on TV"
+  with the TVs that can be controlled right now (Jellyfin sessions with media control, not the
+  phone itself, one per device, named "client – device") and "This phone". With a TV chosen,
+  Play, Resume and episode taps start there, with the resume position. A panel above the bottom
+  bar shows poster, title, "S1 · E3 · on <TV>", progress and play/pause; expanded it has a seek
+  bar, −10 s/+10 s, stop and "Play on this phone again". The phone asks the server every 2 s;
+  between answers the position runs on locally. The phone also accepts "Play" from outside.
+- **Tests:** 23 new unit tests (command conversion, target list, position estimate, page key).
+
+| Checked | Where | Result |
+|---|---|---|
+| Unit tests | T3 Box | 505 of 505 green (482 before, 23 new); debug and release build |
+| Target list | phone and TV emulator (T3 Box), test account | only the TV is listed ("chillfin (Debug) – sdk_google_atv64_x86_64"), not the phone itself; with no TV: "No TV found" |
+| Start an episode (Gate S1E1) from the phone | emulators | TV log "remote play request", player opens, server shows the episode on the TV |
+| Resume a film (Apollo 11) | emulators | command carries 18,304,950,000 ticks, TV starts at 30:30, server 30:44 a few seconds later |
+| Pause, −10 s, +10 s, +10 s, play | emulators | server paused; exact jumps 31:06.6 → 30:56.6 → 31:16.6; playing again |
+| Seek bar to 72:09 | emulators | server position 72:09 |
+| Second start while one plays | emulators | old player closes and reports its position (1:12:16), new one starts |
+| Stop | emulators | TV back on the page before, server shows nothing playing |
+| Episode sheet "Play" on the series page | emulators | toast "Starting “…” on …", episode plays on the TV |
+| TV gone (emulator stopped) | emulators | panel shows "Not reachable" |
+| "Play on this phone again" | emulators | target reset, next Play starts the local player |
+| "Play" sent to the phone | phone emulator | phone player opens at 1:00 and replaces a running one |
+| German texts | phone emulator, device language German | sheet, panel and toasts German |
+| Release build on the stick, Wholphin untouched | stick | installed with `adb install -r`, precompiled; Wholphin still `1.1.2-0-gc530f5c5`, last update 2026-11-29 |
+| Scrolling "Continue watching", Henrik's account, nothing playing | stick | run 1: median 16.7 ms, 90 % 16.7 ms, 3 % over 25 ms, 15 over 50 ms (1260 frames); run 2: median 16.7 ms, 90 % 16.7 ms, 1 % over 25 ms, 0 over 50 ms (1273 frames). Same as step 1.12 |
+| Start Gate S1E1 and E2 from the phone (phone emulator on the main PC, test account) | stick | the stick is listed as "chillfin – Henrik's 2nd Fire TV"; log "remote play request", player opens (E2 at its resume position 1:12), server shows the episode, panel shows "Gate · S1 · E1 · on chillfin – Henrik's 2nd Fire TV" |
+| Pause, play, stop from the phone (same API call the phone panel makes, sent right after a start from the phone) | stick | **stop works** (player closes, server shows nothing playing). **Pause has no effect on the stick in this state**, and neither has the remote's own pause key (`KEYCODE_MEDIA_PAUSE`) without any remote control: the TV was in standby (HDMI-CEC power status "standby"), Henrik was not watching. Pause and seek therefore count as checked in the emulators only |
+| Remote start while the user selection is open | stick | log "remote play ignored, no user page open", nothing plays |
+| Same episode started again after a playback error | stick | first build: the old error page came back. Fixed (page moved by 1 ms); afterwards every restart of the same episode opened a new player |
+| Back to Henrik's account, home screen, standby | stick | done, `mWakefulness=Asleep` at the end |
+
+Observations and open points:
+
+- **Playback on the stick with the TV in standby:** most starts stopped after about 10 s with
+  Media3's "Player stuck playing with no progress for 10000 ms"; Wholphin then falls back to a
+  transcode, which stalls the same way. The same happens when the episode is started on the stick
+  itself through the `PLAYBACK` intent, without remote control. The server was not the cause (it
+  transcoded at 18× speed). Most likely the switched-off TV (no HDMI sink); to be checked once
+  with the TV on, together with pause.
+- **Restart after that error showed the old error page** (same title, same position = same page
+  key while the old page was still fading out). Fixed in this step (page moved by 1 ms,
+  `decisions.md`); checked on the stick with the fixed build.
+- **The stick sometimes stays without remote control:** after switching the user in chillfin
+  the session had no remote control until chillfin was restarted, and once (19:31, during the
+  playback errors) the websocket dropped and did not come back for over 2 minutes (the SDK
+  retries with growing pauses up to 5 minutes). A restart of chillfin fixed it both times. Not
+  investigated whether this is Wholphin's behavior or comes from this step; the phone shows
+  "Not reachable" meanwhile. Cause found and fixed after the review (B1 in "Fixes after the
+  review" below).
+- **The phone panel shows "Not reachable" when a request times out** (seen in the phone emulator
+  on the main PC, whose network to the server dropped several times); it recovers with the next
+  answer.
+- Not checked: Jellyfin Web's cast menu sending to chillfin; the panel in landscape; pause and
+  seek on the stick with the TV on; Henrik on the S25.
+
+### Step 2.7, as it went on 2026-12-06
+
+Implemented and checked in the emulator by one agent (Claude Opus), branch `t3/downloads`. New
+files in `ui/handy/` (`HandyDownloads.kt` store and queue, `HandyDownloadArbeit.kt` workers,
+`HandyDownloadLogik.kt` pure rules, `HandyDownloadKnopf.kt` button and dialog,
+`HandyDownloadSeite.kt` Downloads page and offline area, `HandyOfflineSpieler.kt`), strings in
+`strings_handy.xml` (English and German). One Wholphin file changed: `AndroidManifest.xml`
+(foreground service permissions and WorkManager's `SystemForegroundService` with type
+`dataSync`, marked `chillfin:`). Reasons in `decisions.md`.
+
+- **Download button** on the movie page, per episode and per season. The dialog shows
+  "Original" and "Smaller" with the expected sizes, the audio track for "Smaller", what happens
+  to subtitles, and a warning when free space is below the size plus 500 MB.
+- **Downloads** as a tab (portrait) and in the side rail (landscape): grouped by movies and
+  series, progress, size, state with reason ("Waiting for Wi-Fi", "Waiting for a network",
+  "Failed" with retry), delete with confirmation, total space used and free.
+- **Offline player** in the phone player's look: resume, audio and subtitle menus, saved position
+  on pause and close. A downloaded title also plays from the file when online.
+- **Offline start:** without the server the app opens "Offline · your downloads" with "Connect".
+
+| Checked in the emulator (`chillfin-handy-2` on the main PC, Android 16, test account) | Result |
+|---|---|
+| "Original" of High School DxD S1E1, airplane mode during the download | work stops cleanly, row "Waiting", `.part` kept; after airplane mode off the server answers 206 from byte 195,618,088; md5 of the finished file equals the server file |
+| "Smaller" of DxD S1E1 with German audio | server log: VAAPI transcode `h264_vaapi` 1280×720 at 3.8 Mbit/s, `-map 0:2`, 13 s at 18.9×, process ended afterwards; 127.8 MB against 129 MB estimated |
+| "Smaller" of Hunter x Hunter S4E6 (source 2.9 Mbit/s) | server only remuxes (copy), 221.6 MB against 217 MB estimated; dialog shows the "hardly gets smaller" hint; ASS subtitle saved as its own file |
+| Cold start in airplane mode | offline area with the downloads at once, no server list |
+| Offline player | seeking in the TS file, pause saves the position, landscape, ASS subtitles rendered, audio switch (DTS Japanese/German), PGS subtitles listed with unique names, a second title gets a fresh player |
+| Progress sync after airplane mode | position arrives with the exact `lastPlayedDate`; watched to the end → played, play count 1; a newer server position (set on the server meanwhile) is taken over locally, not overwritten; a failed first attempt is retried |
+| "Connect" from the offline area | home page, "Continue watching" shows the synced progress |
+| Online, play a downloaded episode | local file, resumes at the saved position |
+| Delete with confirmation | entry and files gone, store empty |
+| Wi-Fi off, mobile data on, setting off | row "Wartet auf WLAN" (German UI); switching "Download over mobile data" on re-queues the work, download of 163 MB finishes over mobile data |
+| English and German, portrait and landscape | Downloads page, dialog, settings |
+| Notification while downloading | permission asked on the first download (granted by the user); `dumpsys`: `SystemForegroundService` in the foreground with type `dataSync`, channel `chillfin_downloads`; notification shows title and progress bar, goes away when done |
+| Unit tests | 508 of 508 green (26 new in `HandyDownloadLogikTest`: download states, sizes, space, progress, sync rule, subtitles, list grouping, JSON store, time zone) |
+| Crashes (`logcat -b crash`) | none |
+
+Afterwards the test downloads were deleted and the test account's watched state of the three
+episodes reset (unplayed, position 0).
+
+Observations, not fixed in this step:
+
+- In the emulator the download dialog once took about 60 s and a search once ran into a 6 s
+  connect timeout; the main PC reaches the server in under 1 ms and neither could be repeated.
+  Taken as emulator network hiccups.
+- "Smaller" saves space only for sources above 4 Mbit/s (see `decisions.md`).
+- Wholphin's `SuggestionsWorkerTest.returns_retry_on_network_error` failed twice under heavy load
+  on the T3 Box (`UncompletedCoroutinesError`, load average about 28) and passed on the rerun; not
+  touched by this step.
+
+Open:
+
+- Henrik on the S25: touch feel, download and offline playback with the real decoders (in the emulator some codecs are missing).
+- Android 15+ limit of 6 hours per day for `dataSync` foreground work: only matters for very
+  long queues, not tested.
+- A phone clock that is minutes off can decide the sync wrongly (rule in `decisions.md`); not
+  tested.
+- Downloading on the go over Tailscale and real mobile data (the emulator's mobile network is
+  simulated).
+- TV: not affected by design (no TV page changed, the TV never starts the download service);
+  not run on the TV emulator or the stick in this step.
+
+#### Fixes after the review (2026-12-06)
+
+A read-only review (Claude Fable) found three blockers and ten smaller points; one agent (Claude
+Opus) fixed them on branch `t3/download-fixes`. Rules and reasons in `decisions.md` ("Downloads:
+fixes after the review of step 2.7"). Own files changed in `ui/handy/`; outside the download files
+only two small spots (`HandyApp.kt`: which downloads play locally; `HandyNavigation.kt`:
+`offlineAbspielen` streams when the local file is not usable). One Wholphin file: the
+`<application>` tag in `AndroidManifest.xml` references two new backup rule files (marked
+`chillfin:`).
+
+| Checked in the emulator (`chillfin-handy-2` on the main PC, test account, Season 1 of High School DxD) | Result |
+|---|---|
+| B1: season dialog opened before and again after three episodes finished | first 5, then "2 episodes not downloaded yet" with the new free space; starting it queued only E5 and E6 (in episode order); files of E1–E3 untouched (same time stamps) |
+| B2: E1 watched offline to 55 %, deleted in airplane mode, then landed | remainder kept in the list without files; after landing the server had position 135,850 ms, the remainder was gone |
+| B3: "Smaller" transcode stopped on the server after 4 s (`DELETE /Videos/ActiveEncodings`) | the stream ended normally (HTTP 200, curl exit 0, also seen with curl alone: 96 s of 288 s); the app logged "converted file 95762 ms, runtime 288288 ms", discarded it, retried 30 s later and finished (288,204 ms) |
+| "Smaller" durations of real Jellyfin output | 317,317 / 317,359 ms, 366,366 / 366,409 ms, 356,356 / 356,398 ms (file / runtime) |
+| "Original" interrupted with airplane mode, resumed | 206 from byte 126,537,040 with `If-Range`; md5 equals the server file |
+| K2: complete `.part` and entry back to "waiting" (simulated crash before the rename) | finished without loading again (416 path), md5 unchanged |
+| K6: "Download over mobile data" switched during an "Original" | the replacing worker continued 110 ms later with 206 from byte 180,517,552; one single "done" |
+| K8: a download marked as another account's (random user id in the list) | played from the Downloads tab as a server stream (session "DirectPlay" of the test account), not from the file |
+| K9: download whose video file was removed / replaced with random bytes | streamed instead of the error page / offline player shows "Couldn't play the downloaded file" instead of a black screen; stored position unchanged |
+| K4: orphaned folder; unreadable list; later a valid empty list | orphan removed at start; broken list kept as `.bad`, all video folders kept, also after the valid empty list |
+| Unit tests | 543 of 543 green (12 new in `HandyDownloadLogikTest`) |
+| Crashes | none (`FATAL EXCEPTION` not in logcat) |
+
+Observed on the way: the first "Smaller" of E2 hung after the server stopped its ffmpeg at 4:02 of
+5:17 (ffmpeg log: `[q] command received`, reason not in the server log); the app hit the 90 s read
+timeout, retried after 30 s and finished. curl got the same transcode complete in 28 s. Taken as a
+network hiccup of the emulator, not reproduced.
+
+Afterwards all test downloads were deleted in the app and E1–E3 of the test account reset on the
+server (unplayed, position 0, no last-played date).
+
+Not checked for real (unit tests or code only): the space floor of 200 MB (K5), five
+interruptions of a "smaller" download (K7), "Try again" replacing a worker in back-off (K1), the
+short look at a watched title (K10), the backup rules (no backup run), English/German texts of the
+two new error messages on screen.
+
+### Fixes after the review, as they went on 2026-12-06
+
+A read-only review of steps 2.2 to 2.6 found one blocker and nine small points. Fixed by one agent
+(Claude Opus) on the branch `t3/fixes`; reasons in `decisions.md` ("Fixes after the review of
+steps 2.2 to 2.6").
+
+- **B1, remote control dies after a user switch or a short pause/resume** (the stick in 2.6):
+  cause in the Jellyfin SDK 1.7.1 (connection closed at 0 subscriptions, not reopened by a new
+  subscription within 5 s). Fixed with one subscription for the whole app process
+  (`services/FernsteuerungsVerbindung.kt`), a wrapper that turns a clean close by the server into
+  a reconnect, and an immediate reconnect when the app comes back to the foreground. Errors while
+  starting a remote command no longer end remote control (K5).
+- **K1:** the phone player no longer starts in the background when the app is left while it
+  loads; the player page closes on leaving the app.
+- **K2:** `uiMode` in the activity's `configChanges` (Wholphin's manifest, one marked line).
+- **K3:** the phone starts "Resume" from the server's current position; movie and series pages
+  update after playback and after changes on another device (`UserDataChanged`).
+- **K4:** every remote start gets its own player page (running number instead of the 1 ms rule).
+- **K6:** "shuffle" from a remote command is passed on to the phone player as well. Note: Jellyfin
+  12.4 shuffles on the server and sends "play now", so the flag does not arrive in practice.
+- **K8:** after leaving full screen, auto-rotate works again.
+- Not done: K7 (as agreed), K9 (not cheap enough for this round).
+- **Leftovers of 2.2 and 2.3:** discovered servers stay listed after "remove server"; with "Sign
+  in automatically" off the phone hides its pages when leaving the app; the refresh indicator on
+  the home page only shows when pulled or after 800 ms of loading; the episode list shows
+  progress and watched marks and refreshes; own small ViewModels for the movie page and search.
+  Fast fling through a large grid: no change, not measured.
+
+Wholphin files changed (marked `chillfin:`): `services/hilt/AppModule.kt` (the SDK gets the
+wrapped websocket connections), `AndroidManifest.xml` (`uiMode`). The TV UI does not change.
+
+| Checked | Where | Result |
+|---|---|---|
+| Unit tests | T3 Box | 546 of 546 green (new: 11 for the connection, 4 for the phone player; page key tests rewritten); the SDK bug reproduced against the real `DefaultSocketApi` |
+| Remote "Play" | TV emulator (main PC), test account | starts, plays, stops; `SupportsRemoteControl` true throughout |
+| Same user selected again, then Play | TV emulator | plays |
+| Home and back after 2 s, after 12 s, then Play | TV emulator | plays both times (the 2 s case is the one the SDK bug hits; not reproduced with the old build) |
+| In the background | TV emulator | subscription count stays 1, a "Play" arrives and is ignored |
+| New sign-in (token change) via Quick Connect | TV emulator | count 3 → 2 → 1 → 2 → 3, never 0; a server close "code=1000, System Shutdown" during the change was followed by a reconnect; Play works afterwards |
+| Same title at the same position three times in a row | TV emulator | pages 30005, 30006, 30007 ms, each a new running player, no old page |
+| TV home page after the fixes | TV emulator | looks as before |
+| Play, then Home while it loads (K1) | phone emulator (main PC) | player never got past buffering, released on stop, stop reported at the old position (1:19:37); nothing plays on the server; back in the app the start page shows |
+| Resume, play, back, Resume again (K3) | phone emulator | first start at 1:19:37.5 (server position), second at 1:19:52.6 (the new one), not the old |
+| Position changed from outside while the movie page is open | phone emulator | "13 min left" → "1 h 3 min left" without touching the phone |
+| Episode marked watched from outside while the episode list is open | phone emulator | "Watched" appears within a second; reset afterwards |
+| Remote "shuffle" for a series to the phone (K6) | phone emulator | the server sends "play now" with a shuffled list; a random episode plays |
+| Full screen, then back (K8) | phone emulator | `SENSOR_LANDSCAPE` and rotation 90°, afterwards `UNSPECIFIED` and 0°; turning the emulator's sensor to 270° then rotates the app |
+| Search "gate" | phone emulator | "Shows (4)", "Episodes (9)" etc.; 5 requests, one per type, none twice |
+| Network lost in the background, back after about 8 minutes | phone emulator, new build | Android froze the app in the background (no more retries after 25 s pauses); on return the overdue retry ran at once, connected 0.5 s after the return |
+| Remote Play and Stop with the new build | phone emulator | plays, stops, position 0 |
+| Home page: return to the app, then pull down | phone emulator | no indicator on return, indicator while pulled (one screenshot each) |
+| Crashes (`logcat -b crash`) | phone emulator | none |
+
+Not checked:
+
+- The stick (not part of this round): whether B1 is gone there for good is shown only by use.
+- Hiding the pages with "Sign in automatically" off on the phone: the phone UI has no switch for
+  it (default on), so it was not reachable in the test; the code follows Wholphin's TV logic.
+- The immediate reconnect on resume when the process stayed awake (a download running, the Fire
+  TV): could not be triggered in the emulator (it freezes the app in the background, and an
+  open connection survives switching mobile data off), so it is checked by unit tests only.
+- Observation: after switching the emulator's mobile data off and on in the foreground, the old
+  connection stayed open on the phone's side for about 4 minutes while the server had dropped it
+  ("Connection reset", then reconnected in 1 s). Same as before the fixes; on a real phone
+  Android closes the sockets when the network goes away.
+- Fast fling through a large grid (leftover of 2.3).
+- Henrik on the S25.
+
+### Combined review of both fix branches, 2026-12-06
+
+After merging `t3/download-fixes` and `t3/fixes`, a read-only review (Claude Opus, 7/10) of both
+together found one blocker, fixed in commit `811194a4`:
+
+- **Unsent progress could land in another account:** the remainder of a deleted download was
+  keyed by item only; a new download of the same item by another account (Henrik's and the test
+  account on one phone) took the remainder's progress over and sent it as its own. Remainders
+  are now keyed by item, server and user, taken over only by the same account, and a sync result
+  is applied only to the entry of the account it was sent for.
+
+Also fixed from it: an unreadable list (I/O error, not only broken JSON) is marked with `.bad`
+too, and copying it can no longer crash the store; re-adding a failed download through the
+dialog deletes its part file instead of continuing it without a check; a clean websocket close
+within 10 s of a connect waits up to 45 s for a message of the new socket before it counts
+(the late close of the replaced socket would otherwise make the SDK tear down the healthy new
+one); cinema mode on the TV starts below 1 s instead of exactly 0, because remote starts add a
+running number of 1 to 999 ms (one marked line in Wholphin's `PlaybackViewModel`). Unit tests:
+561 green.
+
+Left as notes: delete and re-add while the worker still runs gives one wrong progress value and
+one failed attempt that heals itself; a download of another server plays from the Downloads tab
+only if that server is the current one; process kills of a "smaller" download do not count
+towards the limit of five interruptions; two retry chains of the SDK can run side by side after
+an own reconnect (bounded, no loop).
+
+### Real runs after the combined review, 2026-12-06
+
+| What | Where | Result |
+|---|---|---|
+| Progress of a download deleted while offline (watched 40 s offline, jumped to 6:16, left the player, deleted it, network back) | phone emulator on the main PC, test account, release state `811194a4` | the list was empty at once, only the remainder stayed in `downloads.json`; 2 s after the network came back the server had 376.9 s with the offline time as "last played", then the remainder was gone |
+| The same episode downloaded again, played offline | phone emulator | finished with all bytes, plays, no error |
+| Crashes (`logcat -b crash`) | phone emulator | none |
+| B1 on the stick: remote Play, Pause, Resume, Stop | Fire TV, release 2028 (`app.chilifin`), test account | all arrive; the server shows the playing state |
+| B1: app in the background for 8 s and for 90 s, then remote Play | Fire TV | plays both times (before the fixes, remote control was gone until a restart) |
+| B1: user switch in the app, then remote Play | Fire TV | plays |
+
+Found in the emulator run and fixed: a new download took over the server's position only at
+the next app start, so offline playback right after the download started at 0:00. The sync now
+runs as soon as a download is finished (`HandyDownloadWorker`, one line). Checked in the phone
+emulator: server position set to 6:16, download finished, 33 ms later the position was taken
+over without an app restart; offline playback started at about 6:16.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -269,13 +610,13 @@ What already exists for this and what is missing:
   „Android-Nightly-Build“).
 - **On the go:** Henrik's phone is in the tailnet, `titan` forwards into the home network (since
   2026-11-07). So the same server address should work on the go, **unchecked for Jellyfin**.
-  Wholphin only knows one bitrate limit for all networks.
-- **Remote control:** needs new code on **both** sides. On the TV, Wholphin can let a running
-  playback be paused, stopped and seeked, but cannot start one from outside. The connection only
-  exists while the app is open on the stick. The phone side is missing entirely.
-- **Downloading:** there is nothing for it in the Wholphin code. This is the biggest chunk and
-  comes last. A possible code source is the official Jellyfin Android app (GPL-2.0). To decide
-  beforehand: original file or a version downscaled by the server, storage location, upper limit.
+  Wholphin only knows one bitrate limit for all networks; the phone has one for Wi-Fi and one
+  for mobile data since step 2.5.
+- **Remote control:** built in step 2.6 (above). It works only while ChiliFin is open on the
+  stick: since the fixes after the review the connection to the server stays open in the
+  background too, but a "Play" is only acted on in the foreground.
+- **Downloading:** built in step 2.7 (own code in `ui/handy/`, nothing taken over from other
+  apps); Henrik's choices and the agent's decisions are in `decisions.md`.
 
 Wishes for the TV run alongside as soon as Henrik names any
 ([`wishes.md`](wishes.md)).
@@ -284,11 +625,177 @@ Wishes for the TV run alongside as soon as Henrik names any
 
 **Goal:** a window application for Linux Mint and Windows.
 
-| No. | Step |
-|---|---|
-| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan |
-| 3.2 | Extract the logic into a shared part for Android and PC (Kotlin Multiplatform). Only here are Wholphin files moved; Hilt, Room and DataStore need a solution that also runs on the PC |
-| 3.3 | Phone UI as the base, plus mouse, keyboard and window sizes |
+| No. | Step | Status |
+|---|---|---|
+| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); Windows zip built, test on Henrik's PC open |
+| 3.2 | Shared part for Android and PC (Kotlin Multiplatform). Done differently than first planned: no Wholphin file is moved; a new module `shared/` holds the Jellyfin logic, written new on the official SDK (`decisions.md`, 2026-12-06 "shared module next to Wholphin") | done 2026-12-06 for the PC; the Android app does not use it yet |
+| 3.3 | PC application on the shared module: sign-in, home, libraries, series and movie pages, search, account, mpv player with tracks, skip intro, next episode and progress | checked on Linux on 2026-12-06 (below); Windows and a real desktop open |
+| 3.4 | Switch the Android app (phone first) to `shared/` | after the Wholphin 1.2.0 merge, so the merge is not blocked |
+
+### Step 3.1, as it went on 2026-12-06
+
+Result: **mpv video in a Compose Desktop window with Compose UI on top works on Linux.** The
+way: mpv's render API delivers every frame into memory, and Compose draws it in an ordinary
+`Canvas`; the controls are normal Compose code above it. The prototype is in `desktop/`, a
+separate Gradle build next to the Android app (`development.md` → "PC application"). Decision and
+rejected ways: `decisions.md`, 2026-12-06 "PC player: mpv render API".
+
+Three ways were built and tried on the T3 Box (Ubuntu 24.04, AMD Radeon 680M, libmpv 0.37,
+Compose Multiplatform 1.13, Java 21), in an own invisible agent display, audio muted:
+
+| Way | Video | Compose UI over the video | CPU (one core = 100 %) |
+|---|---|---|---|
+| (a) OpenGL render API: mpv renders on the GPU into an own offscreen framebuffer, read back with `glReadPixels`, Compose draws the frame | plays | yes, translucent bar shows the video through it | 1080p30: 25–28 %, 1080p60: 40–50 % |
+| (c) Software render API: mpv scales and converts on the CPU into the frame memory, Compose draws it | plays | yes | 1080p30: 66–78 %, 1080p60: 135–141 % |
+| (b) `wid`: mpv draws into a heavyweight AWT `Canvas` (`SwingPanel`) | plays | **no**: the controls are completely hidden, also with `compose.interop.blending=true` | not measured |
+
+Numbers without UI (`BenchKt`, 10 s each, frame scaled to 1920×1080, whole process incl. mpv;
+the box was shared with other agents, load 4 to 14, so ±10 % is noise):
+
+| Video | (c) sw, decode CPU | (c) sw, decode GPU (`vaapi-copy`) | (a) GPU, decode CPU | (a) GPU, decode GPU |
+|---|---|---|---|---|
+| H.264 1080p 30 fps | 30 fps, 66 % | 30 fps, 78 % | 30 fps, 28 % | 30 fps, 25 % |
+| H.264 1080p 60 fps | 59 fps, 135 % | 60 fps, 141 % | 60 fps, 50 % | 60 fps, 40 % |
+| HEVC 10-bit 4K 30 fps | 30 fps, 199 % | 30 fps, 233 % | 30 fps, 148 % | **9 to 15 fps**, 70 % |
+
+With the window (1270×690, Compose on Skia's software renderer, see below), H.264 1080p30:
+(c) 132 %, (a) 75 % for the whole process. Real stream from Jellyfin (test account, "8 Mile",
+VC-1 1080p 24 fps, decoded on the CPU because the GPU cannot do VC-1 profile 3): 24 fps,
+(c) 128 %, (a) 92 %. Start until the first video frame: 2.2 s (local file), 2.3 to 2.8 s
+(Jellyfin stream), counted from the start of the JVM.
+
+Checked with screenshots: play, pause (button and video stop), seek by clicking the time bar
+while paused and while playing (local file to 0:22, stream to 55:26), the translucent controls
+over the moving video, for (a) and (c). Way (b) shows the video without any controls.
+
+Found on the way:
+
+- The first try let mpv render directly into the memory of a Skia bitmap; libmpv then corrupted
+  the heap and the JVM crashed. With own memory aligned to 64 bytes (as mpv's documentation asks)
+  it runs. Cause not proven.
+- `vo=libmpv` needs the render context before `loadfile`, otherwise mpv gives up on the video.
+- The agent display has no GPU access for windows (Xwayland without DRI3): Skia falls back to
+  its software renderer, and the GLFW variant of (a) only gets Mesa's software OpenGL (9 cores
+  busy, 9 to 30 fps). Way (a) was therefore measured with an EGL context without any window
+  ("surfaceless"), which gets the real GPU. On a normal desktop (Linux Mint, Windows) GLFW gets
+  the GPU; **unchecked**.
+- 4K HEVC 10-bit with GPU decoding (`vaapi-copy`) plus the OpenGL path only reached 9 to 15 fps,
+  with software decoding 30 fps. Not investigated; the better fix is real hardware interop
+  without copying (open, below).
+- Ubuntu's Java on the box is "headless" (no AWT windows). For running, a Temurin 21 JRE was
+  unpacked to `~/.local/share/chillfin/jdk-21.0.13.1+2-jre` (checksum compared) instead of
+  installing a package. Installed as a system package: only `libmpv2` (`development.md`).
+
+Open:
+
+- **Windows:** `tools/gradle-gedrosselt.sh windowsZip` builds a zip (76 MB) with start script
+  and instructions (`desktop/dist/windows/README.txt`); Java 21 and `libmpv-2.dll` have to be
+  added on the PC. Nothing of it has run on Windows yet. Henrik tests it himself.
+- **Linux Mint with a monitor:** (a) with GLFW on a real GPU, and Compose with Skia on OpenGL
+  instead of software. Expected to be cheaper than measured here; unchecked.
+- For the real player: read back asynchronously (PBO) instead of waiting in `glReadPixels`;
+  hardware decoding without the copy (VA-API/D3D11 interop needs mpv to know the display);
+  audio (muted in the prototype), subtitles, track selection, progress reporting to Jellyfin.
+
+### Steps 3.2 and 3.3, as they went on 2026-12-06
+
+Result: **a PC application that signs in, browses and plays with progress on the server, on
+Linux.** Code in `shared/` (Jellyfin logic, Kotlin Multiplatform, about 2,000 lines) and
+`desktop/` (Compose Desktop UI and mpv player, about 4,200 lines). Building and running:
+`development.md` → "PC application". Decisions: `decisions.md`, the two entries of 2026-12-06
+"PC application".
+
+Checked on the T3 Box in an own invisible agent display (1280×800, no GPU, so Compose and mpv
+ran on the software renderer), mpv muted, only with the test account `chillfin-test`:
+
+| What | How checked | Result |
+|---|---|---|
+| Sign-in with password | wrong and right password | error text, then home |
+| Quick Connect | code shown in the app, authorized through the server's admin API | signed in |
+| Session after restart | app closed and started | home without sign-in |
+| Sign-out | button on the account page | `session.json` deleted; the server lists no session and no device for the app |
+| Home | 1280 px wide | large continue-watching card with side list, rows below |
+| Series page | 1280 and 800 px | season tabs, all episodes of the season as a list |
+| Movie page, library grid, search, account | screenshots | as intended; paging past 60 items in the grid only in the tests, not live |
+| Playback | HEVC 10-bit 1080p with ASS subtitles (direct play) | plays, controls over the video, hide after 3 s |
+| Progress | server read during and after playback | 633 s while playing, 646 s at stop; resume at 10:46 and 12:01 |
+| Audio and subtitle choice, external SRT | menu, then server's session info | server reports the chosen audio and subtitle stream; SRT shown (Apollo 11) |
+| Keys | Space, →, ↓, F, Esc, M, S, N, double-click (← and ↑ not tried) | each did what it should; leaving fullscreen restores the window size |
+| Skip intro | episode with an intro segment 0:00–1:30 on the server | button shown during the intro, click jumps to 1:30 |
+| Next episode | countdown at the end, and N | next episode starts playing with the same subtitle language; the previous one is marked played |
+| Languages | system locale and `--lang` | German at 800×600, English at 1280×800 |
+| Tests | `tools/gradle-gedrosselt.sh test` in `desktop/` | 36 green (33 in `shared/`, 3 in `desktop/`); 39 after the review fixes |
+| Build without Android SDK | `clean stage` with an empty `ANDROID_HOME` | builds |
+| Windows zip | `windowsZip` | builds (about 83 MB); not run on Windows |
+
+Screenshots with neutral content: [movie page](images/pc-movie.jpg),
+[player](images/pc-player.jpg), [search](images/pc-search.jpg).
+
+Found and fixed on the way: controls that never hid (Compose sends move events without a real
+mouse move), the skip button jumping under the pointer onto the seek bar, German words from the
+server in the English track menu, the next episode starting paused and without the chosen
+subtitles, leaving fullscreen with a wrong window size, subtitles hidden under the bar, rating
+texts like "DE:FSK 0 / DE:FSK-0", library names shown twice.
+
+Open:
+
+- **Windows and Linux Mint on a real desktop:** nothing of it has run there; GPU path, audio,
+  4K and windows larger than 1280×800 are only reachable there. Henrik tests it himself.
+- **Transcoding** was not exercised live; every file tried played directly.
+- **Closing the app** hung the JVM 4 times in 8 tries (20 s to more than a minute) before the
+  review fixes below; cause not proven. After them it ended in under a second in 6 of 6 tries
+  (see "Review of the PC application"); the 5 s watchdog stays as a safety net.
+- ASS subtitles with their own position can overlap the control bar (only plain lines move up).
+- The Android app does not use `shared/` yet (step 3.4).
+
+### Review of the PC application, 2026-12-06
+
+A read-only review (Claude Fable, grade 7/10) found three blockers, all in the teardown of mpv
+and the renderer, all checked against the code and fixed:
+
+- Closing the player while it was still loading could call mpv on a destroyed handle (the
+  segment request swallowed the cancellation, the load went on). Now `MpvPlayer` guards its
+  handle with a lock and a closed flag, and cancellation passes through
+  (`runCatchingCancellable` in `shared/`).
+- Every player called `glfwTerminate`, which can destroy the hidden window of the next player
+  (GPU path only, so never seen on the box). GLFW is now initialised once per process and never
+  terminated; the same for `eglTerminate`.
+- mpv kept playing until the stop report was answered. Now `PlayerController.shutdown()` pauses,
+  frees renderer and mpv, and only then reports (at most 5 s, 3 s when the window closes).
+
+Smaller fixes from the same review: the pages reload only after the stop report (they showed
+the old position), the player fetches the item fresh before resuming, a stale position of the
+previous file is ignored until the new one is loaded, a replaced load no longer flashes
+"Playback failed", mpv failing to start shows an error page instead of ending the app, mpv's
+callback threads are daemons, JNA uses UTF-8 (Windows), the `.bat` keeps its window open after
+an error, the token is also hidden in the header form of log lines.
+
+Real run on the T3 Box afterwards (agent display, test account, `--renderer=gl` so GLFW ran):
+five players opened and closed in quick succession, the last one showed video; the home page
+showed the new position after closing ("19 min left" → "13 min left"); the server listed no
+running playback afterwards; closing the window during playback ended the process in under a
+second, 6 of 6 times (1 with the server, 5 with `--play`). Desktop and shared tests: 39 green.
+Closing while the server is still answering the load could not be timed by hand; it is covered
+by the code path only.
+
+A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
+watchdog started only after the now synchronous native teardown, so a hanging teardown would
+have hung the process for good. The watchdog now starts first (10 s). Also fixed from it: the
+window close waits for the teardown of a player page closed just before (otherwise its stop
+report could be cut off), the stop of a replaced playback (next episode, reload for a track
+change) is no longer cancelled by closing the player, start and stop of the progress reporter
+are atomic and the stop waits for a start still being sent, Esc works on the "player failed to
+start" page, and a failed mpv start no longer leaks the mpv instance. Checked again on the box:
+error page with a wrong `--mpv-` option and Esc, player page closed and the window right after
+(the server got the stop 0.35 s before the process ended).
+
+Left open from the review (minor): a load that passes its last check just before the player
+closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
+added synchronously on the UI thread; settings are written on every volume change on the UI
+thread; a revoked token only shows error pages until signing out
+(`SessionManager.onUnauthorized` is not called yet); switching from a burned-in to an external
+subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
+mapped as `Long` in an unused binding.
 
 ## Phase 4: Browser
 
@@ -305,7 +812,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 
 | Risk | Consequence | Handling |
 |---|---|---|
-| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | Experiment before anything else (3.1) |
+| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | 3.1 to 3.3 done 2026-12-06: the PC application plays on Linux with Compose UI over the video. Still open: Windows, and the GPU path on a real desktop |
 | Distance to Wholphin grows | Merging updates gets tedious | Move Wholphin files as little as possible, own code in own files |
 | Download for offline | large effort without a template in Wholphin | last in Phase 2, define scope beforehand |
 | Google's TV components are partly pre-releases (`tv-material` 1.1.0-alpha01) | Behavior can change with updates | Only raise versions together with Wholphin |
@@ -320,4 +827,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 |---|---|
 | Try it out on the TV and give a verdict | Step 1.13 |
 | Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
+| Try the phone app on the S25: browsing, player, remote control of the stick, downloads (Original and Smaller), also on mobile data over Tailscale (unchecked for Jellyfin so far) | Phase 2 |
+| Approve the merge of the work branch; after it the stick and the phone move to `app.chilifin` (table "Rename to ChiliFin") | now |
+| Try the PC application on Linux Mint and Windows (`development.md` → "PC application") | Phase 3 |
 | Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |

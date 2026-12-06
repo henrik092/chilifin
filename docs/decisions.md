@@ -2,6 +2,469 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – PC player: order of closing, GLFW once per process
+
+After the review of the PC application (`plan.md` → "Review of the PC application"):
+
+- **Closing pauses and frees mpv first, then reports the stop** (at most 5 s, 3 s when the
+  window closes; an exit watchdog started before the teardown ends the process after 10 s). Reason: before, mpv kept playing until the server answered, and the native
+  teardown ran in parallel with the JVM's exit. Rejected: report first (sound continues with a
+  slow server), report on a background thread while the window is gone (the process may end
+  before the stop is sent).
+- **GLFW is initialised once and never terminated**, EGL displays are not terminated either.
+  Reason: both are process-wide; terminating them in one player's teardown can destroy the
+  context of the next player. The cost is one GLFW instance left open until the process ends.
+- **Every mpv call goes through a lock with a closed flag** instead of making sure no caller can
+  be late. Reason: loads run in coroutines that can finish after the page is gone; a no-op after
+  close is simpler to prove than an order of all callers.
+
+## 2026-12-06 – Downloads: fixes after the review of step 2.7
+
+A read-only review (Claude Fable) found three blockers and ten smaller points in step 2.7.
+Changed rules, decided by the agent, reversible:
+
+- **A queued, running or finished download is never replaced.** Adding a download (single or
+  season) only takes the place of a missing or failed one (`darfErsetzen`), checked under the
+  lock of the list. The choice dialog loads afresh on every opening. Reason: the dialog's
+  ViewModel lives as long as the page; a second "Download season" showed the old list and queued
+  finished episodes again (files downloaded twice, progress lost). The queue keeps the episode
+  order (creation time + index).
+- **Deleting keeps unsent progress as a remainder.** If a deleted download still has progress to
+  send, a "remainder" without files stays in the list (`rest = true`, invisible in the UI) until
+  the sync sent it or took over a newer server state; a 404 from the server drops it. Downloading
+  the item again takes the progress over. Rejected: refuse deleting while progress is unsent
+  (the user may need the space now), send before deleting (often offline then).
+- **"Smaller" counts as complete only if the file covers the runtime.** Jellyfin ends the
+  progressive stream normally also when ffmpeg stopped early, so a clean end proves nothing. After
+  the download the worker reads the duration of the MPEG-TS file from its first and last program
+  clock (PCR, own parser over the first and last 2 MB, `tsDauerMs`) and compares it with the
+  runtime: at most 2 % (at least 10 s) shorter. Otherwise it counts as a network error (discarded,
+  tried again, after three attempts "The server's conversion ended too early"). Rejected: size
+  against the estimate (the encoder's real bitrate varies too much), Media3's
+  `MetadataRetriever` (in 1.11 in a module the app does not have). Additionally the offline
+  player counts the end of a file as "watched" only past 90 % of the runtime.
+- **Resuming an "Original" checks the part.** Total size and `Last-Modified` (or `ETag`) are saved
+  as soon as the server answers; a resume sends `If-Range` with it (checked against the server:
+  same date → 206, other date → 200 with the whole file, which then overwrites the part). The
+  `Content-Range` of a 206 must also name the same total and start exactly at the end of the part,
+  else the part is dropped and the file loaded from the start. A 416 answer (`bytes */<total>`)
+  with a part of the full size counts as complete (app killed between the last byte and the rename).
+- **The list is written with `AtomicFile`** (fsync, rename). A list that cannot be parsed is kept
+  as `downloads.json.bad` and the app starts with an empty list; folders without an entry (left
+  over by a crash between list update and delete) are removed only after a successful read and
+  while no `.bad` file exists, so the videos of a lost list are never deleted automatically.
+- **Worker:** one worker at a time (a lock in `HandyDownloads`; a replaced worker finishes
+  putting its download back first), downloads still marked as running are reset at the start.
+  Back-off after network errors is linear (30 s, 60 s, 90 s …) instead of exponential, because
+  the attempt count belongs to the work, not to one download. "Try again" and the app start
+  replace a waiting worker instead of appending behind it. A "smaller" download fails after five
+  interruptions in a row ("Stopped too often") instead of converting again and again.
+- **Space:** the dialog's warning counts what queued downloads still need. The worker stops with
+  "Not enough storage space" below 200 MB free (`PLATZ_MINDESTENS`), also after "Download anyway";
+  a "smaller" part is deleted then (it cannot be continued).
+- **Downloads belong to the account that made them.** In the signed-in app a title plays from the
+  phone only if it was downloaded by the signed-in user on this server and its file exists;
+  otherwise it streams (also from the Downloads tab, then from the start). The offline area plays
+  every download; its progress goes to the account that downloaded it. Rejected: one download per
+  account (another key and folder layout for a rare case).
+- **A short look at a watched title** (under 5 %) changes nothing locally, as in Jellyfin.
+- **Auto-backup excludes the downloads** (`chilifin_backup_rules.xml`,
+  `chilifin_data_extraction_rules.xml`, referenced in Wholphin's `AndroidManifest.xml`, marked
+  `chillfin:`): videos of several GB exceed the 25 MB backup quota, and a restored list without
+  its files would show downloads that are not there.
+
+## 2026-12-06 – Fixes after the review of steps 2.2 to 2.6
+
+A read-only review of steps 2.2 to 2.6 found one blocker (B1) and several small findings (K1 to
+K9). Decisions made while fixing them, reversible:
+
+- **B1, remote control dies after a user switch or a short pause/resume: one websocket
+  subscription for the whole app process** (`services/FernsteuerungsVerbindung.kt`). Cause, read
+  in the SDK 1.7.1 source and reproduced in a unit test against the SDK's real
+  `DefaultSocketApi`: the SDK closes the connection when its count of subscriptions drops to 0,
+  but connects only when its shared message flow starts, and that flow keeps running for 5 s
+  after the last subscriber left. Wholphin's `ServerEventListener` and the player renew their
+  subscriptions on every user switch and on pause/resume; if the count passed through 0 and a
+  new subscription came within those 5 s, the connection stayed closed until the app restarted
+  (what was seen on the stick in step 2.6). With an anchor subscription held by a singleton the
+  count never reaches 0; a new user or token reconnects through the SDK itself
+  (`ApiClient.update` → `notifyApiClientUpdate`). Rejected: an anchor per activity (an activity
+  recreation could still pass through 0), changing Wholphin's `ServerEventListener` (more lines
+  to merge, and the player has the same pattern), waiting 6 s before each re-subscribe (the gap
+  would remain).
+  - **Trade-off:** the connection stays open while the app is in the background and awake
+    (keep-alive every 30 s, a little battery), and the server lists the device as
+    remote-controllable then; a "Play" sent in that state is ignored, as before.
+  - **A clean close by the server is reported to the SDK as an error**
+    (`ServerTrennungMelden`, handed to the SDK in Wholphin's `AppModule`, marked). Jellyfin
+    closes the websocket with code 1000 when it shuts down; the SDK reconnects only after a
+    disconnect with an error. Before, an app pause/resume repaired that by chance; with the
+    anchor it would stay closed. Seen in the TV emulator: "code=1000, reason=System Shutdown".
+  - **Reconnect at once when the app comes back to the foreground.** Android cuts the network
+    of an app in the background (seen in the phone emulator, Android 16: "Software caused
+    connection abort"); the SDK then retries with pauses growing by 1.5× up to 5 minutes. If
+    Android also freezes the app, the overdue retry runs as soon as it comes back (seen). If the
+    process stays awake (a download running, the Fire TV), the next retry could be minutes away.
+    Before the anchor, a resume started a fresh connection; now the wrapper remembers the last
+    credentials and `FernsteuerungEmpfaenger` asks it to reconnect on every resume if the
+    connection is down. A failed attempt of its own is not shown to the SDK (it would start a
+    second chain of retries); the SDK's later retry with the same credentials is answered
+    without a second socket.
+- **K4, remote start of the same title twice: a running number in the page key** instead of
+  moving the position by 1 ms. The 1 ms rule only compared with the page just closed: a third
+  start of the same title at the same position got the key of the first page again, which could
+  still be fading out. The number makes every remote start a new page. The number is added to the position in
+  milliseconds (1 to 999, invisible), so Wholphin's `Destination.Playback` still needs no extra
+  key field.
+- **K3, stale resume position on the phone:** the phone player asks the server for the current
+  position just before it starts (at most 3 s, otherwise the position from the page), and the
+  movie and series pages reload quietly on return and when the server sends `UserDataChanged`
+  for the title, its season or its series (also for changes made on another device). The movie
+  page uses an own small ViewModel (`HandyFilmViewModel`, one request) instead of Wholphin's
+  `MovieViewModel`, which also loaded trailers, extras, people and similar titles the phone page
+  does not show. The search page got its own ViewModel too: one request per type the libraries
+  have, instead of Wholphin's search, which also asked for types the phone does not show.
+- **K1, player starting in the background:** the phone player page closes when the app is
+  stopped; a player still loading is cancelled. Coming back shows the page the user started
+  from, not a paused player. Rejected: pausing instead of closing (Wholphin's player would keep
+  the decoder and the transcode on the server busy).
+- **K2:** `uiMode` added to `configChanges` of the main activity (Wholphin's manifest, marked),
+  so switching dark mode during playback does not recreate the activity and restart the player.
+- **K8, leaving full screen kept the phone in portrait:** the forced orientation is released
+  again (back to what it was) as soon as the phone is held upright and auto-rotate is on, so the
+  button works when the phone is held sideways and auto-rotate keeps working afterwards.
+- **Hiding the phone pages on leaving the app when "Sign in automatically" is off** (leftover of
+  2.2), as Wholphin does on the TV. Downloads and the offline area are not affected. The phone
+  UI has no switch for this setting (default on), so the path only matters if it was turned off
+  in the TV UI of the same installation.
+
+## 2026-12-06 – Download for offline on the phone (step 2.7)
+
+Henrik set: per download "Original" (file as on the server) or "Smaller" (server transcode,
+about 4 Mbit/s, at most 1080p); storage in the app's external files folder, no upper limit, a
+warning when space runs short. Decisions of the agent in step 2.7, reversible:
+
+- **"Smaller" is a progressive MPEG-TS transcode** (`/Videos/{id}/stream.ts`, `static=false`,
+  H.264 video 3.8 Mbit/s plus AAC 192 kbit/s, max 1920×1080), written to one file. Reason: Media3
+  can seek in a TS file without an index (binary search over the timestamps), and the server
+  delivers it in one request. Checked with the test account: a 4.1-minute episode came out as
+  128 MB, 1280×720 H.264 + AAC 2.0 at 4.1 Mbit/s, in under 20 s. Rejected: fragmented MP4 or MKV
+  from the transcoder (no index, not seekable in Media3); Media3's HLS `DownloadManager` (own
+  database and cache format next to the JSON store, much more code); a server-side "sync/convert"
+  job (the server's API has no such endpoint, checked in its OpenAPI on 2026-12-06). The size shown before the choice is bitrate × runtime
+  (plus 4 % TS overhead); if the source has a lower bitrate, its bitrate is used.
+- **"Smaller" cannot resume, "Original" can.** The transcode answers without `Range`; an
+  interrupted "Smaller" download starts over. "Original" (`/Items/{id}/Download`) continues
+  from the `.part` file with a `Range` request (server answers 206).
+- **The transcode uses its own device id** (`<device id>-download`). Reason: Jellyfin ends the
+  transcode jobs of a device when that device starts a new playback; with the same id, watching
+  something online would cut off a running download.
+- **Own JSON store, not Wholphin's Room database** (`filesDir/chillfin/downloads.json`, written
+  atomically via a temp file). Holds title, series, season, episode number, description,
+  runtime, files, subtitles, state and local progress; images are saved next to the video.
+  Reason: no migration in Wholphin's schema, no conflict on Wholphin merges, a few hundred
+  entries at most. Rejected: new Room entities in Wholphin's database (schema version and
+  migrations in Wholphin files).
+- **Wi-Fi only by default**, switchable in the phone settings ("Download over mobile data").
+  WorkManager waits for an unmetered network; the Downloads page says "Waiting for Wi-Fi".
+  Reason: an episode as "Original" is often 1–4 GB; on mobile data that is expensive and easy to
+  trigger by mistake. Rejected: ask every time (annoying), always allowed.
+- **Downloads run as WorkManager foreground work**, one after the other, with a progress
+  notification (channel "Downloads", low importance). Network errors retry up to three times
+  with exponential back-off, then the entry shows "Failed" with "Try again". Limits accepted:
+  Android 12+ refuses a foreground start from the background (the work then runs without
+  notification); Android 15 limits `dataSync` foreground services to 6 hours per day.
+  Notification permission is asked on Android 13+ when the first download starts; without it the
+  download still runs.
+- **Subtitles:** external subtitles are downloaded as files for both choices. For "Smaller" also
+  embedded text subtitles (SRT, ASS/SSA, WebVTT…) are extracted by the server as separate files,
+  because the TS transcode does not carry them. Image subtitles (PGS, VobSub) are only in the
+  "Original" file; for "Smaller" the dialog says so. Rejected: burning in one subtitle (fixes the
+  choice at download time and needs a full video re-encode).
+- **The offline player is separate from Wholphin's `PlaybackViewModel`** (Media3 from Wholphin's
+  `PlayerFactory`, same decoders), with the phone player's look (shared `SpielerFlaeche`). Audio
+  and subtitle choice via Media3 track selection; sideloaded subtitle files. Reason: Wholphin's
+  ViewModel needs the server for every step (playback info, reporting). **No live session
+  reporting while playing a local file**, only the position afterwards; Henrik's "now playing"
+  on the server does not show offline playback.
+- **A downloaded item is always played from the local file**, also when online. Reason: no
+  traffic, no transcode, same behavior everywhere. The start position is the newer one of local
+  and server position (`startPosition`).
+- **Progress sync: last write wins by timestamp, a newer server position is never overwritten.**
+  Each local change stores position, watched flag and time, and marks it as "to send". The sync
+  (WorkManager, needs a network) reads the server's `lastPlayedDate` first: if it is newer than
+  the local change, the server state is taken over locally; otherwise the local state is sent
+  (`updateItemUserData` with position and `lastPlayedDate`, or `markPlayed` at ≥ 90 %).
+  Positions under 5 % count as 0. Risk: the rule compares the phone's clock with the server's; a
+  phone clock running several minutes wrong can decide wrongly. Rejected: always send (would
+  overwrite progress made on the TV in the meantime), always keep the server (offline progress
+  would be lost).
+- **App start without server:** if the server is not reachable at start and there are finished
+  downloads, the phone shows the Downloads page with "Connect" instead of Wholphin's server list.
+  Before sign-in there is a "Downloads (offline)" button. Reason: Wholphin's start sends an
+  offline app to the server list, which would hide the downloads. Implemented in the phone UI
+  only; Wholphin's start logic is unchanged.
+- **One Wholphin file changed: `AndroidManifest.xml`** (marked `chillfin:`): permissions
+  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`, and WorkManager's
+  `SystemForegroundService` with `foregroundServiceType="dataSync"`. Android 14+ requires the type
+  for a foreground service. The TV never starts this service.
+- **Season download** is a button above the episode list; it queues all episodes of the season
+  that are not virtual and not downloaded yet, with one choice (Original/Smaller) for all.
+- **Times from and to the SDK are converted in the phone's time zone.** The Jellyfin SDK (1.7.1)
+  models `DateTime` as `LocalDateTime` and its serializer reads and writes it in
+  `ZoneId.systemDefault()`, not in UTC. The first version converted with `ZoneOffset.UTC`; in
+  the emulator (Europe/Berlin) the `lastPlayedDate` sent arrived one hour too early, so a newer
+  local position could lose against the server. Fixed with `sdkZeitInMs`/`msInSdkZeit`, a unit
+  test serializes with the SDK's own `DateTimeSerializer` and checks both directions.
+- **"Smaller" often gains little.** The server only re-encodes when the source is above the
+  target bitrate; a source below 4 Mbit/s is remuxed (`-codec:v copy`) and comes out about as
+  large as the original (checked: 221 MB against 217 MB estimated for a 2.9 Mbit/s episode). The
+  dialog then says "This file is already below 4 Mbit/s, so it hardly gets smaller" instead of
+  the usual hint (rule: "Smaller" is less than 90 % of "Original"). Rejected: hide "Smaller" in
+  that case (the TS file still has the extracted text subtitles and a single audio track, which
+  can be wanted).
+- **The offline player gets its own ViewModel store per title** inside the offline area
+  (`EigenerViewModelSpeicher` in `HandyDownloadSeite.kt`). Reason: the offline area runs before
+  sign-in, outside Navigation3, so `hiltViewModel()` would hand the second title the first
+  title's ViewModel (and its released player). Rejected: a `key` on the ViewModel (the old
+  players would stay in memory until the activity ends).
+- **The waiting row names the reason:** "Waiting for Wi-Fi" when mobile data is not allowed and
+  the phone is on mobile data, "Waiting for a network" without any network. The page listens to
+  network changes (`registerDefaultNetworkCallback`) while it is shown. Changing the setting
+  "Download over mobile data" re-queues the work with the new constraint (`REPLACE`), so it
+  starts at once; a download already running is restarted by that ("Original" continues from
+  its `.part` file, "Smaller" starts over).
+
+## 2026-12-06 – Remote control from the phone (step 2.6)
+
+Decisions of the agent in step 2.6, reversible:
+
+- **Jellyfin's own remote control, no own protocol.** The phone sends the standard "Play" and
+  playstate commands through the server (`sessionApi.play`, `sessionApi.sendPlaystateCommand`);
+  the TV listens for the websocket `Play` message. Reason: works with any Jellyfin client in
+  both directions (Jellyfin Web's cast menu can target chillfin, the phone can target other
+  clients), no extra connection between the devices. Rejected: a direct connection phone → TV
+  (discovery, pairing, firewall), Google Cast (needs a receiver app and Google services, the Fire
+  TV has no Cast).
+- **TV side in an own class** (`services/FernsteuerungEmpfaenger.kt`), created like Wholphin's
+  `ServerEventListener` by injection into `MainActivity` (one marked field). It opens
+  `Destination.Playback` on top of the current page, the same destination the `PLAYBACK`
+  intent uses. Rejected: extending `ServerEventListener` (Wholphin file, more lines to merge);
+  putting the item's detail page under the player as the intent does (the TV should return to
+  where it was).
+- **Only "play now" and "shuffle"** start something. "Play next", "play last" and "instant mix"
+  need a queue that Wholphin's player does not have; they are ignored. With several items (the
+  server adds the following episodes when an episode is started), the one at `StartIndex` plays
+  and Wholphin's next-up continues from there. Correction after the review: Jellyfin 12.4 never
+  sends "shuffle" to the client; it shuffles the list itself and sends "play now" (seen in the
+  phone emulator). So "shuffle" plays one random episode, and next-up continues in order from
+  there; the shuffle flag that ChiliFin passes on stays unused for now.
+- **Requested version, audio and subtitle track are ignored** (`MediaSourceId`,
+  `AudioStreamIndex`, `SubtitleStreamIndex`): the TV chooses as always (remembered per item,
+  otherwise by its settings). Passing them on would need new fields in Wholphin's
+  `Destination.Playback` and `PlaybackViewModel`. The phone does not send them.
+- **No remote start on the setup pages** (server or user selection, PIN): a command from outside
+  must never skip a sign-in. A running player is closed first (position reported), then the
+  new title starts.
+- **Same title at the same position again gets a page moved by 1 ms.** (Replaced after the review
+  by a running number per remote start, see "Fixes after the review of steps 2.2 to 2.6".) The navigation keeps a
+  page's ViewModel by its destination and only drops it once the old page has left the screen.
+  On the stick, restarting a title after a playback error showed the old error page again,
+  because the closing animation outlasted the 700 ms pause. A start 1 ms later is invisible, and
+  it avoids a change to Wholphin's `Destination.Playback` (an extra key field).
+- **The phone also accepts "Play"**, because it came almost for free: the phone UI opens its own
+  player for it (`HandyFernStarts` → `HandyNavigator.vonFernAbspielen`). It always plays on the
+  phone itself, even if a TV is chosen as target.
+- **The supported commands the TV announces stay as in Wholphin** (`DisplayMessage`,
+  `SendString`, media control on, video). "Play" and the playstate commands are not
+  "general commands" and need no entry; the server lists the TV as controllable as soon as its
+  websocket is connected (checked).
+- **Phone: the target is remembered by device ID, not session ID.** The server creates a new
+  session (new ID) when the TV app reconnects; the device ID stays. The target is kept in
+  memory only: after the phone app restarts, it plays locally again. Rejected: remembering the
+  target permanently (Henrik would start things on a TV that is off).
+- **Target list:** sessions the server reports as controllable for the signed-in user
+  (`controllableByUserId`), that play video, accept media control right now (websocket
+  connected) and are not the phone itself; one entry per device; name "client – device"
+  (e.g. "chillfin – Fire TV").
+- **Panel state by polling every 2 s while the app is visible**, not by the websocket. Polling
+  is simpler and stops by itself in the background; the websocket subscription for session
+  updates (`SessionsStart`) is what Jellyfin's admin dashboard uses and was not tried with a
+  normal user. Between two updates the position
+  runs on with the phone's clock; after an own seek or pause the phone shows the expected state
+  at once and ignores contradicting reports for 6 s (`FernUhr`). Seeking uses explicit `Seek`
+  with the target position, so ±10 s is exactly 10 s (Wholphin's `Rewind`/`FastForward` use the
+  TV's own skip settings).
+- **Where the button and the panel are:** the round "Play on TV" button sits next to the search
+  field on the home page (design "Overview") and in the top bar of the movie and series pages.
+  The panel sits above the bottom bar (in landscape at the bottom of the content), collapsed one
+  line with play/pause, expanded with time bar, ±10 s, stop and "Play on this phone again".
+
+## 2026-12-06 – PC application: own choices of the agent (step 3.3)
+
+Reversible choices made while building the PC application. Checks and numbers: `plan.md`,
+"Steps 3.2 and 3.3, as they went".
+
+- **Texts as Kotlin tables (`desktop/.../ui/Strings.kt`), English and German, the system
+  language decides (`--lang` overrides).** Rejected: Compose Multiplatform resources. They would
+  bring a second resource system next to Android's `values-de`, with generated accessors and a
+  build step, for about 150 strings. When the Android app moves to the shared module, the
+  texts can move to resources together.
+- **Own icons (`ui/Icons.kt`, Material paths) instead of `material-icons-extended`.** That
+  package is about 35 MB of jars for 25 icons; the zip would grow by half.
+- **Navigation rail when the window is at least as wide as it is high, bottom bar otherwise.**
+  On a PC the window is almost always wider; a narrow window gets the phone layout. Rejected:
+  a fixed width threshold, which gave a bar on short but wide windows.
+- **Renderer `auto`:** OpenGL in a hidden GLFW window, and the software renderer when OpenGL is
+  missing or itself runs on the CPU (llvmpipe, softpipe, swrast). Mesa's software OpenGL needed
+  9 cores in step 3.1; mpv's software renderer is cheaper there.
+- **The access token goes to mpv as an HTTP header** (`http-header-fields`), never as `api_key`
+  in the URL. URLs end up in mpv's log and in process lists; the log is filtered for
+  `api_key`/`token` as well.
+- **One signed-in account at a time.** Henrik uses one account per device; switching is sign
+  out, sign in. Several stored accounts can come later without changing the store format much.
+- **Settings in `settings.json`, the token alone in `session.json`, both owner-only** (POSIX
+  600/700, on Windows an ACL for the owner only), in `~/.config/chilifin` or
+  `%APPDATA%\chilifin`. Sign-out deletes `session.json`. Rejected: the system keyring (Secret
+  Service, Windows Credential Manager): another native dependency per OS for a LAN token that
+  the server can revoke.
+- **The embedded mpv window (`wid`, way b of step 3.1) is removed.** It could not show Compose
+  controls over the video and was only kept for comparison.
+- **Track labels are built in the app** from the stream's title, language and codec in the UI
+  language. Jellyfin's `DisplayTitle` is written in the server's language and mixed German into
+  the English UI ("Portuguese - Standard - ASS").
+- **The next episode keeps the audio and subtitle language** of the one before (matched by
+  language and title, not by stream number, which differs between files).
+- **Subtitles move up while the controls are shown** (`sub-pos`). libass moves only lines without
+  an explicit position, so typeset signs stay. `sub-margin-y` had no effect with mpv 0.37.
+- **Visible name ChiliFin** (lead's message 2026-12-06: the project was renamed). Window title,
+  texts and the client name the server shows. Package (`app.chilifin.desktop`), start scripts,
+  zip and config folder (`chilifin`) followed on the same day.
+
+## 2026-12-06 – PC application: shared module next to Wholphin, no move (steps 3.2/3.3)
+
+Decision of the lead agent for steps 3.2/3.3.
+
+- **Wholphin's files are not moved now.** Wholphin 1.2.0 (switch to Jellyfin 12) is announced
+  for December 2026 and has to merge cleanly into `app/`. Moving or splitting Wholphin's
+  packages before that would turn every file of the merge into a conflict.
+- **Instead a new Kotlin Multiplatform module `shared/`** (commonMain, jvm target, android
+  target) holds the Jellyfin logic, written new for both platforms: sign-in with password and
+  Quick Connect, home rows, libraries with paging, series, seasons and all episodes of a
+  season, search, playback info (direct play or transcoding, audio and subtitle streams),
+  progress reports, media segments, next episode. Access through the official Jellyfin SDK
+  (`jellyfin-core` 1.7.1, multiplatform), no own HTTP calls where the SDK has one.
+- **Plain constructor injection, no Hilt.** Hilt is Android only; the PC app has a handful of
+  objects that `Main.kt` creates.
+- **Settings as a JSON file** in the user's config folder, the token file only readable by its
+  owner where the system allows it.
+- **The Android app stays unchanged for now.** The `shared/` module is built from `desktop/`;
+  the root `settings.gradle.kts` does not include it. The android target compiles with the
+  Android SDK, so the Android app can use it later. Switching the Android app to the module is
+  the next step after the Wholphin 1.2.0 merge (`plan.md`, step 3.4).
+- Rejected: moving Wholphin's data layer into `shared/` now (the plan's original 3.2). It
+  would block the 1.2.0 merge and needs a replacement for Hilt, Room and DataStore first.
+
+## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
+
+Decisions of the agent in steps 2.4 and 2.5, reversible:
+
+- **The player is a page of the phone navigation** (`HandyZiel.Abspielen`) and reuses Wholphin's
+  `PlaybackViewModel` unchanged in its logic. While it is open, the phone page also puts a
+  `Destination.Playback` onto Wholphin's `NavigationManager` and removes it again; the phone
+  player closes as soon as that entry is no longer on top. Reason: the ViewModel calls
+  `navigationManager.goBack()` at the end without a next episode, on a STOP command from the
+  server and when the app returns (`MainActivity.onRestart`); this way all three close the phone
+  player without changing Wholphin. Rejected: a second, own playback ViewModel (duplicates
+  reporting, segments, next up, track selection); a separate activity (the services need the same
+  `AppCompatActivity`).
+- **Limit per network as a field `maxBitrate` in `Destination.Playback`** (default `null` = the
+  TV setting, as before). Two marked lines in Wholphin (`Destination.kt`,
+  `PlaybackViewModel.init`). Rejected: writing the limit into the TV's playback preference
+  before every start (changes the TV setting and races with it); `changeMaxBitrate` after the
+  start (first loads the stream with the wrong limit, then restarts it).
+- **The two limits are global per device** in Wholphin's key-value store
+  (`chillfin_handy_max_bitrate_wifi`, `_mobile`), not per user. Henrik is the only real user of
+  the phone. Rejected: per user in the user preferences (proto change in Wholphin code).
+- **Network rules** (`netzArt`): no network or cellular → mobile; unmetered → Wi-Fi; a VPN on
+  top of Wi-Fi or Ethernet → Wi-Fi (to be safe in case the VPN network does not carry the
+  unmetered flag; not checked with Tailscale on the S25);
+  everything else, e.g. a metered Wi-Fi hotspot of another phone, → mobile. The network is read
+  once at the start of playback; switching networks during playback keeps the limit. Rejected:
+  only `TRANSPORT_WIFI` (a phone hotspot would count as Wi-Fi); following network changes during
+  playback (restarts the stream, can come later if needed).
+- **"Unlimited" is sent as `Int.MAX_VALUE`**, because 0 or no value would make the
+  `PlaybackViewModel` fall back to the TV setting (Wholphin default 100 Mbit/s). The list of choices is Wholphin's bitrate list plus "Unlimited".
+- **Leaving the app stops playback**, as on the TV (`LifecycleStartEffect` → `release`, progress
+  is reported). Background audio and picture-in-picture are not part of this step.
+- **Controls:** fade out after 4 s while the video runs (not while a menu is open or the time bar
+  is dragged); double tap left/right jumps ±10 s; the fullscreen button switches orientation;
+  in landscape the system bars are hidden. Rejected: always-visible controls, gestures for
+  volume and brightness (not asked for).
+- **Icons as vector drawables** copied from Material Symbols (Apache-2.0) instead of the
+  `material-icons-extended` library (large, only five icons needed).
+
+## 2026-12-06 – PC player: mpv render API, Compose draws the frame (step 3.1)
+
+Decision of the agent from the experiment in step 3.1 (numbers: `plan.md`,
+"Step 3.1, as it went"). Reversible, the real player comes with steps 3.2/3.3.
+
+- **mpv's render API hands every frame over as pixels in memory; Compose draws it in a normal
+  `Canvas`.** Controls, menus and dialogs are ordinary Compose UI on top. Checked on Linux:
+  translucent controls over the running video, play/pause and seeking work, also with a
+  Jellyfin stream.
+- **Main path: OpenGL render API (a)** in an own offscreen OpenGL context (hidden GLFW window on
+  Windows and Linux/X11; EGL without a window as a Linux option), read back with
+  `glReadPixels`. Reason: about a third of the CPU of the software path (1080p30: 25–28 % instead
+  of 66–78 % of one core, 1080p60: 40–50 % instead of 135–141 %).
+- **Fallback: software render API (c).** No OpenGL at all, so it runs wherever libmpv runs
+  (driver trouble, remote desktop, VMs). Both paths share the same hand-over to Compose, so the
+  switch is one setting.
+- **Skia's own context is not used** (true zero copy). Compose has no public API for it, and on
+  Windows Skia draws with Direct3D, not OpenGL. The copy costs one read-back per frame; an
+  asynchronous read-back (PBO) is the next optimization if needed.
+- **Bindings with JNA** (LGPL-2.1/Apache-2.0), written from mpv's client API headers (ISC).
+  OpenGL calls through LWJGL (BSD-3). No code from other players taken over. Rejected for now: Java's
+  FFM API (Panama); in Java 21 it is still a preview (`--enable-preview`), final only from
+  Java 22. Can replace JNA later without changing the design.
+- **libmpv licenses:** Ubuntu's build and, as far as known, the usual Windows builds (shinchiro
+  on SourceForge) are built with GPL parts (GPLv2 or later). That fits chillfin's GPL-2.0. An LGPL libmpv (`-Dgpl=false`)
+  is only needed if chillfin should ever not be GPL.
+- **Rejected: mpv draws into its own native window (`wid`, b).** Easiest to build, but Compose
+  UI cannot be drawn over a heavyweight window: the controls were completely hidden, also with
+  `compose.interop.blending`. Workarounds (a second transparent window for the controls) cost
+  more than (a).
+- **Separate Gradle build in `desktop/`** for the prototype, so the Android build stays
+  untouched until step 3.2 decides on the shared module.
+
+## 2026-12-06 – Repository public, scope of the remaining work
+
+Henrik's choices at the start of the run "work through all open items":
+
+- **The GitHub repository is public** since 2026-12-06 (before: private). Checked before the
+  switch: no secrets in the history (`gitleaks` over all commits). Henrik accepted that the docs
+  name LAN addresses, the tailnet host name and the main PC's name, and that the README
+  screenshots show titles of his library; all of that stays in the history. New screenshots for
+  the repo use neutral content. GitHub Actions stay off.
+- **Scope:** Phase 2 completely (2.4 to 2.7 plus the small leftovers of 2.2/2.3) and Phase 3
+  completely (3.1 to 3.3), Windows only as a build; Henrik tests it on his Windows himself.
+- **Download for offline (2.7):** the user chooses per download between "Original" and a smaller
+  version transcoded by the server. Stored in the app's own storage (removed on uninstall), no
+  fixed upper limit, a warning when space runs short. Rejected: always original (4K files of
+  20 to 60 GB), always transcoded (load on the server every time).
+- **Quality per network (2.5):** adjustable in the settings. Defaults chosen by the agent: Wi-Fi
+  without limit (direct play), mobile data at most 8 Mbit/s.
+- **Phone player (2.4):** built right away with the usual layout (play/pause and ±10 s in the
+  middle, time bar at the bottom, audio and subtitles at the top, "Skip intro" and "Next
+  episode" buttons). No draft round; Henrik judges the finished player.
+- **Fire TV Stick:** may be woken for installing, testing and measuring while it is in standby
+  (Henrik not watching), even if the TV turns on via HDMI-CEC. Tests under the test account,
+  afterwards back to Henrik's account and back to standby.
+- **GitHub:** branch push and pull request are approved for this run; merging only after
+  Henrik's yes.
+- **Test builds for the S25** go onto the download page in the tailnet (`~/chillfin-public`),
+  always the newest state.
+
 ## 2026-12-06 – Renamed to "ChiliFin"
 
 - Henrik's choice: the app is called **ChiliFin** (capital C and F). Play on "chill", "chili" and

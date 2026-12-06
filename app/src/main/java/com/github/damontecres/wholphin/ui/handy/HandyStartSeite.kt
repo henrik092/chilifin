@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -78,8 +79,10 @@ import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.successValue
+import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Home page after draft B, "overview": header with search field and account, filter chips
@@ -109,7 +112,7 @@ fun HandyStartSeite(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                StartKopf(current, onBenutzerWechseln, onServerWechseln) {
+                StartKopf(current, onBenutzerWechseln, onServerWechseln, { navigator.einstellungenOeffnen() }) {
                     navigator.reiterWaehlen(HandyReiter.SUCHE)
                 }
                 FilterChips(liste, gewaehlt) { gewaehlt = it }
@@ -135,6 +138,7 @@ private fun StartKopf(
     current: CurrentUser,
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
+    onEinstellungen: () -> Unit,
     onSuche: () -> Unit,
 ) {
     var menueOffen by remember { mutableStateOf(false) }
@@ -165,6 +169,7 @@ private fun StartKopf(
             )
             Text(stringResource(R.string.handy_search_field), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        FernZielKnopf()
         Box {
             IconButton(onClick = { menueOffen = true }) {
                 Icon(Icons.Default.AccountCircle, contentDescription = stringResource(R.string.handy_account))
@@ -189,6 +194,14 @@ private fun StartKopf(
                     onClick = {
                         menueOffen = false
                         onServerWechseln()
+                    },
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.handy_settings)) },
+                    onClick = {
+                        menueOffen = false
+                        onEinstellungen()
                     },
                 )
             }
@@ -258,9 +271,34 @@ private fun Alles(
         }
 
         LoadingState.Success -> {
+            // The page refreshes on every return; the indicator only shows for a pull or when a
+            // refresh takes noticeably long (leftover of step 2.3).
+            val laedt = state.refreshState == LoadingState.Loading
+            var gezogen by remember { mutableStateOf(false) }
+            var lange by remember { mutableStateOf(false) }
+            LaunchedEffect(laedt) {
+                lange = false
+                if (laedt) {
+                    delay(LADEANZEIGE_NACH)
+                    lange = true
+                } else {
+                    gezogen = false
+                }
+            }
+            // A pull whose refresh never starts must not spin forever.
+            val laedtJetzt by rememberUpdatedState(laedt)
+            LaunchedEffect(gezogen) {
+                if (gezogen) {
+                    delay(LADEANZEIGE_NACH * 2)
+                    if (!laedtJetzt) gezogen = false
+                }
+            }
             PullToRefreshBox(
-                isRefreshing = state.refreshState == LoadingState.Loading,
-                onRefresh = onNeuLaden,
+                isRefreshing = gezogen || (laedt && lange),
+                onRefresh = {
+                    gezogen = true
+                    onNeuLaden()
+                },
                 modifier = Modifier.fillMaxSize().padding(innen),
             ) {
                 Reihen(state.homeRows, onItem = onItem, onAbspielen = onAbspielen)
@@ -268,6 +306,9 @@ private fun Alles(
         }
     }
 }
+
+/** A refresh shorter than this shows no indicator (unless the user pulled). */
+private val LADEANZEIGE_NACH = 800.milliseconds
 
 private fun istWeiterschauen(row: HomeRowConfig?) =
     row is HomeRowConfig.ContinueWatching ||

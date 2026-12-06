@@ -5,12 +5,14 @@ a touch view for the phone and later a PC application. Content, accounts and wat
 on the own Jellyfin server; the app is only the interface and the player.
 
 **Status 2026-12-06:** Wholphin 1.1.2 has been taken over with its history and runs under its
-own name (since 2026-12-06 ChiliFin, package `app.chilifin`; the stick still has the earlier
-build `app.chillfin`) in the emulator and on the Fire TV Stick next to Wholphin:
-sign in, browse, play. Measured on the stick, ChiliFin is as smooth as Wholphin (60 frames per
-second). Phase 2 has started: the same build shows its own touch UI on phones (sign in, home
-page, libraries, movie and series pages, search; English and German). Playback on the phone comes
-next (`docs/plan.md`, step 2.4). Builds run on the T3 Box and on the main PC.
+own name (since 2026-12-06 ChiliFin, package `app.chilifin`) in the emulator and on the Fire TV
+Stick next to Wholphin: sign in, browse, play. Measured on the stick, ChiliFin is as smooth as
+Wholphin (60 frames per second). Phase 2 is built: the same build shows its own touch UI on
+phones (sign in, home page, libraries, movie and series pages, search, player, remote control of
+the TV, downloads for offline; English and German), checked in the emulator and, for remote
+control, on the stick; the test on Henrik's phone is open. Builds run on the T3 Box and on the
+main PC. Phase 3: a PC application (Compose Desktop, mpv) signs in, browses and plays with
+progress on Linux; Windows and a real desktop are not tried yet (`docs/plan.md`, phase 3).
 
 ## Screenshots
 
