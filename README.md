@@ -62,7 +62,7 @@ The origin stays traceable through the Git history that came along.
 
 ## Repo
 
-- GitHub: `henrik092/chillfin` (private)
+- GitHub: `henrik092/chillfin` (public since 2026-12-06)
 - T3 Box: `~/git/chillfin`, T3 project "chillfin"
 - Main PC: `~/git/chillfin`, T3 project "chillfin" (set up 2026-12-06)
 - Sync: automatically every 5 minutes via GitHub (`repo-sync`), see `AGENTS.md` → "Git"

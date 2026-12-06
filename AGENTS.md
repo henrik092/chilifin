@@ -62,7 +62,7 @@ needed for measuring and playback.
 
 ## Git
 
-- Remote `origin` = `git@github.com:henrik092/chillfin.git` (private), main branch `main`.
+- Remote `origin` = `git@github.com:henrik092/chillfin.git` (public since 2026-12-06), main branch `main`.
 - Commit email in the repo: `69328163+henrik092@users.noreply.github.com` (set it in every new
   clone before the first commit, otherwise GitHub rejects the push).
 - **Automatic sync (since 2026-12-06, Henrik's request):** `repo-sync` syncs the main folder on

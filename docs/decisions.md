@@ -2,6 +2,34 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Repository public, scope of the remaining work
+
+Henrik's choices at the start of the run "work through all open items":
+
+- **The GitHub repository is public** since 2026-12-06 (before: private). Checked before the
+  switch: no secrets in the history (`gitleaks` over all commits). Henrik accepted that the docs
+  name LAN addresses, the tailnet host name and the main PC's name, and that the README
+  screenshots show titles of his library; all of that stays in the history. New screenshots for
+  the repo use neutral content. GitHub Actions stay off.
+- **Scope:** Phase 2 completely (2.4 to 2.7 plus the small leftovers of 2.2/2.3) and Phase 3
+  completely (3.1 to 3.3), Windows only as a build; Henrik tests it on his Windows himself.
+- **Download for offline (2.7):** the user chooses per download between "Original" and a smaller
+  version transcoded by the server. Stored in the app's own storage (removed on uninstall), no
+  fixed upper limit, a warning when space runs short. Rejected: always original (4K files of
+  20 to 60 GB), always transcoded (load on the server every time).
+- **Quality per network (2.5):** adjustable in the settings. Defaults chosen by the agent: Wi-Fi
+  without limit (direct play), mobile data at most 8 Mbit/s.
+- **Phone player (2.4):** built right away with the usual layout (play/pause and ±10 s in the
+  middle, time bar at the bottom, audio and subtitles at the top, "Skip intro" and "Next
+  episode" buttons). No draft round; Henrik judges the finished player.
+- **Fire TV Stick:** may be woken for installing, testing and measuring while it is in standby
+  (Henrik not watching), even if the TV turns on via HDMI-CEC. Tests under the test account,
+  afterwards back to Henrik's account and back to standby.
+- **GitHub:** branch push and pull request are approved for this run; merging only after
+  Henrik's yes.
+- **Test builds for the S25** go onto the download page in the tailnet (`~/chillfin-public`),
+  always the newest state.
+
 ## 2026-12-06 – Phone UI: browsing (step 2.3)
 
 Decisions of the agents in step 2.3, reversible:
