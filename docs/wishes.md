@@ -13,6 +13,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-06 | Phone | Watch on the go | Plan, step 2.5 |
 | 2026-12-06 | Phone | Download for offline | Plan, step 2.7 |
 | 2026-12-06 | Phone | Remote-control the TV | Plan, step 2.6 |
+| 2026-12-06 | Phone | "The same functions as on the Fire TV, only organized, arranged and usable for the phone"; the phone app works but is rudimentary | Plan, step 2.8 |
 
 ## What Henrik likes about Wholphin (must stay)
 
