@@ -235,7 +235,8 @@ class FernsteuerungsVerbindungTest {
     fun `with the wrapper the sdk reconnects after the server closed cleanly`() =
         runBlocking {
             val verbindung = FalscheVerbindung()
-            val api = TestApiClient(ServerTrennungMeldenFabrik { _, _ -> verbindung })
+            // No grace time after the connect: the close here is the server's, not a late one.
+            val api = TestApiClient(ServerTrennungMeldenFabrik(kurzNachVerbinden = Duration.ZERO) { _, _ -> verbindung })
             zuhoerer(api)
             warten({ verbindung.verbunden }, "first connection")
             verbindung.serverSchliesst()
@@ -326,6 +327,36 @@ class FernsteuerungsVerbindungTest {
             warten({ verbindung.trennungen.get() == 1 }, "disconnect at count 0")
             assertTrue(!fabrik.sofortNeuVerbinden())
             assertEquals(1, verbindung.verbindungen.get())
+        }
+
+    @Test
+    fun `a late close of the replaced socket does not tear down the new one`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val huelle = ServerTrennungMelden(verbindung, scope, kurzNachVerbinden = 2.seconds, pruefzeit = 400.milliseconds)
+            huelle.connect("http://server", "ChiliFin", "1", "geraet", "Geraet", "token-1")
+            warten({ huelle.state.value is SocketConnectionState.Message }, "first connection")
+            // User switch: the SDK connects again; the old socket's close arrives after the new
+            // socket's first message.
+            huelle.connect("http://server", "ChiliFin", "1", "geraet", "Geraet", "token-2")
+            verbindung.zustand.value = SocketConnectionState.Disconnected()
+            delay(100)
+            assertTrue("not reported as a loss", huelle.state.value is SocketConnectionState.Message)
+            // The new socket's keep-alive arrives: the close is forgotten.
+            verbindung.zustand.value = SocketConnectionState.Message(nachricht("KeepAlive"))
+            delay(600)
+            assertTrue(huelle.state.value is SocketConnectionState.Message)
+        }
+
+    @Test
+    fun `a clean close right after a connect counts when no message follows`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val huelle = ServerTrennungMelden(verbindung, scope, kurzNachVerbinden = 2.seconds, pruefzeit = 300.milliseconds)
+            huelle.connect("http://server", "ChiliFin", "1", "geraet", "Geraet", "token-1")
+            warten({ huelle.state.value is SocketConnectionState.Message }, "first connection")
+            verbindung.serverSchliesst()
+            warten({ (huelle.state.value as? SocketConnectionState.Disconnected)?.error is ServerHatGetrennt }, "reported after the wait")
         }
 
     @Test

@@ -70,7 +70,7 @@ class HandyDownloads
         private val _alle = MutableStateFlow<Map<UUID, HandyDownload>>(emptyMap())
 
         /** Remainders of deleted downloads whose progress was not sent yet ([HandyDownload.rest]). */
-        private val _reste = MutableStateFlow<Map<UUID, HandyDownload>>(emptyMap())
+        private val _reste = MutableStateFlow<Map<RestSchluessel, HandyDownload>>(emptyMap())
 
         /** All downloads by item id (without remainders). */
         val alle: StateFlow<Map<UUID, HandyDownload>> = _alle.asStateFlow()
@@ -85,7 +85,7 @@ class HandyDownloads
         init {
             val (sichtbar, reste) = laden().partition { !it.rest }
             _alle.value = sichtbar.associateBy { it.itemId }
-            _reste.value = reste.associateBy { it.itemId }
+            _reste.value = reste.associateBy { it.restSchluessel }
             scope.launch { verwaisteEntfernen() }
         }
 
@@ -105,8 +105,11 @@ class HandyDownloads
                 } catch (ex: FileNotFoundException) {
                     return emptyList()
                 } catch (ex: Exception) {
+                    // Marked like a broken list: the next write replaces the real list, and without
+                    // the mark a later start would take all old folders for orphans.
                     Timber.e(ex, "chillfin: download list not readable")
                     geladen = false
+                    alsKaputtMerken()
                     return emptyList()
                 }
             return try {
@@ -118,8 +121,23 @@ class HandyDownloads
                 // Keep the broken file for a look; the next write would otherwise overwrite it.
                 Timber.e(ex, "chillfin: download list broken, kept as .bad, starting empty")
                 geladen = false
-                listenDatei.copyTo(File(listenDatei.parentFile, listenDatei.name + ".bad"), overwrite = true)
+                alsKaputtMerken()
                 emptyList()
+            }
+        }
+
+        /** Keeps the unreadable list as `.bad`; if even the copy fails, an empty `.bad` as the mark. */
+        private fun alsKaputtMerken() {
+            val kaputt = File(listenDatei.parentFile, listenDatei.name + ".bad")
+            try {
+                listenDatei.copyTo(kaputt, overwrite = true)
+            } catch (ex: Exception) {
+                Timber.e(ex, "chillfin: broken download list not copied, leaving an empty mark")
+                try {
+                    kaputt.createNewFile()
+                } catch (ex2: Exception) {
+                    Timber.e(ex2, "chillfin: mark for the broken download list not written")
+                }
             }
         }
 
@@ -191,14 +209,16 @@ class HandyDownloads
                 mutex.withLock {
                     val gueltig = neue.filter { darfErsetzen(_alle.value[it.itemId]) }
                     if (gueltig.isEmpty()) return@withLock 0
-                    // A failed download of the other kind leaves a part file that would only take
-                    // space. Deleted under the lock, before a worker can start the new download.
+                    // A failed download leaves a part file. The new entry knows nothing about it (no
+                    // size, no date to check it against), so it is not continued: deleted under the
+                    // lock, before a worker can start the new download. "Try again" keeps it.
                     gueltig
-                        .filter { n -> _alle.value[n.itemId]?.let { it.art != n.art } == true }
+                        .filter { _alle.value[it.itemId] != null }
                         .forEach { ordner(it.itemId).deleteRecursively() }
                     gueltig.forEach { ordner(it.itemId).mkdirs() }
-                    _alle.value += gueltig.associate { it.itemId to it.mitFortschrittVon(_reste.value[it.itemId]) }
-                    _reste.value -= gueltig.map { it.itemId }.toSet()
+                    // Only a remainder of the same account is taken over (and then gone).
+                    _alle.value += gueltig.associate { it.itemId to it.mitFortschrittVon(_reste.value[it.restSchluessel]) }
+                    _reste.value -= gueltig.map { it.restSchluessel }.toSet()
                     schreiben()
                     gueltig.size
                 }
@@ -211,14 +231,16 @@ class HandyDownloads
          * progress was not sent yet, a remainder without files stays until the sync is done.
          */
         suspend fun loeschen(itemId: UUID) {
-            mutex.withLock {
-                val alt = _alle.value[itemId] ?: return@withLock
-                _alle.value -= itemId
-                if (alt.syncOffen) _reste.value += (itemId to alt.alsRest())
-                schreiben()
-            }
+            val restBleibt =
+                mutex.withLock {
+                    val alt = _alle.value[itemId] ?: return@withLock false
+                    _alle.value -= itemId
+                    if (alt.syncOffen) _reste.value += (alt.restSchluessel to alt.alsRest())
+                    schreiben()
+                    alt.syncOffen
+                }
             ordner(itemId).deleteRecursively()
-            if (_reste.value.containsKey(itemId)) syncAnstossen()
+            if (restBleibt) syncAnstossen()
         }
 
         suspend fun wiederholen(itemId: UUID) {
@@ -234,36 +256,34 @@ class HandyDownloads
          * progress is on the server now is removed.
          */
         suspend fun nachAbgleich(
-            itemId: UUID,
+            von: HandyDownload,
             aenderung: (HandyDownload) -> HandyDownload,
         ) {
             mutex.withLock {
-                val sichtbar = _alle.value[itemId]
-                val rest = _reste.value[itemId]
-                when {
-                    sichtbar != null -> {
-                        val neu = aenderung(sichtbar)
-                        if (neu == sichtbar) return@withLock
-                        _alle.value += (itemId to neu)
-                    }
-
-                    rest != null -> {
-                        val neu = aenderung(rest)
-                        if (neu == rest) return@withLock
-                        _reste.value = if (neu.syncOffen) _reste.value + (itemId to neu) else _reste.value - itemId
-                    }
-
-                    else -> return@withLock
+                if (von.rest) {
+                    val schluessel = von.restSchluessel
+                    val rest = _reste.value[schluessel] ?: return@withLock
+                    val neu = aenderung(rest)
+                    if (neu == rest) return@withLock
+                    _reste.value = if (neu.syncOffen) _reste.value + (schluessel to neu) else _reste.value - schluessel
+                } else {
+                    // The download may have been deleted and replaced by one of another account
+                    // meanwhile; the sync result belongs only to the account it was sent for.
+                    val sichtbar = _alle.value[von.itemId]?.takeIf { it.gleichesKonto(von) } ?: return@withLock
+                    val neu = aenderung(sichtbar)
+                    if (neu == sichtbar) return@withLock
+                    _alle.value += (von.itemId to neu)
                 }
                 schreiben()
             }
         }
 
         /** Drops a remainder whose progress can never be sent (item gone on the server). */
-        suspend fun restVerwerfen(itemId: UUID) {
+        suspend fun restVerwerfen(rest: HandyDownload) {
             mutex.withLock {
-                if (!_reste.value.containsKey(itemId)) return@withLock
-                _reste.value -= itemId
+                val schluessel = rest.restSchluessel
+                if (!_reste.value.containsKey(schluessel)) return@withLock
+                _reste.value -= schluessel
                 schreiben()
             }
         }

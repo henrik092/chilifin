@@ -654,7 +654,7 @@ class HandySyncWorker
                 } catch (ex: InvalidStatusException) {
                     // e.g. the item was removed on the server or the user signed out: nothing to send
                     Timber.w("chillfin: progress of %s not synced, server answered %d", d.itemId, ex.status)
-                    if (d.rest && ex.status == 404) downloads.restVerwerfen(d.itemId)
+                    if (d.rest && ex.status == 404) downloads.restVerwerfen(d)
                 } catch (ex: Exception) {
                     Timber.w(ex, "chillfin: progress of %s not synced, trying later", d.itemId)
                     nochmal = d.syncOffen || nochmal
@@ -688,12 +688,12 @@ class HandySyncWorker
                     }
                     Timber.i("chillfin: progress of %s sent (%d ms, watched %s)", d.itemId, d.positionMs, d.gesehen)
                     // A change made meanwhile stays open for the next run. A remainder is done now.
-                    downloads.nachAbgleich(d.itemId) { if (it.fortschrittAm == d.fortschrittAm) it.copy(syncOffen = false) else it }
+                    downloads.nachAbgleich(d) { if (it.fortschrittAm == d.fortschrittAm) it.copy(syncOffen = false) else it }
                 }
 
                 SyncEntscheidung.SERVER_UEBERNEHMEN -> {
                     Timber.i("chillfin: newer progress of %s taken over from the server", d.itemId)
-                    downloads.nachAbgleich(d.itemId) {
+                    downloads.nachAbgleich(d) {
                         if (it.fortschrittAm == d.fortschrittAm) {
                             it.copy(
                                 positionMs = daten.playbackPositionTicks / TICKS_PRO_MS,

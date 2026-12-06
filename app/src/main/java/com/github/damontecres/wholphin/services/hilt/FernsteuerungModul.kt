@@ -16,5 +16,5 @@ import javax.inject.Singleton
 object FernsteuerungModul {
     @Provides
     @Singleton
-    fun serverTrennungMeldenFabrik(okHttpFactory: CoroutineContextApiClientFactory) = ServerTrennungMeldenFabrik(okHttpFactory)
+    fun serverTrennungMeldenFabrik(okHttpFactory: CoroutineContextApiClientFactory) = ServerTrennungMeldenFabrik(innen = okHttpFactory)
 }

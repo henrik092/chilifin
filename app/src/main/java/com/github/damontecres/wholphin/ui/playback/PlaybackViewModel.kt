@@ -386,7 +386,9 @@ class PlaybackViewModel
 
             val intros =
                 // If not resuming playback & cinema mode is enabled, get potential intros
-                if (positionMs == 0L && preferences.appPreferences.playbackPreferences.cinemaMode) {
+                // chillfin: below 1 s, not 0: a remote start adds a running number of 1 to 999 ms to
+                // the position so every remote start gets its own player page (FernsteuerungEmpfaenger).
+                if (positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
                     api.userLibraryApi
                         .getIntros(
                             itemId = playlistItem.id,

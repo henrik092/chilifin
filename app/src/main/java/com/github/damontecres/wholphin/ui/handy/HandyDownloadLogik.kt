@@ -153,9 +153,27 @@ const val MAX_ABBRUECHE_KLEINER = 5
  */
 fun darfErsetzen(alt: HandyDownload?): Boolean = alt == null || alt.zustand == DownloadZustand.FEHLER
 
-/** A new download of an item that still has unsent progress ([rest]) keeps that progress. */
+/**
+ * A remainder belongs to one account: the same item can have a remainder of Henrik's account and a
+ * download or remainder of the test account at the same time.
+ */
+data class RestSchluessel(
+    val itemId: UUID,
+    val serverId: UUID,
+    val userId: UUID,
+)
+
+val HandyDownload.restSchluessel: RestSchluessel get() = RestSchluessel(itemId, serverId, userId)
+
+/** true if [andere] belongs to the same account on the same server. */
+fun HandyDownload.gleichesKonto(andere: HandyDownload): Boolean = serverId == andere.serverId && userId == andere.userId
+
+/**
+ * A new download of an item that still has unsent progress ([rest]) keeps that progress, but only
+ * of the same account: progress of another account must never be sent as this one's.
+ */
 fun HandyDownload.mitFortschrittVon(rest: HandyDownload?): HandyDownload =
-    if (rest == null) {
+    if (rest == null || !gleichesKonto(rest)) {
         this
     } else {
         copy(positionMs = rest.positionMs, gesehen = rest.gesehen, fortschrittAm = rest.fortschrittAm, syncOffen = rest.syncOffen)

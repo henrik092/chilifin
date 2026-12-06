@@ -211,12 +211,24 @@ class HandyDownloadLogikTest {
         assertEquals(600_000L, rest.positionMs)
         assertEquals(42L, rest.fortschrittAm)
         assertTrue(rest.syncOffen)
-        // Downloading it again takes the progress over
-        val neu = download().copy(itemId = d.itemId).mitFortschrittVon(rest)
+        // Downloading it again with the same account takes the progress over
+        val neu = download().copy(itemId = d.itemId, serverId = d.serverId, userId = d.userId).mitFortschrittVon(rest)
         assertEquals(600_000L, neu.positionMs)
         assertTrue(neu.syncOffen)
         assertFalse(neu.rest)
         assertEquals(DownloadZustand.WARTET, neu.zustand)
+    }
+
+    @Test
+    fun `a remainder of another account is not taken over`() {
+        val rest = download(zustand = DownloadZustand.FERTIG).copy(syncOffen = true, positionMs = 600_000L).alsRest()
+        val anderesKonto = download().copy(itemId = rest.itemId, userId = UUID.randomUUID())
+        val neu = anderesKonto.mitFortschrittVon(rest)
+        assertEquals(anderesKonto, neu)
+        assertFalse(neu.syncOffen)
+        assertTrue(rest.restSchluessel != anderesKonto.restSchluessel)
+        // Another server with the same user id counts as another account too
+        assertFalse(download().copy(itemId = rest.itemId, serverId = UUID.randomUUID()).gleichesKonto(rest))
     }
 
     @Test

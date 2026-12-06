@@ -8,6 +8,7 @@ import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -146,7 +148,11 @@ internal fun zustandMelden(
  */
 class ServerTrennungMelden(
     private val innen: SocketConnection,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    /** A clean close this soon after a connect may belong to the socket that connect replaced. */
+    private val kurzNachVerbinden: Duration = 10.seconds,
+    /** How long such a close waits for a message of the new socket before it counts. */
+    private val pruefzeit: Duration = 45.seconds,
 ) : SocketConnection {
     @Volatile
     private var trennungErwartet = true
@@ -174,6 +180,14 @@ class ServerTrennungMelden(
     @Volatile
     private var eigenerVersuch = false
 
+    /** Time of the last connect ([System.nanoTime]). */
+    @Volatile
+    private var verbundenAm = Long.MIN_VALUE
+
+    /** A clean close right after a connect, waiting to see whether the new socket still talks. */
+    @Volatile
+    private var verdacht: Job? = null
+
     private val _state = MutableStateFlow(innen.state.value)
     override val state: StateFlow<SocketConnectionState> = _state.asStateFlow()
 
@@ -190,8 +204,28 @@ class ServerTrennungMelden(
                         return@collect
                     }
                 }
-                if (zustand is SocketConnectionState.Message) trennungErwartet = false
-                _state.value = zustandMelden(zustand, trennungErwartet)
+                if (zustand is SocketConnectionState.Message) {
+                    trennungErwartet = false
+                    verdacht?.cancel()
+                    verdacht = null
+                }
+                val gemeldet = zustandMelden(zustand, trennungErwartet)
+                if (gemeldet !== zustand && System.nanoTime() - verbundenAm < kurzNachVerbinden.inWholeNanoseconds) {
+                    // The SDK's connection sets its state to "disconnected" also when the socket a
+                    // connect replaced reports its close late, after the new one got its first
+                    // message. Reporting that as an error would make the SDK reconnect and close the
+                    // healthy new socket, possibly again and again. So wait for a message of the new
+                    // socket (keep-alive within about 30 s); only without one it counts.
+                    trennungErwartet = true
+                    verdacht?.cancel()
+                    verdacht =
+                        scope.launch {
+                            delay(pruefzeit)
+                            if (innen.state.value is SocketConnectionState.Disconnected) _state.value = gemeldet
+                        }
+                    return@collect
+                }
+                _state.value = gemeldet
                 if (zustand is SocketConnectionState.Disconnected) trennungErwartet = true
             }
         }
@@ -217,6 +251,9 @@ class ServerTrennungMelden(
             }
             // Connecting closes an old socket first; that close is expected.
             trennungErwartet = true
+            verdacht?.cancel()
+            verdacht = null
+            verbundenAm = System.nanoTime()
             // An attempt of the SDK itself is always shown to it, so its retries go on.
             eigenerVersuch = eigener
             letzte = anmeldung
@@ -241,6 +278,8 @@ class ServerTrennungMelden(
             trennungErwartet = true
             eigenerVersuch = false
             letzte = null
+            verdacht?.cancel()
+            verdacht = null
             innen.disconnect()
         }
     }
@@ -248,6 +287,7 @@ class ServerTrennungMelden(
 
 /** [SocketConnectionFactory] that wraps every connection in [ServerTrennungMelden]. */
 class ServerTrennungMeldenFabrik(
+    private val kurzNachVerbinden: Duration = 10.seconds,
     private val innen: SocketConnectionFactory,
 ) : SocketConnectionFactory {
     /** The connection created last; the app has one ApiClient and so one connection. */
@@ -257,7 +297,7 @@ class ServerTrennungMeldenFabrik(
     override fun create(
         clientOptions: HttpClientOptions,
         scope: CoroutineScope,
-    ): SocketConnection = ServerTrennungMelden(innen.create(clientOptions, scope), scope).also { zuletzt = it }
+    ): SocketConnection = ServerTrennungMelden(innen.create(clientOptions, scope), scope, kurzNachVerbinden).also { zuletzt = it }
 
     /** See [ServerTrennungMelden.sofortNeuVerbinden]. */
     suspend fun sofortNeuVerbinden(): Boolean = zuletzt?.sofortNeuVerbinden() ?: false
