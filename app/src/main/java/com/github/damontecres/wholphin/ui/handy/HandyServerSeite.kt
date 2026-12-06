@@ -46,12 +46,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.ui.setup.ServerConnectionStatus
 import com.github.damontecres.wholphin.ui.setup.ServerState
@@ -82,16 +84,16 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
     zuEntfernen?.let { server ->
         AlertDialog(
             onDismissRequest = { zuEntfernen = null },
-            title = { Text("Server entfernen?") },
-            text = { Text("${server.name ?: server.url} und die angemeldeten Benutzer dazu werden aus chillfin entfernt.") },
+            title = { Text(stringResource(R.string.handy_remove_server_title)) },
+            text = { Text(stringResource(R.string.handy_remove_server_text, server.name ?: server.url)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.removeServer(server)
                     zuEntfernen = null
-                }) { Text("Entfernen") }
+                }) { Text(stringResource(R.string.handy_remove)) }
             },
             dismissButton = {
-                TextButton(onClick = { zuEntfernen = null }) { Text("Abbrechen") }
+                TextButton(onClick = { zuEntfernen = null }) { Text(stringResource(R.string.handy_cancel)) }
             },
         )
     }
@@ -128,14 +130,14 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "Mit welchem Jellyfin-Server verbinden?",
+                stringResource(R.string.handy_which_server),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         if (state.servers.isNotEmpty()) {
-            item { Abschnitt("Gespeichert") }
+            item { Abschnitt(stringResource(R.string.handy_saved)) }
             items(state.servers, key = { "s-" + it.server.id }) { server ->
                 ServerZeile(
                     server = server,
@@ -146,7 +148,7 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
         }
 
         if (gefunden.isNotEmpty()) {
-            item { Abschnitt("Im Netzwerk gefunden") }
+            item { Abschnitt(stringResource(R.string.handy_found_in_network)) }
             items(gefunden, key = { "g-" + it.url }) { server ->
                 GefundenZeile(
                     server = server,
@@ -156,14 +158,14 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
         }
 
         item {
-            Abschnitt("Server hinzufügen")
+            Abschnitt(stringResource(R.string.handy_add_server))
             OutlinedTextField(
                 value = adresse,
                 onValueChange = {
                     adresse = it
                     if (state.addServerState is LoadingState.Error) viewModel.clearAddServerState()
                 },
-                label = { Text("Adresse") },
+                label = { Text(stringResource(R.string.handy_address)) },
                 placeholder = { Text("http://192.168.178.108:8096") },
                 singleLine = true,
                 enabled = !hinzufuegenLaeuft,
@@ -189,7 +191,7 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text("Verbinden", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.handy_connect), style = MaterialTheme.typography.titleMedium)
                 }
             }
             (state.addServerState as? LoadingState.Error)?.let { fehler ->
@@ -222,9 +224,18 @@ private fun ServerZeile(
 ) {
     val status =
         when (val s = server.status) {
-            is ServerConnectionStatus.Success -> "erreichbar"
-            ServerConnectionStatus.Pending -> "prüfe …"
-            is ServerConnectionStatus.Error -> "nicht erreichbar" + (s.message?.let { ": $it" } ?: "")
+            is ServerConnectionStatus.Success -> {
+                stringResource(R.string.handy_server_reachable)
+            }
+
+            ServerConnectionStatus.Pending -> {
+                stringResource(R.string.handy_server_checking)
+            }
+
+            is ServerConnectionStatus.Error -> {
+                s.message?.let { stringResource(R.string.handy_server_unreachable_reason, it) }
+                    ?: stringResource(R.string.handy_server_unreachable)
+            }
         }
     Karte(onClick = onClick) {
         Column(Modifier.weight(1f)) {
@@ -255,7 +266,7 @@ private fun ServerZeile(
             )
         }
         IconButton(onClick = onEntfernen) {
-            Icon(Icons.Default.Delete, contentDescription = "Server entfernen")
+            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.handy_remove_server))
         }
     }
 }

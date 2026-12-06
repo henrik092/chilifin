@@ -1,257 +1,299 @@
 # Plan
 
-Stand 2026-12-06. Vorgehen, Reihenfolge und Umfang hat Henrik am 2026-12-06 festgelegt; die Gründe
-stehen in [`entscheidungen.md`](entscheidungen.md). Die Analyse der Grundlage steht in
-[`wholphin-grundlage.md`](wholphin-grundlage.md), Bauen und Messen in
-[`entwicklung.md`](entwicklung.md).
+Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the reasons are in
+[`decisions.md`](decisions.md). The analysis of the base is in
+[`wholphin-base.md`](wholphin-base.md), building and measuring in
+[`development.md`](development.md).
 
-## Überblick
+## Overview
 
-| Phase | Ergebnis | Stand |
+| Phase | Result | Status |
 |---|---|---|
-| 0 Vorbereitung | Plan, Doku, Bauumgebung | erledigt (T3 Box und Haupt-PC) |
-| 1 chillfin am Fernseher | Wholphin-Stand unter eigenem Namen, läuft neben Wholphin, gleich flüssig | erledigt bis auf Henriks Urteil (1.13) |
-| 2 Handy-App | Touch-Oberfläche: zu Hause und unterwegs schauen, Fernseher fernsteuern, herunterladen | läuft: 2.1 erledigt, 2.2 im Emulator geprüft |
-| 3 PC-Anwendung | Fenster-Anwendung für Linux Mint und Windows mit mpv | offen |
-| 4 Browser | offen, bis dahin Jellyfin Web | offen |
+| 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
+| 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 and 2.3 checked in the emulator |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | open |
+| 4 Browser | open, until then Jellyfin Web | open |
 
-Grundsatz: Nach jedem Schritt gibt es eine App, die läuft. Wir übernehmen Wholphin komplett und
-bauen es um, statt neu zu schreiben.
+Principle: after every step there is an app that runs. We take over Wholphin completely and
+rebuild it instead of rewriting it.
 
-## Phase 0: Vorbereitung
+## Phase 0: Preparation
 
-Erledigt und geprüft (2026-12-06):
+Done and checked (2026-12-06):
 
-- Entscheidungen, Plan und Analyse der Grundlage sind dokumentiert.
-- Android-Bauwerkzeuge und TV-Emulator auf der T3 Box, eingerichtet mit
+- Decisions, plan and analysis of the base are documented.
+- Android build tools and TV emulator on the T3 Box, set up with
   `tools/android-sdk-einrichten.sh`.
-- Wholphin `v1.1.2` baut auf der T3 Box unverändert und startet im Emulator.
-- Gebaut wird auf der T3 Box gedrosselt (`tools/gradle-gedrosselt.sh`), damit andere Agents nicht
-  ausgebremst werden.
-- Henrik hat am 2026-12-06 freigegeben: die Vorbereitung nach `main`, das Testkonto in Jellyfin,
-  den Start von Phase 1 samt Push des Wholphin-Imports ins private GitHub-Repo. GitHub Actions ist
-  im Repo seitdem abgeschaltet.
-- Haupt-PC (2026-12-06, sobald er an war): Das Repo kam von selbst (`repo-sync-remote@chillfin`),
-  die Bauwerkzeuge mit dem Skript, dazu die fertigen Zusatzbausteine und die Kopie des
-  Signierschlüssels. In T3 Code ist `~/git/chillfin` dort als Projekt „chillfin“ eingetragen.
-  Einzelheiten: `entwicklung.md` → „Rechner“.
+- Wholphin `v1.1.2` builds unchanged on the T3 Box and starts in the emulator.
+- On the T3 Box builds run throttled (`tools/gradle-gedrosselt.sh`) so other agents are not
+  slowed down.
+- Henrik approved on 2026-12-06: the preparation to `main`, the test account in Jellyfin, the
+  start of Phase 1 including the push of the Wholphin import to the private GitHub repo. GitHub
+  Actions has been turned off in the repo since then.
+- Main PC (2026-12-06, as soon as it was on): the repo came by itself (`repo-sync-remote@chillfin`),
+  the build tools with the script, plus the prebuilt native extensions and the copy of the
+  signing key. In T3 Code, `~/git/chillfin` is registered there as project "chillfin".
+  Details: `development.md` → "Machines".
 
-## Phase 1: chillfin am Fernseher
+## Phase 1: chillfin on the TV
 
-**Ziel:** Auf dem Stick läuft chillfin neben Wholphin, sieht aus und bedient sich wie Wholphin 1.1.2
-und ist gleich flüssig. Sichtbar Neues bringt diese Phase noch nicht. Sie ist die Grundlage für
-alles Weitere. Wholphin bleibt Henriks Haupt-App und wird nicht angefasst.
+**Goal:** on the stick, chillfin runs next to Wholphin, looks and operates like Wholphin 1.1.2
+and is equally smooth. This phase does not bring anything visibly new yet. It is the base for
+everything else. Wholphin stays Henrik's main app and is not touched.
 
-Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
-`wholphin-grundlage.md` → „Was für chillfin geändert wird“.
+The details of every step (which place, which value) are in
+`wholphin-base.md` → "What changes for chillfin".
 
-**Stand 2026-12-06.** Was geprüft wurde und wie, steht in `entwicklung.md` → „Phase 1, geprüft“.
+**Status 2026-12-06.** What was checked and how is in `development.md` → "Phase 1, checked".
 
-| Schritt | Stand |
+| Step | Status |
 |---|---|
-| 1.1 bis 1.5 | erledigt und geprüft |
-| 1.6 | erledigt und geprüft: Schlüssel angelegt, Signieren und Update geprüft, Kopie liegt auf dem Haupt-PC (gleiche Prüfsumme, lässt sich dort öffnen) |
-| 1.7 | erledigt und geprüft, im Emulator und am Stick: Ton in TrueHD und DTS läuft direkt statt über Umwandlung am Server, der MPV-Player spielt |
-| 1.8 bis 1.10 | erledigt und geprüft |
-| 1.11 | erledigt und geprüft: Am Stick liefert das Skript für Wholphin dieselben Werte wie am 2026-12-05 |
-| 1.12 | erledigt und geprüft am 2026-12-06 mit Henriks Freigabe: installiert, vorkompiliert, gemessen. chillfin ist so flüssig wie Wholphin (Median 16,7 ms, 1 bis 2 % langsame Bilder, bei beiden gleich). Wholphin ist danach noch angemeldet und unverändert |
-| 1.13 | läuft, bei Henrik: Er probiert seit dem 2026-12-06 mittags aus. Erster Eindruck: „sieht gut aus“. Das Urteil steht noch aus |
+| 1.1 to 1.5 | done and checked |
+| 1.6 | done and checked: key created, signing and update checked, copy is on the main PC (same checksum, can be opened there) |
+| 1.7 | done and checked, in the emulator and on the stick: audio in TrueHD and DTS plays directly instead of being transcoded on the server, the MPV player plays |
+| 1.8 to 1.10 | done and checked |
+| 1.11 | done and checked: on the stick the script gives the same values for Wholphin as on 2026-12-05 |
+| 1.12 | done and checked on 2026-12-06 with Henrik's approval: installed, precompiled, measured. chillfin is as smooth as Wholphin (median 16.7 ms, 1 to 2 % slow frames, the same for both). Wholphin is still signed in afterwards and unchanged |
+| 1.13 | running, on Henrik's side: he has been trying it out since 2026-12-06 around noon. First impression: "looks good". The verdict is still pending |
 
-| Nr. | Schritt | Abnahme |
+| No. | Step | Acceptance |
 |---|---|---|
-| 1.1 | Wholphin `v1.1.2` mit Historie holen, **in einem T3-Worktree, nie im Hauptordner**: `git remote add wholphin …`, nur diesen Tag holen, `git merge --allow-unrelated-histories v1.1.2`. Im selben Merge: Wholphins Workflows und `renovate.json` entfernen, `.gitignore` zusammenführen (ohne die Zeile `docs/`), unsere `README.md` behalten | Repo baut wie in Phase 0, Wholphins Unit-Tests laufen wie vor dem Import (Ausgangswert in `entwicklung.md`). `git status` zeigt eine neue Datei unter `docs/` als unverfolgt. Kein Workflow im Repo |
-| 1.2 | Der Import kommt als **echter Merge-Commit** nach `main` (kein Squash, kein Rebase), und zwar **direkt aus dem Worktree** zu GitHub (Ablauf unter der Tabelle). Der Hauptordner holt ihn sich danach von selbst. **Braucht Henriks Freigabe**, weil es ein Push ist. Vorher GitHub Actions im Repo abschalten (chillfin hat keine eigenen Abläufe) | Auf GitHub ist Wholphins Historie Vorfahr von `main`, kein Actions-Lauf wurde gestartet, `repo-sync` läuft im Hauptordner ohne Meldung weiter |
-| 1.3 | Nach außen umbenennen: Paket-ID `app.chillfin`, App-Name in Normal- und Debug-Fassung, `DEFAULT_CLIENT`, vorläufiges Symbol und Banner, Adress-Schema, Aktion `PLAYBACK` | Installation neben Wholphin ohne Konflikt. Im Jellyfin-Dashboard als „chillfin“. Wholphins Einstellungen am Server bleiben unverändert: im Emulator mit **Henriks Konto** anmelden, nur stöbern, die Einstellungen des Clients „Wholphin“ vorher und nachher lesen. Unit-Tests grün |
-| 1.4 | Update-Prüfung und Versionshinweise aus. Launcher-Kacheln aus, über einen Schalter im Bau (wie `UPDATING_ENABLED`), nicht über eine neue Einstellung | Im Protokoll der App kein Aufruf von `api.github.com/repos/damontecres`. chillfin legt keine Kacheln an. Unit-Tests grün |
-| 1.5 | Fassungsnummer aus der Zahl der Commits statt aus Tags. Bis dahin baut nur ein Klon, der den Tag `v1.1.2` hat | Bau in einem frischen Klon ohne Tags ergibt dieselbe Nummer wie auf der T3 Box, die App startet. Unit-Tests grün |
-| 1.6 | Eigenen Signierschlüssel anlegen (außerhalb des Repos, Kopie auf den Haupt-PC) und eine Signierkonfiguration in die Build-Datei einbauen. Wholphins Build signiert nur in dessen CI | Release-Bau lässt sich über einen älteren Release-Bau installieren |
-| 1.7 | Native Zusatzbausteine (Fassung 0.2.4): zuerst aus den Quellen bauen, sonst fertige Pakete (braucht ein Token von Henrik). Der Bau aus den Quellen braucht mehr als das NDK, siehe `wholphin-grundlage.md` | MPV-Player startet, Tonformate wie in Wholphin |
-| 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Erledigt 2026-12-06** mit Henriks Ja: Konto `chillfin-test`, kein Admin, alle Bibliotheken, Anmeldung geprüft | Tests laufen unter dem Testkonto |
-| 1.9 | Im Emulator durchgehen (Debug-Fassung, Testkonto): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
-| 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen | startet und spielt ab |
-| 1.11 | Messskript `tools/firetv-messen.sh` schreiben | liefert für Wholphin die Werte vom 2026-12-05 |
-| 1.12 | **Release-Fassung** auf dem Stick installieren (Standby oder Henriks Freigabe), vorkompilieren. Zuerst mit dem **Testkonto** anmelden und die Geräte-ID prüfen (unter der Tabelle). Dann mit **Henriks Konto** messen, ohne etwas abzuspielen: Nur so ist die Startseite dieselbe wie in Wholphin. Die Debug-Fassung ist nicht vergleichbar | Wholphin ist danach noch angemeldet. Bildabstand im Median 16,7 ms, Anteil langsamer Bilder nicht schlechter als Wholphin am selben Abend |
-| 1.13 | Henrik probiert es am Fernseher aus | Henriks Urteil |
+| 1.1 | Fetch Wholphin `v1.1.2` with history, **in a T3 worktree, never in the main folder**: `git remote add wholphin …`, fetch only this tag, `git merge --allow-unrelated-histories v1.1.2`. In the same merge: remove Wholphin's workflows and `renovate.json`, merge `.gitignore` (without the line `docs/`), keep our `README.md` | Repo builds as in Phase 0, Wholphin's unit tests run as before the import (baseline in `development.md`). `git status` shows a new file under `docs/` as untracked. No workflow in the repo |
+| 1.2 | The import goes to `main` as a **real merge commit** (no squash, no rebase), **directly from the worktree** to GitHub (procedure below the table). The main folder then picks it up by itself. **Needs Henrik's approval**, because it is a push. Before that, turn off GitHub Actions in the repo (chillfin has no workflows of its own) | On GitHub, Wholphin's history is an ancestor of `main`, no Actions run was started, `repo-sync` keeps running in the main folder without a message |
+| 1.3 | Rename externally: package ID `app.chillfin`, app name in the normal and debug version, `DEFAULT_CLIENT`, provisional icon and banner, URL scheme, action `PLAYBACK` | Installs next to Wholphin without conflict. Shows as "chillfin" in the Jellyfin dashboard. Wholphin's settings on the server stay unchanged: sign in in the emulator with **Henrik's account**, only browse, read the settings of the client "Wholphin" before and after. Unit tests green |
+| 1.4 | Update check and release notes off. Launcher tiles off, via a build switch (like `UPDATING_ENABLED`), not via a new setting | No call to `api.github.com/repos/damontecres` in the app log. chillfin creates no tiles. Unit tests green |
+| 1.5 | Version number from the number of commits instead of tags. Until then only a clone that has the tag `v1.1.2` builds | A build in a fresh clone without tags gives the same number as on the T3 Box, the app starts. Unit tests green |
+| 1.6 | Create an own signing key (outside the repo, copy to the main PC) and add a signing configuration to the build file. Wholphin's build only signs in its CI | A release build can be installed over an older release build |
+| 1.7 | Native extensions (version 0.2.4): first build from source, otherwise prebuilt packages (needs a token from Henrik). Building from source needs more than the NDK, see `wholphin-base.md` | MPV player starts, audio formats as in Wholphin |
+| 1.8 | Test account in Jellyfin (hidden), so tests do not change Henrik's "Continue watching". **Done 2026-12-06** with Henrik's yes: account `chillfin-test`, no admin, all libraries, sign-in checked | Tests run under the test account |
+| 1.9 | Walk through in the emulator (debug version, test account): sign in, home page, series, episode page, playback | Screenshots without errors |
+| 1.10 | Build the release version (with shrinking by R8) and do the same round in the emulator | starts and plays |
+| 1.11 | Write the measuring script `tools/firetv-messen.sh` | gives the values from 2026-12-05 for Wholphin |
+| 1.12 | Install the **release version** on the stick (standby or Henrik's approval), precompile. First sign in with the **test account** and check the device ID (below the table). Then measure with **Henrik's account**, without playing anything: only this way is the home page the same as in Wholphin. The debug version is not comparable | Wholphin is still signed in afterwards. Frame interval median 16.7 ms, share of slow frames not worse than Wholphin on the same evening |
+| 1.13 | Henrik tries it out on the TV | Henrik's verdict |
 
-**Der Weg nach `main` (Schritt 1.2 und jedes spätere Wholphin-Update).** `repo-sync` baut Merges
-beim Abgleich neu auf (`rebase --rebase-merges`). Eine von Hand gelöste Konfliktstelle geht dabei
-verloren, der Abgleich bleibt mit einer Meldung stehen (geprüft mit einem Versuch am 2026-12-06).
-Im Hauptordner hält schon der offene Merge den Abgleich an. Deshalb:
+**The way to `main` (step 1.2 and every later Wholphin update).** `repo-sync` rebuilds merges
+during sync (`rebase --rebase-merges`). A conflict resolved by hand gets lost in the process, and
+the sync stops with a message (checked with an experiment on 2026-12-06). In the main folder an
+open merge alone already stops the sync. Therefore:
 
 ```bash
-# im Worktree, nach Henriks Freigabe
+# in the worktree, after Henrik's approval
 git fetch origin main
-git merge-base --is-ancestor origin/main HEAD || git merge origin/main   # nie rebase
-git push origin HEAD:main        # abgelehnt? Die beiden Zeilen davor wiederholen. Nie --force
+git merge-base --is-ancestor origin/main HEAD || git merge origin/main   # never rebase
+git push origin HEAD:main        # rejected? Repeat the two lines before. Never --force
 ```
 
-Der Hauptordner auf der T3 Box und der Haupt-PC bekommen den Stand beim nächsten Abgleich. Dort
-ist der Merge dann schon Teil von `origin/main` und wird nicht neu aufgebaut.
+The main folder on the T3 Box and the main PC get the state at the next sync. There the merge is
+already part of `origin/main` and is not rebuilt.
 
-**Konten und Geräte-ID.** Alles, was abspielt, läuft unter dem Testkonto. Henriks Konto nur dort,
-wo es auf seine Daten ankommt (Schritte 1.3 und 1.12), und dann ohne Wiedergabe. Die Geräte-ID
-bildet Android aus dem Signierschlüssel. chillfin hat einen eigenen Schlüssel und damit eine andere
-ID als Wholphin. Wäre sie doch gleich, würde Jellyfin bei der Anmeldung desselben Kontos die
-andere App abmelden (so kenne ich das Verhalten des Servers, **hier ungeprüft**). Deshalb am Stick
-zuerst das Testkonto: Danach zeigt der Server unter „Geräte“ beide IDs. Erst wenn sie verschieden
-sind, mit Henriks Konto anmelden. So gemacht am 2026-12-06: Die IDs sind verschieden, Wholphin
-blieb angemeldet. Zwei Debug-Bauten vom selben Rechner (etwa ein Wholphin-Probe-Bau
-neben chillfin im Emulator) teilen sich die ID.
+**Accounts and device ID.** Everything that plays runs under the test account. Henrik's account
+only where his data matters (steps 1.3 and 1.12), and then without playback. Android derives the
+device ID from the signing key. chillfin has its own key and thus a different ID than Wholphin.
+If it were the same after all, Jellyfin would sign out the other app when the same account signs
+in (that is how I know the server's behavior, **unchecked here**). Therefore the test account
+first on the stick: afterwards the server shows both IDs under "Devices". Only when they differ,
+sign in with Henrik's account. Done this way on 2026-12-06: the IDs differ, Wholphin stayed
+signed in. Two debug builds from the same machine (for example a Wholphin test build next to
+chillfin in the emulator) share the ID.
 
-**Schritt 1.12, so gelaufen am 2026-12-06.** Werte und Einzelheiten: `entwicklung.md` → „Messen“.
+**Step 1.12, as it went on 2026-12-06.** Values and details: `development.md` → "Measuring".
 
-- Der Stick war wach, Henrik hatte ihn freigegeben. Ob ein Aufwecken per ADB den Fernseher
-  einschaltet (HDMI-CEC), ist deshalb weiter **ungeprüft**. Installieren und Vorkompilieren gehen
-  im Standby, Anmelden und Messen nicht.
-- **Korrektur** zur früheren Fassung dieses Abschnitts: Dort stand, Henriks angepasste Startseite
-  liege am Server unter dem Client-Namen „Wholphin“. Das stimmt nicht. Am Server liegt dort nur
-  die Liste der Serien, die Henrik aus „Weiterschauen“ entfernt hat. Die Startseite selbst zeigt
-  in beiden Apps dieselben drei Reihen: Weiterschauen, zuletzt hinzugefügte Filme, zuletzt
-  hinzugefügte Serien (am Stick Reihe für Reihe verglichen). Das ist die Standard-Startseite.
-  Die Liste ist einmal per API von „Wholphin“ nach „chillfin“ kopiert, Wholphins Eintrag blieb
-  unverändert (Prüfsumme vorher und nachher gleich). Was Henrik künftig in einer der beiden Apps
-  aus „Weiterschauen“ entfernt, gilt nur dort.
-- In chillfin auf dem Stick ist der Hintergrundstil auf „Nur Bild“ gestellt, wie in Wholphin.
-- Auf dem Stick sind in chillfin zwei Konten angemeldet: Henriks und das Testkonto. Für
-  Wiedergabetests erst auf das Testkonto wechseln, danach zurück.
+- The stick was awake, Henrik had approved it. Whether waking it via ADB turns on the TV
+  (HDMI-CEC) is therefore still **unchecked**. Installing and precompiling work in standby,
+  signing in and measuring do not.
+- **Correction** to the earlier version of this section: it said Henrik's customized home page
+  is stored on the server under the client name "Wholphin". That is not true. All that is stored
+  there is the list of series Henrik removed from "Continue watching". The home page itself shows
+  the same three rows in both apps: Continue watching, recently added movies, recently added
+  series (compared row by row on the stick). That is the default home page. The list was copied
+  once via the API from "Wholphin" to "chillfin"; Wholphin's entry stayed unchanged (checksum the
+  same before and after). What Henrik removes from "Continue watching" in one of the two apps
+  from now on only applies there.
+- In chillfin on the stick the backdrop style is set to "Image only", as in Wholphin.
+- On the stick two accounts are signed in to chillfin: Henrik's and the test account. For
+  playback tests switch to the test account first, then back.
 
-Danach entscheidet Henrik, ob chillfin Wholphin auf dem Startbildschirm ersetzt. Erst dann lohnt
-ein automatisches Update wie beim Wholphin-Updater.
+After that Henrik decides whether chillfin replaces Wholphin on the home screen. Only then is an
+automatic update like the Wholphin updater worth it.
 
-## Phase 2: Handy-App
+## Phase 2: Phone app
 
-**Ziel:** chillfin auf dem Samsung S25 Ultra mit Touch. Umfang nach Henriks Wahl vom 2026-12-06:
-unterwegs schauen, herunterladen für offline, Fernseher fernsteuern.
+**Goal:** chillfin on the Samsung S25 Ultra with touch. Scope by Henrik's choice of 2026-12-06:
+watch on the go, download for offline, remote-control the TV.
 
-**Geplanter Aufbau:** Die Handy-Oberfläche entsteht als eigenes Paket im selben Android-Modul und
-nutzt dieselbe Logik (`services`, `data`). Beim Start entscheidet die App, ob sie auf einem
-Fernseher oder einem Handy läuft. Grund: So wird keine Wholphin-Datei verschoben, und
-Wholphin-Updates bleiben einspielbar. Ob das trägt, zeigt ein kleiner Versuch am Anfang der Phase
-(Schritt 2.2).
+**Planned structure:** the phone UI is built as its own package in the same Android module and
+uses the same logic (`services`, `data`). At startup the app decides whether it runs on a TV or a
+phone. Reason: this way no Wholphin file is moved, and Wholphin updates can still be merged in.
+Whether this holds up is shown by a small experiment at the start of the phase (step 2.2).
 
-Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
+What speaks for it and where it gets stuck (checked against the code, none of it built):
 
-- Günstig: Die Bauvariante `default` verlangt weder Fernseher noch Touchscreen, und die Ausrichtung
-  des Bildschirms ist nicht festgelegt.
-- Die Weiche verlangt einen Eingriff in `MainActivity` (die Wurzel ist dort das TV-Thema). Dateien
-  werden nicht verschoben, aber diese eine wird geändert.
-- Vier Dienste setzen eine `AppCompatActivity` voraus. Die Handy-Oberfläche muss also in derselben
-  Art von Activity laufen.
-- Der Bildschirmschoner wird nur durch Tastendrücke zurückgesetzt, Touch zählt bisher nicht.
-- Die TV-Oberfläche reagiert nicht auf Antippen. Henrik hat am 2026-12-06 die TV-Fassung aufs
-  Handy geladen: „Server hinzufügen“ lässt sich nicht antippen. Im Emulator nachgestellt:
-  Tippen tut nichts, die OK-Taste öffnet den Dialog. Die Knöpfe sind `Surface` aus `tv-material`
-  und hören nur auf Tasten. Das ist Wholphins Stand, kein Fehler von chillfin. Die TV-Fassung ist
-  auf dem Handy deshalb nicht bedienbar, erst die eigene Handy-Oberfläche löst das.
-- 35 von 53 ViewModels importieren Klassen der TV- oder Compose-Oberfläche. Die Handy-Bildschirme
-  brauchen zum Teil eigene.
-- Ziel, aber unbelegt: Handy-Bildschirme so schreiben, dass sie später in die PC-Anwendung wandern
-  können. Die Logik darunter hängt an Android, das löst erst Phase 3.
+- Favorable: the build variant `default` requires neither a TV nor a touchscreen, and the screen
+  orientation is not fixed.
+- The switch requires a change in `MainActivity` (the root there is the TV theme). No files are
+  moved, but this one is changed.
+- Four services require an `AppCompatActivity`. So the phone UI has to run in the same kind of
+  activity.
+- The screensaver is only reset by key presses; touch does not count so far.
+- The TV UI does not react to taps. On 2026-12-06 Henrik loaded the TV version onto the phone:
+  "Add Server" cannot be tapped. Reproduced in the emulator: tapping does nothing, the OK key
+  opens the dialog. The buttons are `Surface` from `tv-material` and only listen to keys. That is
+  Wholphin's state, not a bug in chillfin. The TV version is therefore not usable on the phone;
+  only the own phone UI solves that.
+- 35 of 53 ViewModels import classes of the TV or Compose UI. The phone screens partly need their
+  own.
+- Goal, but unproven: write phone screens so they can later move into the PC application. The
+  logic underneath depends on Android; only Phase 3 solves that.
 
-| Nr. | Schritt | Abnahme |
+| No. | Step | Acceptance |
 |---|---|---|
-| 2.1 | Entwürfe für die Handy-Oberfläche (schlicht, dunkel). Henrik wählt aus | erledigt 2026-12-06: Entwurf „Übersicht“ (`entscheidungen.md`) |
-| 2.2 | Versuch: ein Handy-Bildschirm auf der vorhandenen Logik, Weiche Fernseher/Handy | läuft auf Handy und Stick aus demselben Bau. Im Emulator geprüft 2026-12-06 (unten), auf S25 und Stick offen |
-| 2.3 | Stöbern: Startseite, Bibliotheken, Film- und Serienseite, Folgenseite mit allen Folgen der Staffel, Suche | im Handy-Emulator und auf dem S25 |
-| 2.4 | Abspielen mit Touch: Spulen, Ton- und Untertitelwahl, Intro überspringen, nächste Folge, Hoch- und Querformat | Fortschritt kommt am Server an |
-| 2.5 | Unterwegs schauen: Qualität je Netz (WLAN, Mobilfunk) | Folge läuft über Mobilfunk mit Tailscale |
-| 2.6 | Fernseher fernsteuern: am Handy „Wiedergabe auf …“, am Fernseher das Starten von außen | Folge vom Handy am Stick starten und pausieren, während chillfin dort offen ist |
-| 2.7 | Herunterladen für offline | Folge im Flugmodus schauen, Fortschritt wird später abgeglichen |
+| 2.1 | Designs for the phone UI (plain, dark). Henrik chooses | done 2026-12-06: design "Overview" (`decisions.md`) |
+| 2.2 | Experiment: one phone screen on the existing logic, TV/phone switch | runs on phone and stick from the same build. Checked in the emulator 2026-12-06 (below), open on S25 and stick |
+| 2.3 | Browsing: home page, libraries, movie and series page, episode page with all episodes of the season, search | Checked in the emulator 2026-12-06 (below), open on the S25 |
+| 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server |
+| 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale |
+| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there |
+| 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
 
-### Schritt 2.2, so gelaufen am 2026-12-06
+### Step 2.2, as it went on 2026-12-06
 
-Der Aufbau trägt. Ein Bau, zwei Oberflächen: Auf Geräten ohne `android.software.leanback` und
-ohne UI-Modus Fernseher zeigt `MainActivity` die Handy-Seiten aus `ui/handy/`, sonst wie bisher
-Wholphins TV-Oberfläche. In `MainActivity` ändert sich nur der Aufruf von `MainContent`. Die
-Handy-Seiten nutzen Wholphins ViewModels unverändert (Server, Anmeldung, Startseite).
+The structure holds. One build, two UIs: on devices without `android.software.leanback` and
+without TV UI mode, `MainActivity` shows the phone pages from `ui/handy/`, otherwise Wholphin's
+TV UI as before. In `MainActivity` only the call of `MainContent` changes. The phone pages use
+Wholphin's ViewModels unchanged (server, sign-in, home page).
 
-| Geprüft im Emulator | Ergebnis |
+| Checked in the emulator | Result |
 |---|---|
-| Handy-Emulator `chillfin-handy` (Pixel 7, Android 16) | Handy-Oberfläche erscheint |
-| Server per Adresse hinzufügen, gespeicherten Server wählen, Server entfernen (mit Rückfrage) | geht |
-| Anmelden mit Passwort (Testkonto), falsches Passwort zeigt „Benutzername oder Passwort falsch“ | geht |
-| Benutzer wechseln, angemeldeten Benutzer ohne Passwort wieder wählen | geht |
-| Startseite: große Karte „Weiterschauen“, Reihen mit Postern, quer wischen, Neustart bleibt angemeldet | geht |
-| Querformat | geht, große Karte dort flacher (erster Stand füllte den ganzen Bildschirm, behoben) |
-| TV-Emulator `chillfin-tv`, derselbe Bau | Wholphins TV-Oberfläche unverändert |
-| Abstürze (`logcat -b crash`) | keine |
-| Quick Connect starten, App verlassen, übers App-Symbol zurück | Code bleibt stehen, Abfrage läuft weiter |
-| Falsches Passwort, dann Quick Connect, dann Abbrechen | Formular wieder bedienbar |
-| „Benutzer wechseln“, dann Zurück | zurück zur Startseite, nach Neustart weiter angemeldet |
+| Phone emulator `chillfin-handy` (Pixel 7, Android 16) | Phone UI appears |
+| Add server by address, choose saved server, remove server (with confirmation) | works |
+| Sign in with password (test account), wrong password shows "Wrong username or password" | works |
+| Switch user, choose a signed-in user again without password | works |
+| Home page: large "Continue watching" card, rows with posters, swipe sideways, restart stays signed in | works |
+| Landscape | works, large card flatter there (first version filled the whole screen, fixed) |
+| TV emulator `chillfin-tv`, same build | Wholphin's TV UI unchanged |
+| Crashes (`logcat -b crash`) | none |
+| Start Quick Connect, leave the app, return via the app icon | code stays, polling continues |
+| Wrong password, then Quick Connect, then cancel | form usable again |
+| "Switch user", then back | back to the home page, still signed in after restart |
 
-Zweitprüfung durch ein zweites Modell (Claude Fable, nur lesend) fand zwei Blocker, beide behoben
-und im Emulator nachgeprüft: Wholphin setzt die Anmeldung bei jeder Rückkehr in die App neu auf
-(`onRestart`, `onNewIntent`), was Quick Connect und halb ausgefüllte Anmeldungen verwarf; auf dem
-Handy passiert das während der Anmeldung jetzt nicht mehr. Und das Formular blieb nach Fehler,
-Quick Connect und Abbrechen gesperrt. Kleinigkeiten daraus sind ebenfalls umgesetzt. Offen
-geblieben: Nach „Server entfernen“ verschwinden im Netz gefundene Server bis zum nächsten Öffnen
-der Seite; ist „Automatisch anmelden“ aus, versteckt das Handy die Startseite beim Verlassen nicht
-(Wholphin am Fernseher tut das).
+A second check by a second model (Claude Fable, read-only) found two blockers, both fixed and
+re-checked in the emulator: Wholphin re-initializes the sign-in every time you return to the app
+(`onRestart`, `onNewIntent`), which discarded Quick Connect and half-filled sign-ins; on the phone
+this no longer happens during sign-in. And the form stayed locked after an error, Quick Connect
+and cancel. Minor items from the review are implemented as well. Still open: after "remove
+server", servers found on the network disappear until the page is opened again; if "Sign in
+automatically" is off, the phone does not hide the home page when leaving (Wholphin on the TV
+does).
 
-Noch nicht dabei (kommt ab 2.3): Detailseiten, Abspielen, Suche, Leiste unten, Filter-Chips,
-PIN-Eingabe (PIN-Benutzer melden sich vorerst mit dem Jellyfin-Passwort an). Eigene Texte stehen
-deutsch im Code; Reihentitel kommen aus Wholphin und folgen der Gerätesprache. Tippen auf einen
-Titel zeigt nur einen Hinweis. Suche nach Servern im Netz ist eingebaut, im Emulator aber nicht
-prüfbar (kein Multicast).
+Not included yet (comes from 2.3 on): detail pages, playback, search, bottom bar, filter chips,
+PIN entry (PIN users sign in with their Jellyfin password for now). Own texts were in German in
+the code at first; since step 2.3 they are string resources (see below). Tapping a title only
+shows a hint. Searching for servers on the network is built in, but cannot be checked in the
+emulator (no multicast).
 
-Was dafür schon da ist und was fehlt:
+### Step 2.3, as it went on 2026-12-06
 
-- **Aufs Handy bringen:** Für die T3-Code-App gibt es schon einen Weg, der sich übernehmen lässt:
-  Die T3 Box stellt die APK auf einer Seite bereit, die nur im Tailnet erreichbar ist, und das
-  Handy installiert von dort (Homelab-Repo, `services/t3-box/README.md` →
+Implemented by a helper agent (Claude Opus), reviewed by a second model (Claude Fable, read-only),
+fixes and emulator check by the main agent. All in `ui/handy/`, no Wholphin file changed.
+
+- **Bottom bar** Home, Search, Library (in landscape a bar on the left). One back stack for all
+  tabs.
+- **Home page** with filter chips per library ("All", then one chip per library). A chip opens
+  the library grid.
+- **Library:** list of libraries, grid with paging (sorted by name; the TV's sort and filter
+  settings are not used and not changed). Music and Live TV libraries are hidden.
+- **Movie page** and **series page** with season tabs, episode list and a sheet with the episode
+  description. For unwatched series the play button shows "Episode 1" of the first regular season
+  (not Specials).
+- **Search** for movies, shows, episodes, collections and videos, grouped.
+- **Phone UI bilingual:** all texts are in `res/values/strings_handy.xml` (English) and
+  `res/values-de/strings_handy.xml` (German). Which language shows depends on the device
+  language, or on the UI language set for the Jellyfin user (Wholphin sets that on every sign-in).
+- Tapping play still only shows a hint; playback comes with step 2.4.
+
+| Checked in the emulator (`chillfin-handy`, English and German) | Result |
+|---|---|
+| Home page, chips, bottom bar, landscape with side bar | works |
+| Library list, grid "Serien", grid of a home-video library and of folders | works, wide tiles fall back to the poster |
+| Network off, open a library | "Connection failed" with "Try again"; network on, "Try again" loads the grid |
+| Search: first letter | no false "Nothing found" any more; nonsense word shows "Nothing found for …" |
+| Series page Gate and Slime (4 seasons), tap season 2 and 4 quickly | list shows season 4 |
+| Double tap on a poster | page opens once, one "back" returns home |
+| Device language German | all phone texts German ("Weiterschauen", "Folge 1 abspielen", "Bibliothek") |
+| TV emulator, same build | Wholphin's TV UI, English, unchanged |
+| Crashes (`logcat -b crash`) | none from chillfin |
+
+Review (Claude Fable): no blocker, nine minor items. Fixed: endless spinner when a library fails
+to load (now error with retry), false "Nothing found" in search, episode list of the wrong season
+after fast tab taps, Specials as "first episode", a possible crash with series without season
+IDs, grey wide tiles without thumb, double tap opening a page twice. Left open (small): the
+refresh indicator shows briefly on every return to the home page; after a fast fling through a
+large grid the visible page probably loads only after the skipped ones (not measured); search and movie page load a few
+things the phone does not show.
+
+Not checkable in the emulator: watched marks and progress bars (the test account has hardly
+watched anything, and changing watched state on the server was not part of the test).
+Open: Henrik on the S25.
+
+What already exists for this and what is missing:
+
+- **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
+  the T3 Box provides the APK on a page that is only reachable in the tailnet, and the phone
+  installs from there (homelab repo, `services/t3-box/README.md` →
   „Android-Nightly-Build“).
-- **Unterwegs:** Henriks Handy ist im Tailnet, `titan` leitet ins Heimnetz weiter (seit 2026-11-07).
-  Damit sollte dieselbe Serveradresse unterwegs gehen, **für Jellyfin ungeprüft**. Wholphin kennt
-  nur eine Bitraten-Grenze für alle Netze.
-- **Fernsteuern:** Braucht neuen Code auf **beiden** Seiten. Am Fernseher kann Wholphin eine
-  laufende Wiedergabe pausieren, stoppen und spulen lassen, aber keine von außen starten. Die
-  Verbindung steht nur, solange die App am Stick offen ist. Die Handy-Seite fehlt ganz.
-- **Herunterladen:** Im Wholphin-Code gibt es dafür nichts. Das ist der größte Brocken und kommt
-  zuletzt. Als Quelle für Code kommt die offizielle Jellyfin-Android-App in Frage (GPL-2.0).
-  Vorher zu entscheiden: Originaldatei oder vom Server verkleinerte Fassung, Speicherort,
-  Obergrenze.
+- **On the go:** Henrik's phone is in the tailnet, `titan` forwards into the home network (since
+  2026-11-07). So the same server address should work on the go, **unchecked for Jellyfin**.
+  Wholphin only knows one bitrate limit for all networks.
+- **Remote control:** needs new code on **both** sides. On the TV, Wholphin can let a running
+  playback be paused, stopped and seeked, but cannot start one from outside. The connection only
+  exists while the app is open on the stick. The phone side is missing entirely.
+- **Downloading:** there is nothing for it in the Wholphin code. This is the biggest chunk and
+  comes last. A possible code source is the official Jellyfin Android app (GPL-2.0). To decide
+  beforehand: original file or a version downscaled by the server, storage location, upper limit.
 
-Wünsche für den Fernseher laufen nebenher mit, sobald Henrik welche nennt
-([`wuensche.md`](wuensche.md)).
+Wishes for the TV run alongside as soon as Henrik names any
+([`wishes.md`](wishes.md)).
 
-## Phase 3: PC-Anwendung
+## Phase 3: PC application
 
-**Ziel:** eine Fenster-Anwendung für Linux Mint und Windows.
+**Goal:** a window application for Linux Mint and Windows.
 
-| Nr. | Schritt |
+| No. | Step |
 |---|---|
-| 3.1 | Versuch zuerst: mpv-Video in einem Compose-Fenster unter Linux Mint und Windows. Größtes technisches Risiko des ganzen Plans |
-| 3.2 | Logik in einen gemeinsamen Teil für Android und PC herauslösen (Kotlin Multiplatform). Erst hier werden Wholphin-Dateien verschoben; Hilt, Room und DataStore brauchen dabei eine Lösung, die auch am PC läuft |
-| 3.3 | Handy-Oberfläche als Grundlage, dazu Maus, Tastatur und Fenstergrößen |
+| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan |
+| 3.2 | Extract the logic into a shared part for Android and PC (Kotlin Multiplatform). Only here are Wholphin files moved; Hilt, Room and DataStore need a solution that also runs on the PC |
+| 3.3 | Phone UI as the base, plus mouse, keyboard and window sizes |
 
 ## Phase 4: Browser
 
-Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
+Open. Until then Jellyfin Web (reasons in `decisions.md`).
 
-## Laufend
+## Ongoing
 
-- **Wholphin-Updates einspielen**, zuerst 1.2.0 (angekündigt für Dezember 2026, Umstellung auf
-  Jellyfin 12). Verfahren in `wholphin-grundlage.md`.
-- **Messen** bei jeder sichtbaren Änderung an der TV-Oberfläche, auf dem Stick.
-- **Wunschliste** pflegen.
+- **Merge Wholphin updates**, first 1.2.0 (announced for December 2026, switch to
+  Jellyfin 12). Procedure in `wholphin-base.md`.
+- **Measure** on every visible change to the TV UI, on the stick.
+- Maintain the **wish list**.
 
-## Risiken
+## Risks
 
-| Risiko | Folge | Umgang |
+| Risk | Consequence | Handling |
 |---|---|---|
-| mpv im Compose-Fenster am PC | Phase 3 wird teuer oder braucht einen anderen Player | Versuch vor allem anderen (3.1) |
-| Abstand zu Wholphin wächst | Updates einspielen wird mühsam | Wholphin-Dateien möglichst nicht verschieben, eigener Code in eigenen Dateien |
-| Herunterladen für offline | großer Aufwand ohne Vorlage in Wholphin | zuletzt in Phase 2, vorher Umfang festlegen |
-| TV-Bausteine von Google sind teils Vorabfassungen (`tv-material` 1.1.0-alpha01) | Verhalten kann sich mit Updates ändern | Fassungen nur mit Wholphin zusammen anheben |
-| Native Zusatzbausteine aus fremder Paketquelle | Bau hängt an einem fremden Konto | aus den Quellen bauen (1.7) |
-| Der Import bringt Fremdes mit (Workflows, `.gitignore`, Tags) | ungewollte Actions-Läufe, still ignorierte Doku | Schritte 1.1 und 1.2 |
-| Emulator hat Android 16, der Stick Android 11 | Fehler, die nur auf dem alten System auftreten, zeigt der Emulator nicht | Abnahme immer auch auf dem Stick |
-| Stick hat nur 1,7 GB RAM | chillfin kann langsamer wirken als gemessen, wenn viel anderes läuft | immer gegen Wholphin am selben Abend messen |
+| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | Experiment before anything else (3.1) |
+| Distance to Wholphin grows | Merging updates gets tedious | Move Wholphin files as little as possible, own code in own files |
+| Download for offline | large effort without a template in Wholphin | last in Phase 2, define scope beforehand |
+| Google's TV components are partly pre-releases (`tv-material` 1.1.0-alpha01) | Behavior can change with updates | Only raise versions together with Wholphin |
+| Native extensions from a third-party package source | Build depends on a third-party account | build from source (1.7) |
+| The import brings foreign things along (workflows, `.gitignore`, tags) | unwanted Actions runs, silently ignored docs | Steps 1.1 and 1.2 |
+| Emulator has Android 16, the stick Android 11 | The emulator does not show bugs that only occur on the old system | Acceptance always on the stick too |
+| Stick has only 1.7 GB RAM | chillfin can feel slower than measured when a lot else is running | always measure against Wholphin on the same evening |
 
-## Offen bei Henrik
+## Open on Henrik's side
 
-| Was | Wann nötig |
+| What | When needed |
 |---|---|
-| Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
-| App aufs Handy holen: Download-Seite im Tailnet steht seit 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, Ordner `~/chillfin-public` auf der T3 Box). Seit Schritt 2.2 mit der Handy-Oberfläche. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
-| Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |
+| Try it out on the TV and give a verdict | Step 1.13 |
+| Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
+| Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |

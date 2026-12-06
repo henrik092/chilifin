@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.services.SetupDestination
@@ -148,7 +150,7 @@ fun HandyAnmeldeSeite(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Server nicht erreichbar", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.handy_server_unreachable_title), style = MaterialTheme.typography.titleLarge)
                 Text(
                     laden.localizedMessage,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,10 +158,10 @@ fun HandyAnmeldeSeite(
                     modifier = Modifier.fillMaxWidth(0.85f),
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { viewModel.init() }) { Text("Nochmal versuchen") }
+                Button(onClick = { viewModel.init() }) { Text(stringResource(R.string.handy_try_again)) }
                 TextButton(onClick = {
                     viewModel.setupNavigationManager.navigateTo(SetupDestination.ServerList)
-                }) { Text("Anderer Server") }
+                }) { Text(stringResource(R.string.handy_other_server)) }
             }
         }
 
@@ -171,7 +173,7 @@ fun HandyAnmeldeSeite(
             ) {
                 item {
                     Text(
-                        "Wer schaut?",
+                        stringResource(R.string.handy_who_is_watching),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -201,13 +203,13 @@ fun HandyAnmeldeSeite(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                         }
-                        Text("Anderer Benutzer", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.handy_other_user), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 item {
                     TextButton(onClick = {
                         viewModel.setupNavigationManager.navigateTo(SetupDestination.ServerList)
-                    }) { Text("Anderen Server wählen") }
+                    }) { Text(stringResource(R.string.handy_choose_other_server)) }
                 }
             }
         }
@@ -251,7 +253,7 @@ private fun BenutzerZeile(
             )
             if (user.known) {
                 Text(
-                    "angemeldet",
+                    stringResource(R.string.handy_signed_in),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -294,7 +296,7 @@ private fun AnmeldeFormular(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "Anmelden",
+            stringResource(R.string.handy_sign_in),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -307,7 +309,7 @@ private fun AnmeldeFormular(
         if (fehler != null) {
             Text(
                 if (fehler.message == "Invalid username or password") {
-                    "Benutzername oder Passwort falsch"
+                    stringResource(R.string.handy_wrong_credentials)
                 } else {
                     fehler.localizedMessage
                 },
@@ -320,8 +322,7 @@ private fun AnmeldeFormular(
         if (quickConnect != null) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Quick Connect: Diesen Code in einer angemeldeten Jellyfin-App oder im " +
-                    "Browser unter Benutzer → Quick Connect eingeben.",
+                stringResource(R.string.handy_quick_connect_hint),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
@@ -342,7 +343,7 @@ private fun AnmeldeFormular(
                     viewModel.clearSwitchUserState()
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Abbrechen") }
+            ) { Text(stringResource(R.string.handy_cancel)) }
         } else {
             OutlinedTextField(
                 value = name,
@@ -351,7 +352,7 @@ private fun AnmeldeFormular(
                     gesendet = false
                     if (state.switchUserState is LoadingState.Error) viewModel.clearSwitchUserState()
                 },
-                label = { Text("Benutzername") },
+                label = { Text(stringResource(R.string.handy_username)) },
                 singleLine = true,
                 enabled = !laeuft,
                 keyboardOptions =
@@ -368,7 +369,7 @@ private fun AnmeldeFormular(
                     gesendet = false
                     if (state.switchUserState is LoadingState.Error) viewModel.clearSwitchUserState()
                 },
-                label = { Text("Passwort") },
+                label = { Text(stringResource(R.string.handy_password)) },
                 singleLine = true,
                 enabled = !laeuft,
                 visualTransformation = PasswordVisualTransformation(),
@@ -393,7 +394,7 @@ private fun AnmeldeFormular(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text("Anmelden", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.handy_sign_in), style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (state.quickConnectEnabled) {
@@ -404,9 +405,9 @@ private fun AnmeldeFormular(
                         viewModel.initiateQuickConnect(server, benutzer)
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Mit Quick Connect anmelden") }
+                ) { Text(stringResource(R.string.handy_sign_in_quick_connect)) }
             }
         }
-        TextButton(onClick = onZurueck) { Text("Zurück") }
+        TextButton(onClick = onZurueck) { Text(stringResource(R.string.handy_back)) }
     }
 }

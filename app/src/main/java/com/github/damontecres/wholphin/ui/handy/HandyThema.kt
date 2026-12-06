@@ -24,7 +24,7 @@ fun istHandy(context: Context): Boolean {
     return uiMode?.currentModeType != Configuration.UI_MODE_TYPE_TELEVISION
 }
 
-/** Farben aus Entwurf B „Übersicht“ (docs/bilder/handy-entwurf-b.jpg). */
+/** Farben aus Entwurf B „Übersicht“ (docs/images/handy-entwurf-b.jpg). */
 object HandyFarben {
     val akzent = Color(0xFF2DD4BF)
     val akzentDunkel = Color(0xFF14B8A6)

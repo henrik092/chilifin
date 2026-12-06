@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: strings of the phone UI (ui/handy). English is the default, German in values-de. -->
+<resources>
+    <!-- Navigation and tabs -->
+    <string name="handy_tab_home">Home</string>
+    <string name="handy_tab_search">Search</string>
+    <string name="handy_tab_library">Library</string>
+    <string name="handy_back">Back</string>
+    <string name="handy_unknown_page">Unknown page: %1$s</string>
+    <string name="handy_cannot_open">chillfin can\'t open this kind of item on the phone yet</string>
+    <string name="handy_play_coming">%1$s: playback comes in the next step</string>
+    <string name="handy_title_fallback">Title</string>
+
+    <!-- Shared -->
+    <string name="handy_try_again">Try again</string>
+    <string name="handy_cancel">Cancel</string>
+    <string name="handy_play">Play</string>
+    <string name="handy_resume">Resume</string>
+    <string name="handy_time_left">%1$s left</string>
+    <string name="handy_minutes_left">%1$d min left</string>
+    <string name="handy_duration_minutes">%1$d min</string>
+    <string name="handy_duration_hours">%1$d h</string>
+    <string name="handy_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="handy_season_short">S%1$d</string>
+    <string name="handy_episode_short">E%1$d</string>
+    <string name="handy_season_episode_short">S%1$d · E%2$d</string>
+
+    <!-- Server page -->
+    <string name="handy_which_server">Which Jellyfin server do you want to connect to?</string>
+    <string name="handy_saved">Saved</string>
+    <string name="handy_found_in_network">Found on your network</string>
+    <string name="handy_add_server">Add server</string>
+    <string name="handy_address">Address</string>
+    <string name="handy_connect">Connect</string>
+    <string name="handy_server_reachable">reachable</string>
+    <string name="handy_server_checking">checking …</string>
+    <string name="handy_server_unreachable">unreachable</string>
+    <string name="handy_server_unreachable_reason">unreachable: %1$s</string>
+    <string name="handy_remove_server">Remove server</string>
+    <string name="handy_remove_server_title">Remove server?</string>
+    <string name="handy_remove_server_text">%1$s and its signed-in users will be removed from chillfin.</string>
+    <string name="handy_remove">Remove</string>
+
+    <!-- Sign-in page -->
+    <string name="handy_server_unreachable_title">Server unreachable</string>
+    <string name="handy_other_server">Other server</string>
+    <string name="handy_who_is_watching">Who\'s watching?</string>
+    <string name="handy_other_user">Other user</string>
+    <string name="handy_choose_other_server">Choose another server</string>
+    <string name="handy_signed_in">signed in</string>
+    <string name="handy_sign_in">Sign in</string>
+    <string name="handy_wrong_credentials">Wrong username or password</string>
+    <string name="handy_quick_connect_hint">Quick Connect: enter this code in a signed-in Jellyfin app or in the browser under User → Quick Connect.</string>
+    <string name="handy_username">Username</string>
+    <string name="handy_password">Password</string>
+    <string name="handy_sign_in_quick_connect">Sign in with Quick Connect</string>
+    <string name="handy_no_user">No user signed in</string>
+
+    <!-- Home page -->
+    <string name="handy_search_field">Search</string>
+    <string name="handy_account">Account</string>
+    <string name="handy_switch_user">Switch user</string>
+    <string name="handy_switch_server">Switch server</string>
+    <string name="handy_all">All</string>
+
+    <!-- Search page -->
+    <string name="handy_search_placeholder">Movies, shows, episodes …</string>
+    <string name="handy_clear">Clear</string>
+    <string name="handy_search_prompt">What do you want to watch?</string>
+    <string name="handy_nothing_found">Nothing found for “%1$s”</string>
+    <string name="handy_search_error">Search failed</string>
+    <string name="handy_group_count">%1$s (%2$d)</string>
+    <string name="handy_group_movies">Movies</string>
+    <string name="handy_group_shows">Shows</string>
+    <string name="handy_group_episodes">Episodes</string>
+    <string name="handy_group_collections">Collections</string>
+    <string name="handy_group_videos">Videos</string>
+    <string name="handy_group_music_videos">Music videos</string>
+
+    <!-- Library -->
+    <string name="handy_library_title">Library</string>
+    <string name="handy_empty">Nothing here.</string>
+    <plurals name="handy_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+
+    <!-- Series page -->
+    <plurals name="handy_seasons_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <string name="handy_next_play">Play episode</string>
+    <string name="handy_next_resume">Resume episode</string>
+    <string name="handy_next_play_episode">Play episode %1$d</string>
+    <string name="handy_next_resume_episode">Resume episode %1$d</string>
+    <string name="handy_next_play_season_episode">Play S%1$d · E%2$d</string>
+    <string name="handy_next_resume_season_episode">Resume S%1$d · E%2$d</string>
+    <string name="handy_episodes_not_loaded">Couldn\'t load episodes</string>
+    <string name="handy_no_episodes">No episodes</string>
+    <string name="handy_watched">Watched</string>
+    <string name="handy_watched_lower">watched</string>
+    <string name="handy_season_episode">Season %1$d · Episode %2$d</string>
+    <string name="handy_no_description">No description available.</string>
+</resources>

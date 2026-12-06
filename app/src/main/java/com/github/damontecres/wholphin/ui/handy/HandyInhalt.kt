@@ -55,7 +55,7 @@ fun HandyInhalt(
                             }
 
                             is SetupDestination.AppContent -> {
-                                HandyStartSeite(
+                                HandyApp(
                                     current = key.current,
                                     onBenutzerWechseln = {
                                         setupNavigationManager.navigateTo(

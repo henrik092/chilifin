@@ -43,7 +43,7 @@ val isBuildingBundle =
     }
 
 // chillfin: Fassungsnummer ohne Git-Tags (repo-sync überträgt keine Tags).
-// wholphinBase bei jedem eingespielten Wholphin-Update anheben. Siehe docs/wholphin-grundlage.md.
+// wholphinBase bei jedem eingespielten Wholphin-Update anheben. Siehe docs/wholphin-base.md.
 val wholphinBase = "1.1.2"
 
 val gitCommitCount =
@@ -60,7 +60,7 @@ val gitShortHash =
         .get()
         .trim()
 
-// chillfin: eigener Signierschlüssel, liegt außerhalb des Repos (docs/entwicklung.md, „Signieren“).
+// chillfin: eigener Signierschlüssel, liegt außerhalb des Repos (docs/development.md, "Signing").
 val chillfinKeystoreFile = File(System.getProperty("user.home"), ".config/chillfin/keystore.properties")
 val chillfinKeystore =
     if (chillfinKeystoreFile.exists()) {
