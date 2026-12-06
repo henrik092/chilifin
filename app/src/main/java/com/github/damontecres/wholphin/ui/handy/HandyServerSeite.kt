@@ -1,0 +1,308 @@
+package com.github.damontecres.wholphin.ui.handy
+
+// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
+// Logik kommt unverändert aus Wholphins SwitchServerViewModel.
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.github.damontecres.wholphin.data.model.JellyfinServer
+import com.github.damontecres.wholphin.ui.setup.ServerConnectionStatus
+import com.github.damontecres.wholphin.ui.setup.ServerState
+import com.github.damontecres.wholphin.ui.setup.SwitchServerViewModel
+import com.github.damontecres.wholphin.util.LoadingState
+
+/** Server wählen oder hinzufügen, für Touch. */
+@Composable
+fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsState()
+
+    val berechtigung =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { erteilt ->
+            if (erteilt) viewModel.discoverServers()
+        }
+    LaunchedEffect(Unit) {
+        viewModel.init()
+        viewModel.clearAddServerState()
+        if (viewModel.hasPermission) {
+            viewModel.discoverServers()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            berechtigung.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+
+    var adresse by rememberSaveable { mutableStateOf("") }
+    var zuEntfernen by remember { mutableStateOf<JellyfinServer?>(null) }
+    zuEntfernen?.let { server ->
+        AlertDialog(
+            onDismissRequest = { zuEntfernen = null },
+            title = { Text("Server entfernen?") },
+            text = { Text("${server.name ?: server.url} und die angemeldeten Benutzer dazu werden aus chillfin entfernt.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeServer(server)
+                    zuEntfernen = null
+                }) { Text("Entfernen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { zuEntfernen = null }) { Text("Abbrechen") }
+            },
+        )
+    }
+    val hinzufuegenLaeuft = state.addServerState == LoadingState.Loading
+    val gespeicherteUrls =
+        state.servers
+            .map {
+                it.server.url
+                    .lowercase()
+                    .trimEnd('/')
+            }.toSet()
+    val gefunden =
+        state.discoveredServers.filter { it.url.lowercase().trimEnd('/') !in gespeicherteUrls }
+
+    fun hinzufuegen() {
+        if (adresse.isNotBlank() && !hinzufuegenLaeuft) {
+            viewModel.addServer(adresse.trim(), showToast = false)
+        }
+    }
+
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text(
+                "chillfin",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Mit welchem Jellyfin-Server verbinden?",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (state.servers.isNotEmpty()) {
+            item { Abschnitt("Gespeichert") }
+            items(state.servers, key = { "s-" + it.server.id }) { server ->
+                ServerZeile(
+                    server = server,
+                    onClick = { viewModel.switchServer(server.server) },
+                    onEntfernen = { zuEntfernen = server.server },
+                )
+            }
+        }
+
+        if (gefunden.isNotEmpty()) {
+            item { Abschnitt("Im Netzwerk gefunden") }
+            items(gefunden, key = { "g-" + it.url }) { server ->
+                GefundenZeile(
+                    server = server,
+                    onClick = { viewModel.addServer(server.url, showToast = true) },
+                )
+            }
+        }
+
+        item {
+            Abschnitt("Server hinzufügen")
+            OutlinedTextField(
+                value = adresse,
+                onValueChange = {
+                    adresse = it
+                    if (state.addServerState is LoadingState.Error) viewModel.clearAddServerState()
+                },
+                label = { Text("Adresse") },
+                placeholder = { Text("http://192.168.178.108:8096") },
+                singleLine = true,
+                enabled = !hinzufuegenLaeuft,
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go,
+                        autoCorrectEnabled = false,
+                    ),
+                keyboardActions = KeyboardActions(onGo = { hinzufuegen() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { hinzufuegen() },
+                enabled = adresse.isNotBlank() && !hinzufuegenLaeuft,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                if (hinzufuegenLaeuft) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Verbinden", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            (state.addServerState as? LoadingState.Error)?.let { fehler ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    fehler.localizedMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Abschnitt(titel: String) {
+    Text(
+        titel,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun ServerZeile(
+    server: ServerState,
+    onClick: () -> Unit,
+    onEntfernen: () -> Unit,
+) {
+    val status =
+        when (val s = server.status) {
+            is ServerConnectionStatus.Success -> "erreichbar"
+            ServerConnectionStatus.Pending -> "prüfe …"
+            is ServerConnectionStatus.Error -> "nicht erreichbar" + (s.message?.let { ": $it" } ?: "")
+        }
+    Karte(onClick = onClick) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                server.server.name ?: server.server.url,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                server.server.url,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (server.status is ServerConnectionStatus.Error) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onEntfernen) {
+            Icon(Icons.Default.Delete, contentDescription = "Server entfernen")
+        }
+    }
+}
+
+@Composable
+private fun GefundenZeile(
+    server: JellyfinServer,
+    onClick: () -> Unit,
+) {
+    Karte(onClick = onClick) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                server.name ?: server.url,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                server.url,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun Karte(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            content = content,
+        )
+    }
+}

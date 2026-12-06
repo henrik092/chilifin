@@ -59,6 +59,8 @@ import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.handy.HandyInhalt
+import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.PlayExternalViewModel
@@ -228,6 +230,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         viewModel.appStart(intent)
+        val handy = istHandy(this)
+        Timber.i("chillfin: Oberfläche %s", if (handy) "Handy" else "Fernseher")
         setContent {
             MaterialTheme(colorScheme = PurpleThemeColors.darkScheme) {
                 Surface(Modifier.fillMaxSize()) {
@@ -268,14 +272,19 @@ class MainActivity : AppCompatActivity() {
                                     appThemeColors = appPreferences.interfacePreferences.appThemeColors,
                                 ) {
                                     ProvideLocalClock {
-                                        MainContent(
-                                            backStack = setupNavigationManager.backStack,
-                                            navigationManager = navigationManager,
-                                            userPreferences = userPreferences,
-                                            backdropService = backdropService,
-                                            screensaverService = screensaverService,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                        // chillfin: Handy bekommt eine eigene Touch-Oberfläche (Phase 2)
+                                        if (handy) {
+                                            HandyInhalt(setupNavigationManager)
+                                        } else {
+                                            MainContent(
+                                                backStack = setupNavigationManager.backStack,
+                                                navigationManager = navigationManager,
+                                                userPreferences = userPreferences,
+                                                backdropService = backdropService,
+                                                screensaverService = screensaverService,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     }
                                 }
                             }
