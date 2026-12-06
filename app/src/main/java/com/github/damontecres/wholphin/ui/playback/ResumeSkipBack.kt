@@ -46,14 +46,17 @@ object ResumeSkipBack : Player.Listener {
     var minPause: Duration = Duration.ZERO
         private set
 
-    /** Start tracking [player], which is paused for at least [minPause] before skipping back */
+    /**
+     * Start tracking a newly created [player], which must be paused for at least [minPause]
+     * before skipping back. Called off the main thread, so it only uses the thread-safe
+     * [Player.addListener] and does not read the player's state.
+     */
     fun attach(
         player: Player,
         minPause: Duration,
     ) {
         this.minPause = minPause
-        pausedAtMs = if (player.playWhenReady) null else clock()
-        player.removeListener(this)
+        pausedAtMs = null
         player.addListener(this)
     }
 
