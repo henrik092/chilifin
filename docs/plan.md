@@ -559,6 +559,32 @@ Not checked:
 - Fast fling through a large grid (leftover of 2.3).
 - Henrik on the S25.
 
+### Combined review of both fix branches, 2026-12-06
+
+After merging `t3/download-fixes` and `t3/fixes`, a read-only review (Claude Opus, 7/10) of both
+together found one blocker, fixed in commit `811194a4`:
+
+- **Unsent progress could land in another account:** the remainder of a deleted download was
+  keyed by item only; a new download of the same item by another account (Henrik's and the test
+  account on one phone) took the remainder's progress over and sent it as its own. Remainders
+  are now keyed by item, server and user, taken over only by the same account, and a sync result
+  is applied only to the entry of the account it was sent for.
+
+Also fixed from it: an unreadable list (I/O error, not only broken JSON) is marked with `.bad`
+too, and copying it can no longer crash the store; re-adding a failed download through the
+dialog deletes its part file instead of continuing it without a check; a clean websocket close
+within 10 s of a connect waits up to 45 s for a message of the new socket before it counts
+(the late close of the replaced socket would otherwise make the SDK tear down the healthy new
+one); cinema mode on the TV starts below 1 s instead of exactly 0, because remote starts add a
+running number of 1 to 999 ms (one marked line in Wholphin's `PlaybackViewModel`). Unit tests:
+561 green.
+
+Left as notes: delete and re-add while the worker still runs gives one wrong progress value and
+one failed attempt that heals itself; a download of another server plays from the Downloads tab
+only if that server is the current one; process kills of a "smaller" download do not count
+towards the limit of five interruptions; two retry chains of the SDK can run side by side after
+an own reconnect (bounded, no loop).
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
