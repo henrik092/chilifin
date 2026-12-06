@@ -1,0 +1,30 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing und Secrets
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# System
+.DS_Store
+Thumbs.db
