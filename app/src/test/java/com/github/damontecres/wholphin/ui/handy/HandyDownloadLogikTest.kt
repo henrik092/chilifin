@@ -5,11 +5,14 @@ package com.github.damontecres.wholphin.ui.handy
 import androidx.media3.common.MimeTypes
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.serializer.DateTimeSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.UUID
 
 class HandyDownloadLogikTest {
@@ -246,5 +249,19 @@ class HandyDownloadLogikTest {
                     syncOffen = true,
                 )
         assertEquals(d, json.decodeFromString<HandyDownload>(json.encodeToString(d)))
+    }
+
+    @Test
+    fun sdkZeitWieDasSdkSieSendet() {
+        // The SDK writes a DateTime as local time of the given zone with offset; the instant must
+        // be exactly the epoch milliseconds stored on the phone, also outside UTC.
+        val berlin = ZoneId.of("Europe/Berlin")
+        val ms = 1_796_581_501_012L // 2026-12-06T18:25:01.012Z
+        val zeit = msInSdkZeit(ms, berlin)
+        val text = Json.encodeToString(DateTimeSerializer(berlin), zeit)
+        assertEquals(ms, OffsetDateTime.parse(text.trim('"')).toInstant().toEpochMilli())
+        // and back: what the SDK reads from the server's UTC text
+        val gelesen = Json.decodeFromString(DateTimeSerializer(berlin), "\"2026-12-06T18:25:01.012Z\"")
+        assertEquals(ms, sdkZeitInMs(gelesen, berlin))
     }
 }

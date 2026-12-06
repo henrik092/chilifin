@@ -56,9 +56,6 @@ import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -566,10 +563,10 @@ class HandySyncWorker
             d: HandyDownload,
         ) {
             val daten = api.itemsApi.getItemUserData(itemId = d.itemId, userId = d.userId).content
-            val serverAm = daten.lastPlayedDate?.toInstant(ZoneOffset.UTC)?.toEpochMilli()
+            val serverAm = daten.lastPlayedDate?.let { sdkZeitInMs(it) }
             when (syncEntscheidung(d.fortschrittAm, d.syncOffen, serverAm)) {
                 SyncEntscheidung.SENDEN -> {
-                    val zeit = LocalDateTime.ofInstant(Instant.ofEpochMilli(d.fortschrittAm), ZoneOffset.UTC)
+                    val zeit = msInSdkZeit(d.fortschrittAm)
                     if (d.gesehen) {
                         api.playStateApi.markPlayedItem(itemId = d.itemId, userId = d.userId, datePlayed = zeit)
                     } else {

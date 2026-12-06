@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.UUID
 
 /** Which version of the file is stored. Henrik's choice per download (decisions.md). */
@@ -301,3 +304,18 @@ fun fuerListe(alle: Collection<HandyDownload>): Pair<List<List<HandyDownload>>, 
             .sortedBy { it.first().serienName?.lowercase() ?: "" }
     return serien to filme.sortedBy { it.titel.lowercase() }
 }
+
+/**
+ * Times of the Jellyfin SDK (`DateTime` = `LocalDateTime`) are local times in the phone's time zone:
+ * the SDK converts them from and to the server's UTC with `ZoneId.systemDefault()`. These two turn
+ * them into epoch milliseconds and back with the same zone.
+ */
+fun sdkZeitInMs(
+    zeit: LocalDateTime,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Long = zeit.atZone(zone).toInstant().toEpochMilli()
+
+fun msInSdkZeit(
+    ms: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone)

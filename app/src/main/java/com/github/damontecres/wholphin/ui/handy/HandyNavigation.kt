@@ -18,7 +18,6 @@ import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
-import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.random.Random
 
@@ -240,8 +239,7 @@ class HandyNavigator(
             val serverAm =
                 item.data.userData
                     ?.lastPlayedDate
-                    ?.toInstant(ZoneOffset.UTC)
-                    ?.toEpochMilli()
+                    ?.let { sdkZeitInMs(it) }
             hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
         } else {
             hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr()))
