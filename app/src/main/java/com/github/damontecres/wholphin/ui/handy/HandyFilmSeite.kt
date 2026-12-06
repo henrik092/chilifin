@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Movie page. Data from Wholphin's MovieViewModel (the same as on the TV).
 
 import androidx.compose.foundation.background

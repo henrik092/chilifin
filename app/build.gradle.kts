@@ -42,7 +42,7 @@ val isBuildingBundle =
         gradle.startParameter.taskNames.any { it.lowercase().contains("bundle") }
     }
 
-// chillfin: Fassungsnummer ohne Git-Tags (repo-sync überträgt keine Tags).
+// ChiliFin: Fassungsnummer ohne Git-Tags (repo-sync überträgt keine Tags).
 // wholphinBase bei jedem eingespielten Wholphin-Update anheben. Siehe docs/wholphin-base.md.
 val wholphinBase = "1.1.2"
 
@@ -60,11 +60,11 @@ val gitShortHash =
         .get()
         .trim()
 
-// chillfin: eigener Signierschlüssel, liegt außerhalb des Repos (docs/development.md, "Signing").
-val chillfinKeystoreFile = File(System.getProperty("user.home"), ".config/chillfin/keystore.properties")
-val chillfinKeystore =
-    if (chillfinKeystoreFile.exists()) {
-        Properties().apply { chillfinKeystoreFile.inputStream().use { load(it) } }
+// ChiliFin: eigener Signierschlüssel, liegt außerhalb des Repos (docs/development.md, "Signing").
+val chilifinKeystoreFile = File(System.getProperty("user.home"), ".config/chillfin/keystore.properties")
+val chilifinKeystore =
+    if (chilifinKeystoreFile.exists()) {
+        Properties().apply { chilifinKeystoreFile.inputStream().use { load(it) } }
     } else {
         null
     }
@@ -87,18 +87,18 @@ configure<ApplicationExtension> {
     compileSdk = libs.versions.compileSdk.getInt()
 
     defaultConfig {
-        applicationId = "app.chillfin"
+        applicationId = "app.chilifin"
         minSdk = libs.versions.minSdk.getInt()
         targetSdk = libs.versions.targetSdk.getInt()
-        // chillfin: versionCode steigt mit jedem Commit. versionName bleibt im Muster von
-        // Wholphin (N.N.N-0-g<commit>), damit AppUpgradeHandler chillfin wie die
+        // ChiliFin: versionCode steigt mit jedem Commit. versionName bleibt im Muster von
+        // Wholphin (N.N.N-0-g<commit>), damit AppUpgradeHandler ChiliFin wie die
         // Wholphin-Fassung behandelt, auf der es aufbaut.
         versionCode = gitCommitCount.toInt()
         versionName = "$wholphinBase-0-g$gitShortHash"
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
-        // chillfin: keine Kacheln im Launcher, solange chillfin neben Wholphin läuft
+        // ChiliFin: keine Kacheln im Launcher, solange ChiliFin neben Wholphin läuft
         buildConfigField("boolean", "TV_PROVIDER_ENABLED", "false")
     }
 
@@ -118,9 +118,9 @@ configure<ApplicationExtension> {
                 enableV4Signing = true
             }
         }
-        chillfinKeystore?.let { props ->
-            create("chillfin") {
-                storeFile = File(chillfinKeystoreFile.parentFile, props.getProperty("storeFile"))
+        chilifinKeystore?.let { props ->
+            create("chilifin") {
+                storeFile = File(chilifinKeystoreFile.parentFile, props.getProperty("storeFile"))
                 storePassword = props.getProperty("storePassword")
                 keyAlias = props.getProperty("keyAlias")
                 keyPassword = props.getProperty("keyPassword")
@@ -142,8 +142,8 @@ configure<ApplicationExtension> {
             isDebuggable = false
             if (shouldSign.get()) {
                 signingConfig = signingConfigs.getByName("ci")
-            } else if (chillfinKeystore != null) {
-                signingConfig = signingConfigs.getByName("chillfin")
+            } else if (chilifinKeystore != null) {
+                signingConfig = signingConfigs.getByName("chilifin")
             } else {
                 val localPropertiesFile = project.rootProject.file("local.properties")
                 if (localPropertiesFile.exists()) {
@@ -180,7 +180,7 @@ configure<ApplicationExtension> {
             dimension = "version"
             isDefault = true
             manifestPlaceholders += mapOf(featureLeanback to false)
-            // chillfin: keine Update-Prüfung gegen Wholphins GitHub-Releases
+            // ChiliFin: keine Update-Prüfung gegen Wholphins GitHub-Releases
             setFeatureFlag(featureUpdate, false)
             setFeatureFlag(featureDiscover, true)
         }

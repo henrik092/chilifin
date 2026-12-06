@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Libraries and grid of all items. Wholphin's CollectionFolderViewModel loads the items page by
 // page (ApiRequestPager), so even libraries with thousands of items stay smooth.
 

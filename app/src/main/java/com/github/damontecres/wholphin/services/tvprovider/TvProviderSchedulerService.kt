@@ -40,7 +40,7 @@ class TvProviderSchedulerService
         private val activity = (context as AppCompatActivity)
 
         private val supportsTvProvider =
-            // chillfin: per Bau-Schalter aus, solange chillfin neben Wholphin läuft
+            // ChiliFin: per Bau-Schalter aus, solange ChiliFin neben Wholphin läuft
             BuildConfig.TV_PROVIDER_ENABLED &&
                 // TODO <=25 has limited support
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&

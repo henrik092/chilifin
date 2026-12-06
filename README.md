@@ -1,12 +1,13 @@
-# chillfin
+# ChiliFin
 
 Henrik's own Jellyfin client. Goal: an app that feels as smooth on the Fire TV as Wholphin, plus
 a touch view for the phone and later a PC application. Content, accounts and watched state stay
 on the own Jellyfin server; the app is only the interface and the player.
 
-**Status 2026-12-06:** Wholphin 1.1.2 has been taken over with its history and runs under the
-name chillfin (package `app.chillfin`) in the emulator and on the Fire TV Stick next to Wholphin:
-sign in, browse, play. Measured on the stick, chillfin is as smooth as Wholphin (60 frames per
+**Status 2026-12-06:** Wholphin 1.1.2 has been taken over with its history and runs under its
+own name (since 2026-12-06 ChiliFin, package `app.chilifin`; the stick still has the earlier
+build `app.chillfin`) in the emulator and on the Fire TV Stick next to Wholphin:
+sign in, browse, play. Measured on the stick, ChiliFin is as smooth as Wholphin (60 frames per
 second). Phase 2 has started: the same build shows its own touch UI on phones (sign in, home
 page, libraries, movie and series pages, search; English and German). Playback on the phone comes
 next (`docs/plan.md`, step 2.4). Builds run on the T3 Box and on the main PC.
@@ -62,7 +63,7 @@ The origin stays traceable through the Git history that came along.
 
 ## Repo
 
-- GitHub: `henrik092/chillfin` (private)
+- GitHub: `henrik092/chilifin` (public since 2026-12-06)
 - T3 Box: `~/git/chillfin`, T3 project "chillfin"
 - Main PC: `~/git/chillfin`, T3 project "chillfin" (set up 2026-12-06)
 - Sync: automatically every 5 minutes via GitHub (`repo-sync`), see `AGENTS.md` → "Git"

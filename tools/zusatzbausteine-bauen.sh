@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Baut die nativen Zusatzbausteine aus den Quellen von wholphin-extensions (GPL-2.0):
 # ffmpeg- und AV1-Decoder für Media3 und libmpv. Die drei AAR-Dateien landen in app/libs/,
-# dort nimmt sie der chillfin-Bau von selbst. Hintergrund und Voraussetzungen:
+# dort nimmt sie der ChiliFin-Bau von selbst. Hintergrund und Voraussetzungen:
 # docs/wholphin-base.md → "Native extensions".
 #
 #   tools/zusatzbausteine-bauen.sh            # bauen (oder aus der Ablage holen, wenn schon gebaut)
@@ -65,7 +65,7 @@ if [ -z "${CHILLFIN_GEDROSSELT:-}" ]; then
     EINZELN=()
     if command -v flock >/dev/null; then
         SPERRE="${XDG_RUNTIME_DIR:-/tmp}/chillfin-gradle.lock"
-        flock -n "$SPERRE" true || echo "Ein anderer chillfin-Bau läuft. Warte, bis er fertig ist ..." >&2
+        flock -n "$SPERRE" true || echo "Ein anderer ChiliFin-Bau läuft. Warte, bis er fertig ist ..." >&2
         EINZELN=(flock -o "$SPERRE")
     fi
     if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then

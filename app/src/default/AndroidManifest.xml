@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- chillfin: Die Update-Funktion ist abgeschaltet (UPDATING_ENABLED = false). Das Recht, Pakete
+<!-- ChiliFin: Die Update-Funktion ist abgeschaltet (UPDATING_ENABLED = false). Das Recht, Pakete
      zu installieren, braucht die App deshalb nicht. Gleiches Vorgehen wie in Wholphins Varianten
      firetv und appstore. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

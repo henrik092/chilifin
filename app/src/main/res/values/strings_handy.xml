@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- chillfin: strings of the phone UI (ui/handy). English is the default, German in values-de. -->
+<!-- ChiliFin: strings of the phone UI (ui/handy). English is the default, German in values-de. -->
 <resources>
     <!-- Navigation and tabs -->
     <string name="handy_tab_home">Home</string>
@@ -7,7 +7,7 @@
     <string name="handy_tab_library">Library</string>
     <string name="handy_back">Back</string>
     <string name="handy_unknown_page">Unknown page: %1$s</string>
-    <string name="handy_cannot_open">chillfin can\'t open this kind of item on the phone yet</string>
+    <string name="handy_cannot_open">ChiliFin can\'t open this kind of item on the phone yet</string>
     <string name="handy_play_coming">%1$s: playback comes in the next step</string>
     <string name="handy_title_fallback">Title</string>
 
@@ -38,7 +38,7 @@
     <string name="handy_server_unreachable_reason">unreachable: %1$s</string>
     <string name="handy_remove_server">Remove server</string>
     <string name="handy_remove_server_title">Remove server?</string>
-    <string name="handy_remove_server_text">%1$s and its signed-in users will be removed from chillfin.</string>
+    <string name="handy_remove_server_text">%1$s and its signed-in users will be removed from ChiliFin.</string>
     <string name="handy_remove">Remove</string>
 
     <!-- Sign-in page -->

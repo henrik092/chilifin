@@ -23,7 +23,7 @@ command -v ionice >/dev/null && LEISE+=(ionice -c 3)
 EINZELN=()
 if command -v flock >/dev/null; then
     SPERRE="${XDG_RUNTIME_DIR:-/tmp}/chillfin-gradle.lock"
-    flock -n "$SPERRE" true || echo "Ein anderer chillfin-Bau läuft. Warte, bis er fertig ist ..." >&2
+    flock -n "$SPERRE" true || echo "Ein anderer ChiliFin-Bau läuft. Warte, bis er fertig ist ..." >&2
     # -o: Nur flock selbst hält die Sperre, nicht ein Prozess, den Gradle zurücklässt.
     EINZELN=(flock -o "$SPERRE")
 fi

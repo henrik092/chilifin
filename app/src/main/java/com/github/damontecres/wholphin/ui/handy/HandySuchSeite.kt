@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Search with the on-screen keyboard. Searching uses Wholphin's SearchViewModel (one request per type).
 
 import androidx.compose.foundation.layout.Arrangement
