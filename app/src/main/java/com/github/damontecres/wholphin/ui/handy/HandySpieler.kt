@@ -5,6 +5,22 @@ package com.github.damontecres.wholphin.ui.handy
 // the same as on the TV (player creation, stream choice, audio/subtitle change, intro segments,
 // next up, progress reports to the server). Only the page around it is new.
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.github.damontecres.wholphin.ui.playback.SubtitleSearchStatus
+import com.github.damontecres.wholphin.ui.playback.cancelSubtitleSearch
+import com.github.damontecres.wholphin.ui.playback.downloadAndSwitchSubtitles
+import com.github.damontecres.wholphin.ui.playback.overlay.offsetByPercent
+import com.github.damontecres.wholphin.ui.playback.searchForSubtitles
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.provider.Settings
@@ -147,9 +163,6 @@ import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** How far the ±10 s buttons and the double tap jump. */
-private val SPRUNG = 10.seconds
-
 /** Controls hide after this long without a touch while playing. */
 private val AUSBLENDEN_NACH = 4.seconds
 
@@ -181,19 +194,28 @@ class HandySpielerStartViewModel
             if (begonnen) return
             begonnen = true
             viewModelScope.launchIO {
-                val limit =
-                    try {
-                        qualitaet.limitJetzt().second
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Timber.w(ex, "chillfin: reading the quality limit failed, using the mobile default")
-                        HANDY_STANDARD_MOBIL
-                    }
+                val limit = limitLesen()
                 val position = if (ziel.fortsetzen) aktuellePosition(ziel.id) ?: ziel.positionMs else ziel.positionMs
                 _start.value = SpielerStart(limit, position)
             }
         }
+
+        /** For a queue (HandySpielerListe): only the quality limit, the queue starts at its beginning. */
+        fun vorbereitenListe() {
+            if (begonnen) return
+            begonnen = true
+            viewModelScope.launchIO { _start.value = SpielerStart(limitLesen(), 0L) }
+        }
+
+        private suspend fun limitLesen(): Long =
+            try {
+                qualitaet.limitJetzt().second
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: reading the quality limit failed, using the mobile default")
+                HANDY_STANDARD_MOBIL
+            }
 
         /** Resume position the server has now, null if it cannot be asked in time. */
         private suspend fun aktuellePosition(id: UUID): Long? =
@@ -235,7 +257,6 @@ fun HandySpieler(
     }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 private fun SpielerMitLimit(
     ziel: HandyZiel.Abspielen,
@@ -253,11 +274,24 @@ private fun SpielerMitLimit(
                 backend = ziel.backend,
             )
         }
+    StreamSpieler(destination) { navigator.spielerSchliessen(ziel) }
+}
+
+/**
+ * Streaming player on Wholphin's PlaybackViewModel for [destination] (a single item,
+ * `Destination.Playback`, or a queue, `Destination.PlaybackList`). Shared by HandySpieler and
+ * HandySpielerListe.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun StreamSpieler(
+    destination: Destination,
+    schliessen: () -> Unit,
+) {
     val viewModel =
         hiltViewModel<PlaybackViewModel, PlaybackViewModel.Factory>(
             creationCallback = { it.create(destination) },
         )
-    val schliessen = { navigator.spielerSchliessen(ziel) }
 
     // Wholphin's ViewModel leaves the player via NavigationManager.goBack() (end without a next
     // episode, stop from another Jellyfin client, return to the app after it was in the
@@ -347,6 +381,7 @@ internal data class SpielerAnzeige(
     val utSpuren: List<SimpleMediaStream>,
     val utGewaehlt: Int?,
     val hatNaechste: Boolean,
+    val hatVorherige: Boolean = false,
 )
 
 @Composable
@@ -360,8 +395,12 @@ private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
         utSpuren = state.currentMediaInfo.subtitleStreams,
         utGewaehlt = state.currentPlayback?.subtitleIndex,
         hatNaechste = state.hasNext,
+        hatVorherige = state.hasPrevious,
     )
 }
+
+/** Which sheet of the streaming player is open. */
+private enum class SpielerBlatt { MEHR, KAPITEL, WARTESCHLANGE, INFO }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -379,10 +418,32 @@ private fun SpielerInhalt(
         (player as? MpvPlayer)?.subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO
     }
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val prefs = viewModel.preferences.appPreferences
+    val wiedergabe = prefs.playbackPreferences
+    val spruenge =
+        remember(wiedergabe) {
+            spielerSpruenge(wiedergabe.skipForwardMs, wiedergabe.skipBackMs, wiedergabe.skipBackOnResumeSeconds)
+        }
+
+    // Speed and scale as on the TV (PlaybackPage): per player session, not saved.
+    var geschwindigkeit by remember { mutableFloatStateOf(1f) }
+    val geschwindigkeitErlaubt = geschwindigkeitMoeglich(instanz.backend, state.currentPlayback?.audioDecoder)
+    LaunchedEffect(player, geschwindigkeit) { player.setPlaybackSpeed(geschwindigkeit) }
+    var skalierung by remember(instanz.backend) { mutableStateOf(startSkalierung(instanz.backend, wiedergabe.globalContentScale)) }
+    val skalierbar = skalierungWaehlbar(instanz.backend)
+
+    var blatt by remember { mutableStateOf<SpielerBlatt?>(null) }
+    var verzoegerungOffen by remember { mutableStateOf(false) }
+    val suche by viewModel.subtitleSearchState.collectAsState()
+    val nutzer by viewModel.currentUserDto.collectAsState()
+    val darfUntertitelLaden = nutzer?.policy?.let { it.isAdministrator || it.enableSubtitleManagement } == true
+    val kapitel = state.currentMediaInfo.chapters
+    val kapitelMs = remember(kapitel) { kapitel.map { it.position.inWholeMilliseconds } }
 
     BackHandler(state.nextUp != null && player.isPlaying) {
         scope.launch { viewModel.cancelUpNextEpisode() }
     }
+    BackHandler(verzoegerungOffen) { verzoegerungOffen = false }
 
     SpielerFlaeche(
         instanz = instanz,
@@ -395,13 +456,30 @@ private fun SpielerInhalt(
         untertitel = { sichtbar, angehoben ->
             Untertitel(
                 instanz = instanz,
-                prefs = viewModel.preferences.appPreferences,
+                prefs = prefs,
                 cues = state.subtitleCues,
                 hdr = state.currentMediaInfo.videoStream?.hdr == true,
                 aktiv = state.currentPlayback?.subtitleIndexEnabled == true,
                 sichtbar = sichtbar,
                 angehoben = angehoben,
             )
+        },
+        spruenge = spruenge,
+        skalierung = skalierung,
+        onSkalierung = if (skalierbar) ({ skalierung = it }) else null,
+        onMehr = { blatt = SpielerBlatt.MEHR },
+        festhalten = blatt != null || suche.status != SubtitleSearchStatus.Inactive,
+        verbergen = verzoegerungOffen,
+        onVorherige = {
+            when (zurueckWahl(player.currentPosition, player.maxSeekToPreviousPosition, state.hasPrevious)) {
+                ZurueckWahl.VORHERIGE -> viewModel.playPrevious()
+                ZurueckWahl.NEUSTART -> player.seekTo(0)
+            }
+        },
+        onWarteschlange = if (state.playlist.items.size > 1) ({ blatt = SpielerBlatt.WARTESCHLANGE }) else null,
+        kapitel = kapitelMs,
+        vorschau = { position ->
+            SuchVorschau(position, state.currentMediaInfo.trickPlayInfo, viewModel::getTrickplayUrl)
         },
     ) { sichtbar ->
         // "Skip intro" etc. Without touching it disappears after 10 s; while the controls are
@@ -438,6 +516,99 @@ private fun SpielerInhalt(
                         .padding(16.dp),
             )
         }
+
+        if (verzoegerungOffen) {
+            UntertitelVerzoegerungLeiste(
+                verzoegerung = state.currentPlayback?.subtitleDelay ?: Duration.ZERO,
+                onAendern = {
+                    viewModel.updateSubtitleDelay(it)
+                    viewModel.reportInteraction()
+                },
+                onSchliessen = { verzoegerungOffen = false },
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(12.dp),
+            )
+        }
+    }
+
+    when (blatt) {
+        SpielerBlatt.MEHR -> {
+            SpielerMehrBlatt(
+                eintraege =
+                    MehrEintraege(
+                        geschwindigkeit = geschwindigkeit,
+                        geschwindigkeitMoeglich = geschwindigkeitErlaubt,
+                        onGeschwindigkeit = { geschwindigkeit = it },
+                        skalierung = skalierung.takeIf { skalierbar },
+                        onSkalierung = { skalierung = it },
+                        verzoegerung = (state.currentPlayback?.subtitleDelay ?: Duration.ZERO).takeIf { player is MpvPlayer },
+                        onVerzoegerung = { verzoegerungOffen = true },
+                        bitrate = bitrateWahlAus(state.maxBitrate),
+                        onBitrate = { viewModel.changeMaxBitrate(bitrateZumSenden(it)) },
+                        untertitelSuche = darfUntertitelLaden,
+                        onUntertitelSuche = { viewModel.searchForSubtitles() },
+                        kapitelAnzahl = kapitel.size,
+                        onKapitel = { blatt = SpielerBlatt.KAPITEL },
+                        onInfo = { blatt = SpielerBlatt.INFO },
+                    ),
+                onSchliessen = {
+                    // Entries that open another sheet call this first and then set their sheet
+                    if (blatt == SpielerBlatt.MEHR) blatt = null
+                    viewModel.reportInteraction()
+                },
+            )
+        }
+
+        SpielerBlatt.KAPITEL -> {
+            KapitelBlatt(
+                kapitel = kapitel,
+                positionMs = player.currentPosition,
+                onWahl = { player.seekTo(it.position.inWholeMilliseconds) },
+                onSchliessen = { blatt = null },
+            )
+        }
+
+        SpielerBlatt.WARTESCHLANGE -> {
+            WarteschlangeBlatt(
+                eintraege = state.playlist.items,
+                aktuell = state.playlistIndex,
+                onWahl = {
+                    viewModel.reportInteraction()
+                    viewModel.playItemInPlaylist(it)
+                },
+                onSchliessen = { blatt = null },
+            )
+        }
+
+        SpielerBlatt.INFO -> {
+            WiedergabeInfoBlatt(
+                wiedergabe = state.currentPlayback,
+                analyse = state.analyticsState,
+                maxBitrate = state.maxBitrate,
+                onSchliessen = { blatt = null },
+            )
+        }
+
+        null -> {}
+    }
+
+    // Subtitle search: playback pauses while it is open and continues afterwards (as on the TV)
+    if (suche.status != SubtitleSearchStatus.Inactive) {
+        val liefVorher = remember { player.isPlaying }
+        LaunchedEffect(Unit) { player.pause() }
+        UntertitelSucheBlatt(
+            status = suche.status,
+            sprache = suche.language,
+            onSuchen = { viewModel.searchForSubtitles(it) },
+            onLaden = { viewModel.downloadAndSwitchSubtitles(it.id, liefVorher) },
+            onSchliessen = {
+                if (liefVorher) player.play()
+                viewModel.cancelSubtitleSearch()
+            },
+        )
     }
 }
 
@@ -445,6 +616,12 @@ private fun SpielerInhalt(
  * The player surface with gestures and controls, shared by streaming and offline playback.
  * [untertitel] draws the subtitles over the picture; [ueberlagerung] adds buttons on top (skip
  * intro, next episode), it gets whether the controls are shown.
+ *
+ * [skalierung]: picture scale, null = the backend's default; [onSkalierung] enables pinch to
+ * fill/fit. [onMehr] shows the "more" button. [festhalten]: a sheet is open, the controls do not
+ * hide. [verbergen]: the controls are hidden (e.g. while the subtitle delay panel is open).
+ * [onVorherige]/[onWarteschlange]: queue buttons. [kapitel]: chapter starts in ms for marks on the
+ * time bar. [vorschau]: drawn above the time bar while it is dragged.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -457,6 +634,16 @@ internal fun SpielerFlaeche(
     onZurueck: () -> Unit,
     onInteraktion: () -> Unit,
     untertitel: @Composable (sichtbar: Boolean, angehoben: Boolean) -> Unit,
+    spruenge: SpielerSpruenge = SpielerSpruenge.STANDARD,
+    skalierung: ContentScale? = null,
+    onSkalierung: ((ContentScale) -> Unit)? = null,
+    onMehr: (() -> Unit)? = null,
+    festhalten: Boolean = false,
+    verbergen: Boolean = false,
+    onVorherige: () -> Unit = {},
+    onWarteschlange: (() -> Unit)? = null,
+    kapitel: List<Long> = emptyList(),
+    vorschau: @Composable (positionMs: Long) -> Unit = { SuchVorschau(it, null, null) },
     ueberlagerung: @Composable BoxScope.(steuerungSichtbar: Boolean) -> Unit = {},
 ) {
     val player = instanz.player
@@ -465,7 +652,8 @@ internal fun SpielerFlaeche(
 
     val presentationState = rememberPresentationState(player, false)
     // MPV scales the picture itself (as in Wholphin's PlaybackPage)
-    val skalierung = if (instanz.backend == PlayerBackend.MPV) ContentScale.FillBounds else ContentScale.Fit
+    val bildSkalierung =
+        skalierung ?: if (instanz.backend == PlayerBackend.MPV) ContentScale.FillBounds else ContentScale.Fit
     val spielerZustand by rememberPlayerState(player)
     val playPause = rememberPlayPauseButtonState(player)
     var puffert by remember { mutableStateOf(false) }
@@ -487,8 +675,8 @@ internal fun SpielerFlaeche(
         beruehrt++
         onInteraktion()
     }
-    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen) {
-        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null) {
+    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen, festhalten) {
+        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null && !festhalten) {
             delay(AUSBLENDEN_NACH)
             sichtbar = false
         }
@@ -503,30 +691,49 @@ internal fun SpielerFlaeche(
             delay(500)
         }
     }
+    val aktuelleSkalierung by rememberUpdatedState(bildSkalierung)
+    val skalierungAendern by rememberUpdatedState(onSkalierung)
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(player) {
+            .pointerInput(player, spruenge) {
                 detectTapGestures(
                     onTap = {
                         sichtbar = !sichtbar
                         interaktion()
                     },
                     onDoubleTap = { punkt ->
-                        if (punkt.x < size.width / 2) player.seekBack(SPRUNG) else player.seekForward(SPRUNG)
+                        if (punkt.x < size.width / 2) player.seekBack(spruenge.zurueck) else player.seekForward(spruenge.vor)
                         position = player.currentPosition.coerceAtLeast(0)
                         interaktion()
                     },
                 )
+            }.pointerInput(Unit) {
+                // Pinch: spread = fill the screen, pinch = fit (only where the scale can change)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var faktor = 1f
+                    do {
+                        val ereignis = awaitPointerEvent()
+                        if (skalierungAendern != null && ereignis.changes.count { it.pressed } >= 2) {
+                            faktor *= ereignis.calculateZoom()
+                            ereignis.changes.forEach { it.consume() }
+                        }
+                    } while (ereignis.changes.any { it.pressed })
+                    skalierungNachZoom(faktor, aktuelleSkalierung)?.let { neu ->
+                        skalierungAendern?.invoke(neu)
+                        interaktion()
+                    }
+                }
             },
     ) {
         // Picture and subtitles share the area of the video (letterboxed in portrait)
         Box(
             Modifier
                 .align(Alignment.Center)
-                .resizeWithContentScale(skalierung, presentationState.videoSizeDp),
+                .resizeWithContentScale(bildSkalierung, presentationState.videoSizeDp),
         ) {
             PlayerSurface(
                 player = player,
@@ -538,15 +745,15 @@ internal fun SpielerFlaeche(
             }
             // In landscape the picture fills the height; lift the subtitles above the time bar
             // while the controls are shown.
-            untertitel(!presentationState.coverSurface, quer && sichtbar)
+            untertitel(!presentationState.coverSurface, quer && sichtbar && !verbergen)
         }
 
-        if (presentationState.coverSurface || (puffert && !sichtbar)) {
+        if (presentationState.coverSurface || (puffert && (!sichtbar || verbergen))) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
         AnimatedVisibility(
-            visible = sichtbar,
+            visible = sichtbar && !verbergen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -559,18 +766,34 @@ internal fun SpielerFlaeche(
                 position = ziehen?.let { (it * dauer).toLong() } ?: position,
                 dauer = dauer,
                 quer = quer,
+                spruenge = spruenge,
+                ziehenAnteil = ziehen,
+                kapitel = kapitel,
+                vorschau = vorschau,
                 onVollbild = vollbild,
                 menue = menue,
                 onMenue = {
                     menue = it
                     interaktion()
                 },
+                onMehr =
+                    onMehr?.let { mehr ->
+                        {
+                            mehr()
+                            interaktion()
+                        }
+                    },
                 onPlayPause = {
+                    val warPausiert = playPause.showPlay
                     playPause.onClick()
+                    // As on the TV: optionally jump back a little when playback resumes
+                    if (warPausiert && player.playbackState != Player.STATE_ENDED) {
+                        spruenge.beimFortsetzen?.let { player.seekBack(it) }
+                    }
                     interaktion()
                 },
                 onSprung = { vor ->
-                    if (vor) player.seekForward(SPRUNG) else player.seekBack(SPRUNG)
+                    if (vor) player.seekForward(spruenge.vor) else player.seekBack(spruenge.zurueck)
                     position = player.currentPosition.coerceAtLeast(0)
                     interaktion()
                 },
@@ -593,11 +816,22 @@ internal fun SpielerFlaeche(
                     onNaechste()
                     interaktion()
                 },
+                onVorherige = {
+                    onVorherige()
+                    interaktion()
+                },
+                onWarteschlange =
+                    onWarteschlange?.let { liste ->
+                        {
+                            liste()
+                            interaktion()
+                        }
+                    },
                 onZurueck = onZurueck,
             )
         }
 
-        ueberlagerung(sichtbar)
+        ueberlagerung(sichtbar && !verbergen)
     }
 }
 
@@ -688,8 +922,13 @@ private fun Steuerung(
     position: Long,
     dauer: Long,
     quer: Boolean,
+    spruenge: SpielerSpruenge,
+    ziehenAnteil: Float?,
+    kapitel: List<Long>,
+    vorschau: @Composable (positionMs: Long) -> Unit,
     menue: Menue?,
     onMenue: (Menue?) -> Unit,
+    onMehr: (() -> Unit)?,
     onPlayPause: () -> Unit,
     onSprung: (Boolean) -> Unit,
     onZiehen: (Float) -> Unit,
@@ -697,6 +936,8 @@ private fun Steuerung(
     onTon: (Int) -> Unit,
     onUntertitel: (Int) -> Unit,
     onNaechste: () -> Unit,
+    onVorherige: () -> Unit,
+    onWarteschlange: (() -> Unit)?,
     onZurueck: () -> Unit,
     onVollbild: (Boolean) -> Unit,
 ) {
@@ -706,7 +947,7 @@ private fun Steuerung(
             .background(Color.Black.copy(alpha = 0.45f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        // Top: back, title, audio track, subtitles
+        // Top: back, title, audio track, subtitles, more. Rarely used things are in "more".
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp),
@@ -755,15 +996,37 @@ private fun Steuerung(
                     onWahl = onUntertitel,
                 )
             }
+            onMehr?.let { mehr ->
+                IconButton(onClick = mehr) {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.handy_player_more), tint = Color.White)
+                }
+            }
         }
 
-        // Middle: -10 s, play/pause, +10 s
+        // Middle: previous, back, play/pause, forward, next. Narrower in portrait when the queue
+        // buttons are there, so five buttons fit on a small phone.
+        val mitListe = anzeige.hatVorherige || anzeige.hatNaechste
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (quer) 56.dp else 32.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    when {
+                        quer -> 48.dp
+                        mitListe -> 8.dp
+                        else -> 32.dp
+                    },
+                ),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            SprungKnopf(vor = false, onClick = { onSprung(false) })
+            if (mitListe) {
+                ListenKnopf(
+                    symbol = R.drawable.baseline_skip_previous_24,
+                    beschreibung = stringResource(R.string.handy_player_previous),
+                    aktiv = anzeige.hatVorherige,
+                    onClick = onVorherige,
+                )
+            }
+            SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
             Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                 if (puffert) {
                     CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
@@ -778,22 +1041,32 @@ private fun Steuerung(
                     }
                 }
             }
-            SprungKnopf(vor = true, onClick = { onSprung(true) })
+            SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
+            if (mitListe) {
+                ListenKnopf(
+                    symbol = R.drawable.baseline_skip_next_24,
+                    beschreibung = stringResource(R.string.handy_player_next),
+                    aktiv = anzeige.hatNaechste,
+                    onClick = onNaechste,
+                )
+            }
         }
 
-        // Bottom: time bar with elapsed and remaining time, next episode, full screen
+        // Bottom: preview while dragging, time bar with chapter marks, times, queue, full screen
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Slider(
-                value = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
-                onValueChange = onZiehen,
-                onValueChangeFinished = onZiehenFertig,
-                enabled = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
-                colors =
-                    SliderDefaults.colors(
-                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                    ),
+            if (ziehenAnteil != null) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
+                }
+            }
+            Zeitleiste(
+                anteil = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
+                marken = remember(kapitel, dauer) { kapitelAnteile(kapitel, dauer) },
+                aktiv = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+                onZiehen = onZiehen,
+                onZiehenFertig = onZiehenFertig,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(zeitText(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -808,11 +1081,11 @@ private fun Steuerung(
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                 )
-                if (anzeige.hatNaechste) {
-                    IconButton(onClick = onNaechste) {
+                onWarteschlange?.let { liste ->
+                    IconButton(onClick = liste) {
                         Icon(
-                            painterResource(R.drawable.baseline_skip_next_24),
-                            contentDescription = stringResource(R.string.handy_next_episode),
+                            Icons.AutoMirrored.Filled.List,
+                            contentDescription = stringResource(R.string.handy_player_queue),
                             tint = Color.White,
                         )
                     }
@@ -831,25 +1104,82 @@ private fun Steuerung(
     }
 }
 
-/** Round arrow with "10" in it; mirrored for forward. */
+/** Time bar: Material slider with small marks where chapters start. */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Zeitleiste(
+    anteil: Float,
+    marken: List<Float>,
+    aktiv: Boolean,
+    onZiehen: (Float) -> Unit,
+    onZiehenFertig: () -> Unit,
+) {
+    val farben = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.3f))
+    Slider(
+        value = anteil,
+        onValueChange = onZiehen,
+        onValueChangeFinished = onZiehenFertig,
+        enabled = aktiv,
+        colors = farben,
+        track = { zustand ->
+            Box {
+                SliderDefaults.Track(sliderState = zustand, colors = farben, enabled = aktiv)
+                if (marken.isNotEmpty()) {
+                    Canvas(Modifier.matchParentSize()) {
+                        val breite = 2.dp.toPx()
+                        marken.forEach { m ->
+                            drawRect(
+                                color = Color.Black.copy(alpha = 0.7f),
+                                topLeft = Offset(size.width * m - breite / 2, 0f),
+                                size = Size(breite, size.height),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Previous/next item of the queue. */
+@Composable
+private fun ListenKnopf(
+    @DrawableRes symbol: Int,
+    beschreibung: String,
+    aktiv: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, enabled = aktiv, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(symbol),
+            contentDescription = beschreibung,
+            tint = Color.White.copy(alpha = if (aktiv) 1f else 0.35f),
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+/** Round arrow with the skip amount in seconds in it; mirrored for forward. */
 @Composable
 private fun SprungKnopf(
     vor: Boolean,
+    sprung: Duration,
     onClick: () -> Unit,
 ) {
+    val zahl = sprungZahl(sprung)
     IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painterResource(R.drawable.handy_replay),
                 contentDescription =
-                    stringResource(if (vor) R.string.handy_seek_forward_10 else R.string.handy_seek_back_10),
+                    stringResource(if (vor) R.string.handy_player_seek_forward else R.string.handy_player_seek_back, zahl),
                 tint = Color.White,
                 modifier = Modifier.size(44.dp).scale(scaleX = if (vor) -1f else 1f, scaleY = 1f),
             )
             Text(
-                "10",
+                zahl.toString(),
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = if (zahl >= 100) 9.sp else 11.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 5.dp),
             )
@@ -1143,16 +1473,7 @@ private fun titelZeile(item: BaseItem): String = (if (item.type == BaseItemKind.
 private fun untertitelZeile(item: BaseItem): String? = if (item.type == BaseItemKind.EPISODE) folgenTitel(item) else null
 
 @Composable
-private fun folgenTitel(item: BaseItem): String {
-    val d = item.data
-    val nummer =
-        if (d.parentIndexNumber != null && d.indexNumber != null) {
-            stringResource(R.string.handy_season_episode_short, d.parentIndexNumber!!, d.indexNumber!!)
-        } else {
-            null
-        }
-    return listOfNotNull(nummer, item.name).joinToString(" · ")
-}
+private fun folgenTitel(item: BaseItem): String = folgenTitelText(item)
 
 /** "1:02:03" or "4:05". Negative values count as 0. */
 fun zeitText(ms: Long): String {
