@@ -1,86 +1,87 @@
-# Regeln für Agents in diesem Ordner
+# Rules for agents in this folder
 
-chillfin ist Henriks eigener Jellyfin-Client (Fire TV, Android-Handy, später PC). Sprache ist
-Deutsch, in Dateien wie im Chat. Ziel und Stand: `README.md`. Was als Nächstes dran ist:
-`docs/plan.md`. Warum etwas so entschieden ist: `docs/entscheidungen.md`. Neue Entscheidungen
-dort mit Datum und Grund nachtragen, Henriks Wünsche in `docs/wuensche.md`.
+chillfin is Henrik's own Jellyfin client (Fire TV, Android phone, later PC). Chat with Henrik in
+German. Everything in the repo (docs, comments in new code, commit messages, UI default strings)
+is written in English; the phone UI has German translations in values-de. Goal and status:
+`README.md`. What comes next: `docs/plan.md`. Why something was decided this way:
+`docs/decisions.md`. Add new decisions there with date and reason, Henrik's wishes in
+`docs/wishes.md`.
 
-## Technik
+## Technology
 
-- Grundlage ist Wholphin `v1.1.2`, als Ganzes mit Historie übernommen (`docs/wholphin-grundlage.md`).
-  Neue Wholphin-Fassungen werden mit `git merge` eingespielt. Deshalb: Ordner `app/` und
-  Kotlin-Paket `com.github.damontecres.wholphin` bleiben, Wholphin-Dateien nicht ohne Not
-  verschieben, umbenennen oder umformatieren; eigener Code in eigene Dateien. Nach außen heißt die
-  App `app.chillfin`.
-- Kotlin Multiplatform mit Compose. Android-Oberfläche für TV mit `androidx.tv`
-  (Compose for TV), Handy mit normalem Compose, PC mit Compose Desktop. Der gemeinsame Teil für
-  den PC entsteht erst in Phase 3.
-- Jellyfin-Zugriff über das offizielle Kotlin-SDK `org.jellyfin.sdk` (läuft auf Android und
-  JVM, nicht im Browser). Keine eigenen HTTP-Aufrufe, wo das SDK etwas anbietet.
+- The base is Wholphin `v1.1.2`, taken over as a whole with its history (`docs/wholphin-base.md`).
+  New Wholphin versions are merged in with `git merge`. Therefore: the folder `app/` and the
+  Kotlin package `com.github.damontecres.wholphin` stay; do not move, rename or reformat Wholphin
+  files without need; own code goes into own files. Externally the app is called `app.chillfin`.
+- Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
+  (Compose for TV), phone with regular Compose, PC with Compose Desktop. The shared part for
+  the PC is only created in Phase 3.
+- Jellyfin access through the official Kotlin SDK `org.jellyfin.sdk` (runs on Android and
+  JVM, not in the browser). No own HTTP calls where the SDK offers something.
 - Player: Android Media3 (ExoPlayer), PC mpv.
-- Code aus Wholphin (GPL-2.0) darf übernommen werden. Copyright- und Herkunftshinweise der
-  Dateien bleiben stehen; im Commit sagen, was woher kommt. Code aus GPL-3.0-Projekten
-  (z. B. Moonfin) nicht übernehmen, nur Ideen.
+- Code from Wholphin (GPL-2.0) may be taken over. Copyright and origin notices in the files
+  stay; say in the commit what comes from where. Do not take over code from GPL-3.0 projects
+  (e.g. Moonfin), only ideas.
 
-## Leistung
+## Performance
 
-Maßstab ist Wholphin auf dem Fire TV Stick: 60 Bilder pro Sekunde beim Scrollen durch eine
-Reihe. Jede sichtbare Änderung an der TV-Oberfläche auf dem echten Stick prüfen, nicht nur im
-Emulator. Messverfahren (SurfaceFlinger-Latenz je Tastendruck) und die Vergleichswerte von
-Wholphin und Moonfin stehen im Homelab-Repo `prox-controll` unter
-`services/jellyfin/README.md` → „Fire TV: Moonfin im Test“, die Kurzfassung in
-`docs/entwicklung.md`.
+The benchmark is Wholphin on the Fire TV Stick: 60 frames per second when scrolling through a
+row. Check every visible change to the TV UI on the real stick, not only in the emulator. The
+measuring method (SurfaceFlinger latency per key press) and the reference values of Wholphin and
+Moonfin are in the homelab repo `prox-controll` under
+`services/jellyfin/README.md` → „Fire TV: Moonfin im Test“, the short version in
+`docs/development.md`.
 
-Bedienung und Abläufe zuerst im Emulator prüfen (`docs/entwicklung.md`), damit der Stick nur zum
-Messen und für die Wiedergabe gebraucht wird.
+Check operation and flows in the emulator first (`docs/development.md`), so the stick is only
+needed for measuring and playback.
 
-## Umgebung
+## Environment
 
-| Was | Wo |
+| What | Where |
 |---|---|
-| Jellyfin-Server | CT 108, `http://192.168.178.108:8096`, Version 12.4.0 (Stand 2026-12-06) |
-| API-Doku des Servers | `http://192.168.178.108:8096/api-docs/openapi.json` |
-| Testgerät TV | Fire TV Stick Schlafzimmer (AFTKRT, Android 11, nur armeabi-v7a, 1,7 GB RAM), ADB `192.168.178.240:5555` |
-| Testgerät Handy | Samsung Galaxy S25 Ultra |
-| Android SDK | `~/Android/Sdk`, einrichten mit `tools/android-sdk-einrichten.sh` (T3 Box: erledigt 2026-12-06) |
-| Bauen | auf der T3 Box immer gedrosselt mit `tools/gradle-gedrosselt.sh <Gradle-Aufgabe>`; die Box teilen sich mehrere Agents |
-| Native Zusatzbausteine | `tools/zusatzbausteine-bauen.sh` legt sie nach `app/libs/` (nicht im Repo). Ohne sie fehlen MPV-Player und Zusatz-Decoder |
-| Messen am Stick | `tools/firetv-messen.sh <paket>`; drückt nur bei wachem Stick, richtiger App im Vordergrund und ohne laufende Wiedergabe |
-| TV-Emulator | Gerät `chillfin-tv` auf der T3 Box, ohne Fenster; nicht gleichzeitig mit einem Bau starten |
-| Zugangsdaten für Tests | API-Schlüssel in `~/.config/jellyfin-agent/credentials` auf der T3 Box; nie ausgeben, nie committen |
-| Testkonto | `chillfin-test` in Jellyfin (versteckt, kein Admin, seit 2026-12-06). Zugang in `~/.config/jellyfin-agent/chillfin-test` auf der T3 Box. Alles, was abspielt, läuft unter diesem Konto, nicht unter Henriks |
+| Jellyfin server | CT 108, `http://192.168.178.108:8096`, version 12.4.0 (as of 2026-12-06) |
+| API docs of the server | `http://192.168.178.108:8096/api-docs/openapi.json` |
+| Test device TV | Fire TV Stick bedroom (AFTKRT, Android 11, armeabi-v7a only, 1.7 GB RAM), ADB `192.168.178.240:5555` |
+| Test device phone | Samsung Galaxy S25 Ultra |
+| Android SDK | `~/Android/Sdk`, set up with `tools/android-sdk-einrichten.sh` (T3 Box: done 2026-12-06) |
+| Building | on the T3 Box always throttled with `tools/gradle-gedrosselt.sh <Gradle task>`; several agents share the box |
+| Native extensions | `tools/zusatzbausteine-bauen.sh` puts them into `app/libs/` (not in the repo). Without them the MPV player and the extra decoders are missing |
+| Measuring on the stick | `tools/firetv-messen.sh <package>`; only presses keys when the stick is awake, the right app is in the foreground and nothing is playing |
+| TV emulator | device `chillfin-tv` on the T3 Box, without a window; do not start it at the same time as a build |
+| Credentials for tests | API key in `~/.config/jellyfin-agent/credentials` on the T3 Box; never print, never commit |
+| Test account | `chillfin-test` in Jellyfin (hidden, no admin, since 2026-12-06). Credentials in `~/.config/jellyfin-agent/chillfin-test` on the T3 Box. Everything that plays runs under this account, not under Henrik's |
 
-- Auf dem Fire TV ist Wholphin die Haupt-App und wird automatisch aktualisiert. Nicht
-  deinstallieren und nicht anfassen. chillfin bekommt eine eigene Paket-ID und läuft daneben.
-- chillfin ist seit 2026-12-06 auf dem Stick installiert. Angemeldet sind Henriks Konto und das
-  Testkonto, aktiv bleibt Henriks. Für Wiedergabetests in der App auf das Testkonto wechseln und
-  danach zurück.
-- Vor Eingaben per ADB prüfen, ob gerade ein anderer Thread am Fire TV arbeitet.
-- Test-Builds auf dem Stick nur installieren, wenn Henrik nicht gerade schaut
-  (`dumpsys power` → `mWakefulness` nicht `Awake`, wie im Wholphin-Updater) oder er es freigegeben hat.
+- On the Fire TV, Wholphin is the main app and is updated automatically. Do not uninstall it
+  and do not touch it. chillfin gets its own package ID and runs next to it.
+- chillfin has been installed on the stick since 2026-12-06. Henrik's account and the test
+  account are signed in, Henrik's stays active. For playback tests switch to the test account
+  in the app and switch back afterwards.
+- Before sending input via ADB, check whether another thread is currently working on the Fire TV.
+- Install test builds on the stick only when Henrik is not watching
+  (`dumpsys power` → `mWakefulness` not `Awake`, as in the Wholphin updater) or he has approved it.
 
 ## Git
 
-- Remote `origin` = `git@github.com:henrik092/chillfin.git` (privat), Hauptzweig `main`.
-- Commit-Mail im Repo: `69328163+henrik092@users.noreply.github.com` (in jedem neuen Klon vor
-  dem ersten Commit setzen, sonst lehnt GitHub den Push ab).
-- **Automatischer Abgleich (seit 2026-12-06, Henriks Auftrag):** `repo-sync` gleicht den
-  Hauptordner auf T3 Box und Haupt-PC alle 5 Minuten mit GitHub ab: Auto-Commit
-  „auto: <host> <zeit>“, rebase, push. Eigene Commits mit sinnvoller Nachricht sind erwünscht;
-  der Rest wird automatisch committet. Im Hauptordner bleibt `main` ausgecheckt, Branch-Arbeit
-  gehört in einen T3-Worktree. Bei Konflikt oder Secret-Verdacht stoppt der Abgleich mit
-  ntfy-Meldung. Betrieb: prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
-- Branches pushen, Pull Requests und Veröffentlichungen nur mit Henriks Freigabe.
-- Keine Secrets, Keystores (`*.jks`, `*.keystore`), `local.properties` oder `.env` committen.
+- Remote `origin` = `git@github.com:henrik092/chillfin.git` (private), main branch `main`.
+- Commit email in the repo: `69328163+henrik092@users.noreply.github.com` (set it in every new
+  clone before the first commit, otherwise GitHub rejects the push).
+- **Automatic sync (since 2026-12-06, Henrik's request):** `repo-sync` syncs the main folder on
+  the T3 Box and the main PC with GitHub every 5 minutes: auto-commit
+  "auto: <host> <time>", rebase, push. Own commits with a meaningful message are welcome;
+  the rest is committed automatically. In the main folder `main` stays checked out; branch work
+  belongs in a T3 worktree. On a conflict or a suspected secret the sync stops with an
+  ntfy message. Operation: prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
+- Push branches, open pull requests and publish only with Henrik's approval.
+- Do not commit secrets, keystores (`*.jks`, `*.keystore`), `local.properties` or `.env`.
 
-## Rechner
+## Machines
 
-| Rechner | Pfad | Stand |
+| Machine | Path | Status |
 |---|---|---|
-| T3 Box | `~/git/chillfin` | angelegt 2026-12-06, T3-Projekt „chillfin“ |
-| Haupt-PC `rik-MS-7C35` | `~/git/chillfin` | eingerichtet 2026-12-06 (Abgleich, Bauwerkzeuge, Signierschlüssel), T3-Projekt „chillfin“ |
+| T3 Box | `~/git/chillfin` | created 2026-12-06, T3 project "chillfin" |
+| Main PC `rik-MS-7C35` | `~/git/chillfin` | set up 2026-12-06 (sync, build tools, signing key), T3 project "chillfin" |
 
-Von Hand (falls die Automatik nicht greift), auf dem jeweiligen Rechner:
+By hand (if the automation does not kick in), on the respective machine:
 
 ```bash
 "$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" chillfin \
@@ -88,5 +89,5 @@ Von Hand (falls die Automatik nicht greift), auf dem jeweiligen Rechner:
     69328163+henrik092@users.noreply.github.com
 ```
 
-Das klont, setzt die Commit-Mail und schaltet den Abgleich ein. Danach den Ordner in T3 Code als
-Projekt hinzufügen. Abgleich läuft über GitHub, nicht über Nextcloud.
+This clones, sets the commit email and turns on the sync. Then add the folder as a project in
+T3 Code. The sync runs via GitHub, not via Nextcloud.

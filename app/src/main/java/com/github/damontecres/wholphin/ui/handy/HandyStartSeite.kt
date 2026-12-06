@@ -1,9 +1,8 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
-// Daten kommen unverändert aus Wholphins HomeViewModel (dieselben Reihen wie am Fernseher).
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Data comes unchanged from Wholphin's HomeViewModel (the same rows as on the TV).
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,11 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,8 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +48,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,110 +58,212 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.CurrentUser
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.main.HomeState
 import com.github.damontecres.wholphin.ui.main.HomeViewModel
+import com.github.damontecres.wholphin.ui.main.settings.Library
+import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
+import com.github.damontecres.wholphin.util.successValue
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
-import kotlin.time.Duration
 
-/** Startseite nach Entwurf B „Übersicht“. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Home page after draft B, "overview": header with search field and account, filter chips
+ * below. "All" shows the home rows, one chip per library shows its items.
+ */
 @Composable
 fun HandyStartSeite(
     current: CurrentUser,
+    bibliotheken: DataLoadingState<List<Library>>,
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(Unit) { viewModel.init() }
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
-    val spaeter: (BaseItem) -> Unit = {
-        // Detailseiten und Abspielen auf dem Handy kommen in Schritt 2.3 und 2.4.
-        Toast.makeText(context, "${it.title ?: it.name}: Detailseite kommt im nächsten Schritt", Toast.LENGTH_SHORT).show()
-    }
-    var menueOffen by remember { mutableStateOf(false) }
+    val navigator = handyNavigator()
+    val onItem: (BaseItem) -> Unit = { navigator.oeffnen(it) }
+    val onAbspielen: (BaseItem) -> Unit = { navigator.abspielen(it) }
+    // null = "All", otherwise the ID of the chosen library
+    var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
+    val liste = bibliotheken.successValue.orEmpty()
+    val gewaehlteBibliothek = liste.firstOrNull { it.itemId.toString() == gewaehlt }
+    // Each chip keeps its own scroll position.
+    val chipZustand = rememberSaveableStateHolder()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("chillfin", fontWeight = FontWeight.Bold) },
-                actions = {
-                    Box {
-                        IconButton(onClick = { menueOffen = true }) {
-                            Icon(Icons.Default.AccountCircle, contentDescription = "Konto")
-                        }
-                        DropdownMenu(expanded = menueOffen, onDismissRequest = { menueOffen = false }) {
-                            Text(
-                                current.user.name ?: "",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Benutzer wechseln") },
-                                onClick = {
-                                    menueOffen = false
-                                    onBenutzerWechseln()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Server wechseln") },
-                                onClick = {
-                                    menueOffen = false
-                                    onServerWechseln()
-                                },
-                            )
-                        }
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-            )
+            Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                StartKopf(current, onBenutzerWechseln, onServerWechseln) {
+                    navigator.reiterWaehlen(HandyReiter.SUCHE)
+                }
+                FilterChips(liste, gewaehlt) { gewaehlt = it }
+            }
         },
     ) { innen ->
-        when (val laden = state.loadingState) {
-            LoadingState.Pending, LoadingState.Loading -> {
-                HandyLaden(Modifier.padding(innen))
+        chipZustand.SaveableStateProvider(gewaehlt ?: "alles") {
+            if (gewaehlteBibliothek != null) {
+                HandyRaster(
+                    id = gewaehlteBibliothek.itemId,
+                    sammlungsTyp = gewaehlteBibliothek.collectionType,
+                    modifier = Modifier.padding(innen),
+                )
+            } else {
+                Alles(state, innen, onItem, onAbspielen) { viewModel.init() }
             }
+        }
+    }
+}
 
-            is LoadingState.Error -> {
-                Column(
-                    Modifier.fillMaxSize().padding(innen).padding(20.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(laden.localizedMessage, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { viewModel.init() }) { Text("Nochmal versuchen") }
-                }
+@Composable
+private fun StartKopf(
+    current: CurrentUser,
+    onBenutzerWechseln: () -> Unit,
+    onServerWechseln: () -> Unit,
+    onSuche: () -> Unit,
+) {
+    var menueOffen by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+    ) {
+        Text("chillfin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        // Looks like a search field, but opens the "Search" tab with the keyboard.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable(onClick = onSuche)
+                    .padding(horizontal = 12.dp),
+        ) {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(stringResource(R.string.handy_search_field), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box {
+            IconButton(onClick = { menueOffen = true }) {
+                Icon(Icons.Default.AccountCircle, contentDescription = stringResource(R.string.handy_account))
             }
+            DropdownMenu(expanded = menueOffen, onDismissRequest = { menueOffen = false }) {
+                Text(
+                    current.user.name ?: "",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.handy_switch_user)) },
+                    onClick = {
+                        menueOffen = false
+                        onBenutzerWechseln()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.handy_switch_server)) },
+                    onClick = {
+                        menueOffen = false
+                        onServerWechseln()
+                    },
+                )
+            }
+        }
+    }
+}
 
-            LoadingState.Success -> {
-                PullToRefreshBox(
-                    isRefreshing = state.refreshState == LoadingState.Loading,
-                    onRefresh = { viewModel.init() },
-                    modifier = Modifier.fillMaxSize().padding(innen),
-                ) {
-                    Reihen(state.homeRows, onItem = spaeter)
-                }
+@Composable
+private fun FilterChips(
+    bibliotheken: List<Library>,
+    gewaehlt: String?,
+    onWaehlen: (String?) -> Unit,
+) {
+    val chips =
+        listOf<Pair<String?, String>>(null to stringResource(R.string.handy_all)) + bibliotheken.map { it.itemId.toString() to it.name }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(chips, key = { it.first ?: "alles" }) { (id, name) ->
+            val aktiv = id == gewaehlt
+            FilterChip(
+                selected = aktiv,
+                onClick = { onWaehlen(id) },
+                label = { Text(name, fontWeight = if (aktiv) FontWeight.Bold else FontWeight.Normal) },
+                shape = RoundedCornerShape(50),
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                border =
+                    FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = aktiv,
+                        borderColor = MaterialTheme.colorScheme.outline,
+                    ),
+            )
+        }
+    }
+}
+
+/** "All" chip: the home rows as before. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Alles(
+    state: HomeState,
+    innen: PaddingValues,
+    onItem: (BaseItem) -> Unit,
+    onAbspielen: (BaseItem) -> Unit,
+    onNeuLaden: () -> Unit,
+) {
+    when (val laden = state.loadingState) {
+        LoadingState.Pending, LoadingState.Loading -> {
+            HandyLaden(Modifier.padding(innen))
+        }
+
+        is LoadingState.Error -> {
+            HandyFehler(
+                stringResource(R.string.handy_error_home),
+                onNeuLaden,
+                Modifier.padding(innen),
+                detail = laden.localizedMessage,
+            )
+        }
+
+        LoadingState.Success -> {
+            PullToRefreshBox(
+                isRefreshing = state.refreshState == LoadingState.Loading,
+                onRefresh = onNeuLaden,
+                modifier = Modifier.fillMaxSize().padding(innen),
+            ) {
+                Reihen(state.homeRows, onItem = onItem, onAbspielen = onAbspielen)
             }
         }
     }
@@ -174,8 +278,9 @@ private fun istWeiterschauen(row: HomeRowConfig?) =
 private fun Reihen(
     reihen: List<HomeRowLoadingState>,
     onItem: (BaseItem) -> Unit,
+    onAbspielen: (BaseItem) -> Unit,
 ) {
-    // Die erste Weiterschauen-Reihe bekommt oben die große Karte, wie im Entwurf.
+    // The first continue-watching row gets the big card at the top, as in the draft.
     val ersteWeiter =
         reihen.indexOfFirst {
             it is HomeRowLoadingState.Success && istWeiterschauen(it.rowType) && it.items.any { i -> i != null }
@@ -196,8 +301,8 @@ private fun Reihen(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                GrosseKarte(items.first(), reihe.title.getString(), onItem)
-                                items.drop(1).take(4).forEach { WeiterZeile(it, onItem) }
+                                GrosseKarte(items.first(), reihe.title.getString(), onItem, onAbspielen)
+                                items.drop(1).take(4).forEach { WeiterZeile(it, onItem, onAbspielen) }
                             }
                         }
                     } else if (istWeiterschauen(reihe.rowType)) {
@@ -207,7 +312,7 @@ private fun Reihen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 ReihenTitel(reihe.title.getString())
-                                items.take(5).forEach { WeiterZeile(it, onItem) }
+                                items.take(5).forEach { WeiterZeile(it, onItem, onAbspielen) }
                             }
                         }
                     } else {
@@ -233,10 +338,11 @@ private fun Reihen(
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             ReihenTitel(reihe.title.getString())
                             Text(
-                                reihe.localizedMessage,
+                                stringResource(R.string.handy_error_row),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            HandyFehlerDetail(reihe.localizedMessage)
                         }
                     }
                 }
@@ -258,59 +364,23 @@ private fun ReihenTitel(
     )
 }
 
-/** Querformat-Bild: bei Folgen das Bild der Folge, sonst Thumb oder Hintergrund. */
-@Composable
-private fun breitesBild(item: BaseItem): String? {
-    val urls = LocalImageUrlService.current
-    return remember(item) {
-        if (item.type == BaseItemKind.EPISODE) {
-            urls.getItemImageUrl(item, ImageType.PRIMARY, fillWidth = 480, useSeriesForPrimary = false)
-        } else {
-            urls.getItemImageUrl(item, ImageType.THUMB, fillWidth = 480)
-        }
-    }
-}
-
-private fun folgenText(item: BaseItem): String? {
-    val d = item.data
-    val teile = mutableListOf<String>()
-    if (item.type == BaseItemKind.EPISODE) {
-        d.parentIndexNumber?.let { teile.add("S$it") }
-        d.indexNumber?.let { teile.add("F$it") }
-    } else {
-        d.productionYear?.let { teile.add(it.toString()) }
-    }
-    val rest = item.timeRemainingOrRuntime
-    if (rest != null && rest > Duration.ZERO) {
-        val min = rest.inWholeMinutes.coerceAtLeast(1)
-        teile.add(if (item.playbackPosition > Duration.ZERO) "noch $min min" else "$min min")
-    }
-    return teile.joinToString(" · ").ifBlank { null }
-}
-
-private fun fortschritt(item: BaseItem): Float? =
-    item.data.userData
-        ?.playedPercentage
-        ?.toFloat()
-        ?.div(100f)
-        ?.takeIf { it > 0f }
-
 @Composable
 private fun GrosseKarte(
     item: BaseItem,
     ueberschrift: String,
     onItem: (BaseItem) -> Unit,
+    onAbspielen: (BaseItem) -> Unit,
 ) {
     val urls = LocalImageUrlService.current
     val hintergrund =
         remember(item) { urls.getItemImageUrl(item, ImageType.BACKDROP, fillWidth = 1080) }
     val bild = hintergrund ?: breitesBild(item)
-    // Im Querformat flacher, sonst füllt die Karte den ganzen Bildschirm.
+    // Flatter in landscape, otherwise the card fills the whole screen.
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     Box(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(if (quer) 3f else 16f / 10f)
+            .aspectRatio(if (quer) 3.6f else 16f / 10f)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable { onItem(item) },
@@ -369,12 +439,12 @@ private fun GrosseKarte(
                     .size(52.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable { onItem(item) },
+                    .clickable { onAbspielen(item) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Default.PlayArrow,
-                    contentDescription = "Abspielen",
+                    contentDescription = stringResource(R.string.handy_play),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(30.dp),
                 )
@@ -387,6 +457,7 @@ private fun GrosseKarte(
 private fun WeiterZeile(
     item: BaseItem,
     onItem: (BaseItem) -> Unit,
+    onAbspielen: (BaseItem) -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -439,10 +510,10 @@ private fun WeiterZeile(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable { onItem(item) },
+                .clickable { onAbspielen(item) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Abspielen", modifier = Modifier.size(22.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.handy_play), modifier = Modifier.size(22.dp))
         }
     }
 }

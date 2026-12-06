@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +18,8 @@ import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
 
 /**
- * Wurzel der Handy-Oberfläche. Nutzt dieselbe Setup-Navigation wie die TV-Oberfläche
- * (Server wählen → Benutzer anmelden → App), zeigt aber eigene Touch-Seiten.
+ * Root of the phone UI. Uses the same setup navigation as the TV UI
+ * (choose server → sign in user → app), but shows its own touch pages.
  */
 @Composable
 fun HandyInhalt(
@@ -55,7 +55,7 @@ fun HandyInhalt(
                             }
 
                             is SetupDestination.AppContent -> {
-                                HandyStartSeite(
+                                HandyApp(
                                     current = key.current,
                                     onBenutzerWechseln = {
                                         setupNavigationManager.navigateTo(

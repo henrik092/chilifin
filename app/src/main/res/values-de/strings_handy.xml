@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: German strings of the phone UI (ui/handy). -->
+<resources>
+    <!-- Navigation and tabs -->
+    <string name="handy_tab_home">Start</string>
+    <string name="handy_tab_search">Suche</string>
+    <string name="handy_tab_library">Bibliothek</string>
+    <string name="handy_back">Zurück</string>
+    <string name="handy_unknown_page">Unbekannte Seite: %1$s</string>
+    <string name="handy_cannot_open">Diese Art von Eintrag kann chillfin auf dem Handy noch nicht öffnen</string>
+    <string name="handy_play_coming">%1$s: Abspielen kommt im nächsten Schritt</string>
+    <string name="handy_title_fallback">Titel</string>
+
+    <!-- Shared -->
+    <string name="handy_try_again">Nochmal versuchen</string>
+    <string name="handy_cancel">Abbrechen</string>
+    <string name="handy_play">Abspielen</string>
+    <string name="handy_resume">Fortsetzen</string>
+    <string name="handy_time_left">noch %1$s</string>
+    <string name="handy_minutes_left">noch %1$d min</string>
+    <string name="handy_duration_minutes">%1$d min</string>
+    <string name="handy_duration_hours">%1$d h</string>
+    <string name="handy_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="handy_season_short">S%1$d</string>
+    <string name="handy_episode_short">F%1$d</string>
+    <string name="handy_season_episode_short">S%1$d · F%2$d</string>
+
+    <!-- Server page -->
+    <string name="handy_which_server">Mit welchem Jellyfin-Server verbinden?</string>
+    <string name="handy_saved">Gespeichert</string>
+    <string name="handy_found_in_network">Im Netzwerk gefunden</string>
+    <string name="handy_add_server">Server hinzufügen</string>
+    <string name="handy_address">Adresse</string>
+    <string name="handy_connect">Verbinden</string>
+    <string name="handy_server_reachable">erreichbar</string>
+    <string name="handy_server_checking">prüfe …</string>
+    <string name="handy_server_unreachable">nicht erreichbar</string>
+    <string name="handy_server_unreachable_reason">nicht erreichbar: %1$s</string>
+    <string name="handy_remove_server">Server entfernen</string>
+    <string name="handy_remove_server_title">Server entfernen?</string>
+    <string name="handy_remove_server_text">%1$s und die angemeldeten Benutzer dazu werden aus chillfin entfernt.</string>
+    <string name="handy_remove">Entfernen</string>
+
+    <!-- Sign-in page -->
+    <string name="handy_server_unreachable_title">Server nicht erreichbar</string>
+    <string name="handy_other_server">Anderer Server</string>
+    <string name="handy_who_is_watching">Wer schaut?</string>
+    <string name="handy_other_user">Anderer Benutzer</string>
+    <string name="handy_choose_other_server">Anderen Server wählen</string>
+    <string name="handy_signed_in">angemeldet</string>
+    <string name="handy_sign_in">Anmelden</string>
+    <string name="handy_wrong_credentials">Benutzername oder Passwort falsch</string>
+    <string name="handy_quick_connect_hint">Quick Connect: Diesen Code in einer angemeldeten Jellyfin-App oder im Browser unter Benutzer → Quick Connect eingeben.</string>
+    <string name="handy_username">Benutzername</string>
+    <string name="handy_password">Passwort</string>
+    <string name="handy_sign_in_quick_connect">Mit Quick Connect anmelden</string>
+    <string name="handy_no_user">Kein Benutzer angemeldet</string>
+
+    <!-- Home page -->
+    <string name="handy_search_field">Suchen</string>
+    <string name="handy_account">Konto</string>
+    <string name="handy_switch_user">Benutzer wechseln</string>
+    <string name="handy_switch_server">Server wechseln</string>
+    <string name="handy_all">Alles</string>
+
+    <!-- Search page -->
+    <string name="handy_search_placeholder">Filme, Serien, Folgen …</string>
+    <string name="handy_clear">Leeren</string>
+    <string name="handy_search_prompt">Was möchtest du sehen?</string>
+    <string name="handy_nothing_found">Nichts gefunden für „%1$s“</string>
+    <string name="handy_search_error">Fehler bei der Suche</string>
+    <string name="handy_group_count">%1$s (%2$d)</string>
+    <string name="handy_group_movies">Filme</string>
+    <string name="handy_group_shows">Serien</string>
+    <string name="handy_group_episodes">Folgen</string>
+    <string name="handy_group_collections">Sammlungen</string>
+    <string name="handy_group_videos">Videos</string>
+    <string name="handy_group_music_videos">Musikvideos</string>
+
+    <!-- Library -->
+    <string name="handy_library_title">Bibliothek</string>
+    <string name="handy_empty">Hier ist nichts.</string>
+    <plurals name="handy_items_count">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
+
+    <!-- Series page -->
+    <plurals name="handy_seasons_count">
+        <item quantity="one">%1$d Staffel</item>
+        <item quantity="other">%1$d Staffeln</item>
+    </plurals>
+    <string name="handy_next_play">Folge abspielen</string>
+    <string name="handy_next_resume">Folge fortsetzen</string>
+    <string name="handy_next_play_episode">Folge %1$d abspielen</string>
+    <string name="handy_next_resume_episode">Folge %1$d fortsetzen</string>
+    <string name="handy_next_play_season_episode">S%1$d · Folge %2$d abspielen</string>
+    <string name="handy_next_resume_season_episode">S%1$d · Folge %2$d fortsetzen</string>
+    <string name="handy_episodes_not_loaded">Folgen nicht geladen</string>
+    <string name="handy_no_episodes">Keine Folgen</string>
+    <string name="handy_watched">Gesehen</string>
+    <string name="handy_watched_lower">gesehen</string>
+    <string name="handy_season_episode">Staffel %1$d · Folge %2$d</string>
+    <string name="handy_no_description">Keine Beschreibung vorhanden.</string>
+
+    <!-- Errors: own message first, the raw error text at most as a small second line -->
+    <string name="handy_error_home">Startseite konnte nicht geladen werden</string>
+    <string name="handy_error_row">Diese Reihe konnte nicht geladen werden</string>
+    <string name="handy_error_libraries">Bibliotheken konnten nicht geladen werden</string>
+    <string name="handy_error_library">Diese Bibliothek konnte nicht geladen werden</string>
+    <string name="handy_error_movie">Film konnte nicht geladen werden</string>
+    <string name="handy_error_show">Serie konnte nicht geladen werden</string>
+    <string name="handy_search_no_libraries">Keine Film- oder Serienbibliothek zum Durchsuchen</string>
+</resources>

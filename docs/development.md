@@ -1,0 +1,324 @@
+# Development: build, test, measure
+
+## Machines
+
+| | T3 Box | Main PC `rik-MS-7C35` |
+|---|---|---|
+| Java | OpenJDK 21 | OpenJDK 21 |
+| Android SDK | `~/Android/Sdk`, set up 2026-12-06 | `~/Android/Sdk`. It already existed from another project (older tools, Platform 34). On 2026-12-06 `tools/android-sdk-einrichten.sh` added Platform 37.0, Build-Tools 36.0.0 and Platform-Tools; the old parts stayed untouched |
+| Emulators | `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080), since 2026-12-06 also `chillfin-handy` (Pixel 7, Android 16, Google APIs) | as needed (`--emulator`) |
+| ADB to the Fire TV | `adb` from the system, stick `192.168.178.240:5555` | `~/Android/Sdk/platform-tools/adb` (not in the search path). **Never connected yet:** the first time, the stick asks on the TV whether it should trust the machine |
+| For the native extensions | NDK `29.0.14206865`, plus `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (since 2026-12-06) | The finished files are copied (`~/.local/share/chillfin/zusatzbausteine/0.2.4/`, same checksums), `tools/zusatzbausteine-bauen.sh` installs them. The tools for rebuilding are missing there and are only needed if building from source there |
+| Signing key | `~/.config/chillfin/` (since 2026-12-06) | `~/.config/chillfin/`, copy from 2026-12-06 (same checksums, same fingerprint) |
+
+On the T3 Box there is a second Android SDK under `~/t3-android/sdk`. It belongs to the nightly
+build of the T3 Code app and will be deleted together with it at some point (homelab repo
+`prox-controll`, `services/t3-box/README.md` → „Android-Nightly-Build“). chillfin does not use it
+but has its own.
+
+## Setup
+
+```bash
+tools/android-sdk-einrichten.sh              # build tools, about 0.5 GB
+tools/android-sdk-einrichten.sh --emulator   # additionally emulator, TV and phone image, together about 14 GB
+```
+
+The script downloads Google's command-line tools (the checksum is compared), installs the
+platform and the build tools that the Wholphin version taken over needs, and with `--emulator`
+creates the devices `chillfin-tv` and `chillfin-handy`. It does not need root. If the SDK already
+contains an older version of the tools from another project (as on the main PC), it stays under
+`cmdline-tools/latest` as it is, and the new one goes next to it as `cmdline-tools/24.0`. During
+installation Google's tool `android` accepts the license terms of the Android SDK
+(`$ANDROID_HOME/licenses`).
+
+Google's old `sdkmanager` has been replaced: `sdkmanager --licenses` no longer does anything.
+Packages are installed with `android sdk install <package>`. If the license file is missing,
+Gradle aborts with "licences have not been accepted".
+
+## Checked on 2026-12-06 on the T3 Box
+
+- **Build:** Wholphin `v1.1.2` built unchanged with `./gradlew :app:assembleDefaultDebug`. First
+  run 6 min 38 s (with all downloads, not yet throttled). Result: four APKs (all architectures
+  56 MB, `armeabi-v7a` for the stick 42 MB, `arm64-v8a` 43 MB, `x86_64` for the emulator 43 MB),
+  without the native extensions (see `wholphin-base.md`).
+- **Throttled build:** `tools/gradle-gedrosselt.sh clean :app:assembleDefaultDebug` rebuilds
+  everything in 3 min 22 s (downloads already present): 22 CPU minutes, memory peak 6.7 GB,
+  nothing swapped out, the same four APKs. The limits were in effect on the running build
+  (checked in its systemd group). Not measured: how much other agents are slowed down meanwhile.
+- **Tests (baseline):** Wholphin `v1.1.2` unchanged, `:app:testDefaultDebugUnitTest`:
+  470 tests in 59 classes, all green, 2 min 57 s after a finished build.
+- **Build without Git tags:** aborts, see "Building".
+- **Emulator:** starts without a window in about 20 seconds. The build could be installed and
+  shows the server selection.
+- **Setup script:** ran fresh in an empty folder (without `--emulator`) and with `--emulator`
+  against the existing SDK (device created anew).
+
+### Phase 1, checked on 2026-12-06 on the T3 Box
+
+- **Import:** after the merge of Wholphin `v1.1.2` the repo builds as before, the unit tests are
+  still green (470 of 470). The same after renaming.
+- **Version number without tags:** a fresh clone without a single tag builds the release version
+  and arrives at the same number as the working folder (`1.1.2-0-g61061244`, `versionCode` 1973).
+- **Release build** (shrunk by R8, signed with the chillfin key): 5 min 45 s.
+  Four APKs. With the native extensions: all architectures 127 MB, `armeabi-v7a` 42 MB,
+  `arm64-v8a` 47 MB, `x86_64` 54 MB. Without them: 29, 15, 17 and 17 MB.
+- **Native extensions:** built from source (16 min 18 s), a second run gave the same files.
+  Compared in the emulator with the movie "Apollo 11" (H.264, audio DTS-HD): without the
+  extensions the server transcodes the audio (`AudioCodecNotSupported`), with them chillfin plays
+  directly (`DirectPlay`, in the log "Loaded FfmpegAudioRenderer"). The MPV player (Settings →
+  Advanced Settings → Playback Backend) plays an episode, `libmpv` is loaded. The AV1 decoder is
+  built in, but not tried out (not on the stick either, see below).
+- **Launch from outside:** `app.chillfin.PLAYBACK` with `itemId` starts playback (this is how the
+  tests above ran).
+- **Permissions:** the APK no longer requests `REQUEST_INSTALL_PACKAGES` (checked with `aapt2`).
+- **Update:** the newer release version (1973) could be installed over the older one (1972).
+  The sign-in was kept, the app reports `1972=>1973` in the log.
+- **Emulator, debug and release version, test account:** add server, sign in via Quick Connect,
+  home page, series with episodes, playback with controls, settings. No crashes. No call to
+  GitHub, not even behind "Installed version". The settings show no update entry. chillfin
+  creates no tiles on the home screen.
+- **Next to Wholphin:** chillfin (`app.chillfin`), the debug version (`app.chillfin.debug`) and a
+  Wholphin test build sit side by side in the emulator. On the server the client is called
+  "chillfin".
+- **Wholphin's settings on the server stay untouched:** signed in with Henrik's account in the
+  emulator and only browsed. The settings of the client "Wholphin" were the same before and after
+  (checksums compared). The playback progress of the tests is only on the test account.
+- **Measuring script:** runs through in the emulator. It does not press keys when the wrong app is
+  in the foreground, during running and during paused playback (ExoPlayer and MPV) and when the
+  device is asleep (the last one also checked on the real stick, without a key press). If the app
+  changes in the middle of a run, it stops at the next press.
+- **Independent review** of the code and the scripts by a second model (Opus). One real bug: the
+  measuring script would have pressed keys into a paused player. Fixed and checked. The other
+  findings were minor and have been incorporated.
+
+On the Fire TV Stick, with Henrik's approval, release version `1.1.2-0-gf1a6fa57` (1975):
+
+- **Installation next to Wholphin:** installed and precompiled with `speed`. Wholphin stayed
+  unchanged (same version, same installation date) and signed in. On the home screen
+  (Projectivy Launcher) chillfin has its own tile next to Wholphin.
+- **Device ID:** the server lists chillfin (ID ends in `dac945`) and Wholphin (`79a9fd`) as
+  two devices. First the test account signed in, then Henrik's account, both via Quick Connect.
+- **Measurement:** chillfin and Wholphin equally smooth, values under "Measuring".
+- **Playback, only under the test account:** "Get Rich or Die Tryin'" (HEVC, audio TrueHD) plays
+  directly; the audio comes out as PCM with 6 channels, i.e. from the extra decoder (Android
+  itself cannot do TrueHD). "Apollo 11" (DTS-HD) plays directly; the stick passes the DTS audio
+  through to the TV. With the MPV player "Apollo 11" also plays, in the log
+  "Switching player backend to MPV", audio as PCM with 6 channels. "Lone Survivor" (AV1) plays
+  via the stick's built-in decoder. Afterwards ExoPlayer set again and switched to Henrik's
+  account.
+- **Wholphin's settings on the server:** the same before and after (checksums).
+
+On the main PC, in the clone `~/git/chillfin` created by the sync (without tags):
+
+- **Release build:** runs through, the first time with all downloads in 4 min 52 s. The result is
+  `1.1.2-0-g2f7ff61d` (1976), i.e. the same count as on the T3 Box. The APK carries the
+  fingerprint of the chillfin key and contains the native extensions (`libmpv`,
+  `libffmpegJNI`, `libdav1dJNI`). The working folder stays clean in the process.
+- **Not tried:** the APK built there on a device, the tests, ADB to the stick.
+
+**Unchecked:** the AV1 decoder from the native extensions (turned off in the settings, the
+stick uses its own), whether waking via ADB turns on the TV.
+
+## Building
+
+```bash
+tools/gradle-gedrosselt.sh :app:assembleDefaultDebug      # debug, all architectures
+tools/gradle-gedrosselt.sh :app:assembleDefaultRelease    # release: shrunk and signed
+```
+
+The APKs are then under `app/build/outputs/apk/default/<debug|release>/`. The file names still
+start with `Wholphin-` (Wholphin's build file, deliberately not touched); the app inside is
+chillfin. For the stick the file with `armeabi-v7a`, for the emulator `x86_64`.
+
+**On the T3 Box always build via this script**, never with `./gradlew` directly. Several agents
+share the box. An unthrottled Android build already slowed it down once during the T3 Code
+nightly build (over 10 GB RAM, 3.4 GB swapped out; homelab repo, `services/t3-box/README.md` →
+„Android-Nightly-Build“). The script sets `ANDROID_HOME` if it is missing and limits the build:
+
+- CPU only when nobody else needs it (`CPUWeight=idle`, `nice 19`)
+- at most 9 GB RAM and 1 GB swap; above that the build aborts instead of dragging the box down
+- 4 Gradle workers, no daemon (no memory stays occupied after the build)
+- only one build per machine at a time: a second call, even from another worktree, waits until
+  the first one is done (checked)
+
+On the main PC the script does no harm. There `./gradlew` directly also works; then run
+`export ANDROID_HOME=~/Android/Sdk` first.
+
+The version number comes from the number of commits and the commit itself, no longer from Git
+tags (`wholphin-base.md` → "Version number"). A clone without tags therefore builds (checked).
+Only the full history is needed: a shallow clone (`--depth`) counts too few commits.
+
+### Native extensions
+
+```bash
+tools/zusatzbausteine-bauen.sh        # builds or fetches the three AAR files into app/libs/
+```
+
+Without them chillfin builds and runs, but without the MPV player and without the additional
+audio and AV1 decoders (`wholphin-base.md` → "Native extensions"). `app/libs/` is in the
+`.gitignore`. The script builds the version from `gradle/libs.versions.toml` from source, stores
+the result permanently under `~/.local/share/chillfin/zusatzbausteine/<fassung>/` and copies it
+to `app/libs/`. If the store is already filled, it only copies. It runs throttled and under the
+same lock as the app build.
+
+Requirements (present on the T3 Box since 2026-12-06):
+
+```bash
+sudo apt install --no-install-recommends autoconf automake libtool pkg-config ninja-build meson nasm gettext
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;29.0.14206865'    # 2.4 GB
+```
+
+## Tests
+
+```bash
+tools/gradle-gedrosselt.sh :app:testDefaultDebugUnitTest
+```
+
+Wholphin brings 59 test files. They run without a device and without an emulator. Run them after
+every change to code taken over and compare with the baseline (above under "Checked").
+
+**Build and emulator not at the same time.** The T3 Box has 15 GB RAM, the build needs almost
+7 GB of it. When the emulator started during the build, it aborted ("hanging thread 'QEMU2 main
+loop'"). After the build it started cleanly.
+
+## Emulator
+
+```bash
+export ANDROID_HOME=~/Android/Sdk
+"$ANDROID_HOME/emulator/emulator" -avd chillfin-tv -port 5584 -no-window -no-audio \
+    -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 &
+adb -s emulator-5584 wait-for-device
+adb -s emulator-5584 shell getprop sys.boot_completed      # 1 = done
+adb -s emulator-5584 install -r app/build/outputs/apk/default/debug/<…>-x86_64.apk
+adb -s emulator-5584 exec-out screencap -p > bild.png
+adb -s emulator-5584 emu kill                               # shut down
+```
+
+- **What for:** screens, operation with arrow keys (`adb shell input keyevent …`), flows.
+  This way the stick does not have to be occupied.
+- **Phone:** the same with `-avd chillfin-handy` and a different port (e.g. `-port 5586`). In
+  T3 Code both devices can be opened via the device panel and operated with the `agent-device`
+  it provides (taps, text, screenshots); Henrik can watch. `agent-device` cannot rotate; for that
+  use `adb shell settings put system accelerometer_rotation 0` and `… user_rotation 1`
+  (landscape) or `0` (portrait). The emulator finds no servers on the network (no multicast),
+  enter the address by hand.
+- Play a title without clicking around:
+  `adb -s emulator-5584 shell am start -a app.chillfin.PLAYBACK -n app.chillfin/com.github.damontecres.wholphin.MainActivity --es itemId <ID>`
+- The lists in the settings wrap around: "Down" at the end jumps to the beginning. Sending many
+  keys blindly ends up somewhere. Better in small steps with a screenshot.
+- **Not for:** performance (the emulator renders in software) and playback formats (different
+  decoders than the stick). Both only count on the real stick.
+- The emulator has Android 16, the stick Android 11. A TV image for `x86_64` only exists from
+  Android 16; the older ones (Android 11 too) are 32-bit (`x86`), and Wholphin builds no native
+  libraries for that. What only goes wrong on the old system shows up only on the stick.
+- Before starting, check with `adb devices` whether an emulator of another thread is already
+  running. Shut it down after the work.
+- The `adb` from the system (34.0.4) and the one from the SDK (37.0.3) get along: both use the
+  same server (checked).
+
+## Fire TV Stick
+
+Rules are in `AGENTS.md`: do not touch Wholphin, check for other threads before sending input,
+test builds only while the stick is in standby or with Henrik's approval.
+
+- The **release version** (`app.chillfin`) is what gets measured. The debug version
+  (`app.chillfin.debug`) is built without shrinking and is not comparable with Wholphin.
+- Install: `adb -s 192.168.178.240:5555 install -r <…>-armeabi-v7a.apk`
+- Then precompile fully, otherwise the comparison with Wholphin is unfair:
+  `adb shell cmd package compile -m speed -f app.chillfin`
+- Start via ADB: `am start -n app.chillfin/com.github.damontecres.wholphin.MainActivity`. The
+  package ID is new, the class name stays Wholphin's.
+- **State on the stick (2026-12-06):** chillfin `1.1.2-0-gf1a6fa57` (1975) is installed.
+  Henrik's account and the test account are signed in, Henrik's is active. Everything that plays
+  runs under the test account: switch in chillfin first (side bar at the very top → choose
+  account), check on the server which account is active, switch back afterwards.
+- For the comparison set the same backdrop style in chillfin as in Wholphin ("Image only", set
+  that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
+  frames, measured 2026-11-29).
+
+### Measuring
+
+Method from the Moonfin test (homelab repo `prox-controll`, `services/jellyfin/README.md` →
+„Fire TV: Moonfin im Test“): home page, 20 times "Right" in a long row, frame intervals from
+`dumpsys SurfaceFlinger --latency`. Measure Wholphin and chillfin on the same evening.
+
+| | Wholphin 1.1.2 ("Image only"), measured 2026-12-05 |
+|---|---|
+| Frame interval median / 90 % | 16.7 ms / 16.7 ms (60 frames per second) |
+| Frames over 25 ms | 2 % |
+
+Comparison on 2026-12-06 between 11:25 and 11:30, with `tools/firetv-messen.sh`: Henrik's
+account, home page, row "Continue watching", backdrop style "Image only", both apps precompiled
+with `speed`. Second round in reverse order. About 1250 frame intervals per run.
+
+| Run | Wholphin 1.1.2 | chillfin `1.1.2-0-gf1a6fa57` |
+|---|---|---|
+| Round 1: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
+| Round 1: over 25 ms / over 50 ms | 2 % / 11 frames | 2 % / 11 frames |
+| Round 2: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
+| Round 2: over 25 ms / over 50 ms | 1 % / 0 frames | 1 % / 2 frames |
+
+Result: no difference. The variation between the rounds is larger than the one between the apps.
+
+```bash
+tools/firetv-messen.sh com.github.damontecres.wholphin     # Wholphin on the stick
+tools/firetv-messen.sh app.chillfin                        # chillfin on the stick
+tools/firetv-messen.sh app.chillfin emulator-5584          # only for testing the script
+```
+
+Beforehand, open the app by hand and put the focus at the start of a long row. The script starts
+nothing and does not navigate. It presses "Right" 20 times, reads the frame intervals and
+presses "Left" equally often. Before every single key press it checks again and stops at once if
+
+- the device is asleep (it never wakes the stick, otherwise the TV might turn on),
+- another app is in the foreground,
+- something is playing anywhere or a player is open in the measured app, even paused
+  ("Right" would mean fast-forward there),
+- one of these states cannot be read reliably.
+
+**Status:** checked in the emulator (the values themselves are worthless there, the emulator
+renders in software) and on 2026-12-06 on the stick: for Wholphin the same values come out as on
+2026-12-05. Measuring only works with the stick awake, so it is coordinated with Henrik.
+
+## Jellyfin in tests
+
+- Server and API key: see `AGENTS.md` → "Environment".
+- You can sign in an app without Henrik's involvement via Quick Connect: let the app show the
+  code, confirm it with the API key (`/QuickConnect/Authorize?code=…&userId=…`).
+- **Playback tests change the watched state of the signed-in account.** For that there has been
+  the test account `chillfin-test` since 2026-12-06 (hidden, no admin, sees all libraries, may not
+  delete anything). Name, ID and password are in `~/.config/jellyfin-agent/chillfin-test` on the
+  T3 Box. Sign in via Quick Connect with the ID of the test account or with name and password. It
+  does not appear on the sign-in page; the name has to be typed in.
+- Henrik's account only where his data matters (`plan.md`, "Accounts and device ID"), and then
+  without playback. If something was played after all: "recently played" only disappears via
+  "mark as unwatched" (`DELETE /UserPlayedItems/{id}`).
+- Playback tests with the TV turned off are not meaningful (no HDMI receiver, the audio falls back
+  to transcoding). Details in the homelab repo.
+
+## Signing
+
+Android only updates an app if the new version is signed with the same key. Otherwise you have to
+uninstall it and sign in again.
+
+- Gradle signs debug versions with the machine's debug key (`~/.android/debug.keystore`).
+  The T3 Box and the main PC have different ones. A debug version from one machine cannot be
+  installed over the one from the other.
+- Since 2026-12-06 release versions are signed by an own key. It lives outside the repo on the
+  T3 Box: `~/.config/chillfin/chillfin-release.jks` (permissions 600, alias `chillfin`,
+  RSA 4096, valid until 2056). Fingerprint of the certificate (SHA-256), to compare with
+  `apksigner verify --print-certs <apk>`:
+  `50:03:4D:AA:3F:BB:E2:0A:55:2E:16:1D:AB:44:84:1E:1C:5D:6C:8D:56:D1:6E:EA:B4:BA:9E:D4:AD:D2:67:E2`
+- A second copy of both files has been on the main PC in the same place since 2026-12-06
+  (`~/.config/chillfin/`, permissions 600). Checked: same checksums, the key can be opened there
+  with the password and shows the same fingerprint. Keystores are in the `.gitignore`.
+- The password of the key is in `keystore.properties` next to it (also permissions 600) and is
+  read by the build file. It is never in the repo, in the docs or in the chat. If the file is
+  missing, the release version stays unsigned according to the build file and then cannot be
+  installed (read that way, not tried).
+- If the key is lost, chillfin can no longer be updated: uninstall once, reinstall, sign in
+  again. For private use that is annoying, nothing more. The two copies (T3 Box, main PC) are
+  enough for that. Before a publication the key needs a proper backup.
+- Wholphin's build file only signs release versions in its own CI (environment variables
+  `CI` and `KEY_ALIAS`). For chillfin there is the signing configuration `chillfin` in
+  `app/build.gradle.kts` for that, which reads the key from outside the repo.

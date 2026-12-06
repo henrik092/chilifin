@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
 
 import android.app.UiModeManager
 import android.content.Context
@@ -12,10 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * true auf Handy und Tablet, false auf Fernsehern (Fire TV, Google TV, TV-Emulator).
+ * true on phones and tablets, false on TVs (Fire TV, Google TV, TV emulator).
  *
- * Fire TV und Google TV melden `android.software.leanback` und den UI-Modus
- * Fernseher. Eins von beiden genügt für „Fernseher“.
+ * Fire TV and Google TV report `android.software.leanback` and the UI mode
+ * television. Either one is enough for "TV".
  */
 fun istHandy(context: Context): Boolean {
     val pm = context.packageManager
@@ -24,7 +24,7 @@ fun istHandy(context: Context): Boolean {
     return uiMode?.currentModeType != Configuration.UI_MODE_TYPE_TELEVISION
 }
 
-/** Farben aus Entwurf B „Übersicht“ (docs/bilder/handy-entwurf-b.jpg). */
+/** Colors from draft B, "overview" (docs/images/handy-entwurf-b.jpg). */
 object HandyFarben {
     val akzent = Color(0xFF2DD4BF)
     val akzentDunkel = Color(0xFF14B8A6)

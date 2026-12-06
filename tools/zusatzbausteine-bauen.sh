@@ -2,7 +2,7 @@
 # Baut die nativen Zusatzbausteine aus den Quellen von wholphin-extensions (GPL-2.0):
 # ffmpeg- und AV1-Decoder für Media3 und libmpv. Die drei AAR-Dateien landen in app/libs/,
 # dort nimmt sie der chillfin-Bau von selbst. Hintergrund und Voraussetzungen:
-# docs/wholphin-grundlage.md → „Native Zusatzbausteine“.
+# docs/wholphin-base.md → "Native extensions".
 #
 #   tools/zusatzbausteine-bauen.sh            # bauen (oder aus der Ablage holen, wenn schon gebaut)
 #   tools/zusatzbausteine-bauen.sh --neu      # auch dann neu bauen, wenn die Ablage gefüllt ist
@@ -57,7 +57,7 @@ fi
 # Ab hier wird gebaut. Erst in die gedrosselte Umgebung wechseln.
 if [ -z "${CHILLFIN_GEDROSSELT:-}" ]; then
     for werkzeug in git wget meson ninja nasm autoconf libtoolize pkg-config make python3 sha256sum; do
-        command -v "$werkzeug" >/dev/null || { echo "Es fehlt: $werkzeug (siehe docs/entwicklung.md)." >&2; exit 1; }
+        command -v "$werkzeug" >/dev/null || { echo "Es fehlt: $werkzeug (siehe docs/development.md)." >&2; exit 1; }
     done
     export CHILLFIN_GEDROSSELT=1
     LEISE=(nice -n 19)
