@@ -194,10 +194,10 @@ def render(svg_text, w, h, out_png, tmp):
 
 
 def build_rasters(files):
-    # Snap Chromium only reads files below ~/snap/chromium/common
-    tmp = pathlib.Path.home() / "snap/chromium/common/chilifin-logo"
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True)
+    # Snap Chromium only reads files below ~/snap/chromium/common; own folder per run
+    base = pathlib.Path.home() / "snap/chromium/common"
+    base.mkdir(parents=True, exist_ok=True)
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="chilifin-logo-", dir=base))
     try:
         dens = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
         for name, f in dens.items():

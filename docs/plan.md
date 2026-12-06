@@ -20,7 +20,9 @@ rebuild it instead of rewriting it.
 
 ## Rename to ChiliFin
 
-Decided on 2026-12-06 (`decisions.md`). Status:
+Decided on 2026-12-06 (`decisions.md`). Results recorded earlier in this plan (phases 1 and 2)
+ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, client
+"chillfin"); the text now uses the new ones. Status:
 
 | What | Status |
 |---|---|

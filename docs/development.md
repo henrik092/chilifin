@@ -55,6 +55,10 @@ Gradle aborts with "licences have not been accepted".
 
 ### Phase 1, checked on 2026-12-06 on the T3 Box
 
+> Checks recorded before the rename on 2026-12-06 ran with the old names (`app.chillfin`,
+> `app.chillfin.debug`, `chillfin://`, `app.chillfin.PLAYBACK`, client "chillfin"); the text now
+> uses the new ones. The renamed build itself is checked under "Rename to ChiliFin" in `plan.md`.
+
 - **Import:** after the merge of Wholphin `v1.1.2` the repo builds as before, the unit tests are
   still green (470 of 470). The same after renaming.
 - **Version number without tags:** a fresh clone without a single tag builds the release version
