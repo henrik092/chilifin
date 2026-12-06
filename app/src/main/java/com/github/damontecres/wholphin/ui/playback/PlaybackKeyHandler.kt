@@ -42,6 +42,8 @@ class PlaybackKeyHandler(
             return false
         } else if (handleHoldSkip(it)) {
             return true
+        } else if (handleMediaSkip(it)) {
+            return true
         } else if (it.type != KeyEventType.KeyUp) {
             return false
         }
@@ -74,16 +76,6 @@ class PlaybackKeyHandler(
             when (it.key) {
                 Key.MediaPlay, Key.MediaPause, Key.MediaPlayPause -> {
                     // no-op, MediaSession will handle
-                }
-
-                Key.MediaFastForward, Key.MediaSkipForward -> {
-                    player.quickSkip(seekForward) // ChiliFin
-                    updateSkipIndicator(seekForward.inWholeMilliseconds)
-                }
-
-                Key.MediaRewind, Key.MediaSkipBackward -> {
-                    player.quickSkip(-seekBack) // ChiliFin
-                    updateSkipIndicator(-seekBack.inWholeMilliseconds)
                 }
 
                 Key.MediaNext -> {
@@ -161,6 +153,23 @@ class PlaybackKeyHandler(
                 false
             }
         }
+    }
+
+    /**
+     * ChiliFin: fast forward / rewind keys skip once when the key goes down, and both events are
+     * consumed. Wholphin skipped on key up and let the key down through, so Android also handed
+     * it to the MediaSession, which skipped a second time.
+     */
+    private fun handleMediaSkip(event: KeyEvent): Boolean {
+        val forward = event.key == Key.MediaFastForward || event.key == Key.MediaSkipForward
+        val back = event.key == Key.MediaRewind || event.key == Key.MediaSkipBackward
+        if (!forward && !back) return false
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+            val amount = if (forward) seekForward else -seekBack
+            player.quickSkip(amount)
+            updateSkipIndicator(amount.inWholeMilliseconds)
+        }
+        return true
     }
 
     private fun seekWithMultiplier(

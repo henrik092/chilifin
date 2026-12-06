@@ -14,6 +14,10 @@ Henrik found skipping with the remote laggy and resuming jumpy. The jump came fr
 - **Left/right skip on key down** instead of on key up. Wholphin waited for the release so that
   a hold could become an accelerated seek; holding still accelerates from the 8th repeat, it
   now just starts with one normal skip.
+- **Fast forward / rewind keys skip once, on key down.** Wholphin handled them on key up and
+  let the key down through; Android then handed it to the MediaSession as well, so one press
+  skipped twice (measured in the emulator: 30 + 15 s forward, 10 + 5 s back). The app now
+  consumes both events.
 - **Remote skips land on the next keyframe in skip direction** (`SeekParameters.PREVIOUS_SYNC`
   / `NEXT_SYNC`, only for left/right and the remote's skip keys). An exact seek decodes all
   frames from the previous keyframe to the target first. The skip is never shorter than set

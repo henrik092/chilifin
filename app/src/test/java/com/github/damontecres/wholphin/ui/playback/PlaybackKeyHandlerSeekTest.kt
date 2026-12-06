@@ -74,6 +74,20 @@ class PlaybackKeyHandlerSeekTest {
     }
 
     @Test
+    fun `Fast forward and rewind skip once on key down and consume both events`() {
+        // Not consuming the key down lets Android hand it to the MediaSession, which skips again
+        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        verify(exactly = 1) { player.seekTo(130_000L) }
+        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        verify(exactly = 1) { player.seekTo(any()) }
+
+        clearMocks(player, answers = false)
+        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_MEDIA_REWIND)))
+        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_MEDIA_REWIND)))
+        verify(exactly = 1) { player.seekTo(90_000L) }
+    }
+
+    @Test
     fun `Early repeats while holding do not seek, later ones do`() {
         handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_DPAD_RIGHT))
         clearMocks(player, answers = false)
