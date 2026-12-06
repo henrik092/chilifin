@@ -153,8 +153,22 @@ fun bewertungText(
     listOfNotNull(
         gemeinschaft?.takeIf { it > 0f }?.let { "★ " + String.format(Locale.ROOT, "%.1f", it) },
         kritiker?.takeIf { it > 0f }?.let { "${it.toInt()} %" },
-        freigabe?.takeIf { it.isNotBlank() },
+        freigabeKurz(freigabe),
     ).joinToString(" · ").ifBlank { null }
+
+/**
+ * Short parental rating for display. Some servers store several ratings in one field
+ * ("DE:FSK 12 / DE:FSK-12 / DE:12"); this keeps the first one and drops the country prefix,
+ * so the line shows "FSK 12".
+ */
+fun freigabeKurz(freigabe: String?): String? =
+    freigabe
+        ?.split(" / ")
+        ?.firstOrNull()
+        ?.trim()
+        ?.replace(Regex("^[A-Za-z]{2}:"), "")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
 
 /** Names of the people of a kind (e.g. directors), without duplicates, in order. */
 fun namenVon(

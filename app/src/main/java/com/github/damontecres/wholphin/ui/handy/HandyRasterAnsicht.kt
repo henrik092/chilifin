@@ -10,13 +10,12 @@ package com.github.damontecres.wholphin.ui.handy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -319,7 +317,11 @@ private fun LeereListe(
     }
 }
 
-/** Sort, filter, play all, shuffle, random and grid/list in one scrollable row. */
+/**
+ * Sort, filter, play all, shuffle, random and grid/list. Wraps onto a second line on narrow
+ * screens instead of scrolling, so no button sits off-screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RasterLeiste(
     modell: HandyRasterModell,
@@ -334,13 +336,12 @@ private fun RasterLeiste(
     var filterOffen by rememberSaveable { mutableStateOf(false) }
     val quelle = modell.quelle
     val liste = state.items.successValue
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(vertical = 4.dp),
     ) {
         if (quelle.sortOptionen.size > 1) {
@@ -379,7 +380,6 @@ private fun RasterLeiste(
                 shape = RoundedCornerShape(50),
             )
         }
-        Spacer(Modifier.width(4.dp))
         val nichtLeer = !liste.isNullOrEmpty()
         if (abspielenId != null) {
             // The queue follows the grid's filter and sort, as on the TV (CollectionFolderView).

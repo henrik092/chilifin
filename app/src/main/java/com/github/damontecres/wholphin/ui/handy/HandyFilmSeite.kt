@@ -26,8 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -117,7 +118,7 @@ fun HandyFilmSeite(
                     zustand = zustand,
                     viewModel = viewModel,
                     modifier = Modifier.padding(innen),
-                    download = { HandyDownloadKnopf(film, downloads[film.id], downloadsViewModel) },
+                    download = { HandyDownloadKnopf(film, downloads[film.id], downloadsViewModel, rund = true) },
                     onMehr = { aktionen.oeffnen(film) },
                     onGeaendert = { aktionen.geaendert() },
                 )
@@ -136,7 +137,7 @@ fun filmDetails(film: BaseItem): String =
             ?.takeIf { it.isNotEmpty() }
             ?.let { add(it.joinToString(", ")) }
         dauerText(laufzeit(film))?.let { add(it) }
-        film.data.officialRating?.let { add(it) }
+        freigabeKurz(film.data.officialRating)?.let { add(it) }
     }.joinToString(" · ")
 
 @Composable
@@ -232,7 +233,10 @@ private fun FilmInhalt(
 fun VonAnfangKnopf(item: BaseItem) {
     if (item.playbackPosition <= Duration.ZERO) return
     val navigator = handyNavigator()
-    IconButton(onClick = { navigator.abspielenMit(item, 0L) }) {
+    FilledTonalIconButton(
+        onClick = { navigator.abspielenMit(item, 0L) },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.handy_details_play_from_start))
     }
 }

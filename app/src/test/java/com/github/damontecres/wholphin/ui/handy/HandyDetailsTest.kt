@@ -300,6 +300,16 @@ class HandyDetailsTest {
     }
 
     @Test
+    fun `age rating keeps the first entry without country prefix`() {
+        assertEquals("FSK 12", freigabeKurz("DE:FSK 12 / DE:FSK-12 / DE:12"))
+        assertEquals("PG-13", freigabeKurz("PG-13"))
+        assertEquals("TV-MA", freigabeKurz("US:TV-MA"))
+        assertNull(freigabeKurz(" "))
+        assertNull(freigabeKurz(null))
+        assertEquals("★ 7.8 · FSK 12", bewertungText(7.84f, null, "DE:FSK 12 / DE:FSK-12"))
+    }
+
+    @Test
     fun `names of directors without duplicates`() {
         fun p(
             name: String?,

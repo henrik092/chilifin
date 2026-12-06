@@ -30,8 +30,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -333,6 +335,7 @@ fun HandyDownloadKnopf(
     eintrag: HandyDownload?,
     downloadsViewModel: HandyDownloadsViewModel,
     modifier: Modifier = Modifier,
+    rund: Boolean = false,
 ) {
     var waehlen by rememberSaveable(item.id) { mutableStateOf(false) }
     var menue by remember { mutableStateOf(false) }
@@ -346,12 +349,22 @@ fun HandyDownloadKnopf(
             DownloadZustand.FEHLER -> stringResource(R.string.handy_download_failed)
         }
     Box(modifier) {
-        IconButton(onClick = { if (eintrag == null) waehlen = true else menue = true }) {
+        val onClick = { if (eintrag == null) waehlen = true else menue = true }
+        val symbol: @Composable () -> Unit = {
             DownloadZustandSymbol(
                 eintrag,
                 // "Download" alone for a title not downloaded yet, otherwise "Download: Queued" etc.
                 if (eintrag == null) zustandText else stringResource(R.string.handy_download_state, zustandText),
             )
+        }
+        if (rund) {
+            // Same round look as its neighbours in the detail buttons (DetailKnoepfe).
+            FilledTonalIconButton(
+                onClick = onClick,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) { symbol() }
+        } else {
+            IconButton(onClick = onClick) { symbol() }
         }
         DropdownMenu(expanded = menue, onDismissRequest = { menue = false }) {
             if (eintrag?.zustand == DownloadZustand.FEHLER) {

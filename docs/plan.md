@@ -170,7 +170,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
 | 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there. Checked 2026-12-06 in emulators; on the stick start and stop checked, pause not proven there (TV in standby, below); open on the S25 |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later. Checked in the emulator 2026-12-06 (below), open on the S25 |
-| 2.8 | Feature parity with the TV: everything Wholphin offers on the TV, arranged for touch | running since 2026-12-06 (below) |
+| 2.8 | Feature parity with the TV: everything Wholphin offers on the TV, arranged for touch | built 2026-12-07, checked in the emulator; S25 test by Henrik open (below) |
 
 ### Step 2.2, as it went on 2026-12-06
 
@@ -645,6 +645,26 @@ Left out on purpose: music, live TV, photos and books. Henrik's server has no su
 (checked 2026-12-06: libraries Twitch VODs, Filme, Sammlungen, Serien; no live TV channels), so
 they would be untestable and unused. TV-only features stay TV-only (screensaver, launcher
 tiles, refresh-rate switching, D-pad options).
+
+State on 2026-12-07:
+
+- **Review:** two rounds by Claude Fable (high effort) on the merged branch. Round 1 found 19
+  points (7/10), fixed in `1972a0b5`; round 2 (8/10) found that a season's watched state still
+  came from the season item, which the series view loads without user data, and that a failed
+  Seerr server change was only undone in memory. Both fixed in `6e27e83f` (watched state from the
+  season's episodes, database rows restored).
+- **Checked in the phone emulator** (`chillfin-handy`, test account): sign-in, home, item menu by
+  long press, media info, library tabs, sort and filter, play all and shuffle keeping filter and
+  sort, queue sheet, player menus (speed, zoom, quality, playback info), movie, series and person
+  pages, marking a season watched with confirmation and undoing it, the settings hub, Seerr setup
+  with the agent's Seerr user, Discover rows and details (request sheet opened and cancelled, no
+  request sent), search with people and Seerr results, landscape with the side rail.
+- **Small fixes after that check:** the library toolbar wraps onto a second line instead of
+  scrolling (the grid/list toggle was off-screen on a phone in portrait); the age rating shows
+  "FSK 12" instead of the server's whole field "DE:FSK 12 / DE:FSK-12 / …"; download and "play
+  from start" on the detail pages have the same round look as their neighbours.
+- **Open:** Henrik's test on the Galaxy S25; a real Seerr request (not sent on purpose, it starts
+  real downloads); chapter tiles and Discover genre cards have no images yet.
 
 ## Phase 3: PC application
 

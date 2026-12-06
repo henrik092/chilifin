@@ -890,7 +890,7 @@ private fun FolgenBlatt(
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
             VonAnfangKnopf(aktuell)
-            HandyDownloadKnopf(aktuell, eintrag, downloadsViewModel)
+            HandyDownloadKnopf(aktuell, eintrag, downloadsViewModel, rund = true)
         }
         SpurWahlKnoepfe(
             aktuell,
