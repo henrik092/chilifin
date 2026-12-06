@@ -1,6 +1,6 @@
 # Wish list
 
-What chillfin should do differently from Wholphin. Henrik decided on 2026-12-06: on the TV,
+What ChiliFin should do differently from Wholphin. Henrik decided on 2026-12-06: on the TV,
 start 1:1 first and collect wishes as soon as he notices something.
 
 New wish: one row in the table, with date and Henrik's words. It is only implemented after
@@ -26,8 +26,8 @@ Henrik's yes; for visible changes he sees drafts first.
 Observations from the homelab repo (`services/jellyfin/README.md`). Henrik has not named them as
 wishes; they are here so they do not get lost.
 
-| Observation | Possible change in chillfin |
+| Observation | Possible change in ChiliFin |
 |---|---|
 | Backdrop style "Image with dynamic color" stutters on the stick, Henrik switched to "Image only" | "Image only" as the default |
-| Three apps write "Continue watching" tiles into the same launcher row | In Phase 1 the tiles are hard-off in chillfin (build switch). A visible setting for it would be possible later |
+| Three apps write "Continue watching" tiles into the same launcher row | In Phase 1 the tiles are hard-off in ChiliFin (build switch). A visible setting for it would be possible later |
 | Moonfin: "okay" according to Henrik, but has weaknesses | Asked on 2026-12-06: nothing specific to take over |

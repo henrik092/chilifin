@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Logic comes unchanged from Wholphin's SwitchUserViewModel.
 
 import androidx.activity.compose.BackHandler

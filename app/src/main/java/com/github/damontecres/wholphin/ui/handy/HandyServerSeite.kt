@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Logic comes unchanged from Wholphin's SwitchServerViewModel.
 
 import android.Manifest
@@ -124,7 +124,7 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                "chillfin",
+                "ChiliFin",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )

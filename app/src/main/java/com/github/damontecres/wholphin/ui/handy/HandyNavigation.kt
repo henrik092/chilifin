@@ -2,7 +2,7 @@
 
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Pages and back stack inside the signed-in app (below SetupDestination.AppContent).
 
 import android.content.Context

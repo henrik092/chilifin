@@ -5,8 +5,8 @@
 #
 #   tools/firetv-messen.sh <paket> [gerät] [anzahl]
 #   tools/firetv-messen.sh com.github.damontecres.wholphin        # Wholphin auf dem Stick
-#   tools/firetv-messen.sh app.chillfin                           # chillfin auf dem Stick
-#   tools/firetv-messen.sh app.chillfin emulator-5584             # nur zum Testen des Skripts
+#   tools/firetv-messen.sh app.chilifin                           # ChiliFin auf dem Stick
+#   tools/firetv-messen.sh app.chilifin emulator-5584             # nur zum Testen des Skripts
 #
 # Vorher von Hand: App öffnen, auf der Startseite den Fokus an den Anfang einer langen Reihe
 # setzen. Das Skript startet nichts und navigiert nicht. Es drückt nur „Rechts“ und am Ende
@@ -21,7 +21,7 @@
 # Regeln für den Stick stehen in AGENTS.md (nicht messen, während Henrik schaut).
 set -euo pipefail
 
-PAKET="${1:?Paket fehlt, z. B. app.chillfin}"
+PAKET="${1:?Paket fehlt, z. B. app.chilifin}"
 GERAET="${2:-192.168.178.240:5555}"
 ANZAHL="${3:-20}"
 ADB=(adb -s "$GERAET")

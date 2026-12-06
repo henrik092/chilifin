@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Frame of the signed-in app: bar at the bottom (on the left in landscape) and own back stack.
 
 import android.content.Context
@@ -118,7 +118,7 @@ class HandyBibliothekenViewModel
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: loading libraries failed")
+                    Timber.e(ex, "ChiliFin: loading libraries failed")
                     _bibliotheken.value = DataLoadingState.Error(exception = ex)
                 }
             }

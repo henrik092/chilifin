@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- chillfin: German strings of the phone UI (ui/handy). -->
+<!-- ChiliFin: German strings of the phone UI (ui/handy). -->
 <resources>
     <!-- Navigation and tabs -->
     <string name="handy_tab_home">Start</string>
@@ -7,7 +7,7 @@
     <string name="handy_tab_library">Bibliothek</string>
     <string name="handy_back">Zurück</string>
     <string name="handy_unknown_page">Unbekannte Seite: %1$s</string>
-    <string name="handy_cannot_open">Diese Art von Eintrag kann chillfin auf dem Handy noch nicht öffnen</string>
+    <string name="handy_cannot_open">Diese Art von Eintrag kann ChiliFin auf dem Handy noch nicht öffnen</string>
 
     <!-- Shared -->
     <string name="handy_try_again">Nochmal versuchen</string>
@@ -36,7 +36,7 @@
     <string name="handy_server_unreachable_reason">nicht erreichbar: %1$s</string>
     <string name="handy_remove_server">Server entfernen</string>
     <string name="handy_remove_server_title">Server entfernen?</string>
-    <string name="handy_remove_server_text">%1$s und die angemeldeten Benutzer dazu werden aus chillfin entfernt.</string>
+    <string name="handy_remove_server_text">%1$s und die angemeldeten Benutzer dazu werden aus ChiliFin entfernt.</string>
     <string name="handy_remove">Entfernen</string>
 
     <!-- Sign-in page -->

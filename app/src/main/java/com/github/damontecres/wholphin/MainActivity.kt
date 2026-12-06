@@ -161,7 +161,7 @@ class MainActivity : AppCompatActivity() {
             serializersModule = requestSerializersModule
         }
 
-    // chillfin: true, wenn die Handy-Oberfläche läuft (Phase 2)
+    // ChiliFin: true, wenn die Handy-Oberfläche läuft (Phase 2)
     private var handy = false
 
     @OptIn(ExperimentalTvMaterial3Api::class)
@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
 
         viewModel.appStart(intent)
         handy = istHandy(this)
-        Timber.i("chillfin: Oberfläche %s", if (handy) "Handy" else "Fernseher")
+        Timber.i("ChiliFin: Oberfläche %s", if (handy) "Handy" else "Fernseher")
         setContent {
             MaterialTheme(colorScheme = PurpleThemeColors.darkScheme) {
                 Surface(Modifier.fillMaxSize()) {
@@ -275,7 +275,7 @@ class MainActivity : AppCompatActivity() {
                                     appThemeColors = appPreferences.interfacePreferences.appThemeColors,
                                 ) {
                                     ProvideLocalClock {
-                                        // chillfin: Handy bekommt eine eigene Touch-Oberfläche (Phase 2)
+                                        // ChiliFin: Handy bekommt eine eigene Touch-Oberfläche (Phase 2)
                                         if (handy) {
                                             HandyInhalt(setupNavigationManager)
                                         } else {
@@ -398,7 +398,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         Timber.v("onNewIntent")
         setIntent(intent)
-        // chillfin: Rückkehr übers App-Symbol soll eine laufende Anmeldung auf dem Handy nicht verwerfen
+        // ChiliFin: Rückkehr übers App-Symbol soll eine laufende Anmeldung auf dem Handy nicht verwerfen
         val nurStart =
             intent.action == Intent.ACTION_MAIN &&
                 intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
@@ -407,7 +407,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * chillfin: true, wenn auf dem Handy gerade Server oder Benutzer gewählt werden. Dort wechselt
+     * ChiliFin: true, wenn auf dem Handy gerade Server oder Benutzer gewählt werden. Dort wechselt
      * man oft die App (Quick Connect im Browser bestätigen, Passwortmanager); ein Neustart der
      * Anmeldung durch [MainActivityViewModel.appStart] würde das verwerfen.
      */

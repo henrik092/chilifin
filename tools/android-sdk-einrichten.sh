@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Richtet die Android-Bauwerkzeuge für chillfin ein (T3 Box, Haupt-PC).
+# Richtet die Android-Bauwerkzeuge für ChiliFin ein (T3 Box, Haupt-PC).
 # Braucht: Java 17 oder neuer, curl, unzip. Nichts davon braucht root.
 #
 #   tools/android-sdk-einrichten.sh              Bauwerkzeuge

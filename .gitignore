@@ -64,10 +64,13 @@ app/src/main/jnilibs/
 scripts/mpv/deps/
 scripts/mpv/prefix/
 
-# --- chillfin (eigene Ergänzungen; Wholphins Zeile "docs/" ist absichtlich entfernt) ---
+# --- ChiliFin (eigene Ergänzungen; Wholphins Zeile "docs/" ist absichtlich entfernt) ---
 !gradle/wrapper/gradle-wrapper.jar
 keystore.properties
 .env
 .env.*
 .fleet/
 Thumbs.db
+
+# Worktrees of Claude Code helper agents (must never be committed by repo-sync)
+/.claude/worktrees/

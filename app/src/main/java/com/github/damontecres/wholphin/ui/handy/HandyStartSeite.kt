@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Data comes unchanged from Wholphin's HomeViewModel (the same rows as on the TV).
 
 import androidx.compose.foundation.background
@@ -144,7 +144,7 @@ private fun StartKopf(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
     ) {
-        Text("chillfin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("ChiliFin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         // Looks like a search field, but opens the "Search" tab with the keyboard.
         Row(
             verticalAlignment = Alignment.CenterVertically,

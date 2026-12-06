@@ -10,13 +10,27 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 | Phase | Result | Status |
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
-| 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
+| 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
 rebuild it instead of rewriting it.
+
+## Rename to ChiliFin
+
+Decided on 2026-12-06 (`decisions.md`). Results recorded earlier in this plan (phases 1 and 2)
+ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, client
+"chillfin"); the text now uses the new ones. Status:
+
+| What | Status |
+|---|---|
+| Name, package ID, scheme, action, client name, icon resource names, docs in the repo | done on the branch, debug build checked |
+| GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
+| Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
+| Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
+| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | open, after the merge, on the stick only in standby or with Henrik's yes |
 
 ## Phase 0: Preparation
 
@@ -36,14 +50,14 @@ Done and checked (2026-12-06):
   signing key. In T3 Code, `~/git/chillfin` is registered there as project "chillfin".
   Details: `development.md` → "Machines".
 
-## Phase 1: chillfin on the TV
+## Phase 1: ChiliFin on the TV
 
-**Goal:** on the stick, chillfin runs next to Wholphin, looks and operates like Wholphin 1.1.2
+**Goal:** on the stick, ChiliFin runs next to Wholphin, looks and operates like Wholphin 1.1.2
 and is equally smooth. This phase does not bring anything visibly new yet. It is the base for
 everything else. Wholphin stays Henrik's main app and is not touched.
 
 The details of every step (which place, which value) are in
-`wholphin-base.md` → "What changes for chillfin".
+`wholphin-base.md` → "What changes for ChiliFin".
 
 **Status 2026-12-06.** What was checked and how is in `development.md` → "Phase 1, checked".
 
@@ -54,15 +68,15 @@ The details of every step (which place, which value) are in
 | 1.7 | done and checked, in the emulator and on the stick: audio in TrueHD and DTS plays directly instead of being transcoded on the server, the MPV player plays |
 | 1.8 to 1.10 | done and checked |
 | 1.11 | done and checked: on the stick the script gives the same values for Wholphin as on 2026-12-05 |
-| 1.12 | done and checked on 2026-12-06 with Henrik's approval: installed, precompiled, measured. chillfin is as smooth as Wholphin (median 16.7 ms, 1 to 2 % slow frames, the same for both). Wholphin is still signed in afterwards and unchanged |
+| 1.12 | done and checked on 2026-12-06 with Henrik's approval: installed, precompiled, measured. ChiliFin is as smooth as Wholphin (median 16.7 ms, 1 to 2 % slow frames, the same for both). Wholphin is still signed in afterwards and unchanged |
 | 1.13 | running, on Henrik's side: he has been trying it out since 2026-12-06 around noon. First impression: "looks good". The verdict is still pending |
 
 | No. | Step | Acceptance |
 |---|---|---|
 | 1.1 | Fetch Wholphin `v1.1.2` with history, **in a T3 worktree, never in the main folder**: `git remote add wholphin …`, fetch only this tag, `git merge --allow-unrelated-histories v1.1.2`. In the same merge: remove Wholphin's workflows and `renovate.json`, merge `.gitignore` (without the line `docs/`), keep our `README.md` | Repo builds as in Phase 0, Wholphin's unit tests run as before the import (baseline in `development.md`). `git status` shows a new file under `docs/` as untracked. No workflow in the repo |
-| 1.2 | The import goes to `main` as a **real merge commit** (no squash, no rebase), **directly from the worktree** to GitHub (procedure below the table). The main folder then picks it up by itself. **Needs Henrik's approval**, because it is a push. Before that, turn off GitHub Actions in the repo (chillfin has no workflows of its own) | On GitHub, Wholphin's history is an ancestor of `main`, no Actions run was started, `repo-sync` keeps running in the main folder without a message |
-| 1.3 | Rename externally: package ID `app.chillfin`, app name in the normal and debug version, `DEFAULT_CLIENT`, provisional icon and banner, URL scheme, action `PLAYBACK` | Installs next to Wholphin without conflict. Shows as "chillfin" in the Jellyfin dashboard. Wholphin's settings on the server stay unchanged: sign in in the emulator with **Henrik's account**, only browse, read the settings of the client "Wholphin" before and after. Unit tests green |
-| 1.4 | Update check and release notes off. Launcher tiles off, via a build switch (like `UPDATING_ENABLED`), not via a new setting | No call to `api.github.com/repos/damontecres` in the app log. chillfin creates no tiles. Unit tests green |
+| 1.2 | The import goes to `main` as a **real merge commit** (no squash, no rebase), **directly from the worktree** to GitHub (procedure below the table). The main folder then picks it up by itself. **Needs Henrik's approval**, because it is a push. Before that, turn off GitHub Actions in the repo (ChiliFin has no workflows of its own) | On GitHub, Wholphin's history is an ancestor of `main`, no Actions run was started, `repo-sync` keeps running in the main folder without a message |
+| 1.3 | Rename externally: package ID `app.chilifin`, app name in the normal and debug version, `DEFAULT_CLIENT`, provisional icon and banner, URL scheme, action `PLAYBACK` | Installs next to Wholphin without conflict. Shows as "chillfin" in the Jellyfin dashboard. Wholphin's settings on the server stay unchanged: sign in in the emulator with **Henrik's account**, only browse, read the settings of the client "Wholphin" before and after. Unit tests green |
+| 1.4 | Update check and release notes off. Launcher tiles off, via a build switch (like `UPDATING_ENABLED`), not via a new setting | No call to `api.github.com/repos/damontecres` in the app log. ChiliFin creates no tiles. Unit tests green |
 | 1.5 | Version number from the number of commits instead of tags. Until then only a clone that has the tag `v1.1.2` builds | A build in a fresh clone without tags gives the same number as on the T3 Box, the app starts. Unit tests green |
 | 1.6 | Create an own signing key (outside the repo, copy to the main PC) and add a signing configuration to the build file. Wholphin's build only signs in its CI | A release build can be installed over an older release build |
 | 1.7 | Native extensions (version 0.2.4): first build from source, otherwise prebuilt packages (needs a token from Henrik). Building from source needs more than the NDK, see `wholphin-base.md` | MPV player starts, audio formats as in Wholphin |
@@ -90,13 +104,13 @@ already part of `origin/main` and is not rebuilt.
 
 **Accounts and device ID.** Everything that plays runs under the test account. Henrik's account
 only where his data matters (steps 1.3 and 1.12), and then without playback. Android derives the
-device ID from the signing key. chillfin has its own key and thus a different ID than Wholphin.
+device ID from the signing key. ChiliFin has its own key and thus a different ID than Wholphin.
 If it were the same after all, Jellyfin would sign out the other app when the same account signs
 in (that is how I know the server's behavior, **unchecked here**). Therefore the test account
 first on the stick: afterwards the server shows both IDs under "Devices". Only when they differ,
 sign in with Henrik's account. Done this way on 2026-12-06: the IDs differ, Wholphin stayed
 signed in. Two debug builds from the same machine (for example a Wholphin test build next to
-chillfin in the emulator) share the ID.
+ChiliFin in the emulator) share the ID.
 
 **Step 1.12, as it went on 2026-12-06.** Values and details: `development.md` → "Measuring".
 
@@ -111,16 +125,16 @@ chillfin in the emulator) share the ID.
   once via the API from "Wholphin" to "chillfin"; Wholphin's entry stayed unchanged (checksum the
   same before and after). What Henrik removes from "Continue watching" in one of the two apps
   from now on only applies there.
-- In chillfin on the stick the backdrop style is set to "Image only", as in Wholphin.
-- On the stick two accounts are signed in to chillfin: Henrik's and the test account. For
+- In ChiliFin on the stick the backdrop style is set to "Image only", as in Wholphin.
+- On the stick two accounts are signed in to ChiliFin: Henrik's and the test account. For
   playback tests switch to the test account first, then back.
 
-After that Henrik decides whether chillfin replaces Wholphin on the home screen. Only then is an
+After that Henrik decides whether ChiliFin replaces Wholphin on the home screen. Only then is an
 automatic update like the Wholphin updater worth it.
 
 ## Phase 2: Phone app
 
-**Goal:** chillfin on the Samsung S25 Ultra with touch. Scope by Henrik's choice of 2026-12-06:
+**Goal:** ChiliFin on the Samsung S25 Ultra with touch. Scope by Henrik's choice of 2026-12-06:
 watch on the go, download for offline, remote-control the TV.
 
 **Planned structure:** the phone UI is built as its own package in the same Android module and
@@ -140,7 +154,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 - The TV UI does not react to taps. On 2026-12-06 Henrik loaded the TV version onto the phone:
   "Add Server" cannot be tapped. Reproduced in the emulator: tapping does nothing, the OK key
   opens the dialog. The buttons are `Surface` from `tv-material` and only listen to keys. That is
-  Wholphin's state, not a bug in chillfin. The TV version is therefore not usable on the phone;
+  Wholphin's state, not a bug in ChiliFin. The TV version is therefore not usable on the phone;
   only the own phone UI solves that.
 - 35 of 53 ViewModels import classes of the TV or Compose UI. The phone screens partly need their
   own.
@@ -154,7 +168,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.3 | Browsing: home page, libraries, movie and series page, episode page with all episodes of the season, search | Checked in the emulator 2026-12-06 (below), open on the S25 |
 | 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server. Checked in the emulator 2026-12-06 (below), open on the S25 |
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
-| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there |
+| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
 
 ### Step 2.2, as it went on 2026-12-06
@@ -223,7 +237,7 @@ fixes and emulator check by the main agent. All in `ui/handy/`, no Wholphin file
 | Double tap on a poster | page opens once, one "back" returns home |
 | Device language German | all phone texts German ("Weiterschauen", "Folge 1 abspielen", "Bibliothek") |
 | TV emulator, same build | Wholphin's TV UI, English, unchanged |
-| Crashes (`logcat -b crash`) | none from chillfin |
+| Crashes (`logcat -b crash`) | none from ChiliFin |
 
 Review (Claude Fable): no blocker, nine minor items. Fixed: endless spinner when a library fails
 to load (now error with retry), false "Nothing found" in search, episode list of the wrong season
@@ -423,7 +437,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 | Native extensions from a third-party package source | Build depends on a third-party account | build from source (1.7) |
 | The import brings foreign things along (workflows, `.gitignore`, tags) | unwanted Actions runs, silently ignored docs | Steps 1.1 and 1.2 |
 | Emulator has Android 16, the stick Android 11 | The emulator does not show bugs that only occur on the old system | Acceptance always on the stick too |
-| Stick has only 1.7 GB RAM | chillfin can feel slower than measured when a lot else is running | always measure against Wholphin on the same evening |
+| Stick has only 1.7 GB RAM | ChiliFin can feel slower than measured when a lot else is running | always measure against Wholphin on the same evening |
 
 ## Open on Henrik's side
 
