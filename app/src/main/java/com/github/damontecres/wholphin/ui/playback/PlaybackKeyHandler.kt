@@ -9,7 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.ui.seekBack
-import com.github.damontecres.wholphin.ui.seekForward
 import kotlin.time.Duration
 
 /**
@@ -78,12 +77,12 @@ class PlaybackKeyHandler(
                 }
 
                 Key.MediaFastForward, Key.MediaSkipForward -> {
-                    player.seekForward(seekForward)
+                    player.quickSkip(seekForward) // ChiliFin
                     updateSkipIndicator(seekForward.inWholeMilliseconds)
                 }
 
                 Key.MediaRewind, Key.MediaSkipBackward -> {
-                    player.seekBack(seekBack)
+                    player.quickSkip(-seekBack) // ChiliFin
                     updateSkipIndicator(-seekBack.inWholeMilliseconds)
                 }
 
@@ -182,11 +181,7 @@ class PlaybackKeyHandler(
         if (dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY) {
             onDpadSeek.invoke(durationMs)
         } else {
-            if (duration < Duration.ZERO) {
-                player.seekBack(-duration)
-            } else {
-                player.seekForward(duration)
-            }
+            player.quickSkip(duration) // ChiliFin: nearest keyframe in skip direction
             updateSkipIndicator(durationMs)
         }
     }

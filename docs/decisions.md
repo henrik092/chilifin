@@ -2,6 +2,29 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Faster remote skips, skip back on resume only after a longer pause
+
+Henrik found skipping with the remote laggy and resuming jumpy. The jump came from his setting
+"Skip back when resuming playback", which Wholphin applies after every pause, even a short one.
+
+- **New setting "Minimum pause before skipping back"** (Settings → Playback: none, 5 s, 10 s,
+  30 s, 1 min, 5 min). Henrik asked for a choice between "always" and "only after a while";
+  one list covers both. The default "none" keeps Wholphin's behaviour, so nothing changes until
+  it is set. The proto field has number 1001 so Wholphin's future fields cannot collide.
+- **Left/right skip on key down** instead of on key up. Wholphin waited for the release so that
+  a hold could become an accelerated seek; holding still accelerates from the 8th repeat, it
+  now just starts with one normal skip.
+- **Remote skips land on the next keyframe in skip direction** (`SeekParameters.PREVIOUS_SYNC`
+  / `NEXT_SYNC`, only for left/right and the remote's skip keys). An exact seek decodes all
+  frames from the previous keyframe to the target first. The skip is never shorter than set
+  and at most one keyframe interval longer (2 s in the anime checked). Chapters, the seek bar
+  and the resume position stay exact. Rejected: `CLOSEST_SYNC`, which can jump in the wrong
+  direction when keyframes are further apart than twice the skip.
+- Rejected for now: a back buffer in ExoPlayer, which would make skipping back instant. It
+  counts against the same memory budget as the forward buffer (about 140 MB); with a 4K remux
+  a 15 s back buffer alone would fill it and stop forward loading. Only worth it with a limit
+  by bytes.
+
 ## 2026-12-06 – Chapter cards fall back to the trickplay frame
 
 Henrik saw empty chapter cards in the player. Cause: Jellyfin only stores chapter images when
