@@ -4,9 +4,13 @@ package com.github.damontecres.wholphin.ui.handy
 // Series page after draft B: poster and title side by side, button for the next episode,
 // seasons as tabs, all episodes of the season as a list, tapping an episode opens a bottom sheet.
 // Series, seasons and episodes come from Wholphin's SeriesViewModel (page type OVERVIEW).
+// Feature parity with the TV: watched/favorite/"more" for the series, season watched, long press
+// on seasons and episodes opens the item menu, episode sheet with tracks, media info and download;
+// below the episodes trailers, cast, extras and similar series (HandyDetailViewModel).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,20 +35,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,9 +90,11 @@ import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
@@ -238,6 +244,11 @@ fun HandySerienSeite(
     naechsteViewModel: HandyNaechsteFolgeViewModel = hiltViewModel(),
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
     nutzerdaten: HandyNutzerdatenViewModel = hiltViewModel(),
+    detailViewModel: HandyDetailViewModel =
+        hiltViewModel<HandyDetailViewModel, HandyDetailViewModel.Factory>(
+            key = "handy-serie-details-${ziel.id}",
+            creationCallback = { it.create(ziel.id, HandyDetailUmfang.SERIE) },
+        ),
 ) {
     // SeriesViewModel loads the series only in its init block and has no public way to repeat
     // that. If that fails, "Try again" creates a fresh ViewModel under a new key (as in HandyRaster).
@@ -257,6 +268,10 @@ fun HandySerienSeite(
     val naechste by naechsteViewModel.folge.collectAsState()
     val downloads by downloadsViewModel.alle.collectAsState()
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
+    val details by detailViewModel.zustand.collectAsState()
+    val aktionen = handyAktionen()
+    // Season watched state right after a toggle, until the season list is loaded again.
+    val staffelGesehen = remember { mutableStateMapOf<UUID, Boolean>() }
 
     // Episodes of the season on screen again (same season: the old list stays until the new one is
     // there), so progress bars and watched marks are current after playback (leftover of 2.3/2.4).
@@ -285,6 +300,17 @@ fun HandySerienSeite(
                 naechsteViewModel.laden(ziel.id)
                 folgenAuffrischen()
             }
+    }
+
+    // Changes from the item menu or the buttons (watched, favorite, deleted episode ...).
+    BeiAenderung(ziel.id) {
+        naechsteViewModel.laden(ziel.id)
+        folgenAuffrischen()
+        detailViewModel.laden(still = true)
+    }
+    // The series itself was deleted: nothing left to show.
+    LaunchedEffect(ziel.id) {
+        detailViewModel.geloescht.filter { it.item.id == ziel.id }.collect { navigator.zurueck() }
     }
 
     val seasons = state.seasons
@@ -397,12 +423,26 @@ fun HandySerienSeite(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     modifier = Modifier.fillMaxSize().padding(innen),
                 ) {
+                    // The series with fresh user data (watched, favorite) once the details are there.
+                    val aktuell = details.item ?: serie
                     item(key = "kopf") {
                         SerienKopf(serie, seasons.size, naechste, onAbspielen = { navigator.abspielen(it) })
+                    }
+                    item(key = "knoepfe") {
+                        DetailKnoepfe(
+                            aktuell,
+                            onGesehen = { detailViewModel.gesehen(aktuell.id, !aktuell.played) { aktionen.geaendert() } },
+                            onFavorit = { detailViewModel.favorit(aktuell.id, !aktuell.favorite) { aktionen.geaendert() } },
+                            onMehr = { aktionen.oeffnen(aktuell) },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
                     }
                     item(key = "beschreibung") {
                         // In landscape the description sits in the header next to the poster.
                         if (!quer) serie.data.overview?.let { KurzeBeschreibung(it, Modifier.padding(horizontal = 16.dp)) }
+                    }
+                    item(key = "chips") {
+                        GenreStudioChips(serie.data.genreItems.orEmpty(), serie.data.studios.orEmpty(), CollectionType.TVSHOWS)
                     }
                     item(key = "staffeln") {
                         StaffelReiter(
@@ -412,6 +452,7 @@ fun HandySerienSeite(
                                 staffelGewaehlt = true
                                 staffelLaden(index, staffel)
                             },
+                            onLang = { aktionen.oeffnen(it) },
                         )
                     }
                     when {
@@ -454,7 +495,27 @@ fun HandySerienSeite(
                             }
                             if (folgen.isNotEmpty()) {
                                 item(key = "staffel-download-${episoden.seasonId}") {
-                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                                    val staffel = seasons.getOrNull(position.seasonTabIndex)?.takeIf { it.id == episoden.seasonId }
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (staffel != null) {
+                                            val gesehen = staffelGesehen[staffel.id] ?: staffel.played
+                                            TextButton(onClick = {
+                                                detailViewModel.gesehen(staffel.id, !gesehen) {
+                                                    staffelGesehen[staffel.id] = !gesehen
+                                                    aktionen.geaendert()
+                                                }
+                                            }) {
+                                                Text(
+                                                    stringResource(
+                                                        if (gesehen) R.string.handy_details_season_unwatched else R.string.handy_details_season_watched,
+                                                    ),
+                                                )
+                                            }
+                                        }
                                         StaffelDownloadKnopf(serienId = ziel.id, staffelId = episoden.seasonId)
                                     }
                                 }
@@ -471,6 +532,14 @@ fun HandySerienSeite(
                             }
                         }
                     }
+                    // More about the series below the episodes, so the episodes stay near the top.
+                    item(key = "fakten") {
+                        DetailFakten(aktuell, details.personen, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
+                    item(key = "trailer") { TrailerZeile(details.trailer) }
+                    item(key = "personen") { PersonenZeile(details.personen) }
+                    item(key = "extras") { ExtrasZeile(details.extras) }
+                    item(key = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), details.aehnliche) }
                 }
             }
         }
@@ -482,7 +551,15 @@ fun HandySerienSeite(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            FolgenBlatt(folge, onAbspielen = { navigator.abspielen(it) })
+            FolgenBlatt(
+                folge,
+                onAbspielen = {
+                    blatt = null
+                    navigator.abspielen(it)
+                },
+                downloadsViewModel = downloadsViewModel,
+                eintrag = downloads[folge.id],
+            )
         }
     }
 }
@@ -562,6 +639,7 @@ private fun StaffelReiter(
     seasons: List<BaseItem?>,
     gewaehlt: Int,
     onWaehlen: (Int, BaseItem) -> Unit,
+    onLang: (BaseItem) -> Unit,
 ) {
     if (seasons.isEmpty()) return
     val zeile = rememberLazyListState()
@@ -575,28 +653,27 @@ private fun StaffelReiter(
     ) {
         items(count = seasons.size) { index ->
             val staffel = seasons[index]
-            FilterChip(
-                selected = index == gewaehlt,
-                onClick = { staffel?.let { onWaehlen(index, it) } },
-                label = {
-                    Text(
-                        staffel?.name ?: "…",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (index == gewaehlt) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                },
-                shape = RoundedCornerShape(50),
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                        selectedLabelColor = MaterialTheme.colorScheme.background,
-                    ),
-                border = null,
-            )
+            // Looks like the former FilterChip; drawn by hand because a chip has no long click.
+            // Long press on a season opens the item menu (shuffle, watched, download ...).
+            val aktiv = index == gewaehlt
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (aktiv) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .combinedClickable(
+                        onClick = { staffel?.let { onWaehlen(index, it) } },
+                        onLongClick = { staffel?.let(onLang) },
+                    ).padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    staffel?.name ?: "…",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (aktiv) FontWeight.Bold else FontWeight.Normal,
+                    color = if (aktiv) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
@@ -618,7 +695,7 @@ private fun FolgenZeile(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(if (folge != null) Modifier.clickable { onClick(folge) } else Modifier)
+                    .mitMenue(folge, onClick)
                     .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         ) {
             Box(
@@ -684,37 +761,54 @@ private fun FolgenZeile(
     }
 }
 
-/** Bottom sheet: image, title, description and play. */
+/**
+ * Bottom sheet with the episode's details: image, title, play / from the start, download, watched,
+ * favorite and the item menu, choice of audio and subtitles, description, guest stars, chapters
+ * and the media information (as Wholphin's EpisodeDetails).
+ */
 @Composable
 private fun FolgenBlatt(
     folge: BaseItem,
     onAbspielen: (BaseItem) -> Unit,
+    downloadsViewModel: HandyDownloadsViewModel,
+    eintrag: HandyDownload?,
+    viewModel: HandyDetailViewModel =
+        hiltViewModel<HandyDetailViewModel, HandyDetailViewModel.Factory>(
+            key = "handy-folge-${folge.id}",
+            creationCallback = { it.create(folge.id, HandyDetailUmfang.FOLGE) },
+        ),
 ) {
+    val zustand by viewModel.zustand.collectAsState()
+    val aktionen = handyAktionen()
+    BeiAenderung(folge.id) { viewModel.laden(still = true) }
+    // The full episode once loaded (media sources, people, chapters); until then the one from the list.
+    val aktuell = zustand.item ?: folge
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    var infoOffen by rememberSaveable(folge.id) { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp)
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val kopf: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(folgenTitel(folge), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(folgenTitel(aktuell), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 val details =
                     listOfNotNull(
-                        folge.data.parentIndexNumber?.let { s ->
-                            folge.indexNumber?.let { stringResource(R.string.handy_season_episode, s, it) }
+                        aktuell.data.parentIndexNumber?.let { s ->
+                            aktuell.indexNumber?.let { stringResource(R.string.handy_season_episode, s, it) }
                         },
-                        dauerText(laufzeit(folge)),
-                        if (folge.played) stringResource(R.string.handy_watched_lower) else null,
+                        dauerText(laufzeit(aktuell)),
+                        bewertungText(aktuell.data.communityRating, null, aktuell.data.officialRating),
+                        if (aktuell.played) stringResource(R.string.handy_watched_lower) else null,
                     ).joinToString(" · ")
                 if (details.isNotBlank()) {
                     Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                AbspielenKnopf(folge, text = null, onAbspielen = onAbspielen)
+                AbspielenKnopf(aktuell, text = null, onAbspielen = onAbspielen)
             }
         }
         val bild: @Composable (Modifier) -> Unit = { modifier ->
@@ -729,19 +823,69 @@ private fun FolgenBlatt(
                         .background(MaterialTheme.colorScheme.surfaceContainer),
             )
         }
-        if (quer) {
-            // In landscape image and header side by side, otherwise there is hardly any room for the text.
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                bild(Modifier.width(240.dp))
-                Box(Modifier.weight(1f)) { kopf() }
+        Box(Modifier.padding(horizontal = 20.dp)) {
+            if (quer) {
+                // In landscape image and header side by side, otherwise there is hardly any room for the text.
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    bild(Modifier.width(240.dp))
+                    Box(Modifier.weight(1f)) { kopf() }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    bild(Modifier.fillMaxWidth())
+                    kopf()
+                }
             }
-        } else {
-            bild(Modifier.fillMaxWidth())
-            kopf()
         }
-        Text(
-            folge.data.overview?.takeIf { it.isNotBlank() } ?: stringResource(R.string.handy_no_description),
-            style = MaterialTheme.typography.bodyMedium,
+        DetailKnoepfe(
+            aktuell,
+            onGesehen = { viewModel.gesehen(aktuell.id, !aktuell.played) { aktionen.geaendert() } },
+            onFavorit = { viewModel.favorit(aktuell.id, !aktuell.favorite) { aktionen.geaendert() } },
+            onMehr = { aktionen.oeffnen(aktuell) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            VonAnfangKnopf(aktuell)
+            HandyDownloadKnopf(aktuell, eintrag, downloadsViewModel)
+        }
+        SpurWahlKnoepfe(
+            aktuell,
+            zustand.gewaehlt,
+            onVersion = viewModel::versionWaehlen,
+            onSpur = viewModel::spurWaehlen,
+            onZuruecksetzen = viewModel::wahlLoeschen,
+            modifier = Modifier.padding(horizontal = 20.dp),
         )
+        Text(
+            aktuell.data.overview?.takeIf { it.isNotBlank() } ?: stringResource(R.string.handy_no_description),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        // Only the episode's own people (guest stars, director, writer); the series cast is on the page.
+        val eigene = remember(zustand.personen) { zustand.personen.filter { it.type != PersonKind.ACTOR } }
+        DetailFakten(aktuell, eigene, Modifier.padding(horizontal = 20.dp))
+        PersonenZeile(eigene.filter { it.type == PersonKind.GUEST_STAR })
+        KapitelZeile(aktuell, zustand.kapitel)
+        val quellen = aktuell.data.mediaSources.orEmpty()
+        if (quellen.isNotEmpty()) {
+            TextButton(onClick = { infoOffen = !infoOffen }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(R.string.media_information))
+            }
+            if (infoOffen) {
+                val ja = stringResource(R.string.yes)
+                val nein = stringResource(R.string.no)
+                // A few dozen lines at most: a plain column inside the scrolling sheet is enough.
+                quellen.forEach { quelle ->
+                    if (quellen.size > 1) {
+                        Text(
+                            quelle.name ?: "",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    MedienInfoSpalte(medienInfo(quelle, ja, nein))
+                }
+            }
+        }
     }
 }
