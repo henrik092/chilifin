@@ -31,4 +31,5 @@ Herkunftshinweise übernommener Dateien bleiben erhalten.
 
 - GitHub: `henrik092/chillfin` (privat)
 - T3 Box: `~/git/chillfin`, T3-Projekt „chillfin“
-- Haupt-PC: noch nicht geklont, siehe `AGENTS.md` → „Rechner“
+- Haupt-PC: `~/git/chillfin`, wird automatisch eingerichtet, sobald der PC an ist
+- Abgleich: alle 5 Minuten automatisch über GitHub (`repo-sync`), siehe `AGENTS.md` → „Git“
