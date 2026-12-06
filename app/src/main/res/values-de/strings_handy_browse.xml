@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: phone UI, lane "browse" (libraries, collections, playlists, genres, favorites). -->
+<resources>
+    <string name="handy_browse_sort_title">Sortieren nach</string>
+    <string name="handy_browse_ascending">Aufsteigend</string>
+    <string name="handy_browse_descending">Absteigend</string>
+    <string name="handy_browse_apply">Ergebnisse anzeigen</string>
+    <string name="handy_browse_yes">Ja</string>
+    <string name="handy_browse_no">Nein</string>
+    <string name="handy_browse_no_values">Keine Werte</string>
+    <string name="handy_browse_no_match">Keine Einträge passen zu den Filtern</string>
+    <string name="handy_browse_reset_filters">Filter zurücksetzen</string>
+    <string name="handy_browse_grid">Als Raster zeigen</string>
+    <string name="handy_browse_list">Als Liste zeigen</string>
+    <string name="handy_browse_random">Zufälliger Eintrag</string>
+    <string name="handy_browse_play_all">Alle abspielen</string>
+    <string name="handy_browse_view_all">Alle anzeigen</string>
+    <string name="handy_browse_more">Mehr</string>
+    <string name="handy_browse_move_up">Nach oben</string>
+    <string name="handy_browse_move_down">Nach unten</string>
+    <string name="handy_browse_remove_title">Aus der Wiedergabeliste entfernen?</string>
+    <string name="handy_browse_remove_text">„%1$s“ wird aus dieser Wiedergabeliste entfernt.</string>
+    <string name="handy_browse_error_playlist">Die Wiedergabeliste konnte nicht geändert werden</string>
+    <string name="handy_browse_error_favorites">Favoriten konnten nicht geladen werden</string>
+    <string name="handy_browse_error_genres">Genres konnten nicht geladen werden</string>
+    <string name="handy_browse_error_studios">Studios konnten nicht geladen werden</string>
+    <string name="handy_browse_no_favorites">Noch keine Favoriten</string>
+    <plurals name="handy_browse_unwatched">
+        <item quantity="one">%d nicht gesehen</item>
+        <item quantity="other">%d nicht gesehen</item>
+    </plurals>
+</resources>

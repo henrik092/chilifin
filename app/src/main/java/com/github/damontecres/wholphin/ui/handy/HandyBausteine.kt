@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -15,10 +16,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,13 +34,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -238,6 +253,10 @@ fun HandyKachel(
     onClick: (BaseItem) -> Unit,
     modifier: Modifier = Modifier,
     untertitel: String? = null,
+    /** Shows a small heart on favorites (e.g. outside the favorites page). */
+    favoritZeigen: Boolean = false,
+    /** Long press; default opens the item menu. */
+    onLongClick: ((BaseItem) -> Unit)? = null,
 ) {
     val bild =
         when {
@@ -258,7 +277,7 @@ fun HandyKachel(
                     if (item != null) {
                         Modifier.combinedClickable(
                             onClick = { onClick(item) },
-                            onLongClick = { aktionen.oeffnen(item) },
+                            onLongClick = { onLongClick?.invoke(item) ?: aktionen.oeffnen(item) },
                         )
                     } else {
                         Modifier
@@ -279,6 +298,15 @@ fun HandyKachel(
                         spur = Color.Black.copy(alpha = 0.5f),
                     )
                 }
+                KachelMarke(item, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                if (favoritZeigen && item.favorite) {
+                    Icon(
+                        Icons.Default.Favorite,
+                        contentDescription = stringResource(R.string.favorites),
+                        tint = Color(0xFFE57373),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(18.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -296,6 +324,184 @@ fun HandyKachel(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/** What the corner of a tile shows: watched check mark or the number of unwatched episodes. */
+sealed interface KachelMarkeArt {
+    data object Keine : KachelMarkeArt
+
+    data object Gesehen : KachelMarkeArt
+
+    data class Ungesehen(
+        val anzahl: Int,
+    ) : KachelMarkeArt
+}
+
+/** As on the TV: series, seasons and collections show unwatched counts, everything watched a check mark. */
+fun kachelMarke(
+    typ: BaseItemKind,
+    gesehen: Boolean,
+    ungesehen: Int?,
+): KachelMarkeArt {
+    val mitAnzahl = typ == BaseItemKind.SERIES || typ == BaseItemKind.SEASON || typ == BaseItemKind.BOX_SET
+    return when {
+        mitAnzahl && (ungesehen ?: 0) > 0 -> KachelMarkeArt.Ungesehen(ungesehen!!)
+        gesehen -> KachelMarkeArt.Gesehen
+        else -> KachelMarkeArt.Keine
+    }
+}
+
+fun kachelMarke(item: BaseItem): KachelMarkeArt =
+    kachelMarke(item.type, item.played, item.data.userData?.unplayedItemCount)
+
+/** Check mark or count badge in a tile corner. */
+@Composable
+fun KachelMarke(
+    item: BaseItem,
+    modifier: Modifier = Modifier,
+) {
+    when (val marke = kachelMarke(item)) {
+        KachelMarkeArt.Keine -> {}
+
+        KachelMarkeArt.Gesehen -> {
+            Box(
+                modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = stringResource(R.string.handy_watched),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        is KachelMarkeArt.Ungesehen -> {
+            val text = pluralStringResource(R.plurals.handy_browse_unwatched, marke.anzahl, marke.anzahl)
+            Box(
+                modifier
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (marke.anzahl > 99) "99+" else marke.anzahl.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.semantics { contentDescription = text },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Row for list views: small image, title, [untertitel], watched mark. Tap [onClick], long press
+ * opens the item menu. [rechts] adds own buttons at the end (e.g. playlist editing).
+ */
+@Composable
+fun HandyListenZeile(
+    item: BaseItem?,
+    onClick: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
+    untertitel: String? = null,
+    breit: Boolean = false,
+    onLongClick: ((BaseItem) -> Unit)? = null,
+    rechts: @Composable RowScope.() -> Unit = {},
+) {
+    val aktionen = handyAktionen()
+    val bild =
+        when {
+            item == null -> null
+            breit -> breitesBild(item, 320)
+            else -> posterBild(item, 160)
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .then(
+                    if (item != null) {
+                        Modifier.combinedClickable(
+                            onClick = { onClick(item) },
+                            onLongClick = { onLongClick?.invoke(item) ?: aktionen.oeffnen(item) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).padding(vertical = 4.dp),
+    ) {
+        Box(
+            Modifier
+                .width(if (breit) 112.dp else 56.dp)
+                .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            if (item != null) {
+                AsyncImage(
+                    model = bild,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                fortschritt(item)?.let {
+                    HandyFortschritt(
+                        it,
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(4.dp),
+                        spur = Color.Black.copy(alpha = 0.5f),
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                item?.let { it.title ?: it.name } ?: "",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (untertitel != null) {
+                Text(
+                    untertitel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (item != null) KachelMarke(item)
+        rechts()
+    }
+}
+
+/**
+ * Runs [aktion] after the item menu changed something ([HandyAktionen.aenderung]), also when
+ * the change happened while this page was not visible (the last seen count is saved).
+ */
+@Composable
+fun BeiAenderung(aktion: suspend () -> Unit) {
+    val aktionen = handyAktionen()
+    val stand by aktionen.aenderung.collectAsState()
+    var gesehen by rememberSaveable { mutableLongStateOf(stand) }
+    val aktuelleAktion by rememberUpdatedState(aktion)
+    LaunchedEffect(stand) {
+        if (stand != gesehen) {
+            gesehen = stand
+            aktuelleAktion()
         }
     }
 }

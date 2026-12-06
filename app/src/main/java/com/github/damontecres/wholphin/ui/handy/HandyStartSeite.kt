@@ -5,6 +5,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,7 +83,9 @@ import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.successValue
 import kotlinx.coroutines.delay
+import com.github.damontecres.wholphin.ui.nav.Destination
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ImageType
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -97,9 +102,11 @@ fun HandyStartSeite(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(Unit) { viewModel.init() }
+    // Reload after the item menu changed something (watched, favorite, removed ...).
+    BeiAenderung { viewModel.init() }
     val state by viewModel.state.collectAsState()
     val navigator = handyNavigator()
-    val onItem: (BaseItem) -> Unit = { navigator.oeffnen(it) }
+    val onItem: (BaseItem) -> Unit = { navigator.startOeffnen(it) }
     val onAbspielen: (BaseItem) -> Unit = { navigator.abspielen(it) }
     // null = "All", otherwise the ID of the chosen library
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -344,6 +351,7 @@ private fun Reihen(
                             ) {
                                 GrosseKarte(items.first(), reihe.title.getString(), onItem, onAbspielen)
                                 items.drop(1).take(4).forEach { WeiterZeile(it, onItem, onAbspielen) }
+                                if (items.size > 5 || reihe.showViewMore) MehrKnopf(reihe)
                             }
                         }
                     } else if (istWeiterschauen(reihe.rowType)) {
@@ -352,14 +360,18 @@ private fun Reihen(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                ReihenTitel(reihe.title.getString())
+                                ReihenTitel(reihe.title.getString(), mehr = reihe.takeIf { items.size > 5 || it.showViewMore })
                                 items.take(5).forEach { WeiterZeile(it, onItem, onAbspielen) }
                             }
                         }
                     } else {
                         item(key = "reihe-$index") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ReihenTitel(reihe.title.getString(), Modifier.padding(horizontal = 16.dp))
+                                ReihenTitel(
+                                    reihe.title.getString(),
+                                    Modifier.padding(horizontal = 16.dp),
+                                    mehr = reihe.takeIf { it.showViewMore },
+                                )
                                 PosterReihe(items, reihe.viewOptions, onItem)
                             }
                         }
@@ -392,17 +404,35 @@ private fun Reihen(
     }
 }
 
+/** Row title; with [mehr] a "View all" link opens the whole row as a grid. */
 @Composable
-private fun ReihenTitel(
+fun ReihenTitel(
     titel: String,
     modifier: Modifier = Modifier,
+    mehr: HomeRowLoadingState.Success? = null,
 ) {
-    Text(
-        titel,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = modifier,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+        Text(
+            titel,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (mehr?.rowType != null) MehrKnopf(mehr)
+    }
+}
+
+/** "View all" for a home row; only rows with a known config can be opened as a grid. */
+@Composable
+private fun MehrKnopf(reihe: HomeRowLoadingState.Success) {
+    val config = reihe.rowType ?: return
+    val navigator = handyNavigator()
+    val titel = reihe.title.getString()
+    TextButton(onClick = { navigator.hinzufuegen(HandyZeileMehrZiel(titel, config, neueNr())) }) {
+        Text(stringResource(R.string.handy_browse_view_all))
+    }
 }
 
 @Composable
@@ -416,6 +446,7 @@ private fun GrosseKarte(
     val hintergrund =
         remember(item) { urls.getItemImageUrl(item, ImageType.BACKDROP, fillWidth = 1080) }
     val bild = hintergrund ?: breitesBild(item)
+    val aktionen = handyAktionen()
     // Flatter in landscape, otherwise the card fills the whole screen.
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     Box(
@@ -424,7 +455,10 @@ private fun GrosseKarte(
             .aspectRatio(if (quer) 3.6f else 16f / 10f)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable { onItem(item) },
+            .combinedClickable(
+                onClick = { onItem(item) },
+                onLongClick = { aktionen.oeffnen(item, ausWeiterschauen = true) },
+            ),
     ) {
         AsyncImage(
             model = bild,
@@ -500,6 +534,7 @@ private fun WeiterZeile(
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
 ) {
+    val aktionen = handyAktionen()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -507,7 +542,10 @@ private fun WeiterZeile(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { onItem(item) },
+                .combinedClickable(
+                    onClick = { onItem(item) },
+                    onLongClick = { aktionen.oeffnen(item, ausWeiterschauen = true) },
+                ),
     ) {
         AsyncImage(
             model = breitesBild(item),
@@ -559,18 +597,33 @@ private fun WeiterZeile(
     }
 }
 
+/**
+ * Horizontal row of tiles (home page, library "Recommended" tab). Genres and studios appear as
+ * name cards. Long press opens the item menu; [ausWeiterschauen] for continue-watching rows.
+ */
 @Composable
-private fun PosterReihe(
+fun PosterReihe(
     items: List<BaseItem>,
     optionen: HomeRowViewOptions,
     onItem: (BaseItem) -> Unit,
+    ausWeiterschauen: Boolean = false,
 ) {
     val urls = LocalImageUrlService.current
+    val aktionen = handyAktionen()
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(items) { item ->
+        // Index in the key: a row may list the same item twice.
+        itemsIndexed(items, key = { index, item -> "$index-${item.id}" }) { _, item ->
+            if (item.type in namensKartenTypen) {
+                NamensKarte(
+                    item.name ?: "",
+                    item.imageUrlOverride ?: breitesBild(item),
+                    Modifier.width(200.dp),
+                ) { onItem(item) }
+                return@itemsIndexed
+            }
             val folge = item.type == BaseItemKind.EPISODE
             val breit = (if (folge) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE
             val bild =
@@ -597,7 +650,10 @@ private fun PosterReihe(
                             .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .clickable { onItem(item) },
+                            .combinedClickable(
+                                onClick = { onItem(item) },
+                                onLongClick = { aktionen.oeffnen(item, ausWeiterschauen) },
+                            ),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -607,6 +663,49 @@ private fun PosterReihe(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+/** Items shown as name cards instead of posters. */
+private val namensKartenTypen = setOf(BaseItemKind.GENRE, BaseItemKind.MUSIC_GENRE, BaseItemKind.STUDIO)
+
+/**
+ * Opens an item of a home or recommended row: genres and studios open their page scoped to the
+ * library Wholphin attached to them (destinationOverride), channels play at once (as on the TV),
+ * everything else as usual.
+ */
+fun HandyNavigator.startOeffnen(
+    item: BaseItem,
+    sammlungsTyp: CollectionType? = null,
+) {
+    when (item.type) {
+        BaseItemKind.GENRE, BaseItemKind.MUSIC_GENRE, BaseItemKind.STUDIO -> {
+            val ziel = item.destinationOverride as? Destination.FilteredCollection
+            val art = if (item.type == BaseItemKind.STUDIO) HandyFilterArt.STUDIO else HandyFilterArt.GENRE
+            hinzufuegen(
+                HandyGefiltertZiel(
+                    art,
+                    item.id,
+                    item.name ?: "",
+                    ziel?.collectionType?.takeIf { it != CollectionType.UNKNOWN } ?: sammlungsTyp,
+                    neueNr(),
+                    elternId = ziel?.itemId,
+                ),
+            )
+        }
+
+        BaseItemKind.TV_CHANNEL -> {
+            hinzufuegen(HandyZiel.Abspielen(item.id, 0L, neueNr()))
+        }
+
+        BaseItemKind.PROGRAM -> {
+            val kanal = item.data.channelId
+            if (kanal != null) hinzufuegen(HandyZiel.Abspielen(kanal, 0L, neueNr())) else oeffnen(item, sammlungsTyp)
+        }
+
+        else -> {
+            oeffnen(item, sammlungsTyp)
         }
     }
 }
