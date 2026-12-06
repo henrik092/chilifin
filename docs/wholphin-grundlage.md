@@ -120,8 +120,8 @@ Commits in der Mitte. Das hätte beim Einspielen von Wholphin 1.2.0 Anpassungen 
 
 **Geräte-ID.** Sie kommt aus dem Jellyfin-SDK (`androidDevice`, liest `android_id`). Android
 vergibt diese ID ab Version 8 je Signierschlüssel, nicht je App. chillfin hat einen eigenen
-Schlüssel und bekommt deshalb eine andere ID als Wholphin (**am Stick ungeprüft**, die Prüfung
-steht in `plan.md`, Schritt 1.12). Im Jellyfin-Dashboard erscheint chillfin als eigenes Gerät.
+Schlüssel und bekommt deshalb eine andere ID als Wholphin (am Stick geprüft am 2026-12-06:
+verschieden, Wholphin blieb angemeldet). Im Jellyfin-Dashboard erscheint chillfin als eigenes Gerät.
 Zwei Apps mit demselben Schlüssel teilen sich die ID, etwa zwei Debug-Bauten vom selben Rechner.
 
 Der Aufruf per ADB ändert sich auf `app.chillfin/com.github.damontecres.wholphin.MainActivity`.

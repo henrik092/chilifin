@@ -52,11 +52,11 @@ Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 |---|---|
 | 1.1 bis 1.5 | erledigt und geprüft |
 | 1.6 | Schlüssel angelegt, Signieren und Update geprüft. **Offen:** Kopie des Schlüssels auf den Haupt-PC (PC war aus) |
-| 1.7 | aus den Quellen gebaut und im Emulator geprüft: MPV-Player spielt, DTS-Ton läuft direkt statt über Umwandlung am Server. **Offen:** dasselbe am Stick (andere Architektur), zusammen mit 1.12 |
+| 1.7 | erledigt und geprüft, im Emulator und am Stick: Ton in TrueHD und DTS läuft direkt statt über Umwandlung am Server, der MPV-Player spielt |
 | 1.8 bis 1.10 | erledigt und geprüft |
-| 1.11 | Skript geschrieben, im Emulator geprüft. **Offen:** die Abnahme am Stick (Werte für Wholphin wie am 2026-12-05) |
-| 1.12 | offen. Der Stick muss dafür wach sein, also mit Henrik abgestimmt |
-| 1.13 | offen, bei Henrik |
+| 1.11 | erledigt und geprüft: Am Stick liefert das Skript für Wholphin dieselben Werte wie am 2026-12-05 |
+| 1.12 | erledigt und geprüft am 2026-12-06 mit Henriks Freigabe: installiert, vorkompiliert, gemessen. chillfin ist so flüssig wie Wholphin (Median 16,7 ms, 1 bis 2 % langsame Bilder, bei beiden gleich). Wholphin ist danach noch angemeldet und unverändert |
+| 1.13 | offen, bei Henrik. chillfin liegt auf dem Stick im Startbildschirm, angemeldet mit seinem Konto |
 
 | Nr. | Schritt | Abnahme |
 |---|---|---|
@@ -95,19 +95,26 @@ bildet Android aus dem Signierschlüssel. chillfin hat einen eigenen Schlüssel 
 ID als Wholphin. Wäre sie doch gleich, würde Jellyfin bei der Anmeldung desselben Kontos die
 andere App abmelden (so kenne ich das Verhalten des Servers, **hier ungeprüft**). Deshalb am Stick
 zuerst das Testkonto: Danach zeigt der Server unter „Geräte“ beide IDs. Erst wenn sie verschieden
-sind, mit Henriks Konto anmelden. Zwei Debug-Bauten vom selben Rechner (etwa ein Wholphin-Probe-Bau
+sind, mit Henriks Konto anmelden. So gemacht am 2026-12-06: Die IDs sind verschieden, Wholphin
+blieb angemeldet. Zwei Debug-Bauten vom selben Rechner (etwa ein Wholphin-Probe-Bau
 neben chillfin im Emulator) teilen sich die ID.
 
-**Für Schritt 1.12 vorgemerkt.**
+**Schritt 1.12, so gelaufen am 2026-12-06.** Werte und Einzelheiten: `entwicklung.md` → „Messen“.
 
-- Zum Messen muss der Stick wach sein. Das Messskript weckt ihn nie auf. Ob ein Aufwecken per ADB
-  den Fernseher einschaltet (HDMI-CEC), ist **ungeprüft**. Installieren und Vorkompilieren gehen
+- Der Stick war wach, Henrik hatte ihn freigegeben. Ob ein Aufwecken per ADB den Fernseher
+  einschaltet (HDMI-CEC), ist deshalb weiter **ungeprüft**. Installieren und Vorkompilieren gehen
   im Standby, Anmelden und Messen nicht.
-- Henriks angepasste Startseite liegt am Server unter dem Client-Namen „Wholphin“. chillfin
-  meldet sich als „chillfin“ und beginnt deshalb mit der Standard-Startseite. Für einen fairen
-  Vergleich müssen beide dieselbe Startseite zeigen: die Einstellungen einmal per API von
-  „Wholphin“ nach „chillfin“ kopieren (Wholphins Eintrag bleibt dabei unverändert) oder in
-  chillfin von Hand gleich einstellen. Auch der Hintergrundstil („Nur Bild“) muss gleich sein.
+- **Korrektur** zur früheren Fassung dieses Abschnitts: Dort stand, Henriks angepasste Startseite
+  liege am Server unter dem Client-Namen „Wholphin“. Das stimmt nicht. Am Server liegt dort nur
+  die Liste der Serien, die Henrik aus „Weiterschauen“ entfernt hat. Die Startseite selbst zeigt
+  in beiden Apps dieselben drei Reihen: Weiterschauen, zuletzt hinzugefügte Filme, zuletzt
+  hinzugefügte Serien (am Stick Reihe für Reihe verglichen). Das ist die Standard-Startseite.
+  Die Liste ist einmal per API von „Wholphin“ nach „chillfin“ kopiert, Wholphins Eintrag blieb
+  unverändert (Prüfsumme vorher und nachher gleich). Was Henrik künftig in einer der beiden Apps
+  aus „Weiterschauen“ entfernt, gilt nur dort.
+- In chillfin auf dem Stick ist der Hintergrundstil auf „Nur Bild“ gestellt, wie in Wholphin.
+- Auf dem Stick sind in chillfin zwei Konten angemeldet: Henriks und das Testkonto. Für
+  Wiedergabetests erst auf das Testkonto wechseln, danach zurück.
 
 Danach entscheidet Henrik, ob chillfin Wholphin auf dem Startbildschirm ersetzt. Erst dann lohnt
 ein automatisches Update wie beim Wholphin-Updater.
@@ -205,8 +212,7 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 
 | Was | Wann nötig |
 |---|---|
-| Dem Messen am Stick zustimmen (der Stick muss wach sein) | Schritt 1.12 |
-| Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen | für Arbeit am PC |
+| Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen. Dann kann auch die Kopie des Signierschlüssels dorthin (Schritt 1.6) | für Arbeit am PC |
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
 | App aufs Handy holen: über eine Download-Seite im Tailnet, wie bei „T3 Code Dev“. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
 | Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |

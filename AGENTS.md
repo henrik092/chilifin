@@ -52,6 +52,9 @@ Messen und für die Wiedergabe gebraucht wird.
 
 - Auf dem Fire TV ist Wholphin die Haupt-App und wird automatisch aktualisiert. Nicht
   deinstallieren und nicht anfassen. chillfin bekommt eine eigene Paket-ID und läuft daneben.
+- chillfin ist seit 2026-12-06 auf dem Stick installiert. Angemeldet sind Henriks Konto und das
+  Testkonto, aktiv bleibt Henriks. Für Wiedergabetests in der App auf das Testkonto wechseln und
+  danach zurück.
 - Vor Eingaben per ADB prüfen, ob gerade ein anderer Thread am Fire TV arbeitet.
 - Test-Builds auf dem Stick nur installieren, wenn Henrik nicht gerade schaut
   (`dumpsys power` → `mWakefulness` nicht `Awake`, wie im Wholphin-Updater) oder er es freigegeben hat.

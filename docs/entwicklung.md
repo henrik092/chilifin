@@ -64,7 +64,8 @@ been accepted“ ab.
   verglichen: Ohne die Bausteine wandelt der Server den Ton um (`AudioCodecNotSupported`), mit
   ihnen spielt chillfin direkt ab (`DirectPlay`, im Protokoll „Loaded FfmpegAudioRenderer“). Der
   MPV-Player (Einstellungen → Advanced Settings → Playback Backend) spielt eine Folge ab, `libmpv`
-  wird geladen. Der AV1-Decoder ist eingebaut, aber nicht ausprobiert.
+  wird geladen. Der AV1-Decoder ist eingebaut, aber nicht ausprobiert (auch am Stick nicht, siehe
+  unten).
 - **Aufruf von außen:** `app.chillfin.PLAYBACK` mit `itemId` startet die Wiedergabe (so liefen die
   Tests oben).
 - **Rechte:** Das APK verlangt `REQUEST_INSTALL_PACKAGES` nicht mehr (mit `aapt2` nachgesehen).
@@ -87,8 +88,26 @@ been accepted“ ab.
   Fehler: Das Messskript hätte in einen pausierten Player hineingedrückt. Behoben und geprüft. Die
   übrigen Befunde waren Kleinigkeiten und sind eingearbeitet.
 
-**Ungeprüft:** alles auf dem Stick (Installation, Messung, Wiedergabe mit den Zusatzbausteinen,
-Geräte-ID), alles auf dem Haupt-PC.
+Am Fire TV Stick, mit Henriks Freigabe, Release-Fassung `1.1.2-0-gf1a6fa57` (1975):
+
+- **Installation neben Wholphin:** installiert und mit `speed` vorkompiliert. Wholphin blieb
+  unverändert (gleiche Fassung, gleiches Installationsdatum) und angemeldet. Im Startbildschirm
+  (Projectivy Launcher) steht chillfin als eigene Kachel neben Wholphin.
+- **Geräte-ID:** Der Server führt chillfin (ID endet auf `dac945`) und Wholphin (`79a9fd`) als
+  zwei Geräte. Erst das Testkonto angemeldet, dann Henriks Konto, beide per Quick Connect.
+- **Messung:** chillfin und Wholphin gleich flüssig, Werte unter „Messen“.
+- **Wiedergabe, nur unter dem Testkonto:** „Get Rich or Die Tryin'“ (HEVC, Ton TrueHD) spielt
+  direkt ab; der Ton kommt als PCM mit 6 Kanälen heraus, also vom Zusatz-Decoder (Android selbst
+  kann kein TrueHD). „Apollo 11“ (DTS-HD) spielt direkt ab; der Stick reicht den DTS-Ton dabei
+  an den Fernseher durch. Mit dem MPV-Player spielt „Apollo 11“ ebenfalls, im Protokoll
+  „Switching player backend to MPV“, Ton als PCM mit 6 Kanälen. „Lone Survivor“ (AV1) spielt
+  über den eingebauten Decoder des Sticks. Danach wieder ExoPlayer eingestellt und auf Henriks
+  Konto gewechselt.
+- **Wholphins Einstellungen am Server:** vorher und nachher gleich (Prüfsummen).
+
+**Ungeprüft:** der AV1-Decoder aus den Zusatzbausteinen (in den Einstellungen abgeschaltet, der
+Stick nimmt seinen eigenen), ob Aufwecken per ADB den Fernseher einschaltet, alles auf dem
+Haupt-PC.
 
 ## Bauen
 
@@ -193,8 +212,12 @@ Test-Builds nur im Standby des Sticks oder mit Henriks Freigabe.
   `adb shell cmd package compile -m speed -f app.chillfin`
 - Starten per ADB: `am start -n app.chillfin/com.github.damontecres.wholphin.MainActivity`. Die
   Paket-ID ist neu, der Klassenname bleibt der von Wholphin.
+- **Stand am Stick (2026-12-06):** chillfin `1.1.2-0-gf1a6fa57` (1975) ist installiert.
+  Angemeldet sind Henriks Konto und das Testkonto, aktiv ist Henriks. Alles, was abspielt, läuft
+  unter dem Testkonto: vorher in chillfin wechseln (Seitenleiste ganz oben → Konto wählen), am
+  Server nachsehen, welches Konto aktiv ist, danach zurückwechseln.
 - Für den Vergleich in chillfin denselben Hintergrundstil einstellen wie in Wholphin
-  („Nur Bild“). Mit „Bild mit dynamischen Farben“ ruckelt schon Wholphin (99 % langsame Bilder,
+  („Nur Bild“, auf dem Stick so eingestellt). Mit „Bild mit dynamischen Farben“ ruckelt schon Wholphin (99 % langsame Bilder,
   gemessen 2026-11-29).
 
 ### Messen
@@ -207,6 +230,20 @@ Verfahren aus dem Moonfin-Test (Homelab-Repo `prox-controll`, `services/jellyfin
 |---|---|
 | Bildabstand Median / 90 % | 16,7 ms / 16,7 ms (60 Bilder pro Sekunde) |
 | Bilder über 25 ms | 2 % |
+
+Vergleich am 2026-12-06 zwischen 11:25 und 11:30 Uhr, mit `tools/firetv-messen.sh`: Henriks
+Konto, Startseite, Reihe „Weiterschauen“, Hintergrundstil „Nur Bild“, beide Apps mit `speed`
+vorkompiliert. Zweite Runde in umgekehrter Reihenfolge. Je Lauf rund 1250 Bildabstände.
+
+| Lauf | Wholphin 1.1.2 | chillfin `1.1.2-0-gf1a6fa57` |
+|---|---|---|
+| Runde 1: Median / 90 % | 16,7 ms / 16,7 ms | 16,7 ms / 16,7 ms |
+| Runde 1: über 25 ms / über 50 ms | 2 % / 11 Bilder | 2 % / 11 Bilder |
+| Runde 2: Median / 90 % | 16,7 ms / 16,7 ms | 16,7 ms / 16,7 ms |
+| Runde 2: über 25 ms / über 50 ms | 1 % / 0 Bilder | 1 % / 2 Bilder |
+
+Ergebnis: kein Unterschied. Die Schwankung zwischen den Runden ist größer als die zwischen den
+Apps.
 
 ```bash
 tools/firetv-messen.sh com.github.damontecres.wholphin     # Wholphin auf dem Stick
@@ -225,10 +262,8 @@ gleich oft „Links“. Vor jedem einzelnen Tastendruck prüft es neu und hört 
 - sich einer dieser Zustände nicht sicher lesen lässt.
 
 **Stand:** Im Emulator geprüft (dort sind die Werte selbst nichts wert, der Emulator zeichnet per
-Software). Die Ausgaben des Sticks, auf die sich das Skript stützt, sind dort nachgelesen
-(Android 11 schreibt manches anders als der Emulator). **Offen:** eine echte Messung am Stick und
-der Vergleich mit den Werten vom 2026-12-05. Das geht nur bei wachem Stick, also mit Henrik
-abgestimmt.
+Software) und am 2026-12-06 am Stick: Für Wholphin kommen dieselben Werte heraus wie am
+2026-12-05. Messen geht nur bei wachem Stick, also mit Henrik abgestimmt.
 
 ## Jellyfin im Test
 
@@ -259,8 +294,8 @@ Sonst muss man sie deinstallieren und neu anmelden.
   RSA 4096, gültig bis 2056). Fingerabdruck des Zertifikats (SHA-256), zum Vergleichen mit
   `apksigner verify --print-certs <apk>`:
   `50:03:4D:AA:3F:BB:E2:0A:55:2E:16:1D:AB:44:84:1E:1C:5D:6C:8D:56:D1:6E:EA:B4:BA:9E:D4:AD:D2:67:E2`
-- **Offen:** die Kopie auf den Haupt-PC (der PC war aus). Bis dahin gibt es den Schlüssel nur
-  einmal. Keystores stehen in der `.gitignore`.
+- **Offen:** die Kopie auf den Haupt-PC (der PC war am 2026-12-06 durchgehend aus). Bis dahin
+  gibt es den Schlüssel nur einmal. Keystores stehen in der `.gitignore`.
 - Das Passwort des Schlüssels liegt in `keystore.properties` daneben (auch Rechte 600) und wird
   von der Build-Datei gelesen. Es steht nie im Repo, in der Doku oder im Chat. Fehlt die Datei,
   bleibt die Release-Fassung nach der Build-Datei unsigniert und lässt sich dann nicht

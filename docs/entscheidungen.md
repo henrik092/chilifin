@@ -18,8 +18,10 @@ Code: `wholphin-grundlage.md` → „Was für chillfin geändert wird“.
   doppelt (Wholphin schreibt sie schon). Ein Schalter im Bau ändert zwei Zeilen in Wholphins
   Dateien, eine Einstellung viele.
 - **Eigener Client-Name am Server („chillfin“).** Damit teilt chillfin keine serverseitigen
-  Einstellungen mit Wholphin und kann dort nichts verstellen. Folge: chillfin übernimmt Henriks
-  angepasste Startseite nicht von selbst (`plan.md`, „Für Schritt 1.12 vorgemerkt“).
+  Einstellungen mit Wholphin und kann dort nichts verstellen. Folge: Was am Server unter
+  „Wholphin“ liegt, übernimmt chillfin nicht von selbst. Bei Henrik ist das nur die Liste der aus
+  „Weiterschauen“ entfernten Serien; sie ist am 2026-12-06 einmal kopiert (`plan.md`,
+  „Schritt 1.12, so gelaufen“).
 - **Symbol und Banner sind vorläufig:** dunkler Grund, türkiser offener Ring mit Wiedergabe-Dreieck,
   Schriftzug „chillfin“. Nur ein Platzhalter, damit die App neben Wholphin zu erkennen ist. Das
   richtige Aussehen entscheidet Henrik später anhand von Beispielen.

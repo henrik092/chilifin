@@ -5,9 +5,10 @@ wie Wholphin, dazu eine Handy-Ansicht mit Touch und später eine PC-Anwendung. I
 und Gesehen-Stand bleiben auf dem eigenen Jellyfin-Server; die App ist nur Oberfläche und Player.
 
 **Stand 2026-12-06:** Wholphin 1.1.2 ist mit seiner Historie übernommen und läuft unter dem Namen
-chillfin (Paket `app.chillfin`) im Emulator: anmelden, stöbern, abspielen. Auf dem Fire TV ist
-chillfin noch nicht installiert. Als Nächstes: Installation und Messung am Stick, dann Henriks
-Urteil (`docs/plan.md`, Schritte 1.12 und 1.13). Gebaut wird bisher nur auf der T3 Box.
+chillfin (Paket `app.chillfin`) im Emulator und auf dem Fire TV Stick neben Wholphin: anmelden,
+stöbern, abspielen. Am Stick gemessen ist chillfin so flüssig wie Wholphin (60 Bilder pro
+Sekunde). Als Nächstes: Henriks Urteil am Fernseher (`docs/plan.md`, Schritt 1.13), danach
+Phase 2. Gebaut wird bisher nur auf der T3 Box.
 
 ## Doku
 
