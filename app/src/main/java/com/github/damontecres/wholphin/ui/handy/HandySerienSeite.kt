@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +80,7 @@ import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.seriesProductionYears
 import com.github.damontecres.wholphin.util.BlockingList
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.successValue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -234,8 +236,11 @@ private fun naechsteText(
     }
 }
 
-/** Number of list rows before the first episode (header, description, seasons, "download season"). */
-private const val ZEILEN_VOR_FOLGEN = 4
+/**
+ * Number of list rows before the first episode when the season has episodes: "kopf", "knoepfe",
+ * "beschreibung", "chips", "staffeln" and "staffel-download". Keep in sync with the LazyColumn below.
+ */
+private const val ZEILEN_VOR_FOLGEN = 6
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -270,8 +275,11 @@ fun HandySerienSeite(
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
     val details by detailViewModel.zustand.collectAsState()
     val aktionen = handyAktionen()
-    // Season watched state right after a toggle, until the season list is loaded again.
+    // Season watched state right after a toggle, until the reloaded season list agrees (then removed).
     val staffelGesehen = remember { mutableStateMapOf<UUID, Boolean>() }
+    // Confirmation before marking the whole series or a season (as the TV's SeriesDetails).
+    var serieFragen by remember { mutableStateOf(false) }
+    var staffelFragen by remember { mutableStateOf<BaseItem?>(null) }
 
     // Episodes of the season on screen again (same season: the old list stays until the new one is
     // there), so progress bars and watched marks are current after playback (leftover of 2.3/2.4).
@@ -299,6 +307,7 @@ fun HandySerienSeite(
             }.collect {
                 naechsteViewModel.laden(ziel.id)
                 folgenAuffrischen()
+                viewModel.refresh()
             }
     }
 
@@ -306,11 +315,18 @@ fun HandySerienSeite(
     BeiAenderung(ziel.id) {
         naechsteViewModel.laden(ziel.id)
         folgenAuffrischen()
+        // Seasons again too (watched marks of the season buttons), in place.
+        viewModel.refresh()
         detailViewModel.laden(still = true)
     }
-    // The series itself was deleted: nothing left to show.
+    // The series itself was deleted: nothing left to show. The open episode was deleted: close its sheet.
     LaunchedEffect(ziel.id) {
-        detailViewModel.geloescht.filter { it.item.id == ziel.id }.collect { navigator.zurueck() }
+        detailViewModel.geloescht.collect { geloescht ->
+            when (geloescht.item.id) {
+                ziel.id -> navigator.zurueck()
+                blatt?.id -> blatt = null
+            }
+        }
     }
 
     val seasons = state.seasons
@@ -431,7 +447,7 @@ fun HandySerienSeite(
                     item(key = "knoepfe") {
                         DetailKnoepfe(
                             aktuell,
-                            onGesehen = { detailViewModel.gesehen(aktuell.id, !aktuell.played) { aktionen.geaendert() } },
+                            onGesehen = { serieFragen = true },
                             onFavorit = { detailViewModel.favorit(aktuell.id, !aktuell.favorite) { aktionen.geaendert() } },
                             onMehr = { aktionen.oeffnen(aktuell) },
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -503,12 +519,11 @@ fun HandySerienSeite(
                                     ) {
                                         if (staffel != null) {
                                             val gesehen = staffelGesehen[staffel.id] ?: staffel.played
-                                            TextButton(onClick = {
-                                                detailViewModel.gesehen(staffel.id, !gesehen) {
-                                                    staffelGesehen[staffel.id] = !gesehen
-                                                    aktionen.geaendert()
-                                                }
-                                            }) {
+                                            // The season list was loaded again and agrees: the override is no longer needed.
+                                            LaunchedEffect(staffel.id, staffel.played, staffelGesehen[staffel.id]) {
+                                                if (staffelGesehen[staffel.id] == staffel.played) staffelGesehen.remove(staffel.id)
+                                            }
+                                            TextButton(onClick = { staffelFragen = staffel }) {
                                                 Text(
                                                     stringResource(
                                                         if (gesehen) R.string.handy_details_season_unwatched else R.string.handy_details_season_watched,
@@ -543,6 +558,34 @@ fun HandySerienSeite(
                 }
             }
         }
+    }
+
+    // The series with fresh user data, as the "watched" button shows it.
+    (details.item ?: state.series.successValue)?.takeIf { serieFragen }?.let { serie ->
+        WirklichDialog(
+            titel = serie.name ?: "",
+            text = stringResource(if (serie.played) R.string.mark_entire_series_as_unplayed else R.string.mark_entire_series_as_played),
+            onJa = {
+                serieFragen = false
+                detailViewModel.gesehen(serie.id, !serie.played) { aktionen.geaendert() }
+            },
+            onNein = { serieFragen = false },
+        )
+    }
+    staffelFragen?.let { staffel ->
+        val gesehen = staffelGesehen[staffel.id] ?: staffel.played
+        WirklichDialog(
+            titel = staffel.name ?: "",
+            text = stringResource(if (gesehen) R.string.handy_details_season_confirm_unwatched else R.string.handy_details_season_confirm_watched),
+            onJa = {
+                staffelFragen = null
+                detailViewModel.gesehen(staffel.id, !gesehen) {
+                    staffelGesehen[staffel.id] = !gesehen
+                    aktionen.geaendert()
+                }
+            },
+            onNein = { staffelFragen = null },
+        )
     }
 
     blatt?.let { folge ->
@@ -781,6 +824,8 @@ private fun FolgenBlatt(
     val zustand by viewModel.zustand.collectAsState()
     val aktionen = handyAktionen()
     BeiAenderung(folge.id) { viewModel.laden(still = true) }
+    // The ViewModel outlives the sheet: opened again, it fetches the episode quietly (watched, position).
+    LaunchedEffect(folge.id) { if (viewModel.zustand.value.item != null) viewModel.laden(still = true) }
     // The full episode once loaded (media sources, people, chapters); until then the one from the list.
     val aktuell = zustand.item ?: folge
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
@@ -888,4 +933,21 @@ private fun FolgenBlatt(
             }
         }
     }
+}
+
+/** Yes/no question before a change that affects many items (whole series or season watched). */
+@Composable
+private fun WirklichDialog(
+    titel: String,
+    text: String,
+    onJa: () -> Unit,
+    onNein: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onNein,
+        title = { Text(titel) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onJa) { Text(stringResource(R.string.confirm)) } },
+        dismissButton = { TextButton(onClick = onNein) { Text(stringResource(R.string.cancel)) } },
+    )
 }

@@ -100,4 +100,6 @@
     <string name="handy_discover_group_people">People</string>
     <string name="handy_discover_group_playlists">Playlists</string>
     <string name="handy_discover_search_group">Not in your library – request</string>
+    <string name="handy_discover_server_default">Server default</string>
+    <string name="handy_discover_requests_no_user">Your Seerr user is unknown, so your own requests cannot be shown. Sign in to Seerr again.</string>
 </resources>

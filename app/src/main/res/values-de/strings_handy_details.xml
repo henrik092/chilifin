@@ -35,4 +35,6 @@
     <string name="handy_details_age">%1$d Jahre</string>
     <string name="handy_details_nothing_found">Nichts in der Bibliothek</string>
     <string name="handy_details_guest_stars">Gaststars</string>
+    <string name="handy_details_season_confirm_watched">Gesamte Staffel als gesehen markieren?</string>
+    <string name="handy_details_season_confirm_unwatched">Gesamte Staffel als ungesehen markieren?</string>
 </resources>

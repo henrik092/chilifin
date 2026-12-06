@@ -26,9 +26,11 @@ of the agents and the integrator, reversible:
   filter, grid/list and letter jump. It stores its choice in its own SharedPreferences
   (`handy_browse_ansicht`) per user, library and tab; the TV's saved sort/filter is still neither
   read nor written. A library opens on the "Library" tab (the TV opens on "Recommended").
-- **"Play all" and "Shuffle" in a library or collection ignore the active sort and filter.** The
-  queue page (`AbspielenListe`) only takes the parent; passing filter and sort would need a
-  contract change. Playlists have no sort/filter, so "play from here" matches the player's order.
+- **Correction (review fixes):** "Play all" and "Shuffle" in a library or collection now follow
+  the active filter, "Play all" also the sort, as on the TV (`AbspielenListe` carries `filter` and
+  `sortierung`). Earlier they ignored both because the contract lacked the fields. They are hidden
+  for plain folders, which Wholphin's queue cannot play. Playlists have no sort/filter, so "play
+  from here" matches the player's order.
 - **Queue player on `Destination.PlaybackList`**, with a new field `maxBitrate` (marked
   `chillfin:`; the TV never sets it, so it behaves as before), so the per-network limit applies
   from the first segment instead of reloading.
@@ -48,6 +50,15 @@ of the agents and the integrator, reversible:
   the library opens the Seerr page with "Open in library" instead of jumping there. The Seerr
   search section hides titles that are fully available, and the TV setting "include Discover in
   search" is not read. The Discover tab appears only while Seerr is connected.
+  The request sheet starts with "Server default" for quality profile and root folder and sends
+  no server, profile or folder unless the user picks one: Henrik's Seerr chooses an anime profile
+  and folder itself when no override comes (Wholphin preselects the Sonarr/Radarr defaults, which
+  overrides that). Changing the Seerr server adds the new one first and removes the old login only
+  after that worked (Wholphin removes first, so a failed change left no server).
+- **Confirmations as on the TV:** marking a whole series or season watched asks first; the item
+  menu does not offer "Go to series/season" on that series' own page (TV: `showGoTo`). "Remove
+  from continue watching" and "Remove from next up" follow the home row they come from, as the
+  TV's HomePage decides it.
 
 ## 2026-12-06 – PC player: order of closing, GLFW once per process
 

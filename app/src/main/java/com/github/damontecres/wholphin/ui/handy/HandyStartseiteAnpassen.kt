@@ -51,12 +51,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
+import com.github.damontecres.wholphin.data.model.SUPPORTED_HOME_PAGE_SETTINGS_VERSION
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.services.HomePageSettingsSource
 import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
+import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.detail.possibleFavoriteTypes
 import com.github.damontecres.wholphin.ui.formatTypeName
@@ -69,9 +73,11 @@ import com.github.damontecres.wholphin.ui.main.settings.MetaRowType
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.main.settings.getSupportedRowTypes
 import com.github.damontecres.wholphin.util.ExceptionHandler
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import javax.inject.Inject
 
 /** What the row menu offers for continue-watching rows. */
 enum class WeiterArt { EINZELN, KOMBINIERT, KEINE }
@@ -143,16 +149,41 @@ private enum class Bestaetigen(
     SPEICHERN_SERVER(R.string.overwrite_server_settings),
 }
 
+/**
+ * The home settings currently in effect. Wholphin's HomeSettingsViewModel compares with the settings
+ * it loaded at the start only and reports no failed save (it shows a toast); the phone page checks
+ * here whether a save went through (HomeSettingsService.updateCurrent runs only on success).
+ */
+@HiltViewModel
+class HandyStartseiteStandViewModel
+    @Inject
+    constructor(
+        private val homeSettingsService: HomeSettingsService,
+    ) : ViewModel() {
+        fun aktuell(): HomePageSettings = homeSettingsService.currentSettings.value.asHomePageSettings()
+    }
+
+/**
+ * Unsaved changes: once this page saved ([gespeichert]), compared with that; before, Wholphin's
+ * comparison with the settings at the start ([geaendertSeitStart]).
+ */
+fun startseiteUngespeichert(
+    geaendertSeitStart: Boolean,
+    jetzt: HomePageSettings,
+    gespeichert: HomePageSettings?,
+): Boolean = if (gespeichert != null) jetzt != gespeichert else geaendertSeitStart
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HandyStartseiteAnpassenSeite(
     viewModel: HomeSettingsViewModel = hiltViewModel(),
     appViewModel: HandyAppEinstellungenViewModel = hiltViewModel(),
+    stand: HandyStartseiteStandViewModel = hiltViewModel(),
 ) {
     val navigator = handyNavigator()
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsState()
-    val geaendert by viewModel.settingsChanged.collectAsState()
+    val geaendertSeitStart by viewModel.settingsChanged.collectAsState()
     val pluginAktiv by viewModel.serverPluginActive.collectAsState()
     val prefs by appViewModel.prefs.collectAsState()
     var hinzufuegen by remember { mutableStateOf<Hinzufuegen?>(null) }
@@ -161,15 +192,28 @@ private fun HandyStartseiteAnpassenSeite(
     var verlassenFragen by rememberSaveable { mutableStateOf(false) }
     var vorlagenOffen by rememberSaveable { mutableStateOf(false) }
     var bestaetigen by rememberSaveable { mutableStateOf<Bestaetigen?>(null) }
+    // What this page saved last successfully; afterwards Back no longer asks.
+    var gespeichert by remember { mutableStateOf<HomePageSettings?>(null) }
+    val jetzt = HomePageSettings(state.rows.map { it.config }, SUPPORTED_HOME_PAGE_SETTINGS_VERSION)
+    val geaendert = startseiteUngespeichert(geaendertSeitStart, jetzt, gespeichert)
 
     fun zurueck() {
         if (geaendert) verlassenFragen = true else navigator.zurueck()
     }
 
-    fun speichernUndZurueck(job: () -> Job) {
+    /** Saves with [job]; only if that went through, remembers it and (with [danachZurueck]) leaves. */
+    fun speichern(
+        danachZurueck: Boolean,
+        job: () -> Job,
+    ) {
+        val soll = jetzt
         scope.launch(ExceptionHandler(autoToast = true)) {
             job().join()
-            navigator.zurueck()
+            // A failed save already showed Wholphin's toast; then the page stays open.
+            if (stand.aktuell() == soll) {
+                gespeichert = soll
+                if (danachZurueck) navigator.zurueck()
+            }
         }
     }
     BackHandler(geaendert) { verlassenFragen = true }
@@ -321,7 +365,7 @@ private fun HandyStartseiteAnpassenSeite(
                         Bestaetigen.LADEN_WEB -> viewModel.loadFromRemoteWeb()
                         Bestaetigen.LADEN_PLUGIN -> viewModel.loadFromRemotePlugin()
                         Bestaetigen.ZURUECKSETZEN -> viewModel.resetToDefault()
-                        Bestaetigen.SPEICHERN_SERVER -> viewModel.saveToRemote()
+                        Bestaetigen.SPEICHERN_SERVER -> speichern(false) { viewModel.saveToRemote() }
                     }
                 }) { Text(stringResource(R.string.confirm)) }
             },
@@ -342,11 +386,11 @@ private fun HandyStartseiteAnpassenSeite(
                 Column {
                     TextButton(onClick = {
                         schliessen()
-                        if (verlassen) speichernUndZurueck { viewModel.saveToLocal() } else viewModel.saveToLocal()
+                        speichern(danachZurueck = verlassen) { viewModel.saveToLocal() }
                     }) { Text(stringResource(R.string.save_to_local)) }
                     TextButton(onClick = {
                         schliessen()
-                        if (verlassen) speichernUndZurueck { viewModel.saveToRemote() } else viewModel.saveToRemote()
+                        speichern(danachZurueck = verlassen) { viewModel.saveToRemote() }
                     }) { Text(stringResource(R.string.save_to_server)) }
                     if (verlassen) {
                         TextButton(onClick = {

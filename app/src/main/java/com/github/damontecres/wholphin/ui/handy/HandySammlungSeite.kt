@@ -50,6 +50,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.data.BoxSetSortOptions
+import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.util.successValue
 import kotlinx.serialization.Serializable
@@ -82,7 +83,8 @@ data class HandySammlungZiel(
                 breit = false,
                 sammlungsTyp = null,
                 modifier = Modifier.padding(innen),
-                kopf = { sammlung -> if (sammlung != null) SammlungKopf(sammlung) },
+                // Play all / shuffle follow the active filter and sort, as on the TV.
+                kopf = { sammlung -> if (sammlung != null) SammlungKopf(sammlung, state.filter, state.sortAndDirection) },
             )
         }
     }
@@ -103,7 +105,11 @@ fun sammlungQuelle(id: UUID) =
     )
 
 @Composable
-private fun SammlungKopf(sammlung: BaseItem) {
+private fun SammlungKopf(
+    sammlung: BaseItem,
+    filter: GetItemsFilter,
+    sortierung: SortAndDirection,
+) {
     val navigator = handyNavigator()
     val urls = LocalImageUrlService.current
     val bild = remember(sammlung) { urls.getItemImageUrl(sammlung, ImageType.BACKDROP, fillWidth = 1080) } ?: breitesBild(sammlung)
@@ -127,11 +133,11 @@ private fun SammlungKopf(sammlung: BaseItem) {
             Text(zeile, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { navigator.listeAbspielen(sammlung.id) }) {
+            Button(onClick = { navigator.listeAbspielen(sammlung.id, filter = filter, sortierung = sortierung) }) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Text(stringResource(R.string.handy_browse_play_all), Modifier.padding(start = 6.dp))
             }
-            FilledTonalButton(onClick = { navigator.listeAbspielen(sammlung.id, zufall = true) }) {
+            FilledTonalButton(onClick = { navigator.listeAbspielen(sammlung.id, zufall = true, filter = filter) }) {
                 Icon(painterResource(R.drawable.handy_browse_shuffle), contentDescription = null)
                 Text(stringResource(R.string.shuffle), Modifier.padding(start = 6.dp))
             }

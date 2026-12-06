@@ -35,4 +35,6 @@
     <string name="handy_details_age">%1$d years</string>
     <string name="handy_details_nothing_found">Nothing in the library</string>
     <string name="handy_details_guest_stars">Guest stars</string>
+    <string name="handy_details_season_confirm_watched">Mark entire season as played?</string>
+    <string name="handy_details_season_confirm_unwatched">Mark entire season as unplayed?</string>
 </resources>

@@ -237,10 +237,29 @@ fun staffelUmschalten(
         else -> auswahl + nummer
     }
 
-/** Quality profile preselected in the request sheet: the server's default, otherwise the first. */
-fun standardProfil(profile: List<SeerrProfile>): SeerrProfile? = profile.firstOrNull { it.default } ?: profile.firstOrNull()
+/**
+ * What a request sends besides media and seasons. All null = Seerr decides (its default server,
+ * profile and folder, including its own rules, e.g. an anime profile and folder for anime). The
+ * request sheet starts with "Server default" for profile and folder, so overrides go out only when
+ * the user picks one explicitly (decision 2026-12-06, review of step 2.8).
+ */
+data class SeerrUeberschreibung(
+    val serverId: Int?,
+    val profilId: Int?,
+    val ordner: String?,
+)
 
-fun standardOrdner(ordner: List<SeerrRootFolder>): SeerrRootFolder? = ordner.firstOrNull { it.default } ?: ordner.firstOrNull()
+fun seerrUeberschreibung(
+    daten: SeerrRequestData,
+    is4k: Boolean,
+    profil: SeerrProfile?,
+    ordner: SeerrRootFolder?,
+): SeerrUeberschreibung =
+    SeerrUeberschreibung(
+        serverId = anfrageServerId(daten, is4k, profil?.id, ordner?.path),
+        profilId = profil?.id,
+        ordner = ordner?.path,
+    )
 
 /** Radarr/Sonarr server for the request; null lets Seerr choose (no profile or folder chosen). */
 fun anfrageServerId(
@@ -292,6 +311,13 @@ fun anfrageAnzeige(anfrage: MediaRequest): AnfrageAnzeige =
             }
         }
     }
+
+/** Appends the next page; entries already shown (pages shifted by a new request) are left out. */
+fun <T> seiteAnhaengen(
+    bisher: List<T>,
+    neu: List<T>,
+    id: (T) -> Any?,
+): List<T> = (bisher + neu).distinctBy(id)
 
 /** Whether the user may see the requests of all users (otherwise Seerr only returns their own). */
 fun darfAlleAnfragenSehen(nutzer: SeerrUserConfig?): Boolean =

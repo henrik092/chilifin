@@ -95,6 +95,9 @@ import timber.log.Timber
 import java.util.UUID
 import kotlin.random.Random
 
+/** Parents whose children Wholphin's PlaylistCreator plays as a queue with filter and sort (not FOLDER). */
+val handyListenQuellen = setOf(BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW, BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST)
+
 /** What a phone grid shows and offers. */
 data class HandyRasterQuelle(
     /** Distinguishes the ViewModels of different grids on the same page (tabs). */
@@ -255,7 +258,8 @@ fun HandyRasterInhalt(
     val oben: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             kopf?.invoke(elternItem)
-            RasterLeiste(modell, state, abspielenId, zufallErlaubt, sammlungsTyp)
+            // Wholphin's PlaylistCreator cannot build a queue from a plain folder: no play all there.
+            RasterLeiste(modell, state, abspielenId?.takeIf { elternItem?.type in handyListenQuellen }, zufallErlaubt, sammlungsTyp)
         }
     }
     val obenMitRand = Modifier.padding(horizontal = 16.dp)
@@ -378,10 +382,14 @@ private fun RasterLeiste(
         Spacer(Modifier.width(4.dp))
         val nichtLeer = !liste.isNullOrEmpty()
         if (abspielenId != null) {
-            IconButton(onClick = { navigator.listeAbspielen(abspielenId) }, enabled = nichtLeer) {
+            // The queue follows the grid's filter and sort, as on the TV (CollectionFolderView).
+            IconButton(
+                onClick = { navigator.listeAbspielen(abspielenId, filter = state.filter, sortierung = state.sortAndDirection) },
+                enabled = nichtLeer,
+            ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.handy_browse_play_all))
             }
-            IconButton(onClick = { navigator.listeAbspielen(abspielenId, zufall = true) }, enabled = nichtLeer) {
+            IconButton(onClick = { navigator.listeAbspielen(abspielenId, zufall = true, filter = state.filter) }, enabled = nichtLeer) {
                 Icon(painterResource(R.drawable.handy_browse_shuffle), contentDescription = stringResource(R.string.shuffle))
             }
         }
@@ -541,9 +549,13 @@ fun HandyBuchstabenLeiste(
     val buchstaben = stringResource(R.string.jump_letters)
     var aktiv by remember { mutableStateOf<Char?>(null) }
     var hoehe by remember { mutableIntStateOf(0) }
-    fun waehlen(y: Float) {
+    // [neu]: a new touch always jumps, also to the letter tapped last (while dragging only changes count).
+    fun waehlen(
+        y: Float,
+        neu: Boolean = false,
+    ) {
         val b = buchstabeBei(y, hoehe.toFloat(), buchstaben) ?: return
-        if (b != aktiv) {
+        if (neu || b != aktiv) {
             aktiv = b
             onBuchstabe(b)
         }
@@ -559,7 +571,11 @@ fun HandyBuchstabenLeiste(
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f))
                 .pointerInput(buchstaben) {
                     hoehe = size.height
-                    detectTapGestures { waehlen(it.y) }
+                    // Highlighted while pressed; a finished tap clears it (a drag clears it at its end).
+                    detectTapGestures(onPress = { p ->
+                        waehlen(p.y, neu = true)
+                        if (tryAwaitRelease()) aktiv = null
+                    })
                 }.pointerInput(buchstaben) {
                     hoehe = size.height
                     detectVerticalDragGestures(

@@ -54,12 +54,15 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.SeerrServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
+import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrState
 import com.github.damontecres.wholphin.services.ServerPluginApi
+import com.github.damontecres.wholphin.services.seerrLogin
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.seerr.createUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -93,6 +96,8 @@ class HandySeerrEinrichtenViewModel
         private val seerrServerRepository: SeerrServerRepository,
         private val serverRepository: ServerRepository,
         private val serverPluginApi: ServerPluginApi,
+        private val seerrServerDao: SeerrServerDao,
+        private val seerrApi: SeerrApi,
     ) : ViewModel() {
         val verbindung: StateFlow<SeerrState> = seerrServerRepository.connection
 
@@ -170,12 +175,10 @@ class HandySeerrEinrichtenViewModel
                         )
                     return@launchIO
                 }
+                // The new server is added first; the earlier one is removed only once that worked, so a
+                // failed change keeps the working setup (Wholphin removes first).
+                val alt = verbindung.value
                 try {
-                    // Replace an earlier server, unless the server plugin manages it.
-                    val alt = verbindung.value
-                    if (!alt.pluginProvided && alt.connection !is SeerrConnectionStatus.NotConfigured) {
-                        seerrServerRepository.removeServerForCurrentUser()
-                    }
                     when (methode) {
                         SeerrAuthMethod.API_KEY -> {
                             seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
@@ -185,12 +188,65 @@ class HandySeerrEinrichtenViewModel
                             seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
                         }
                     }
-                    _status.value = SeerrEinrichtenStatus.Fertig
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "chillfin: saving the Seerr server failed")
+                    wiederherstellen(alt.connection)
                     _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(ex)), ex.localizedMessage)
+                    return@launchIO
+                }
+                // Remove the earlier server's login, unless the server plugin manages it or the new one
+                // is the same server (then its entry was just replaced).
+                val alterNutzer =
+                    when (val c = alt.connection) {
+                        is SeerrConnectionStatus.Success -> c.current.user
+                        is SeerrConnectionStatus.Error -> c.user
+                        SeerrConnectionStatus.NotConfigured -> null
+                    }
+                val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
+                if (!alt.pluginProvided && alterNutzer != null && neuerNutzer != null && alterNutzer.serverId != neuerNutzer.serverId) {
+                    try {
+                        seerrServerDao.deleteUser(alterNutzer)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
+                    }
+                }
+                _status.value = SeerrEinrichtenStatus.Fertig
+            }
+        }
+
+        /** Puts the earlier connection back after a failed change (as UserSwitchListener logs in at start). */
+        private suspend fun wiederherstellen(alt: SeerrConnectionStatus) {
+            when (alt) {
+                SeerrConnectionStatus.NotConfigured -> {
+                    seerrServerRepository.clear()
+                }
+
+                is SeerrConnectionStatus.Error -> {
+                    seerrServerRepository.error(alt.server, alt.user, alt.ex)
+                }
+
+                is SeerrConnectionStatus.Success -> {
+                    val server = alt.current.server
+                    val nutzer = alt.current.user
+                    try {
+                        seerrApi.update(server.url, nutzer.credential)
+                        val konfig =
+                            if (nutzer.authMethod != SeerrAuthMethod.API_KEY) {
+                                seerrLogin(seerrApi.api, nutzer.authMethod, nutzer.username, nutzer.password)
+                            } else {
+                                seerrApi.api.usersApi.authMeGet()
+                            }
+                        seerrServerRepository.set(server, nutzer, konfig)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: restoring the earlier Seerr server failed")
+                        seerrServerRepository.error(server, nutzer, ex)
+                    }
                 }
             }
         }

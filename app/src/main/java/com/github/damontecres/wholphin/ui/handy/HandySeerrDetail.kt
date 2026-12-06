@@ -376,7 +376,8 @@ class HandySeerrDetailViewModel
             _sendet.value = true
             viewModelScope.launchIO {
                 try {
-                    val serverId = anfrageServerId(daten, is4k, profil?.id, ordner?.path)
+                    // Only what the user picked explicitly; otherwise Seerr applies its own defaults and rules.
+                    val wahl = seerrUeberschreibung(daten, is4k, profil, ordner)
                     if (istSerie) {
                         val nutzerId = seerrServerRepository.currentUserId.first()
                         val tv = (_detail.value as? DataLoadingState.Success)?.data
@@ -395,9 +396,9 @@ class HandySeerrDetailViewModel
                                         is4k = is4k,
                                         mediaType = RequestRequestIdPutRequest.MediaType.TV,
                                         seasons = staffeln,
-                                        serverId = serverId,
-                                        profileId = profil?.id,
-                                        rootFolder = ordner?.path,
+                                        serverId = wahl.serverId,
+                                        profileId = wahl.profilId,
+                                        rootFolder = wahl.ordner,
                                     ),
                             )
                         } else {
@@ -407,9 +408,9 @@ class HandySeerrDetailViewModel
                                     mediaId = item.id,
                                     mediaType = RequestPostRequest.MediaType.TV,
                                     seasons = staffeln,
-                                    serverId = serverId,
-                                    profileId = profil?.id,
-                                    rootFolder = ordner?.path,
+                                    serverId = wahl.serverId,
+                                    profileId = wahl.profilId,
+                                    rootFolder = wahl.ordner,
                                     tags = emptyList(),
                                 ),
                             )
@@ -420,9 +421,9 @@ class HandySeerrDetailViewModel
                                 is4k = is4k,
                                 mediaId = item.id,
                                 mediaType = RequestPostRequest.MediaType.MOVIE,
-                                serverId = serverId,
-                                profileId = profil?.id,
-                                rootFolder = ordner?.path,
+                                serverId = wahl.serverId,
+                                profileId = wahl.profilId,
+                                rootFolder = wahl.ordner,
                                 tags = emptyList(),
                             ),
                         )
@@ -850,8 +851,9 @@ private fun AnfrageFormular(
     var is4k by rememberSaveable { mutableStateOf(startMit4k(rechte.normal)) }
     val profile = if (is4k) daten.profiles4k else daten.profiles
     val ordnerListe = if (is4k) daten.rootFolders4k else daten.rootFolders
-    var profil by remember(is4k, daten) { mutableStateOf(standardProfil(profile)) }
-    var ordner by remember(is4k, daten) { mutableStateOf(standardOrdner(ordnerListe)) }
+    // null = "Server default": no override is sent (Seerr may pick e.g. an anime profile and folder itself).
+    var profil by remember(is4k, daten) { mutableStateOf<SeerrProfile?>(null) }
+    var ordner by remember(is4k, daten) { mutableStateOf<SeerrRootFolder?>(null) }
     val staffeln = if (is4k) detail.staffeln4k else detail.staffeln
     val waehlbar = remember(staffeln) { waehlbareStaffeln(staffeln) }
     val vorhanden = remember(staffeln) { vorhandeneStaffeln(staffeln) }
@@ -891,6 +893,7 @@ private fun AnfrageFormular(
                     gewaehlt = profil,
                     optionen = profile,
                     text = { it.name },
+                    standard = stringResource(R.string.handy_discover_server_default),
                     onWahl = { profil = it },
                 )
             }
@@ -902,6 +905,7 @@ private fun AnfrageFormular(
                     gewaehlt = ordner,
                     optionen = ordnerListe,
                     text = { if (it.freeSpace.isBlank()) it.path else "${it.path} (${it.freeSpace})" },
+                    standard = stringResource(R.string.handy_discover_server_default),
                     onWahl = { ordner = it },
                 )
             }
@@ -981,14 +985,15 @@ private fun SchalterZeile(
     }
 }
 
-/** A labelled choice that opens a drop-down menu. */
+/** A labelled choice that opens a drop-down menu; the first entry [standard] stands for null (no choice). */
 @Composable
-private fun <T> Auswahl(
+private fun <T : Any> Auswahl(
     titel: String,
     gewaehlt: T?,
     optionen: List<T>,
     text: (T) -> String,
-    onWahl: (T) -> Unit,
+    standard: String,
+    onWahl: (T?) -> Unit,
 ) {
     var offen by remember { mutableStateOf(false) }
     Column {
@@ -1004,10 +1009,18 @@ private fun <T> Auswahl(
                         .clickable { offen = true }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Text(gewaehlt?.let(text) ?: "", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(gewaehlt?.let(text) ?: standard, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
             }
             DropdownMenu(expanded = offen, onDismissRequest = { offen = false }) {
+                DropdownMenuItem(
+                    text = { Text(standard) },
+                    trailingIcon = { if (gewaehlt == null) Icon(Icons.Default.Check, contentDescription = null) },
+                    onClick = {
+                        onWahl(null)
+                        offen = false
+                    },
+                )
                 optionen.forEach { o ->
                     DropdownMenuItem(
                         text = { Text(text(o)) },

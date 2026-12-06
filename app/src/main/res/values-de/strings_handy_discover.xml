@@ -100,4 +100,6 @@
     <string name="handy_discover_group_people">Personen</string>
     <string name="handy_discover_group_playlists">Wiedergabelisten</string>
     <string name="handy_discover_search_group">Nicht in deiner Mediathek – anfragen</string>
+    <string name="handy_discover_server_default">Server-Standard</string>
+    <string name="handy_discover_requests_no_user">Dein Seerr-Benutzer ist unbekannt, deshalb können deine Anfragen nicht angezeigt werden. Melde dich erneut bei Seerr an.</string>
 </resources>

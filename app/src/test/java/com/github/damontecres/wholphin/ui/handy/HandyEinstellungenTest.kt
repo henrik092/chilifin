@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own test for the phone settings (feature parity with the TV), not from Wholphin.
 
+import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.preferences.AppPreference
@@ -95,6 +96,8 @@ class HandyEinstellungenTest {
         assertEquals("12", pinTaste("12", 'U'))
         val voll = "1".repeat(PIN_MAX)
         assertEquals(voll, pinTaste(voll, '3'))
+        // A longer stored PIN can be typed up to its own length.
+        assertEquals(voll + "3", pinTaste(voll, '3', PIN_MAX + 2))
     }
 
     @Test
@@ -175,5 +178,19 @@ class HandyEinstellungenTest {
         assertEquals(2, verschobenNach(1, 3, MoveDirection.DOWN))
         assertNull(verschobenNach(2, 3, MoveDirection.DOWN))
         assertNull(verschobenNach(5, 3, MoveDirection.UP))
+    }
+
+    @Test
+    fun `home settings count as saved after a save on the page`() {
+        val a = HomePageSettings(listOf(HomeRowConfig.ContinueWatching()), 1)
+        val b = HomePageSettings(listOf(HomeRowConfig.NextUp()), 1)
+        // Nothing saved here yet: Wholphin's comparison with the start decides.
+        assertTrue(startseiteUngespeichert(true, a, null))
+        assertFalse(startseiteUngespeichert(false, a, null))
+        // Saved a: no question on Back, although it still differs from the start.
+        assertFalse(startseiteUngespeichert(true, a, a))
+        // Changed again after the save (even back to the start): unsaved.
+        assertTrue(startseiteUngespeichert(true, b, a))
+        assertTrue(startseiteUngespeichert(false, b, a))
     }
 }

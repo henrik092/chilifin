@@ -13,7 +13,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -121,7 +123,9 @@ sealed interface HandyZiel : NavKey {
 
     /**
      * Plays the children of [id] (series, season, playlist, collection, library) as a queue,
-     * starting at [startIndex]; [zufall] = shuffled. Drawn by `HandySpielerListe`.
+     * starting at [startIndex]; [zufall] = shuffled. [filter] and [sortierung]: the grid's active
+     * filter and sort, as the TV passes them (used for collections, libraries and playlists).
+     * Drawn by `HandySpielerListe`.
      */
     @Serializable
     data class AbspielenListe(
@@ -129,6 +133,8 @@ sealed interface HandyZiel : NavKey {
         val startIndex: Int?,
         val zufall: Boolean,
         val nr: Long,
+        val filter: GetItemsFilter = GetItemsFilter(),
+        val sortierung: SortAndDirection? = null,
     ) : SpielerZiel
 }
 
@@ -183,6 +189,9 @@ class HandyNavigator(
         if (stapel.lastOrNull()?.ohneNr() == ziel.ohneNr()) return
         stapel.add(ziel)
     }
+
+    /** true if the topmost page is the series page of [serienId] (the item menu then hides "Go to series/season"). */
+    fun serieOben(serienId: UUID): Boolean = (stapel.lastOrNull() as? HandyZiel.Serie)?.id == serienId
 
     fun zurueck() {
         if (stapel.size > 1) stapel.removeAt(stapel.lastIndex)
@@ -368,8 +377,10 @@ class HandyNavigator(
         id: UUID,
         startIndex: Int? = null,
         zufall: Boolean = false,
+        filter: GetItemsFilter = GetItemsFilter(),
+        sortierung: SortAndDirection? = null,
     ) {
-        hinzufuegen(HandyZiel.AbspielenListe(id, startIndex, zufall, neueNr()))
+        hinzufuegen(HandyZiel.AbspielenListe(id, startIndex, zufall, neueNr(), filter, sortierung))
     }
 
     /** Closes the player [ziel] (back button, end of playback, stop from outside). */

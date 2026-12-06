@@ -397,11 +397,16 @@ fun HandyEmpfohlen(
         state.rows.forEachIndexed { index, reihe ->
             if (reihe is HomeRowLoadingState.Success && reihe.items.any { it != null }) {
                 item(key = "reihe-$index") {
-                    // The first rows (continue watching, next up) offer "remove from continue watching".
-                    val weiter = index == 0 || (serien && index == 1)
+                    // The first rows: continue watching (row 0), for shows next up (row 1).
+                    val zeile =
+                        when {
+                            index == 0 -> HandyWeiterZeile.WEITERSCHAUEN
+                            serien && index == 1 -> HandyWeiterZeile.NAECHSTE
+                            else -> HandyWeiterZeile.KEINE
+                        }
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ReihenTitel(reihe.title.getString(), Modifier.padding(horizontal = 16.dp))
-                        PosterReihe(reihe.items.filterNotNull(), reihe.viewOptions, { navigator.startOeffnen(it, sammlungsTyp) }, ausWeiterschauen = weiter)
+                        PosterReihe(reihe.items.filterNotNull(), reihe.viewOptions, { navigator.startOeffnen(it, sammlungsTyp) }, zeile = zeile)
                     }
                 }
             }

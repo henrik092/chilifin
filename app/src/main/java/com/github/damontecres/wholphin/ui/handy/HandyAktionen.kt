@@ -149,7 +149,10 @@ data class HandyAktionsLage(
     val untertitel: Int,
     val wahlGespeichert: Boolean,
     val loeschbar: Boolean,
+    /** Opened from a "Continue watching" row (TV: canRemoveContinueWatching). */
     val ausWeiterschauen: Boolean,
+    /** Opened from a "Next up" row (TV: canRemoveNextUp). */
+    val ausNaechste: Boolean,
     val herunterladbar: Boolean,
 )
 
@@ -191,7 +194,7 @@ fun aktionenFuer(lage: HandyAktionsLage): List<HandyAktion> =
         }
         if (lage.hatMedien) add(HandyAktion.MEDIENINFO)
         if (lage.ausWeiterschauen && !lage.gesehen && lage.angefangen) add(HandyAktion.AUS_WEITERSCHAUEN)
-        if (lage.ausWeiterschauen && lage.typ == BaseItemKind.EPISODE && lage.hatSerie) add(HandyAktion.AUS_NAECHSTE)
+        if (lage.ausNaechste && lage.typ == BaseItemKind.EPISODE && lage.hatSerie) add(HandyAktion.AUS_NAECHSTE)
         if (lage.hatMedien) add(HandyAktion.BERICHT)
         if (lage.loeschbar) add(HandyAktion.LOESCHEN)
     }
@@ -328,7 +331,8 @@ class HandyAktionenViewModel
         fun versionWaehlen(
             item: BaseItem,
             sourceId: UUID,
-        ) = ausfuehren(R.string.handy_details_choice_saved, {}) {
+            onFertig: () -> Unit,
+        ) = ausfuehren(R.string.handy_details_choice_saved, onFertig) {
             itemPlaybackRepository.savePlayVersion(item.id, sourceId)
         }
 
@@ -336,12 +340,15 @@ class HandyAktionenViewModel
             item: BaseItem,
             typ: MediaStreamType,
             index: Int,
-        ) = ausfuehren(R.string.handy_details_choice_saved, {}) {
+            onFertig: () -> Unit,
+        ) = ausfuehren(R.string.handy_details_choice_saved, onFertig) {
             itemPlaybackRepository.saveTrackSelection(item, _zustand.value.gewaehlt?.itemPlayback, index, typ)
         }
 
-        fun wahlLoeschen(item: BaseItem) =
-            ausfuehren(R.string.handy_details_choice_cleared, {}) {
+        fun wahlLoeschen(
+            item: BaseItem,
+            onFertig: () -> Unit,
+        ) = ausfuehren(R.string.handy_details_choice_cleared, onFertig) {
                 itemPlaybackRepository.deleteChosenStreams(_zustand.value.gewaehlt)
             }
 
@@ -407,12 +414,18 @@ fun HandyAktionenBlatt(
             untertitel = spurAnzahl(quelle, MediaStreamType.SUBTITLE),
             wahlGespeichert = wahlGespeichert(zustand.gewaehlt),
             loeschbar = voll && zustand.loeschbar,
-            ausWeiterschauen = anfrage.ausWeiterschauen,
+            ausWeiterschauen = anfrage.zeile.weiterschauen,
+            ausNaechste = anfrage.zeile.naechste,
             herunterladbar =
                 (item.type in handyEinzelnAbspielbar && downloads[item.id] == null) ||
                     (item.type == BaseItemKind.SEASON && item.data.seriesId != null),
         )
-    val eintraege = remember(lage) { aktionenFuer(lage) }
+    // Already on this series' page (as the TV's showGoTo = false): no "Go to series/season".
+    val aufSerie = item.data.seriesId?.let { navigator.serieOben(it) } == true
+    val eintraege =
+        remember(lage, aufSerie) {
+            aktionenFuer(lage).filterNot { aufSerie && (it == HandyAktion.ZUR_SERIE || it == HandyAktion.ZUR_STAFFEL) }
+        }
 
     fun fertig() {
         aktionen.geaendert()
@@ -491,7 +504,7 @@ fun HandyAktionenBlatt(
                                 }
 
                                 HandyAktion.WAHL_LOESCHEN -> {
-                                    viewModel.wahlLoeschen(item)
+                                    viewModel.wahlLoeschen(item, ::fertig)
                                     onSchliessen()
                                 }
 
@@ -573,9 +586,9 @@ fun HandyAktionenBlatt(
                 UnterAnsicht(stringResource(R.string.choose_stream, art), onZurueck = { ansicht = Ansicht.HAUPT }) {
                     HandyWahlListe(titel = "", optionen = optionen) { wert ->
                         when (ansicht) {
-                            Ansicht.VERSION -> wert.toUUIDOrNull()?.let { viewModel.versionWaehlen(item, it) }
-                            Ansicht.AUDIO -> wert.toIntOrNull()?.let { viewModel.spurWaehlen(item, MediaStreamType.AUDIO, it) }
-                            else -> wert.toIntOrNull()?.let { viewModel.spurWaehlen(item, MediaStreamType.SUBTITLE, it) }
+                            Ansicht.VERSION -> wert.toUUIDOrNull()?.let { viewModel.versionWaehlen(item, it, ::fertig) }
+                            Ansicht.AUDIO -> wert.toIntOrNull()?.let { viewModel.spurWaehlen(item, MediaStreamType.AUDIO, it, ::fertig) }
+                            else -> wert.toIntOrNull()?.let { viewModel.spurWaehlen(item, MediaStreamType.SUBTITLE, it, ::fertig) }
                         }
                         onSchliessen()
                     }

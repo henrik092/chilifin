@@ -70,9 +70,11 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -402,6 +404,8 @@ data class AnfragenZustand(
     val mehrLaedt: Boolean = false,
     val kannMehr: Boolean = false,
     val mehrFehler: Boolean = false,
+    /** "Mine" without a known Seerr user id: Seerr would return everyone's requests, so none are shown. */
+    val ohneNutzer: Boolean = false,
 )
 
 private const val ANFRAGEN_SEITE = 20
@@ -432,13 +436,20 @@ class HandySeerrAnfragenViewModel
         /** Loads the first page again. */
         fun laden() {
             laufend?.cancel()
-            _zustand.update { it.copy(liste = DataLoadingState.Loading, mehrLaedt = false, mehrFehler = false) }
+            _zustand.update { it.copy(liste = DataLoadingState.Loading, mehrLaedt = false, mehrFehler = false, ohneNutzer = false) }
             laufend =
                 viewModelScope.launchIO {
                     try {
                         val nutzer = seerrServerRepository.current.first()?.config
                         val darfAlle = darfAlleAnfragenSehen(nutzer)
-                        val (eintraege, kannMehr) = seiteLaden(0, _zustand.value.alle && darfAlle, nutzer?.id)
+                        val alle = _zustand.value.alle && darfAlle
+                        if (!alle && nutzer?.id == null) {
+                            _zustand.update {
+                                it.copy(darfAlle = darfAlle, liste = DataLoadingState.Success(emptyList()), kannMehr = false, ohneNutzer = true)
+                            }
+                            return@launchIO
+                        }
+                        val (eintraege, kannMehr) = seiteLaden(0, alle, nutzer?.id)
                         _zustand.update {
                             it.copy(darfAlle = darfAlle, liste = DataLoadingState.Success(eintraege), kannMehr = kannMehr)
                         }
@@ -461,8 +472,10 @@ class HandySeerrAnfragenViewModel
                     try {
                         val nutzer = seerrServerRepository.current.first()?.config
                         val (neu, kannMehr) = seiteLaden(bisher.size, z.alle && z.darfAlle, nutzer?.id)
+                        // A request added meanwhile shifts the pages: drop repeats (LazyColumn keys must be unique).
+                        val zusammen = seiteAnhaengen(bisher, neu) { it.anfrage.id }
                         _zustand.update {
-                            it.copy(liste = DataLoadingState.Success(bisher + neu), kannMehr = kannMehr, mehrLaedt = false)
+                            it.copy(liste = DataLoadingState.Success(zusammen), kannMehr = kannMehr, mehrLaedt = false)
                         }
                     } catch (ex: CancellationException) {
                         throw ex
@@ -485,15 +498,18 @@ class HandySeerrAnfragenViewModel
                     skip = skip,
                     requestedBy = if (alle) null else nutzerId,
                 )
-            val anfragen = antwort.results.orEmpty()
+            val anfragen = antwort.results.orEmpty().distinctBy { it.id }
             val sperre = Semaphore(3)
+            // In the caller's scope: cancelling the load (new tab, page closed) cancels the detail requests too.
             val eintraege =
-                anfragen
-                    .map { anfrage ->
-                        viewModelScope.async(kotlinx.coroutines.Dispatchers.IO) {
-                            sperre.withPermit { AnfrageEintrag(anfrage, details(anfrage)) }
-                        }
-                    }.awaitAll()
+                coroutineScope {
+                    anfragen
+                        .map { anfrage ->
+                            async(Dispatchers.IO) {
+                                sperre.withPermit { AnfrageEintrag(anfrage, details(anfrage)) }
+                            }
+                        }.awaitAll()
+                }
             val seiten = antwort.pageInfo?.pages
             val seite = antwort.pageInfo?.page
             val kannMehr =
@@ -558,7 +574,12 @@ fun HandySeerrAnfragenSeite(viewModel: HandySeerrAnfragenViewModel = hiltViewMod
                 }
 
                 is DataLoadingState.Success -> {
-                    if (liste.data.isEmpty()) {
+                    if (zustand.ohneNutzer) {
+                        HandyFehler(
+                            stringResource(R.string.handy_discover_requests_no_user),
+                            onNochmal = { viewModel.laden() },
+                        )
+                    } else if (liste.data.isEmpty()) {
                         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
                             Text(
                                 stringResource(R.string.handy_discover_requests_empty),

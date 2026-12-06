@@ -122,17 +122,24 @@ class HandyDetailViewModel
         val zustand: StateFlow<HandyDetailZustand> = _zustand
         private var laufend: Job? = null
 
+        /** true once a load fetched the side rows (trailers, extras, similar) to the end. */
+        @Volatile
+        private var seitenFertig = false
+
         init {
             laden()
         }
 
         /**
          * Loads the item and everything around it. With [still] the page keeps the old data until the
-         * answer is there, and only what can change (user data, tracks, cast favorites) is fetched again.
+         * answer is there, and only what can change (user data, tracks, cast favorites) is fetched again;
+         * side rows that no load has fetched yet (e.g. a first load cancelled by this one) come along.
          */
         fun laden(still: Boolean = false): Job {
             laufend?.cancel()
             if (!still) _zustand.value = HandyDetailZustand()
+            val mitSeiten = !still || !seitenFertig
+            var itemGeladen = false
             return viewModelScope
                 .launchIO {
                     val item =
@@ -148,6 +155,7 @@ class HandyDetailViewModel
                             }
                             return@launchIO
                         }
+                    itemGeladen = true
                     val loeschbar = sicher(false) { mediaManagementService.canDelete(item) }
                     _zustand.update {
                         it.copy(
@@ -163,10 +171,10 @@ class HandyDetailViewModel
                         val personen = sicher(emptyList()) { peopleFavorites.getPeopleFor(item) }
                         _zustand.update { it.copy(personen = personen) }
                     }
-                    if (still) return@launchIO
+                    if (!mitSeiten) return@launchIO
                     if (umfang != HandyDetailUmfang.FOLGE) {
                         launch {
-                            val entfernt = trailerService.getRemoteTrailers(item)
+                            val entfernt = sicher(emptyList()) { trailerService.getRemoteTrailers(item) }
                             _zustand.update { it.copy(trailer = entfernt) }
                             val lokal = sicher(emptyList()) { trailerService.getLocalTrailers(item) }
                             if (lokal.isNotEmpty()) _zustand.update { it.copy(trailer = lokal + entfernt) }
@@ -194,7 +202,11 @@ class HandyDetailViewModel
                             _zustand.update { it.copy(extras = extras) }
                         }
                     }
-                }.also { laufend = it }
+                }.also { job ->
+                    laufend = job
+                    // Completed without cancellation: the side rows (if fetched) are all there.
+                    job.invokeOnCompletion { grund -> if (grund == null && itemGeladen && mitSeiten) seitenFertig = true }
+                }
         }
 
         private suspend fun gewaehltLaden(item: BaseItem) {

@@ -67,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -150,6 +151,7 @@ class HandyEntdeckenViewModel
     constructor(
         private val seerrService: SeerrService,
         aenderungen: HandySeerrAenderungen,
+        seerrServerRepository: SeerrServerRepository,
     ) : ViewModel() {
         private val _zustand = MutableStateFlow(EntdeckenZustand())
         val zustand: StateFlow<EntdeckenZustand> = _zustand
@@ -160,6 +162,14 @@ class HandyEntdeckenViewModel
             // After a request on the detail page the status badges change: reload quietly.
             viewModelScope.launch {
                 aenderungen.zaehler.drop(1).collect { allesLaden(still = true) }
+            }
+            // Another Seerr server or user (setup page, reconnect): the old rows must not stay.
+            viewModelScope.launch {
+                seerrServerRepository.current
+                    .map { it?.server?.url to it?.config?.id }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { (url, _) -> if (url != null) allesLaden(still = false) }
             }
         }
 

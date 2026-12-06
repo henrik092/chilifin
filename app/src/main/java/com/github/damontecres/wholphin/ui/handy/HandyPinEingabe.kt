@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,14 +54,18 @@ const val PIN_MIN = 4
 /** Key of the keypad: a digit, or delete. */
 const val PIN_LOESCHEN = '<'
 
-/** Input after pressing [taste]. */
+/**
+ * Input after pressing [taste]. [hoechstens]: longest input; checking a stored PIN allows its own
+ * length (a PIN set on another device may be longer than [PIN_MAX]).
+ */
 fun pinTaste(
     eingabe: String,
     taste: Char,
+    hoechstens: Int = PIN_MAX,
 ): String =
     when {
         taste == PIN_LOESCHEN -> eingabe.dropLast(1)
-        taste.isDigit() && eingabe.length < PIN_MAX -> eingabe + taste
+        taste.isDigit() && eingabe.length < hoechstens -> eingabe + taste
         else -> eingabe
     }
 
@@ -96,14 +101,15 @@ fun HandyPinAbfrage(
     onPasswort: () -> Unit,
     onSchliessen: () -> Unit,
 ) {
-    var eingabe by rememberSaveable { mutableStateOf("") }
-    var falsch by rememberSaveable { mutableStateOf(false) }
+    // Typed digits only in memory (not in the saved-state bundle).
+    var eingabe by remember { mutableStateOf("") }
+    var falsch by remember { mutableStateOf(false) }
     PinDialog(
         titel = stringResource(R.string.handy_settings_pin_for, name),
         eingabe = eingabe,
         fehler = if (falsch) stringResource(R.string.handy_settings_pin_wrong) else null,
         onTaste = { taste ->
-            val neu = pinTaste(eingabe, taste)
+            val neu = pinTaste(eingabe, taste, maxOf(PIN_MAX, pin.length))
             falsch = false
             when (pinPruefen(neu, pin)) {
                 PinErgebnis.RICHTIG -> {
@@ -144,8 +150,9 @@ fun HandyPinSetzenDialog(
     onFertig: (String) -> Unit,
     onSchliessen: () -> Unit,
 ) {
-    var eingabe by rememberSaveable { mutableStateOf("") }
-    var erste by rememberSaveable { mutableStateOf<String?>(null) }
+    // Typed and first PIN only in memory (not in the saved-state bundle).
+    var eingabe by remember { mutableStateOf("") }
+    var erste by remember { mutableStateOf<String?>(null) }
     var fehler by rememberSaveable { mutableStateOf<Int?>(null) }
     PinDialog(
         titel = stringResource(if (erste == null) R.string.enter_pin else R.string.confirm_pin),

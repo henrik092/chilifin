@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
+import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.util.DataLoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -182,13 +183,23 @@ class HandySeerrLogikTest {
     }
 
     @Test
-    fun `4K first only without normal requests, default profile wins`() {
+    fun `4K first only without normal requests`() {
         assertTrue(startMit4k(darfNormal = false))
         assertFalse(startMit4k(darfNormal = true))
-        val profile = listOf(SeerrProfile(1, "SD", false), SeerrProfile(2, "HD", true))
-        assertEquals(2, standardProfil(profile)?.id)
-        assertEquals(1, standardProfil(listOf(SeerrProfile(1, "SD", false)))?.id)
-        assertNull(standardProfil(emptyList()))
+    }
+
+    @Test
+    fun `server default sends no overrides, an explicit pick does`() {
+        val d = SeerrRequestData(serverId = 3, server4kId = 4)
+        // Nothing picked ("Server default"): Seerr chooses server, profile and folder itself.
+        assertEquals(SeerrUeberschreibung(null, null, null), seerrUeberschreibung(d, false, null, null))
+        assertEquals(SeerrUeberschreibung(null, null, null), seerrUeberschreibung(d, true, null, null))
+        // An explicit profile (even the server's default one) is sent with its server.
+        assertEquals(SeerrUeberschreibung(3, 2, null), seerrUeberschreibung(d, false, SeerrProfile(2, "HD", true), null))
+        assertEquals(
+            SeerrUeberschreibung(4, null, "/4k"),
+            seerrUeberschreibung(d, true, null, SeerrRootFolder(1, "/4k", "", true)),
+        )
     }
 
     @Test
@@ -200,6 +211,13 @@ class HandySeerrLogikTest {
     }
 
     // ------------------------------------------------ requests page
+
+    @Test
+    fun `next page leaves out requests already shown`() {
+        val bisher = listOf(1, 2, 3)
+        assertEquals(listOf(1, 2, 3, 4, 5), seiteAnhaengen(bisher, listOf(3, 4, 5)) { it })
+        assertEquals(listOf(1, 2, 3), seiteAnhaengen(bisher, emptyList()) { it })
+    }
 
     @Test
     fun `request status shows the request state, then the media state`() {

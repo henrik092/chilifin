@@ -5,7 +5,6 @@ package com.github.damontecres.wholphin.ui.handy
 // cast, trailers, chapters, extras and similar items, genre/studio chips, ratings and the choice of
 // version, audio and subtitles before playback.
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -91,6 +90,7 @@ import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.NameGuidPair
 import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
+import timber.log.Timber
 import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration
@@ -311,9 +311,14 @@ fun trailerOeffnen(
         }
 
         is RemoteTrailer -> {
+            // Only web links: the URL comes from the server's metadata and must not open arbitrary intents.
+            val uri = trailer.url.toUri()
+            val web = uri.scheme?.lowercase() in setOf("http", "https")
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, trailer.url.toUri()))
-            } catch (ex: ActivityNotFoundException) {
+                if (!web) error("not a web link")
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: trailer not opened")
                 Toast.makeText(context, context.getString(R.string.handy_details_no_app), Toast.LENGTH_SHORT).show()
             }
         }

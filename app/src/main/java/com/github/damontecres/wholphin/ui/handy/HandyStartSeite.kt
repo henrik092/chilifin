@@ -349,8 +349,9 @@ private fun Reihen(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                GrosseKarte(items.first(), reihe.title.getString(), onItem, onAbspielen)
-                                items.drop(1).take(4).forEach { WeiterZeile(it, onItem, onAbspielen) }
+                                val zeile = HandyWeiterZeile.von(reihe.rowType)
+                                GrosseKarte(items.first(), reihe.title.getString(), zeile, onItem, onAbspielen)
+                                items.drop(1).take(4).forEach { WeiterZeile(it, zeile, onItem, onAbspielen) }
                                 if (items.size > 5 || reihe.showViewMore) MehrKnopf(reihe)
                             }
                         }
@@ -361,7 +362,8 @@ private fun Reihen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 ReihenTitel(reihe.title.getString(), mehr = reihe.takeIf { items.size > 5 || it.showViewMore })
-                                items.take(5).forEach { WeiterZeile(it, onItem, onAbspielen) }
+                                val zeile = HandyWeiterZeile.von(reihe.rowType)
+                                items.take(5).forEach { WeiterZeile(it, zeile, onItem, onAbspielen) }
                             }
                         }
                     } else {
@@ -439,6 +441,7 @@ private fun MehrKnopf(reihe: HomeRowLoadingState.Success) {
 private fun GrosseKarte(
     item: BaseItem,
     ueberschrift: String,
+    zeile: HandyWeiterZeile,
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
 ) {
@@ -457,7 +460,7 @@ private fun GrosseKarte(
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
                 onClick = { onItem(item) },
-                onLongClick = { aktionen.oeffnen(item, ausWeiterschauen = true) },
+                onLongClick = { aktionen.oeffnen(item, zeile) },
             ),
     ) {
         AsyncImage(
@@ -531,6 +534,7 @@ private fun GrosseKarte(
 @Composable
 private fun WeiterZeile(
     item: BaseItem,
+    zeile: HandyWeiterZeile,
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
 ) {
@@ -544,7 +548,7 @@ private fun WeiterZeile(
                 .clip(RoundedCornerShape(10.dp))
                 .combinedClickable(
                     onClick = { onItem(item) },
-                    onLongClick = { aktionen.oeffnen(item, ausWeiterschauen = true) },
+                    onLongClick = { aktionen.oeffnen(item, zeile) },
                 ),
     ) {
         AsyncImage(
@@ -599,14 +603,14 @@ private fun WeiterZeile(
 
 /**
  * Horizontal row of tiles (home page, library "Recommended" tab). Genres and studios appear as
- * name cards. Long press opens the item menu; [ausWeiterschauen] for continue-watching rows.
+ * name cards. Long press opens the item menu; [zeile] for continue-watching / next-up rows.
  */
 @Composable
 fun PosterReihe(
     items: List<BaseItem>,
     optionen: HomeRowViewOptions,
     onItem: (BaseItem) -> Unit,
-    ausWeiterschauen: Boolean = false,
+    zeile: HandyWeiterZeile = HandyWeiterZeile.KEINE,
 ) {
     val urls = LocalImageUrlService.current
     val aktionen = handyAktionen()
@@ -652,7 +656,7 @@ fun PosterReihe(
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .combinedClickable(
                                 onClick = { onItem(item) },
-                                onLongClick = { aktionen.oeffnen(item, ausWeiterschauen) },
+                                onLongClick = { aktionen.oeffnen(item, zeile) },
                             ),
                 )
                 Spacer(Modifier.height(6.dp))

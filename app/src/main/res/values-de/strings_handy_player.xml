@@ -39,4 +39,5 @@
     <string name="handy_player_info_bandwidth">Geschätzte Bandbreite</string>
     <string name="handy_player_info_dropped">Verworfene Bilder</string>
     <string name="handy_player_info_limit">Qualitätslimit</string>
+    <string name="handy_player_info_direct">%1$s (direkt)</string>
 </resources>

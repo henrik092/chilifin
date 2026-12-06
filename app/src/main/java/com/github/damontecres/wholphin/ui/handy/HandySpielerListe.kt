@@ -58,5 +58,7 @@ internal fun listenZiel(
         startIndex = ziel.startIndex,
         shuffle = ziel.zufall,
         recursive = true,
+        filter = ziel.filter,
+        sortAndDirection = ziel.sortierung,
         maxBitrate = limit,
     )

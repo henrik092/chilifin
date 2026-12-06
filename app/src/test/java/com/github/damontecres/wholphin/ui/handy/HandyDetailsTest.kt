@@ -5,6 +5,7 @@ package com.github.damontecres.wholphin.ui.handy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ExtrasItem
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -41,6 +42,7 @@ class HandyDetailsTest {
         wahl: Boolean = false,
         loeschbar: Boolean = false,
         ausWeiterschauen: Boolean = false,
+        ausNaechste: Boolean = false,
         herunterladbar: Boolean = false,
     ) = HandyAktionsLage(
         typ,
@@ -55,6 +57,7 @@ class HandyDetailsTest {
         wahl,
         loeschbar,
         ausWeiterschauen,
+        ausNaechste,
         herunterladbar,
     )
 
@@ -129,18 +132,39 @@ class HandyDetailsTest {
 
     @Test
     fun `continue watching entries only from the home page and only when they apply`() {
+        // Combined row: both entries
         val angefangen =
-            aktionenFuer(lage(BaseItemKind.EPISODE, angefangen = true, hatSerie = true, ausWeiterschauen = true))
+            aktionenFuer(lage(BaseItemKind.EPISODE, angefangen = true, hatSerie = true, ausWeiterschauen = true, ausNaechste = true))
         assertTrue(HandyAktion.AUS_WEITERSCHAUEN in angefangen)
         assertTrue(HandyAktion.AUS_NAECHSTE in angefangen)
         // Next up: not started, so nothing to remove from "continue watching"
-        val naechste = aktionenFuer(lage(BaseItemKind.EPISODE, hatSerie = true, ausWeiterschauen = true))
+        val naechste = aktionenFuer(lage(BaseItemKind.EPISODE, hatSerie = true, ausWeiterschauen = true, ausNaechste = true))
         assertFalse(HandyAktion.AUS_WEITERSCHAUEN in naechste)
         assertTrue(HandyAktion.AUS_NAECHSTE in naechste)
         // A movie is never in "next up"
-        val film = aktionenFuer(lage(BaseItemKind.MOVIE, angefangen = true, ausWeiterschauen = true))
+        val film = aktionenFuer(lage(BaseItemKind.MOVIE, angefangen = true, ausWeiterschauen = true, ausNaechste = true))
         assertTrue(HandyAktion.AUS_WEITERSCHAUEN in film)
         assertFalse(HandyAktion.AUS_NAECHSTE in film)
+    }
+
+    @Test
+    fun `continue watching and next up rows offer only their own removal, as the TV`() {
+        val weiter = HandyWeiterZeile.von(HomeRowConfig.ContinueWatching())
+        val nurWeiter =
+            aktionenFuer(
+                lage(BaseItemKind.EPISODE, angefangen = true, hatSerie = true, ausWeiterschauen = weiter.weiterschauen, ausNaechste = weiter.naechste),
+            )
+        assertTrue(HandyAktion.AUS_WEITERSCHAUEN in nurWeiter)
+        assertFalse(HandyAktion.AUS_NAECHSTE in nurWeiter)
+        val naechste = HandyWeiterZeile.von(HomeRowConfig.NextUp())
+        val nurNaechste =
+            aktionenFuer(
+                lage(BaseItemKind.EPISODE, angefangen = true, hatSerie = true, ausWeiterschauen = naechste.weiterschauen, ausNaechste = naechste.naechste),
+            )
+        assertFalse(HandyAktion.AUS_WEITERSCHAUEN in nurNaechste)
+        assertTrue(HandyAktion.AUS_NAECHSTE in nurNaechste)
+        assertEquals(HandyWeiterZeile.BEIDE, HandyWeiterZeile.von(HomeRowConfig.ContinueWatchingCombined()))
+        assertEquals(HandyWeiterZeile.KEINE, HandyWeiterZeile.von(null))
     }
 
     @Test

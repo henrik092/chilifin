@@ -798,8 +798,12 @@ private fun wiedergabeInfoZeilen(
                     }
                     val teile =
                         listOfNotNull(
-                            t.videoCodec?.let { c -> c.uppercase() + if (t.isVideoDirect) " (direct)" else "" },
-                            t.audioCodec?.let { c -> c.uppercase() + if (t.isAudioDirect) " (direct)" else "" },
+                            t.videoCodec?.let { c ->
+                                if (t.isVideoDirect) res.getString(R.string.handy_player_info_direct, c.uppercase()) else c.uppercase()
+                            },
+                            t.audioCodec?.let { c ->
+                                if (t.isAudioDirect) res.getString(R.string.handy_player_info_direct, c.uppercase()) else c.uppercase()
+                            },
                             if (t.width != null && t.height != null) "${t.width}×${t.height}" else null,
                             t.container,
                             t.bitrate?.let { formatBitrate(it) },
