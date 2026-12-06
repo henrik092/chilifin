@@ -26,7 +26,7 @@ Decided on 2026-12-06 (`decisions.md`). Status:
 |---|---|
 | Name, package ID, scheme, action, client name, icon resource names, docs in the repo | done on the branch, debug build checked |
 | GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
-| Choose icon and banner from `docs/images/logo-drafts/`, then build `ic_chilifin*` and the banner from it | open, Henrik chooses |
+| Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
 | Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
 | Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | open, after the merge, on the stick only in standby or with Henrik's yes |
 

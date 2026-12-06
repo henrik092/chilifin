@@ -24,8 +24,15 @@ Newest at the top. Every decision with date, reason and rejected alternatives.
   test account `chillfin-test` and `~/chillfin-public`. Reason: another thread was building with
   them at the time of the rename; renaming them under its feet would break its builds. They move
   in one go once no other thread uses them (`plan.md` → "Rename to ChiliFin").
-- Icon and banner: Henrik chooses from drafts in `docs/images/logo-drafts/`; until then the
-  provisional chillfin icon stays.
+- **Icon and banner (Henrik's choice, same day):** a red chili with green cap and stem, lying
+  diagonally (stem top left, tip curling up to the right), on the dark background `#0F1419`;
+  banner with the lettering "Chili" in white and "Fin" in red. Shape after a reference image
+  Henrik found, coloured version preferred over a dark chili on a red tile. Rejected: about 80
+  drafts in `docs/images/logo-drafts/` (abstract marks, wordmarks, thermostat, moon, fin and
+  others); the earlier round shapes looked like a horn or a bottle with a lid.
+- The logo is generated, not drawn by hand: `tools/logo-bauen.py` writes the SVG sources to
+  `docs/images/logo/` and the launcher assets (`ic_chilifin*`, banner) to `app/src/main/res/`.
+  Changes to the shape go there, then run the script again.
 
 ## 2026-12-06 – Phone UI: browsing (step 2.3)
 
@@ -110,7 +117,7 @@ code: `wholphin-base.md` → "What changes for ChiliFin".
   server under "Wholphin" is not taken over by ChiliFin automatically. For Henrik that is only
   the list of series removed from "Continue watching"; it was copied once on 2026-12-06
   (`plan.md`, "Step 1.12, as it went").
-- **Icon and banner are provisional:** dark background, turquoise open ring with a play triangle,
+- **Icon and banner were provisional** (replaced on 2026-12-06 by the chili, see above): dark background, turquoise open ring with a play triangle,
   lettering "chillfin". Only a placeholder so the app can be told apart from Wholphin. Henrik
   decides the real look later based on examples.
 - **Own signing key, outside the repo** (`development.md` → "Signing").

@@ -148,6 +148,14 @@ The version number comes from the number of commits and the commit itself, no lo
 tags (`wholphin-base.md` → "Version number"). A clone without tags therefore builds (checked).
 Only the full history is needed: a shallow clone (`--depth`) counts too few commits.
 
+### Logo
+
+`python3 tools/logo-bauen.py` (repo root) generates the chili logo: SVG sources in
+`docs/images/logo/`, launcher icon, adaptive icon foreground and TV banner in
+`app/src/main/res/mipmap-*/ic_chilifin*`. It needs Chromium (renders the SVGs, the snap version
+reads only below `~/snap/chromium/common/`, the script copes with that) and Pillow. The banner
+lettering uses the font Ubuntu Sans, installed on the T3 Box.
+
 ### Native extensions
 
 ```bash
