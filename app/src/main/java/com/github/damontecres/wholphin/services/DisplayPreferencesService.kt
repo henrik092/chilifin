@@ -54,6 +54,6 @@ class DisplayPreferencesService
 
         companion object {
             const val DEFAULT_DISPLAY_PREF_ID = "default"
-            val DEFAULT_CLIENT = if (BuildConfig.DEBUG) "chillfin (Debug)" else "chillfin"
+            val DEFAULT_CLIENT = if (BuildConfig.DEBUG) "ChiliFin (Debug)" else "ChiliFin"
         }
     }

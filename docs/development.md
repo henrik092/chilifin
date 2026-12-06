@@ -13,7 +13,7 @@
 
 On the T3 Box there is a second Android SDK under `~/t3-android/sdk`. It belongs to the nightly
 build of the T3 Code app and will be deleted together with it at some point (homelab repo
-`prox-controll`, `services/t3-box/README.md` → „Android-Nightly-Build“). chillfin does not use it
+`prox-controll`, `services/t3-box/README.md` → „Android-Nightly-Build“). ChiliFin does not use it
 but has its own.
 
 ## Setup
@@ -55,16 +55,20 @@ Gradle aborts with "licences have not been accepted".
 
 ### Phase 1, checked on 2026-12-06 on the T3 Box
 
+> Checks recorded before the rename on 2026-12-06 ran with the old names (`app.chillfin`,
+> `app.chillfin.debug`, `chillfin://`, `app.chillfin.PLAYBACK`, client "chillfin"); the text now
+> uses the new ones. The renamed build itself is checked under "Rename to ChiliFin" in `plan.md`.
+
 - **Import:** after the merge of Wholphin `v1.1.2` the repo builds as before, the unit tests are
   still green (470 of 470). The same after renaming.
 - **Version number without tags:** a fresh clone without a single tag builds the release version
   and arrives at the same number as the working folder (`1.1.2-0-g61061244`, `versionCode` 1973).
-- **Release build** (shrunk by R8, signed with the chillfin key): 5 min 45 s.
+- **Release build** (shrunk by R8, signed with the ChiliFin key): 5 min 45 s.
   Four APKs. With the native extensions: all architectures 127 MB, `armeabi-v7a` 42 MB,
   `arm64-v8a` 47 MB, `x86_64` 54 MB. Without them: 29, 15, 17 and 17 MB.
 - **Native extensions:** built from source (16 min 18 s), a second run gave the same files.
   Compared in the emulator with the movie "Apollo 11" (H.264, audio DTS-HD): without the
-  extensions the server transcodes the audio (`AudioCodecNotSupported`), with them chillfin plays
+  extensions the server transcodes the audio (`AudioCodecNotSupported`), with them ChiliFin plays
   directly (`DirectPlay`, in the log "Loaded FfmpegAudioRenderer"). The MPV player (Settings →
   Advanced Settings → Playback Backend) plays an episode, `libmpv` is loaded. The AV1 decoder is
   built in, but not tried out (not on the stick either, see below).
@@ -75,11 +79,11 @@ Gradle aborts with "licences have not been accepted".
   The sign-in was kept, the app reports `1972=>1973` in the log.
 - **Emulator, debug and release version, test account:** add server, sign in via Quick Connect,
   home page, series with episodes, playback with controls, settings. No crashes. No call to
-  GitHub, not even behind "Installed version". The settings show no update entry. chillfin
+  GitHub, not even behind "Installed version". The settings show no update entry. ChiliFin
   creates no tiles on the home screen.
-- **Next to Wholphin:** chillfin (`app.chillfin`), the debug version (`app.chillfin.debug`) and a
+- **Next to Wholphin:** ChiliFin (`app.chilifin`), the debug version (`app.chilifin.debug`) and a
   Wholphin test build sit side by side in the emulator. On the server the client is called
-  "chillfin".
+  "ChiliFin" (before the rename on 2026-12-06 "chillfin").
 - **Wholphin's settings on the server stay untouched:** signed in with Henrik's account in the
   emulator and only browsed. The settings of the client "Wholphin" were the same before and after
   (checksums compared). The playback progress of the tests is only on the test account.
@@ -95,10 +99,10 @@ On the Fire TV Stick, with Henrik's approval, release version `1.1.2-0-gf1a6fa57
 
 - **Installation next to Wholphin:** installed and precompiled with `speed`. Wholphin stayed
   unchanged (same version, same installation date) and signed in. On the home screen
-  (Projectivy Launcher) chillfin has its own tile next to Wholphin.
-- **Device ID:** the server lists chillfin (ID ends in `dac945`) and Wholphin (`79a9fd`) as
+  (Projectivy Launcher) ChiliFin has its own tile next to Wholphin.
+- **Device ID:** the server lists ChiliFin (ID ends in `dac945`) and Wholphin (`79a9fd`) as
   two devices. First the test account signed in, then Henrik's account, both via Quick Connect.
-- **Measurement:** chillfin and Wholphin equally smooth, values under "Measuring".
+- **Measurement:** ChiliFin and Wholphin equally smooth, values under "Measuring".
 - **Playback, only under the test account:** "Get Rich or Die Tryin'" (HEVC, audio TrueHD) plays
   directly; the audio comes out as PCM with 6 channels, i.e. from the extra decoder (Android
   itself cannot do TrueHD). "Apollo 11" (DTS-HD) plays directly; the stick passes the DTS audio
@@ -112,7 +116,7 @@ On the main PC, in the clone `~/git/chillfin` created by the sync (without tags)
 
 - **Release build:** runs through, the first time with all downloads in 4 min 52 s. The result is
   `1.1.2-0-g2f7ff61d` (1976), i.e. the same count as on the T3 Box. The APK carries the
-  fingerprint of the chillfin key and contains the native extensions (`libmpv`,
+  fingerprint of the ChiliFin key and contains the native extensions (`libmpv`,
   `libffmpegJNI`, `libdav1dJNI`). The working folder stays clean in the process.
 - **Not tried:** the APK built there on a device, the tests, ADB to the stick.
 
@@ -128,7 +132,7 @@ tools/gradle-gedrosselt.sh :app:assembleDefaultRelease    # release: shrunk and 
 
 The APKs are then under `app/build/outputs/apk/default/<debug|release>/`. The file names still
 start with `Wholphin-` (Wholphin's build file, deliberately not touched); the app inside is
-chillfin. For the stick the file with `armeabi-v7a`, for the emulator `x86_64`.
+ChiliFin. For the stick the file with `armeabi-v7a`, for the emulator `x86_64`.
 
 **On the T3 Box always build via this script**, never with `./gradlew` directly. Several agents
 share the box. An unthrottled Android build already slowed it down once during the T3 Code
@@ -148,13 +152,21 @@ The version number comes from the number of commits and the commit itself, no lo
 tags (`wholphin-base.md` → "Version number"). A clone without tags therefore builds (checked).
 Only the full history is needed: a shallow clone (`--depth`) counts too few commits.
 
+### Logo
+
+`python3 tools/logo-bauen.py` (repo root) generates the chili logo: SVG sources in
+`docs/images/logo/`, launcher icon, adaptive icon foreground and TV banner in
+`app/src/main/res/mipmap-*/ic_chilifin*`. It needs Chromium (renders the SVGs, the snap version
+reads only below `~/snap/chromium/common/`, the script copes with that) and Pillow. The banner
+lettering uses the font Ubuntu Sans, installed on the T3 Box.
+
 ### Native extensions
 
 ```bash
 tools/zusatzbausteine-bauen.sh        # builds or fetches the three AAR files into app/libs/
 ```
 
-Without them chillfin builds and runs, but without the MPV player and without the additional
+Without them ChiliFin builds and runs, but without the MPV player and without the additional
 audio and AV1 decoders (`wholphin-base.md` → "Native extensions"). `app/libs/` is in the
 `.gitignore`. The script builds the version from `gradle/libs.versions.toml` from source, stores
 the result permanently under `~/.local/share/chillfin/zusatzbausteine/<fassung>/` and copies it
@@ -203,7 +215,7 @@ adb -s emulator-5584 emu kill                               # shut down
   (landscape) or `0` (portrait). The emulator finds no servers on the network (no multicast),
   enter the address by hand.
 - Play a title without clicking around:
-  `adb -s emulator-5584 shell am start -a app.chillfin.PLAYBACK -n app.chillfin/com.github.damontecres.wholphin.MainActivity --es itemId <ID>`
+  `adb -s emulator-5584 shell am start -a app.chilifin.PLAYBACK -n app.chilifin/com.github.damontecres.wholphin.MainActivity --es itemId <ID>`
 - The lists in the settings wrap around: "Down" at the end jumps to the beginning. Sending many
   keys blindly ends up somewhere. Better in small steps with a screenshot.
 - **Not for:** performance (the emulator renders in software) and playback formats (different
@@ -221,18 +233,18 @@ adb -s emulator-5584 emu kill                               # shut down
 Rules are in `AGENTS.md`: do not touch Wholphin, check for other threads before sending input,
 test builds only while the stick is in standby or with Henrik's approval.
 
-- The **release version** (`app.chillfin`) is what gets measured. The debug version
-  (`app.chillfin.debug`) is built without shrinking and is not comparable with Wholphin.
+- The **release version** (`app.chilifin`) is what gets measured. The debug version
+  (`app.chilifin.debug`) is built without shrinking and is not comparable with Wholphin.
 - Install: `adb -s 192.168.178.240:5555 install -r <…>-armeabi-v7a.apk`
 - Then precompile fully, otherwise the comparison with Wholphin is unfair:
-  `adb shell cmd package compile -m speed -f app.chillfin`
-- Start via ADB: `am start -n app.chillfin/com.github.damontecres.wholphin.MainActivity`. The
+  `adb shell cmd package compile -m speed -f app.chilifin`
+- Start via ADB: `am start -n app.chilifin/com.github.damontecres.wholphin.MainActivity`. The
   package ID is new, the class name stays Wholphin's.
-- **State on the stick (2026-12-06):** chillfin `1.1.2-0-gf1a6fa57` (1975) is installed.
+- **State on the stick (2026-12-06):** ChiliFin `1.1.2-0-gf1a6fa57` (1975) is installed.
   Henrik's account and the test account are signed in, Henrik's is active. Everything that plays
-  runs under the test account: switch in chillfin first (side bar at the very top → choose
+  runs under the test account: switch in ChiliFin first (side bar at the very top → choose
   account), check on the server which account is active, switch back afterwards.
-- For the comparison set the same backdrop style in chillfin as in Wholphin ("Image only", set
+- For the comparison set the same backdrop style in ChiliFin as in Wholphin ("Image only", set
   that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
   frames, measured 2026-11-29).
 
@@ -240,7 +252,7 @@ test builds only while the stick is in standby or with Henrik's approval.
 
 Method from the Moonfin test (homelab repo `prox-controll`, `services/jellyfin/README.md` →
 „Fire TV: Moonfin im Test“): home page, 20 times "Right" in a long row, frame intervals from
-`dumpsys SurfaceFlinger --latency`. Measure Wholphin and chillfin on the same evening.
+`dumpsys SurfaceFlinger --latency`. Measure Wholphin and ChiliFin on the same evening.
 
 | | Wholphin 1.1.2 ("Image only"), measured 2026-12-05 |
 |---|---|
@@ -251,7 +263,7 @@ Comparison on 2026-12-06 between 11:25 and 11:30, with `tools/firetv-messen.sh`:
 account, home page, row "Continue watching", backdrop style "Image only", both apps precompiled
 with `speed`. Second round in reverse order. About 1250 frame intervals per run.
 
-| Run | Wholphin 1.1.2 | chillfin `1.1.2-0-gf1a6fa57` |
+| Run | Wholphin 1.1.2 | ChiliFin `1.1.2-0-gf1a6fa57` |
 |---|---|---|
 | Round 1: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
 | Round 1: over 25 ms / over 50 ms | 2 % / 11 frames | 2 % / 11 frames |
@@ -262,8 +274,8 @@ Result: no difference. The variation between the rounds is larger than the one b
 
 ```bash
 tools/firetv-messen.sh com.github.damontecres.wholphin     # Wholphin on the stick
-tools/firetv-messen.sh app.chillfin                        # chillfin on the stick
-tools/firetv-messen.sh app.chillfin emulator-5584          # only for testing the script
+tools/firetv-messen.sh app.chilifin                        # ChiliFin on the stick
+tools/firetv-messen.sh app.chilifin emulator-5584          # only for testing the script
 ```
 
 Beforehand, open the app by hand and put the focus at the start of a long row. The script starts
@@ -316,9 +328,9 @@ uninstall it and sign in again.
   read by the build file. It is never in the repo, in the docs or in the chat. If the file is
   missing, the release version stays unsigned according to the build file and then cannot be
   installed (read that way, not tried).
-- If the key is lost, chillfin can no longer be updated: uninstall once, reinstall, sign in
+- If the key is lost, ChiliFin can no longer be updated: uninstall once, reinstall, sign in
   again. For private use that is annoying, nothing more. The two copies (T3 Box, main PC) are
   enough for that. Before a publication the key needs a proper backup.
 - Wholphin's build file only signs release versions in its own CI (environment variables
-  `CI` and `KEY_ALIAS`). For chillfin there is the signing configuration `chillfin` in
+  `CI` and `KEY_ALIAS`). For ChiliFin there is the signing configuration `chilifin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.

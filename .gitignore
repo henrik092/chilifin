@@ -64,7 +64,7 @@ app/src/main/jnilibs/
 scripts/mpv/deps/
 scripts/mpv/prefix/
 
-# --- chillfin (eigene Ergänzungen; Wholphins Zeile "docs/" ist absichtlich entfernt) ---
+# --- ChiliFin (eigene Ergänzungen; Wholphins Zeile "docs/" ist absichtlich entfernt) ---
 !gradle/wrapper/gradle-wrapper.jar
 keystore.properties
 .env

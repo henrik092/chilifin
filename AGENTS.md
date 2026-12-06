@@ -1,6 +1,6 @@
 # Rules for agents in this folder
 
-chillfin is Henrik's own Jellyfin client (Fire TV, Android phone, later PC). Chat with Henrik in
+ChiliFin is Henrik's own Jellyfin client (Fire TV, Android phone, later PC). Chat with Henrik in
 German. Everything in the repo (docs, comments in new code, commit messages, UI default strings)
 is written in English; the phone UI has German translations in values-de. Goal and status:
 `README.md`. What comes next: `docs/plan.md`. Why something was decided this way:
@@ -12,7 +12,7 @@ is written in English; the phone UI has German translations in values-de. Goal a
 - The base is Wholphin `v1.1.2`, taken over as a whole with its history (`docs/wholphin-base.md`).
   New Wholphin versions are merged in with `git merge`. Therefore: the folder `app/` and the
   Kotlin package `com.github.damontecres.wholphin` stay; do not move, rename or reformat Wholphin
-  files without need; own code goes into own files. Externally the app is called `app.chillfin`.
+  files without need; own code goes into own files. Externally the app is called `app.chilifin`.
 - Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
   (Compose for TV), phone with regular Compose, PC with Compose Desktop. The shared part for
   the PC is only created in Phase 3.
@@ -52,8 +52,9 @@ needed for measuring and playback.
 | Test account | `chillfin-test` in Jellyfin (hidden, no admin, since 2026-12-06). Credentials in `~/.config/jellyfin-agent/chillfin-test` on the T3 Box. Everything that plays runs under this account, not under Henrik's |
 
 - On the Fire TV, Wholphin is the main app and is updated automatically. Do not uninstall it
-  and do not touch it. chillfin gets its own package ID and runs next to it.
-- chillfin has been installed on the stick since 2026-12-06. Henrik's account and the test
+  and do not touch it. ChiliFin gets its own package ID and runs next to it.
+- ChiliFin has been installed on the stick since 2026-12-06 (still as the earlier build
+  `app.chillfin`; the renamed `app.chilifin` is a new app there, `docs/plan.md` → "Rename to ChiliFin"). Henrik's account and the test
   account are signed in, Henrik's stays active. For playback tests switch to the test account
   in the app and switch back afterwards.
 - Before sending input via ADB, check whether another thread is currently working on the Fire TV.
@@ -62,7 +63,7 @@ needed for measuring and playback.
 
 ## Git
 
-- Remote `origin` = `git@github.com:henrik092/chillfin.git` (private), main branch `main`.
+- Remote `origin` = `git@github.com:henrik092/chilifin.git` (public since 2026-12-06), main branch `main`.
 - Commit email in the repo: `69328163+henrik092@users.noreply.github.com` (set it in every new
   clone before the first commit, otherwise GitHub rejects the push).
 - **Automatic sync (since 2026-12-06, Henrik's request):** `repo-sync` syncs the main folder on
@@ -84,8 +85,8 @@ needed for measuring and playback.
 By hand (if the automation does not kick in), on the respective machine:
 
 ```bash
-"$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" chillfin \
-    git@github.com:henrik092/chillfin.git git/chillfin main \
+"$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" ChiliFin \
+    git@github.com:henrik092/chilifin.git git/chillfin main \
     69328163+henrik092@users.noreply.github.com
 ```
 

@@ -1,6 +1,6 @@
 package com.github.damontecres.wholphin.ui.handy
 
-// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Series page after draft B: poster and title side by side, button for the next episode,
 // seasons as tabs, all episodes of the season as a list, tapping an episode opens a bottom sheet.
 // Series, seasons and episodes come from Wholphin's SeriesViewModel (page type OVERVIEW).
@@ -164,7 +164,7 @@ class HandyNaechsteFolgeViewModel
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: next episode for %s not loaded", serienId)
+                    Timber.e(ex, "ChiliFin: next episode for %s not loaded", serienId)
                 }
             }
         }
@@ -303,7 +303,7 @@ fun HandySerienSeite(
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                Timber.w(ex, "chillfin: season of the next episode not found")
+                Timber.w(ex, "ChiliFin: season of the next episode not found")
                 null
             }
         // The user may have picked a season while the pages were loading.
