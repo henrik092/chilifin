@@ -83,8 +83,28 @@ class PlaybackKeyHandlerSeekTest {
 
         clearMocks(player, answers = false)
         Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_MEDIA_REWIND)))
-        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_MEDIA_REWIND)))
         verify(exactly = 1) { player.seekTo(90_000L) }
+        Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_MEDIA_REWIND)))
+        verify(exactly = 1) { player.seekTo(any()) }
+    }
+
+    @Test
+    fun `Held media skip keys skip once and consume the repeats`() {
+        for ((keyCode, target) in listOf(
+            NativeKeyEvent.KEYCODE_MEDIA_FAST_FORWARD to 130_000L,
+            NativeKeyEvent.KEYCODE_MEDIA_SKIP_FORWARD to 130_000L,
+            NativeKeyEvent.KEYCODE_MEDIA_REWIND to 90_000L,
+            NativeKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD to 90_000L,
+        )) {
+            clearMocks(player, answers = false)
+            Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, keyCode)))
+            verify(exactly = 1) { player.seekTo(target) }
+            for (repeat in 1..5) {
+                Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, keyCode, repeat)))
+            }
+            Assert.assertTrue(handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, keyCode)))
+            verify(exactly = 1) { player.seekTo(any()) }
+        }
     }
 
     @Test
