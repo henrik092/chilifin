@@ -279,6 +279,11 @@ class PlaybackViewModel
             (player as? ExoPlayer)?.addAnalyticsListener(this)
             subscribeToWebSocket()
             jobs.add(listenForTranscodeReason())
+            // ChiliFin: skip back on resume only after a long enough pause
+            ResumeSkipBack.attach(
+                player,
+                preferences.appPreferences.playbackPreferences.skipBackOnResumeMinPauseMs.milliseconds,
+            )
             val sessionPlayer =
                 MediaSessionPlayer(
                     player,

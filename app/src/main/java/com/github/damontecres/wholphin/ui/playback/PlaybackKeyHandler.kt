@@ -62,11 +62,11 @@ class PlaybackKeyHandler(
                     clearSkipIndicator.invoke()
                 } else if (oneClickPause && isEnterKey(it)) {
                     val wasPlaying = player.isPlaying
+                    // ChiliFin: decide before resuming, only after a long enough pause
+                    val skipBack = if (!wasPlaying) ResumeSkipBack.amountNow(skipBackOnResume) else null
                     Util.handlePlayPauseButtonAction(player)
-                    if (!wasPlaying) {
-                        skipBackOnResume?.let {
-                            player.seekBack(it)
-                        }
+                    skipBack?.let {
+                        player.seekBack(it)
                     }
                 } else {
                     controllerViewState.showControls()
