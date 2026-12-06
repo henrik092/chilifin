@@ -2,6 +2,49 @@
 
 Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
 
+## 2026-12-06 – Wholphin komplett übernehmen, dann umbauen
+
+- Henriks Wahl. Wholphin `v1.1.2` wird als Ganzes mit seiner Git-Historie ins Repo geholt und
+  läuft zuerst unverändert unter eigenem Namen. Danach wird schrittweise umgebaut.
+- Grund: Wholphin ist ein einziges Android-Modul mit rund 93.000 Zeilen, Logik und Oberfläche eng
+  verzahnt (Zahlen in `wholphin-grundlage.md`). So läuft die App an jedem Tag, und der Player muss
+  nicht neu gelöst werden.
+- Stand `v1.1.2` statt des Entwicklungsstands: Diese Fassung läuft auf dem Stick und ist gemessen.
+- Mit Historie statt als Kopie: Neue Wholphin-Fassungen lassen sich mit `git merge` einspielen
+  (1.2.0 für Jellyfin 12 ist für Dezember 2026 angekündigt), und die Herkunft jeder Zeile bleibt
+  nachvollziehbar. Wholphins Dateien tragen keine Copyright-Kopfzeilen.
+- Folge: Ordner `app/` und Kotlin-Paket `com.github.damontecres.wholphin` bleiben, nur die Paket-ID
+  nach außen wird `app.chillfin`. Wholphin-Dateien werden möglichst nicht verschoben.
+- Verworfen: neu schreiben und nur Teile holen (lange nichts Lauffähiges, Player-Fehler neu lösen).
+- Das verfeinert „Neues Projekt mit Wholphin-Code statt Fork“ (unten): eigenes Repo und eigener
+  Name bleiben. Die Aufteilung für den PC kommt aber erst in Phase 3 und nicht von Anfang an.
+
+## 2026-12-06 – Am Fernseher erst 1:1, Wünsche später
+
+- Henriks Wahl. chillfin startet am Fernseher als Wholphin-Stand. Änderungswünsche sammelt
+  `wuensche.md`, sobald Henrik etwas auffällt.
+- Nach der TV-Grundlage kommt die Handy-App, weil Wholphin dort ganz fehlt. TV-Wünsche laufen
+  nebenher.
+
+## 2026-12-06 – Umfang der Handy-App
+
+- Henriks Wahl: unterwegs schauen, herunterladen für offline, Fernseher fernsteuern.
+- Reihenfolge nach Aufwand: zu Hause stöbern und abspielen, unterwegs, fernsteuern, zuletzt
+  herunterladen (dafür gibt es in Wholphin keinen Code).
+- Die Handy-Oberfläche entsteht zunächst im selben Android-Modul wie die TV-Oberfläche (eine App
+  für beide, Weiche beim Start). Grund: keine Wholphin-Datei muss verschoben werden. Wird am Anfang
+  von Phase 2 mit einem Versuch bestätigt.
+
+## 2026-12-06 – Veröffentlichung offenhalten
+
+- Henriks Wahl. chillfin wird für Henrik gebaut, eine spätere Veröffentlichung soll aber nicht
+  verbaut sein.
+- Deshalb: neutrale Paket-ID `app.chillfin`, eigenes Symbol, keine privaten Daten (Adressen,
+  Namen, Schlüssel) im Code.
+- Vor einer Veröffentlichung nötig: Markenregister prüfen, Domains sichern, den Quellcode für alle
+  Empfänger zugänglich machen (Pflicht der GPL bei Weitergabe), Lizenzfrage zum Jellyfin-SDK klären
+  (`wholphin-grundlage.md` → „Lizenzen“).
+
 ## 2026-12-06 – Name „chillfin“
 
 - Henriks Wahl aus mehreren Vorschlägen.
@@ -21,6 +64,9 @@ Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
   Sekunde.
 - Kotlin Multiplatform erlaubt dazu eine PC-Anwendung (Compose Desktop) aus derselben
   Codebasis, ohne auf Android Leistung zu verlieren.
+- **Verfeinert am selben Tag:** Bis Phase 3 ist chillfin ein reines Android-Projekt (der
+  übernommene Wholphin-Stand). Kotlin Multiplatform kommt erst mit der PC-Anwendung
+  (`plan.md`, Phase 3).
 - Verworfen: Flutter (Moonfin, Fladder). Läuft überall, zeichnet aber mit eigener Engine;
   Moonfin lief auf dem Stick nur mit 30 Bildern pro Sekunde. Ob das an Flutter oder an Moonfins
   Dauer-Animation liegt, ist nicht getrennt gemessen. React Native (Streamyfin): eigene
@@ -33,6 +79,9 @@ Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
   neues Multiplatform-Projekt, in das Wholphin-Code übernommen wird, ist von Anfang an richtig
   aufgeteilt.
 - Folge: Wholphin-Updates werden nicht automatisch übernommen, sondern bei Bedarf von Hand.
+- **Verfeinert am selben Tag** (oben, „Wholphin komplett übernehmen, dann umbauen“): Eigenes Repo
+  und eigener Name bleiben. Der Code kommt aber als Ganzes mit Historie, und die Aufteilung für den
+  PC folgt erst in Phase 3. Updates lassen sich dadurch mit `git merge` einspielen.
 
 ## 2026-12-06 – Reihenfolge Android, PC, Browser
 

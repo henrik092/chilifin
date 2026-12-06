@@ -1,0 +1,137 @@
+# Entwicklung: bauen, testen, messen
+
+## Rechner
+
+| | T3 Box | Haupt-PC `rik-MS-7C35` |
+|---|---|---|
+| Java | OpenJDK 21 | offen |
+| Android SDK | `~/Android/Sdk`, eingerichtet 2026-12-06 | offen, sobald der PC an ist: `tools/android-sdk-einrichten.sh` |
+| TV-Emulator | Gerät `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080) | nach Bedarf |
+| ADB zum Fire TV | `adb` aus dem System, Stick `192.168.178.240:5555` | offen |
+
+## Einrichten
+
+```bash
+tools/android-sdk-einrichten.sh              # Bauwerkzeuge, rund 0,5 GB
+tools/android-sdk-einrichten.sh --emulator   # zusätzlich Emulator und TV-Abbild, zusammen rund 9,5 GB
+```
+
+Das Skript lädt Googles Kommandozeilenwerkzeuge (Prüfsumme wird verglichen), installiert die
+Plattform und die Build-Tools, die der übernommene Wholphin-Stand braucht, und legt mit
+`--emulator` das Gerät `chillfin-tv` an. Es braucht kein root. Bei der Installation nimmt Googles
+Werkzeug `android` die Lizenzbedingungen des Android SDK an (`$ANDROID_HOME/licenses`).
+
+Googles altes `sdkmanager` ist abgelöst: `sdkmanager --licenses` tut nichts mehr. Pakete installiert
+man mit `android sdk install <paket>`. Fehlt die Lizenzdatei, bricht Gradle mit „licences have not
+been accepted“ ab.
+
+## Geprüft am 2026-12-06 auf der T3 Box
+
+- **Bau:** Wholphin `v1.1.2` unverändert mit `./gradlew :app:assembleDefaultDebug` gebaut. Erster
+  Lauf 6 min 38 s (mit allen Downloads). Ergebnis: vier APKs (alle Architekturen 56 MB,
+  `armeabi-v7a` für den Stick 42 MB, `arm64-v8a` 43 MB, `x86_64` für den Emulator 43 MB), ohne die
+  nativen Zusatzbausteine (siehe `wholphin-grundlage.md`).
+- **Emulator:** startet ohne Fenster in rund 20 Sekunden. Der Bau ließ sich installieren und zeigt
+  die Serverauswahl.
+- **Einrichtungsskript:** frisch in einem leeren Ordner gelaufen (ohne `--emulator`) und mit
+  `--emulator` gegen das vorhandene SDK (Gerät neu angelegt).
+
+**Ungeprüft:** Release-Bau (mit Verkleinerung durch R8), Anmeldung und Wiedergabe im Emulator,
+Installation auf dem Stick, alles auf dem Haupt-PC.
+
+## Bauen
+
+```bash
+export ANDROID_HOME=~/Android/Sdk
+./gradlew :app:assembleDefaultDebug      # Debug, alle Architekturen
+```
+
+Die Fassungsnummer bildet Wholphins Build-Skript aus den Git-Tags (`git describe`, Anzahl der Tags
+`v*` und `p*`). Tags überträgt `repo-sync` nicht. Deshalb stellt Phase 1 die Nummer auf die Zahl
+der Commits um (`wholphin-grundlage.md` → „Fassungsnummer“). Bis dahin gilt: Der Probe-Bau braucht
+einen Klon mit Wholphins Tags.
+
+**Bau und Emulator nicht gleichzeitig.** Die T3 Box hat 14 GB RAM. Lief der Emulator während des
+Baus an, brach er ab („hanging thread 'QEMU2 main loop'“). Nach dem Bau startete er sauber.
+
+## Emulator
+
+```bash
+export ANDROID_HOME=~/Android/Sdk
+"$ANDROID_HOME/emulator/emulator" -avd chillfin-tv -port 5584 -no-window -no-audio \
+    -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 &
+adb -s emulator-5584 wait-for-device
+adb -s emulator-5584 shell getprop sys.boot_completed      # 1 = fertig
+adb -s emulator-5584 install -r app/build/outputs/apk/default/debug/<…>-x86_64.apk
+adb -s emulator-5584 exec-out screencap -p > bild.png
+adb -s emulator-5584 emu kill                               # beenden
+```
+
+- **Wofür:** Bildschirme, Bedienung mit Pfeiltasten (`adb shell input keyevent …`), Abläufe.
+  So muss der Stick nicht belegt werden.
+- **Wofür nicht:** Leistung (der Emulator zeichnet per Software) und Wiedergabe-Formate (andere
+  Decoder als der Stick). Beides zählt nur auf dem echten Stick.
+- Der Emulator hat Android 16, der Stick Android 11. Ein TV-Abbild für `x86_64` gibt es erst ab
+  Android 16; die älteren (auch Android 11) sind 32 Bit (`x86`), dafür baut Wholphin keine nativen
+  Bibliotheken. Was nur auf dem alten System schiefgeht, zeigt sich erst am Stick.
+- Vor dem Start mit `adb devices` nachsehen, ob schon ein Emulator eines anderen Threads läuft.
+  Nach der Arbeit beenden.
+- Das `adb` aus dem System (34.0.4) und das aus dem SDK (37.0.3) vertragen sich: Beide nutzen
+  denselben Server (geprüft).
+
+## Fire TV Stick
+
+Regeln stehen in `AGENTS.md`: Wholphin nicht anfassen, vor Eingaben nach anderen Threads sehen,
+Test-Builds nur im Standby des Sticks oder mit Henriks Freigabe.
+
+- Gemessen wird die **Release-Fassung** (`app.chillfin`). Die Debug-Fassung (`app.chillfin.debug`)
+  ist ohne Verkleinerung gebaut und nicht mit Wholphin vergleichbar.
+- Installieren: `adb -s 192.168.178.240:5555 install -r <…>-armeabi-v7a.apk`
+- Danach vollständig vorkompilieren, sonst ist der Vergleich mit Wholphin unfair:
+  `adb shell cmd package compile -m speed -f app.chillfin`
+- Starten per ADB: `am start -n app.chillfin/com.github.damontecres.wholphin.MainActivity`. Die
+  Paket-ID ist neu, der Klassenname bleibt der von Wholphin.
+- Für den Vergleich in chillfin denselben Hintergrundstil einstellen wie in Wholphin
+  („Nur Bild“). Mit „Bild mit dynamischen Farben“ ruckelt schon Wholphin (99 % langsame Bilder,
+  gemessen 2026-11-29).
+
+### Messen
+
+Verfahren aus dem Moonfin-Test (Homelab-Repo `prox-controll`, `services/jellyfin/README.md` →
+„Fire TV: Moonfin im Test“): Startseite, 20-mal „Rechts“ in einer langen Reihe, Bildabstände aus
+`dumpsys SurfaceFlinger --latency`. Wholphin und chillfin am selben Abend messen.
+
+| | Wholphin 1.1.2 („Nur Bild“), gemessen 2026-12-05 |
+|---|---|
+| Bildabstand Median / 90 % | 16,7 ms / 16,7 ms (60 Bilder pro Sekunde) |
+| Bilder über 25 ms | 2 % |
+
+**Offen:** Ein Messskript gibt es noch nicht, das Verfahren ist bisher nur beschrieben. Es entsteht
+in Phase 1 als `tools/firetv-messen.sh`.
+
+## Jellyfin im Test
+
+- Server und API-Schlüssel: siehe `AGENTS.md` → „Umgebung“.
+- Eine App meldet man ohne Henriks Zutun per Quick Connect an: Code in der App anzeigen lassen,
+  mit dem API-Schlüssel bestätigen (`/QuickConnect/Authorize?code=…&userId=…`).
+- **Wiedergabe-Tests verändern den Gesehen-Stand des angemeldeten Kontos.** Dafür ist ein eigenes
+  Testkonto vorgesehen (siehe `plan.md`, Phase 1). Bis es das gibt: Stand der Testfolge vorher
+  sichern und danach zurücksetzen, „zuletzt gespielt“ verschwindet nur über „als ungesehen
+  markieren“ (`DELETE /UserPlayedItems/{id}`).
+- Wiedergabe-Tests bei ausgeschaltetem Fernseher sind nicht aussagekräftig (kein HDMI-Empfänger,
+  der Ton fällt auf Umwandlung zurück). Einzelheiten im Homelab-Repo.
+
+## Signieren
+
+Android aktualisiert eine App nur, wenn die neue Fassung mit demselben Schlüssel signiert ist.
+Sonst muss man sie deinstallieren und neu anmelden.
+
+- Debug-Fassungen signiert Gradle mit dem Debug-Schlüssel des Rechners (`~/.android/debug.keystore`).
+  T3 Box und Haupt-PC haben verschiedene. Eine Debug-Fassung vom einen Rechner lässt sich nicht über
+  die vom anderen installieren.
+- Für Fassungen, die Henrik wirklich nutzt, kommt in Phase 1 ein eigener Schlüssel. Er liegt
+  außerhalb des Repos (`~/.config/chillfin/`, Rechte 600) und wird auf den Haupt-PC kopiert.
+  Keystores stehen in der `.gitignore`.
+- Wholphins Build-Datei signiert Release-Fassungen nur in dessen eigener CI (Umgebungsvariablen
+  `CI` und `KEY_ALIAS`). Für chillfin kommt eine eigene Signierkonfiguration dazu, die den
+  Schlüssel von außerhalb des Repos liest.

@@ -1,0 +1,157 @@
+# Plan
+
+Stand 2026-12-06. Vorgehen, Reihenfolge und Umfang hat Henrik am 2026-12-06 festgelegt; die Gründe
+stehen in [`entscheidungen.md`](entscheidungen.md). Die Analyse der Grundlage steht in
+[`wholphin-grundlage.md`](wholphin-grundlage.md), Bauen und Messen in
+[`entwicklung.md`](entwicklung.md).
+
+## Überblick
+
+| Phase | Ergebnis | Stand |
+|---|---|---|
+| 0 Vorbereitung | Plan, Doku, Bauumgebung | auf der T3 Box erledigt, Haupt-PC offen |
+| 1 chillfin am Fernseher | Wholphin-Stand unter eigenem Namen, läuft neben Wholphin, gleich flüssig | offen |
+| 2 Handy-App | Touch-Oberfläche: zu Hause und unterwegs schauen, Fernseher fernsteuern, herunterladen | offen |
+| 3 PC-Anwendung | Fenster-Anwendung für Linux Mint und Windows mit mpv | offen |
+| 4 Browser | offen, bis dahin Jellyfin Web | offen |
+
+Grundsatz: Nach jedem Schritt gibt es eine App, die läuft. Wir übernehmen Wholphin komplett und
+bauen es um, statt neu zu schreiben.
+
+## Phase 0: Vorbereitung
+
+Erledigt und geprüft (2026-12-06):
+
+- Entscheidungen, Plan und Analyse der Grundlage sind dokumentiert.
+- Android-Bauwerkzeuge und TV-Emulator auf der T3 Box, eingerichtet mit
+  `tools/android-sdk-einrichten.sh`.
+- Wholphin `v1.1.2` baut auf der T3 Box unverändert und startet im Emulator.
+
+Offen:
+
+- Haupt-PC: Repo und Bauumgebung. Hängt daran, dass der PC an ist. Das Repo kommt dann von selbst
+  (`repo-sync-remote@chillfin`), die Bauumgebung mit dem Skript.
+
+## Phase 1: chillfin am Fernseher
+
+**Ziel:** Auf dem Stick läuft chillfin neben Wholphin, sieht aus und bedient sich wie Wholphin 1.1.2
+und ist gleich flüssig. Sichtbar Neues bringt diese Phase noch nicht. Sie ist die Grundlage für
+alles Weitere. Wholphin bleibt Henriks Haupt-App und wird nicht angefasst.
+
+Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
+`wholphin-grundlage.md` → „Was für chillfin geändert wird“.
+
+| Nr. | Schritt | Abnahme |
+|---|---|---|
+| 1.1 | Wholphin `v1.1.2` mit Historie holen: `git remote add wholphin …`, nur diesen Tag holen, `git merge --allow-unrelated-histories v1.1.2`. Im selben Merge: Wholphins Workflows und `renovate.json` entfernen, `.gitignore` zusammenführen (ohne die Zeile `docs/`), unsere `README.md` behalten | Repo baut wie in Phase 0. `git status` zeigt eine neue Datei unter `docs/` als unverfolgt. Kein Workflow im Repo |
+| 1.2 | Der Import kommt als **echter Merge-Commit** nach `main` (kein Squash, kein Rebase). Danach pusht `repo-sync` ihn zu GitHub. **Braucht Henriks Freigabe**, weil es ein Push ist. Zur Sicherheit vorher GitHub Actions im Repo abschalten (chillfin hat keine eigenen Abläufe) | Auf GitHub ist Wholphins Historie Vorfahr von `main`, kein Actions-Lauf wurde gestartet |
+| 1.3 | Nach außen umbenennen: Paket-ID `app.chillfin`, App-Name in Normal- und Debug-Fassung, `DEFAULT_CLIENT`, vorläufiges Symbol und Banner, Adress-Schema, Aktion `PLAYBACK` | Installation neben Wholphin ohne Konflikt. Im Jellyfin-Dashboard als „chillfin“. Wholphins Einstellungen am Server bleiben unverändert (vorher und nachher lesen) |
+| 1.4 | Update-Prüfung und Versionshinweise aus, Schalter für die Launcher-Kacheln einbauen (Voreinstellung aus) | Im Protokoll der App kein Aufruf von `api.github.com/repos/damontecres`. chillfin legt keine Kacheln an |
+| 1.5 | Fassungsnummer aus der Zahl der Commits statt aus Tags | Bau in einem frischen Klon ohne Tags ergibt dieselbe Nummer wie auf der T3 Box, die App startet |
+| 1.6 | Eigenen Signierschlüssel anlegen (außerhalb des Repos, Kopie auf den Haupt-PC) und eine Signierkonfiguration in die Build-Datei einbauen. Wholphins Build signiert nur in dessen CI | Release-Bau lässt sich über einen älteren Release-Bau installieren |
+| 1.7 | Native Zusatzbausteine: zuerst aus den Quellen bauen (braucht das NDK), sonst fertige Pakete (braucht ein Token von Henrik) | MPV-Player startet, Tonformate wie in Wholphin |
+| 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Braucht Henriks Ja**, weil es den Server ändert | Tests laufen unter dem Testkonto |
+| 1.9 | Im Emulator durchgehen (Debug-Fassung): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
+| 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen. Bisher ungeprüft | startet und spielt ab |
+| 1.11 | Messskript `tools/firetv-messen.sh` schreiben | liefert für Wholphin die Werte vom 2026-12-05 |
+| 1.12 | **Release-Fassung** auf dem Stick installieren (Standby oder Henriks Freigabe), vorkompilieren, messen. Die Debug-Fassung ist nicht vergleichbar | Bildabstand im Median 16,7 ms, Anteil langsamer Bilder nicht schlechter als Wholphin am selben Abend |
+| 1.13 | Henrik probiert es am Fernseher aus | Henriks Urteil |
+
+Danach entscheidet Henrik, ob chillfin Wholphin auf dem Startbildschirm ersetzt. Erst dann lohnt
+ein automatisches Update wie beim Wholphin-Updater.
+
+## Phase 2: Handy-App
+
+**Ziel:** chillfin auf dem Samsung S25 Ultra mit Touch. Umfang nach Henriks Wahl vom 2026-12-06:
+unterwegs schauen, herunterladen für offline, Fernseher fernsteuern.
+
+**Geplanter Aufbau:** Die Handy-Oberfläche entsteht als eigenes Paket im selben Android-Modul und
+nutzt dieselbe Logik (`services`, `data`). Beim Start entscheidet die App, ob sie auf einem
+Fernseher oder einem Handy läuft. Grund: So wird keine Wholphin-Datei verschoben, und
+Wholphin-Updates bleiben einspielbar. Ob das trägt, zeigt ein kleiner Versuch am Anfang der Phase
+(Schritt 2.2).
+
+Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
+
+- Günstig: Die Bauvariante `default` verlangt weder Fernseher noch Touchscreen, und die Ausrichtung
+  des Bildschirms ist nicht festgelegt.
+- Die Weiche verlangt einen Eingriff in `MainActivity` (die Wurzel ist dort das TV-Thema). Dateien
+  werden nicht verschoben, aber diese eine wird geändert.
+- Vier Dienste setzen eine `AppCompatActivity` voraus. Die Handy-Oberfläche muss also in derselben
+  Art von Activity laufen.
+- Der Bildschirmschoner wird nur durch Tastendrücke zurückgesetzt, Touch zählt bisher nicht.
+- 35 von 53 ViewModels hängen an TV-Klassen. Die Handy-Bildschirme brauchen zum Teil eigene.
+- Ziel, aber unbelegt: Handy-Bildschirme so schreiben, dass sie später in die PC-Anwendung wandern
+  können. Die Logik darunter hängt an Android, das löst erst Phase 3.
+
+| Nr. | Schritt | Abnahme |
+|---|---|---|
+| 2.1 | Entwürfe für die Handy-Oberfläche (schlicht, dunkel). Henrik wählt aus | Henriks Wahl |
+| 2.2 | Versuch: ein Handy-Bildschirm auf der vorhandenen Logik, Weiche Fernseher/Handy | läuft auf Handy und Stick aus demselben Bau |
+| 2.3 | Stöbern: Startseite, Bibliotheken, Film- und Serienseite, Folgenseite mit allen Folgen der Staffel, Suche | im Handy-Emulator und auf dem S25 |
+| 2.4 | Abspielen mit Touch: Spulen, Ton- und Untertitelwahl, Intro überspringen, nächste Folge, Hoch- und Querformat | Fortschritt kommt am Server an |
+| 2.5 | Unterwegs schauen: Qualität je Netz (WLAN, Mobilfunk) | Folge läuft über Mobilfunk mit Tailscale |
+| 2.6 | Fernseher fernsteuern: am Handy „Wiedergabe auf …“, am Fernseher das Starten von außen | Folge vom Handy am Stick starten und pausieren, während chillfin dort offen ist |
+| 2.7 | Herunterladen für offline | Folge im Flugmodus schauen, Fortschritt wird später abgeglichen |
+
+Was dafür schon da ist und was fehlt:
+
+- **Unterwegs:** Henriks Handy ist im Tailnet, `titan` leitet ins Heimnetz weiter (seit 2026-11-07).
+  Damit sollte dieselbe Serveradresse unterwegs gehen, **für Jellyfin ungeprüft**. Wholphin kennt
+  nur eine Bitraten-Grenze für alle Netze.
+- **Fernsteuern:** Braucht neuen Code auf **beiden** Seiten. Am Fernseher kann Wholphin eine
+  laufende Wiedergabe pausieren, stoppen und spulen lassen, aber keine von außen starten. Die
+  Verbindung steht nur, solange die App am Stick offen ist. Die Handy-Seite fehlt ganz.
+- **Herunterladen:** Im Wholphin-Code gibt es dafür nichts. Das ist der größte Brocken und kommt
+  zuletzt. Als Quelle für Code kommt die offizielle Jellyfin-Android-App in Frage (GPL-2.0).
+  Vorher zu entscheiden: Originaldatei oder vom Server verkleinerte Fassung, Speicherort,
+  Obergrenze.
+
+Wünsche für den Fernseher laufen nebenher mit, sobald Henrik welche nennt
+([`wuensche.md`](wuensche.md)).
+
+## Phase 3: PC-Anwendung
+
+**Ziel:** eine Fenster-Anwendung für Linux Mint und Windows.
+
+| Nr. | Schritt |
+|---|---|
+| 3.1 | Versuch zuerst: mpv-Video in einem Compose-Fenster unter Linux Mint und Windows. Größtes technisches Risiko des ganzen Plans |
+| 3.2 | Logik in einen gemeinsamen Teil für Android und PC herauslösen (Kotlin Multiplatform). Erst hier werden Wholphin-Dateien verschoben; Hilt, Room und DataStore brauchen dabei eine Lösung, die auch am PC läuft |
+| 3.3 | Handy-Oberfläche als Grundlage, dazu Maus, Tastatur und Fenstergrößen |
+
+## Phase 4: Browser
+
+Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
+
+## Laufend
+
+- **Wholphin-Updates einspielen**, zuerst 1.2.0 (angekündigt für Dezember 2026, Umstellung auf
+  Jellyfin 12). Verfahren in `wholphin-grundlage.md`.
+- **Messen** bei jeder sichtbaren Änderung an der TV-Oberfläche, auf dem Stick.
+- **Wunschliste** pflegen.
+
+## Risiken
+
+| Risiko | Folge | Umgang |
+|---|---|---|
+| mpv im Compose-Fenster am PC | Phase 3 wird teuer oder braucht einen anderen Player | Versuch vor allem anderen (3.1) |
+| Abstand zu Wholphin wächst | Updates einspielen wird mühsam | Wholphin-Dateien möglichst nicht verschieben, eigener Code in eigenen Dateien |
+| Herunterladen für offline | großer Aufwand ohne Vorlage in Wholphin | zuletzt in Phase 2, vorher Umfang festlegen |
+| TV-Bausteine von Google sind teils Vorabfassungen (`tv-material` 1.1.0-alpha01) | Verhalten kann sich mit Updates ändern | Fassungen nur mit Wholphin zusammen anheben |
+| Native Zusatzbausteine aus fremder Paketquelle | Bau hängt an einem fremden Konto | aus den Quellen bauen (1.7) |
+| Der Import bringt Fremdes mit (Workflows, `.gitignore`, Tags) | ungewollte Actions-Läufe, still ignorierte Doku | Schritte 1.1 und 1.2 |
+| Emulator hat Android 16, der Stick Android 11 | Fehler, die nur auf dem alten System auftreten, zeigt der Emulator nicht | Abnahme immer auch auf dem Stick |
+| Stick hat nur 1,7 GB RAM | chillfin kann langsamer wirken als gemessen, wenn viel anderes läuft | immer gegen Wholphin am selben Abend messen |
+
+## Offen bei Henrik
+
+| Was | Wann nötig |
+|---|---|
+| Freigabe für den Push des Imports, GitHub Actions im Repo abschalten | Schritt 1.2 |
+| Ja oder Nein zum Testkonto in Jellyfin | vor Schritt 1.8 |
+| GitHub-Token mit `read:packages`, nur falls der Bau der Zusatzbausteine aus den Quellen scheitert | Schritt 1.7 |
+| Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen | für Arbeit am PC |
+| Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
+| Handy einmal per ADB koppeln (Kopplungscode vom Handy) | Phase 2 |
+| Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |

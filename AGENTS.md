@@ -1,13 +1,20 @@
 # Regeln für Agents in diesem Ordner
 
 chillfin ist Henriks eigener Jellyfin-Client (Fire TV, Android-Handy, später PC). Sprache ist
-Deutsch, in Dateien wie im Chat. Ziel und Stand: `README.md`. Warum etwas so entschieden ist:
-`docs/entscheidungen.md`. Neue Entscheidungen dort mit Datum und Grund nachtragen.
+Deutsch, in Dateien wie im Chat. Ziel und Stand: `README.md`. Was als Nächstes dran ist:
+`docs/plan.md`. Warum etwas so entschieden ist: `docs/entscheidungen.md`. Neue Entscheidungen
+dort mit Datum und Grund nachtragen, Henriks Wünsche in `docs/wuensche.md`.
 
 ## Technik
 
+- Grundlage ist Wholphin `v1.1.2`, als Ganzes mit Historie übernommen (`docs/wholphin-grundlage.md`).
+  Neue Wholphin-Fassungen werden mit `git merge` eingespielt. Deshalb: Ordner `app/` und
+  Kotlin-Paket `com.github.damontecres.wholphin` bleiben, Wholphin-Dateien nicht ohne Not
+  verschieben, umbenennen oder umformatieren; eigener Code in eigene Dateien. Nach außen heißt die
+  App `app.chillfin`.
 - Kotlin Multiplatform mit Compose. Android-Oberfläche für TV mit `androidx.tv`
-  (Compose for TV), Handy mit normalem Compose, PC mit Compose Desktop.
+  (Compose for TV), Handy mit normalem Compose, PC mit Compose Desktop. Der gemeinsame Teil für
+  den PC entsteht erst in Phase 3.
 - Jellyfin-Zugriff über das offizielle Kotlin-SDK `org.jellyfin.sdk` (läuft auf Android und
   JVM, nicht im Browser). Keine eigenen HTTP-Aufrufe, wo das SDK etwas anbietet.
 - Player: Android Media3 (ExoPlayer), PC mpv.
@@ -21,7 +28,11 @@ Maßstab ist Wholphin auf dem Fire TV Stick: 60 Bilder pro Sekunde beim Scrollen
 Reihe. Jede sichtbare Änderung an der TV-Oberfläche auf dem echten Stick prüfen, nicht nur im
 Emulator. Messverfahren (SurfaceFlinger-Latenz je Tastendruck) und die Vergleichswerte von
 Wholphin und Moonfin stehen im Homelab-Repo `prox-controll` unter
-`services/jellyfin/README.md` → „Fire TV: Moonfin im Test“.
+`services/jellyfin/README.md` → „Fire TV: Moonfin im Test“, die Kurzfassung in
+`docs/entwicklung.md`.
+
+Bedienung und Abläufe zuerst im Emulator prüfen (`docs/entwicklung.md`), damit der Stick nur zum
+Messen und für die Wiedergabe gebraucht wird.
 
 ## Umgebung
 
@@ -31,6 +42,8 @@ Wholphin und Moonfin stehen im Homelab-Repo `prox-controll` unter
 | API-Doku des Servers | `http://192.168.178.108:8096/api-docs/openapi.json` |
 | Testgerät TV | Fire TV Stick Schlafzimmer (AFTKRT, Android 11, nur armeabi-v7a, 1,7 GB RAM), ADB `192.168.178.240:5555` |
 | Testgerät Handy | Samsung Galaxy S25 Ultra |
+| Android SDK | `~/Android/Sdk`, einrichten mit `tools/android-sdk-einrichten.sh` (T3 Box: erledigt 2026-12-06) |
+| TV-Emulator | Gerät `chillfin-tv` auf der T3 Box, ohne Fenster; nicht gleichzeitig mit einem Bau starten |
 | Zugangsdaten für Tests | API-Schlüssel in `~/.config/jellyfin-agent/credentials` auf der T3 Box; nie ausgeben, nie committen |
 
 - Auf dem Fire TV ist Wholphin die Haupt-App und wird automatisch aktualisiert. Nicht

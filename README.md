@@ -4,28 +4,35 @@ Henriks eigener Jellyfin-Client. Ziel: eine App, die sich auf dem Fire TV so fl�
 wie Wholphin, dazu eine Handy-Ansicht mit Touch und später eine PC-Anwendung. Inhalte, Konten
 und Gesehen-Stand bleiben auf dem eigenen Jellyfin-Server; die App ist nur Oberfläche und Player.
 
-**Stand 2026-12-06:** Projekt angelegt, noch kein App-Code. Entscheidungen stehen in
-[`docs/entscheidungen.md`](docs/entscheidungen.md), wie eine App mit Jellyfin spricht in
-[`docs/jellyfin-verbindung.md`](docs/jellyfin-verbindung.md).
+**Stand 2026-12-06:** Noch kein App-Code im Repo. Der Plan steht, die Bauumgebung auf der T3 Box
+ist eingerichtet und geprüft, auf dem Haupt-PC fehlt sie noch. Nächster Schritt ist Phase 1.
+
+## Doku
+
+| Datei | Inhalt |
+|---|---|
+| [`docs/plan.md`](docs/plan.md) | Phasen, Schritte, Abnahme, Risiken, was bei Henrik offen ist |
+| [`docs/entscheidungen.md`](docs/entscheidungen.md) | was entschieden ist und warum |
+| [`docs/wholphin-grundlage.md`](docs/wholphin-grundlage.md) | Analyse von Wholphin: Aufbau, was sich ändert, Updates einspielen, Lizenzen |
+| [`docs/entwicklung.md`](docs/entwicklung.md) | Bauumgebung, Emulator, Fire TV, Messen, Signieren |
+| [`docs/wuensche.md`](docs/wuensche.md) | Wunschliste |
+| [`docs/jellyfin-verbindung.md`](docs/jellyfin-verbindung.md) | wie eine App mit Jellyfin spricht |
 
 ## Geräte und Reihenfolge
 
-| Schritt | Gerät | Technik |
+| Phase | Gerät | Technik |
 |---|---|---|
-| 1 | Fire TV (Schlafzimmer, Stick AFTKRT) | Kotlin, Compose for TV, Bedienung nach Vorbild Wholphin |
-| 1 | Android-Handy (Samsung S25 Ultra) | Kotlin, Compose, Touch |
-| 2 | PC-Anwendung (Linux Mint, Windows) | Kotlin, Compose Desktop, Player mpv |
-| 3 | Browser | offen; bis dahin Jellyfin Web |
-
-Alle Teile in einem Kotlin-Multiplatform-Projekt: gemeinsame Jellyfin-Logik, eigene
-Oberfläche je Gerätefamilie.
+| 1 | Fire TV (Schlafzimmer, Stick AFTKRT) | Wholphin 1.1.2 komplett übernommen: Kotlin, Compose for TV |
+| 2 | Android-Handy (Samsung S25 Ultra) | Kotlin, Compose, Touch; dieselbe Logik wie am Fernseher |
+| 3 | PC-Anwendung (Linux Mint, Windows) | Kotlin Multiplatform, Compose Desktop, Player mpv |
+| 4 | Browser | offen; bis dahin Jellyfin Web |
 
 ## Grundlage und Lizenz
 
-Code aus [Wholphin](https://github.com/damontecres/Wholphin) (GPL-2.0) wird übernommen und
+[Wholphin](https://github.com/damontecres/Wholphin) (GPL-2.0) wird als Ganzes übernommen und
 umgebaut. Deshalb steht das ganze Projekt unter der **GPL-2.0** (`LICENSE`). Für die private
 Nutzung gibt es keine Pflichten; wer die App weitergibt, muss den Quellcode mitgeben.
-Herkunftshinweise übernommener Dateien bleiben erhalten.
+Die Herkunft bleibt über die mitübernommene Git-Historie nachvollziehbar.
 
 ## Repo
 
