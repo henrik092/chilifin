@@ -138,6 +138,11 @@ Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
 - Vier Dienste setzen eine `AppCompatActivity` voraus. Die Handy-Oberfläche muss also in derselben
   Art von Activity laufen.
 - Der Bildschirmschoner wird nur durch Tastendrücke zurückgesetzt, Touch zählt bisher nicht.
+- Die TV-Oberfläche reagiert nicht auf Antippen. Henrik hat am 2026-12-06 die TV-Fassung aufs
+  Handy geladen: „Server hinzufügen“ lässt sich nicht antippen. Im Emulator nachgestellt:
+  Tippen tut nichts, die OK-Taste öffnet den Dialog. Die Knöpfe sind `Surface` aus `tv-material`
+  und hören nur auf Tasten. Das ist Wholphins Stand, kein Fehler von chillfin. Die TV-Fassung ist
+  auf dem Handy deshalb nicht bedienbar, erst die eigene Handy-Oberfläche löst das.
 - 35 von 53 ViewModels importieren Klassen der TV- oder Compose-Oberfläche. Die Handy-Bildschirme
   brauchen zum Teil eigene.
 - Ziel, aber unbelegt: Handy-Bildschirme so schreiben, dass sie später in die PC-Anwendung wandern
