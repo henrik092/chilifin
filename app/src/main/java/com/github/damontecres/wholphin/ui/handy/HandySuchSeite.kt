@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Search with the on-screen keyboard. Own small ViewModel (HandySucheViewModel), one request per type.
+// Feature parity: also people and playlists, and (while Seerr is connected) Seerr results that are
+// not in the library yet, as in Wholphin's SearchViewModel.
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.DiscoverItem
+import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.components.baseItemKinds
 import com.github.damontecres.wholphin.ui.launchIO
@@ -71,75 +75,118 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.personsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
 import javax.inject.Inject
 
-/** Result groups in this order; the phone cannot open other types (people, music …) yet. */
-private val gruppen: List<Pair<BaseItemKind, Int>> =
-    listOf(
-        BaseItemKind.MOVIE to R.string.handy_group_movies,
-        BaseItemKind.SERIES to R.string.handy_group_shows,
-        BaseItemKind.EPISODE to R.string.handy_group_episodes,
-        BaseItemKind.BOX_SET to R.string.handy_group_collections,
-        BaseItemKind.VIDEO to R.string.handy_group_videos,
-        BaseItemKind.MUSIC_VIDEO to R.string.handy_group_music_videos,
-    )
+/** Title of a result group (order: [suchGruppen]). Music, photos and live TV are not shown on the phone. */
+private fun gruppenTitel(art: BaseItemKind): Int =
+    when (art) {
+        BaseItemKind.MOVIE -> R.string.handy_group_movies
+        BaseItemKind.SERIES -> R.string.handy_group_shows
+        BaseItemKind.EPISODE -> R.string.handy_group_episodes
+        BaseItemKind.PERSON -> R.string.handy_discover_group_people
+        BaseItemKind.BOX_SET -> R.string.handy_group_collections
+        BaseItemKind.PLAYLIST -> R.string.handy_discover_group_playlists
+        BaseItemKind.VIDEO -> R.string.handy_group_videos
+        else -> R.string.handy_group_music_videos
+    }
 
 /** Most results per group (as in Wholphin's search). */
 private const val SUCH_LIMIT = 50
 
 /**
- * Searches the item types the phone shows, one request per type, in its own ViewModel. Wholphin's
- * SearchViewModel also searches people, live TV, music and Seerr, which the phone does not show
- * (leftover of step 2.3).
+ * Searches the item types the phone shows, one request per type, in its own ViewModel; people via
+ * the persons API and Seerr via Wholphin's SeerrService, as in Wholphin's SearchViewModel. Live
+ * TV, music and photos are not searched (the phone cannot show them).
  */
 @HiltViewModel
 class HandySucheViewModel
     @Inject
     constructor(
         private val api: ApiClient,
+        private val seerrService: SeerrService,
     ) : ViewModel() {
         private val _ergebnisse = MutableStateFlow<Map<BaseItemKind, SearchResult>>(emptyMap())
         val ergebnisse: StateFlow<Map<BaseItemKind, SearchResult>> = _ergebnisse
+
+        /** Seerr results (SuccessSeerr); null while Seerr is not searched. */
+        private val _seerr = MutableStateFlow<SearchResult?>(null)
+        val seerr: StateFlow<SearchResult?> = _seerr
         private var letzteAnfrage: String? = null
         private var letzteArten: List<BaseItemKind> = emptyList()
+        private var letztesSeerr = false
         private var laufend: Job? = null
 
         fun suchen(
             anfrage: String,
             arten: List<BaseItemKind>,
+            mitSeerr: Boolean,
             erzwingen: Boolean = false,
         ) {
-            if (anfrage == letzteAnfrage && arten == letzteArten && !erzwingen) return
+            if (anfrage == letzteAnfrage && arten == letzteArten && mitSeerr == letztesSeerr && !erzwingen) return
             letzteAnfrage = anfrage
             letzteArten = arten
+            letztesSeerr = mitSeerr
             laufend?.cancel()
             if (anfrage.isBlank()) {
                 _ergebnisse.value = arten.associateWith { SearchResult.NoQuery }
+                _seerr.value = if (mitSeerr) SearchResult.NoQuery else null
                 return
             }
             _ergebnisse.value = arten.associateWith { SearchResult.Searching }
+            // Seerr only once the libraries are known, like the other groups.
+            val seerrSuchen = mitSeerr && arten.isNotEmpty()
+            _seerr.value = if (seerrSuchen) SearchResult.Searching else null
             laufend =
                 viewModelScope.launchIO {
+                    if (seerrSuchen) {
+                        launch {
+                            val ergebnis =
+                                try {
+                                    SearchResult.SuccessSeerr(
+                                        seerrSuchtreffer(
+                                            seerrService.search(anfrage).map { seerrService.createDiscoverItem(it) },
+                                        ),
+                                    )
+                                } catch (ex: CancellationException) {
+                                    throw ex
+                                } catch (ex: Exception) {
+                                    Timber.e(ex, "chillfin: Seerr search failed")
+                                    SearchResult.Error(ex)
+                                }
+                            _seerr.value = ergebnis
+                        }
+                    }
                     arten.forEach { art ->
                         launch {
                             val ergebnis =
                                 try {
                                     val items =
-                                        api.itemsApi
-                                            .getItems(
-                                                GetItemsRequest(
+                                        if (art == BaseItemKind.PERSON) {
+                                            api.personsApi
+                                                .getPersons(
                                                     searchTerm = anfrage,
-                                                    recursive = true,
-                                                    includeItemTypes = listOf(art),
                                                     fields = SlimItemFields,
                                                     limit = SUCH_LIMIT,
-                                                    enableTotalRecordCount = false,
-                                                ),
-                                            ).content.items
-                                            .map { BaseItem(it, false) }
+                                                ).content.items
+                                                .map { BaseItem(it, false) }
+                                        } else {
+                                            api.itemsApi
+                                                .getItems(
+                                                    GetItemsRequest(
+                                                        searchTerm = anfrage,
+                                                        recursive = true,
+                                                        includeItemTypes = listOf(art),
+                                                        fields = SlimItemFields,
+                                                        limit = SUCH_LIMIT,
+                                                        enableTotalRecordCount = false,
+                                                    ),
+                                                ).content.items
+                                                .map { BaseItem(it, false) }
+                                        }
                                     SearchResult.Success(items.sortedWith(compareBy { SearchRelevance.score(it, anfrage) }))
                                 } catch (ex: CancellationException) {
                                     throw ex
@@ -163,11 +210,12 @@ fun HandySuchSeite(
 ) {
     val navigator = handyNavigator()
     val ergebnisseJetzt by viewModel.ergebnisse.collectAsState()
-    // Groups with a library; empty while the libraries are not known.
+    val seerrJetzt by viewModel.seerr.collectAsState()
+    val seerrAktiv = rememberSeerrAktiv()
+    // Groups with a library (plus people); empty while the libraries are not known.
     val arten =
         remember(bibliotheken) {
-            val vorhanden = bibliotheken.successValue.orEmpty().flatMap { it.collectionType.baseItemKinds }.toSet()
-            gruppen.map { it.first }.filter { it in vorhanden }
+            suchArten(bibliotheken.successValue?.flatMap { it.collectionType.baseItemKinds }?.toSet())
         }
     var suche by rememberSaveable { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
@@ -184,9 +232,9 @@ fun HandySuchSeite(
     // The query last handed to the ViewModel. Until the debounce has run, the results on screen
     // belong to an older query (or to none).
     var gesendet by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(suche, arten) {
+    LaunchedEffect(suche, arten, seerrAktiv) {
         delay(400)
-        viewModel.suchen(suche.trim(), arten)
+        viewModel.suchen(suche.trim(), arten, seerrAktiv)
         gesendet = suche.trim()
     }
 
@@ -226,69 +274,65 @@ fun HandySuchSeite(
         },
     ) { innen ->
         val anfrage = suche.trim()
-        val sichtbar = gruppen.filter { (art, _) -> art in arten }
-        val ergebnisse = sichtbar.map { (art, name) -> Triple(art, name, ergebnisseJetzt[art]) }
-        val wartet = anfrage != gesendet
-        val sucht = ergebnisse.any { it.third == SearchResult.Searching }
-        val hatTreffer = ergebnisse.any { (it.third as? SearchResult.Success)?.items?.any { i -> i != null } == true }
-        val alleFertig = ergebnisse.all { it.third is SearchResult.Success || it.third is SearchResult.Error }
-        val fehler = ergebnisse.mapNotNull { it.third as? SearchResult.Error }
+        val ergebnisse = arten.map { art -> Triple(art, gruppenTitel(art), ergebnisseJetzt[art]) }
+        // The Seerr group counts only while it belongs to the current search.
+        val seerrGruppe = seerrJetzt.takeIf { seerrAktiv && arten.isNotEmpty() }
+        val fehler = (ergebnisse.map { it.third } + seerrGruppe).filterIsInstance<SearchResult.Error>()
         val oeffnen: (BaseItem) -> Unit = {
             fokusManager.clearFocus()
             navigator.oeffnen(it)
         }
-        when {
-            suche.isBlank() -> {
+        val seerrOeffnen: (DiscoverItem) -> Unit = {
+            fokusManager.clearFocus()
+            navigator.seerrOeffnen(it)
+        }
+        val anzeige =
+            suchAnzeige(
+                anfrageLeer = suche.isBlank(),
+                bibliotheken = bibliotheken,
+                gruppenLeer = arten.isEmpty(),
+                ergebnisse = ergebnisse.map { it.third } + listOfNotNull(seerrGruppe),
+                wartet = anfrage != gesendet,
+            )
+        when (anzeige) {
+            SuchAnzeige.AUFFORDERUNG -> {
                 Hinweis(stringResource(R.string.handy_search_prompt), Modifier.padding(innen))
             }
 
             // No group to show: the libraries are not known yet, failed, or none can be searched.
             // "Nothing found" would be wrong here.
-            sichtbar.isEmpty() -> {
-                when (bibliotheken) {
-                    is DataLoadingState.Error -> {
-                        HandyFehler(
-                            stringResource(R.string.handy_error_libraries),
-                            onNochmal = onBibliothekenNochmal,
-                            modifier = Modifier.padding(innen),
-                            detail = bibliotheken.localizedMessage,
-                        )
-                    }
-
-                    is DataLoadingState.Success -> {
-                        Hinweis(stringResource(R.string.handy_search_no_libraries), Modifier.padding(innen))
-                    }
-
-                    else -> {
-                        HandyLaden(Modifier.padding(innen))
-                    }
-                }
-            }
-
-            hatTreffer -> {
-                Ergebnisse(ergebnisse, innen, oeffnen)
-            }
-
-            // Debounce not run yet, or groups without any answer: neither "nothing found" nor an error yet.
-            wartet || (!alleFertig && !sucht) -> {
-                HandyLaden(Modifier.padding(innen))
-            }
-
-            sucht -> {
-                Ergebnisse(ergebnisse, innen, oeffnen)
-            }
-
-            fehler.isNotEmpty() -> {
-                // No hits and at least one group failed: "nothing found" would be misleading.
+            SuchAnzeige.BIBLIOTHEKEN_FEHLER -> {
                 HandyFehler(
-                    stringResource(R.string.handy_search_error),
-                    onNochmal = { viewModel.suchen(anfrage, arten, erzwingen = true) },
+                    stringResource(R.string.handy_error_libraries),
+                    onNochmal = onBibliothekenNochmal,
                     modifier = Modifier.padding(innen),
-                    detail = fehler.first().ex.localizedMessage,
+                    detail = (bibliotheken as? DataLoadingState.Error)?.localizedMessage,
                 )
             }
 
-            else -> {
+            SuchAnzeige.KEINE_GRUPPEN -> {
+                Hinweis(stringResource(R.string.handy_search_no_libraries), Modifier.padding(innen))
+            }
+
+            SuchAnzeige.LADEN -> {
+                HandyLaden(Modifier.padding(innen))
+            }
+
+            SuchAnzeige.ERGEBNISSE -> {
+                Ergebnisse(ergebnisse, seerrGruppe, innen, oeffnen, seerrOeffnen)
+            }
+
+            SuchAnzeige.FEHLER -> {
+                // No hits and at least one group failed: "nothing found" would be misleading.
+                HandyFehler(
+                    stringResource(R.string.handy_search_error),
+                    onNochmal = { viewModel.suchen(anfrage, arten, seerrAktiv, erzwingen = true) },
+                    modifier = Modifier.padding(innen),
+                    detail = fehler.firstOrNull()?.ex?.localizedMessage,
+                )
+            }
+
+            SuchAnzeige.NICHTS_GEFUNDEN -> {
                 Hinweis(stringResource(R.string.handy_nothing_found, anfrage), Modifier.padding(innen))
             }
         }
@@ -299,8 +343,10 @@ fun HandySuchSeite(
 @Composable
 private fun Ergebnisse(
     ergebnisse: List<Triple<BaseItemKind, Int, SearchResult?>>,
+    seerr: SearchResult?,
     innen: PaddingValues,
     onClick: (BaseItem) -> Unit,
+    onSeerrClick: (DiscoverItem) -> Unit,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -344,6 +390,43 @@ private fun Ergebnisse(
 
                 else -> {}
             }
+        }
+        // Seerr: titles that are not in the library yet and can be requested.
+        val seerrTitel = R.string.handy_discover_search_group
+        when (seerr) {
+            SearchResult.Searching -> {
+                item(key = "seerr-sucht") { GruppenTitel(stringResource(seerrTitel), sucht = true) }
+            }
+
+            is SearchResult.SuccessSeerr -> {
+                if (seerr.items.isNotEmpty()) {
+                    item(key = "seerr") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GruppenTitel(
+                                stringResource(R.string.handy_group_count, stringResource(seerrTitel), seerr.items.size),
+                                sucht = false,
+                            )
+                            SeerrKachelReihe(seerr.items, onSeerrClick)
+                        }
+                    }
+                }
+            }
+
+            is SearchResult.Error -> {
+                item(key = "seerr-fehler") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        GruppenTitel(stringResource(seerrTitel), sucht = false)
+                        Text(
+                            stringResource(R.string.handy_search_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        HandyFehlerDetail(seerr.ex.localizedMessage)
+                    }
+                }
+            }
+
+            else -> {}
         }
     }
 }
