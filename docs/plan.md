@@ -465,8 +465,6 @@ Open:
   watchdog was added; cause not found. Since then the app ends after at most 5 s, but the
   watchdog's effect was only seen in a few runs.
 - ASS subtitles with their own position can overlap the control bar (only plain lines move up).
-- Names: package `app.chillfin.desktop`, the files and the config folder `chillfin` are not
-  renamed to ChiliFin yet.
 - The Android app does not use `shared/` yet (step 3.4).
 
 ## Phase 4: Browser

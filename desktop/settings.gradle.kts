@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "chillfin-desktop"
+rootProject.name = "chilifin-desktop"
 
 include(":shared")
 project(":shared").projectDir = file("../shared")

@@ -26,8 +26,8 @@ Reversible choices made while building the PC application. Checks and numbers: `
 - **One signed-in account at a time.** Henrik uses one account per device; switching is sign
   out, sign in. Several stored accounts can come later without changing the store format much.
 - **Settings in `settings.json`, the token alone in `session.json`, both owner-only** (POSIX
-  600/700, on Windows an ACL for the owner only), in `~/.config/chillfin` or
-  `%APPDATA%\chillfin`. Sign-out deletes `session.json`. Rejected: the system keyring (Secret
+  600/700, on Windows an ACL for the owner only), in `~/.config/chilifin` or
+  `%APPDATA%\chilifin`. Sign-out deletes `session.json`. Rejected: the system keyring (Secret
   Service, Windows Credential Manager): another native dependency per OS for a LAN token that
   the server can revoke.
 - **The embedded mpv window (`wid`, way b of step 3.1) is removed.** It could not show Compose
@@ -40,8 +40,8 @@ Reversible choices made while building the PC application. Checks and numbers: `
 - **Subtitles move up while the controls are shown** (`sub-pos`). libass moves only lines without
   an explicit position, so typeset signs stay. `sub-margin-y` had no effect with mpv 0.37.
 - **Visible name ChiliFin** (lead's message 2026-12-06: the project was renamed). Window title,
-  texts and the client name the server shows. Package `app.chillfin.desktop`, file names and the
-  config folder stay `chillfin` until the lead moves the rest.
+  texts and the client name the server shows. Package (`app.chilifin.desktop`), start scripts,
+  zip and config folder (`chilifin`) followed on the same day.
 
 ## 2026-12-06 – PC application: shared module next to Wholphin, no move (steps 3.2/3.3)
 

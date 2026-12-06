@@ -1,4 +1,4 @@
-// chillfin shared logic (plan step 3.2): Jellyfin access, sign-in, browsing, playback info,
+// ChiliFin shared logic (plan step 3.2): Jellyfin access, sign-in, browsing, playback info,
 // progress reporting. Kotlin Multiplatform with a JVM target (PC application) and an Android
 // target (for the Android app after the Wholphin 1.2.0 merge, see docs/plan.md).
 // Built from the desktop build (desktop/settings.gradle.kts), not from the Android build in the
@@ -10,7 +10,7 @@ plugins {
     id("com.android.kotlin.multiplatform.library")
 }
 
-group = "app.chillfin"
+group = "app.chilifin"
 version = "0.2.0"
 
 val jellyfinSdk = "1.7.1"
@@ -21,7 +21,7 @@ kotlin {
     jvmToolchain(21)
     jvm()
     android {
-        namespace = "app.chillfin.shared"
+        namespace = "app.chilifin.shared"
         compileSdk = 37
         minSdk = 23
     }

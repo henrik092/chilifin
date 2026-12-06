@@ -1,0 +1,194 @@
+package app.chilifin.desktop.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.chilifin.desktop.ui.AppState
+import app.chilifin.desktop.ui.ChillColors
+import app.chilifin.desktop.ui.ChillIcons
+import app.chilifin.desktop.ui.Load
+import app.chilifin.desktop.ui.LocalStrings
+import app.chilifin.desktop.ui.Page
+import app.chilifin.desktop.ui.components.ErrorBox
+import app.chilifin.desktop.ui.components.Loading
+import app.chilifin.desktop.ui.components.NetImage
+import app.chilifin.desktop.ui.components.PosterCard
+import app.chilifin.desktop.ui.components.ProgressLine
+import app.chilifin.desktop.ui.components.ShelfRow
+import app.chilifin.desktop.ui.components.WideCard
+import app.chilifin.desktop.ui.components.bottomScrim
+import app.chilifin.desktop.ui.components.metaLine
+import app.chilifin.desktop.ui.components.progressOf
+import app.chilifin.shared.browse.HomeRow
+import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.MediaItem
+import kotlinx.coroutines.launch
+
+/** Horizontal page margin and card sizes grow with the window. */
+data class Metrics(val margin: Dp, val poster: Dp, val wide: Dp, val columns: Int)
+
+fun metricsFor(width: Dp): Metrics = when {
+    width < 900.dp -> Metrics(20.dp, 140.dp, 240.dp, 1)
+    width < 1400.dp -> Metrics(32.dp, 160.dp, 280.dp, 2)
+    width < 2200.dp -> Metrics(48.dp, 180.dp, 320.dp, 2)
+    else -> Metrics(64.dp, 210.dp, 380.dp, 3)
+}
+
+/**
+ * Home page of design "Overview": a large card for the last started item (with the next ones
+ * beside it on wide windows), then rows: continue watching, next up, new per library.
+ */
+@Composable
+fun HomeScreen(app: AppState, page: Page.Home) {
+    val s = LocalStrings.current
+    LaunchedEffect(app.refreshTick) { page.rows.refresh() }
+    when (val state = page.rows.state) {
+        Load.Loading -> Loading()
+        is Load.Failed -> {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            ErrorBox(s.errorHome, state.error, onRetry = { scope.launch { page.rows.reload() } })
+        }
+        is Load.Ready -> BoxWithConstraints(Modifier.fillMaxSize()) {
+            val m = metricsFor(maxWidth)
+            val rows = state.value
+            val resume = rows.firstOrNull { it.kind == HomeRow.Kind.RESUME }?.items.orEmpty()
+            LazyColumn(state = page.list, modifier = Modifier.fillMaxSize()) {
+                item {
+                    Text(
+                        "ChiliFin", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = m.margin, top = 20.dp, bottom = 8.dp),
+                    )
+                }
+                if (resume.isNotEmpty()) {
+                    item { Hero(app, resume, m) }
+                }
+                rows.forEach { row ->
+                    val items = if (row.kind == HomeRow.Kind.RESUME) resume.drop(heroCount(m)) else row.items
+                    if (items.isEmpty()) return@forEach
+                    item(key = row.kind.name + (row.library?.id ?: "")) {
+                        val title = when (row.kind) {
+                            HomeRow.Kind.RESUME -> s.continueWatching
+                            HomeRow.Kind.NEXT_UP -> s.nextUp
+                            HomeRow.Kind.LATEST -> s.latestIn(row.library?.name.orEmpty())
+                        }
+                        val lib = row.library
+                        ShelfRow(title, action = if (lib != null) s.all else null, onAction = lib?.let { { app.openLibrary(it) } }, contentPadding = m.margin) {
+                            items(items, key = { it.id }) { item -> HomeCard(app, row.kind, item, m) }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(40.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metrics) {
+    val s = LocalStrings.current
+    val urls = app.images ?: return
+    val playable = item.isPlayable
+    if (kind == HomeRow.Kind.LATEST && item.kind != ItemKind.EPISODE) {
+        PosterCard(item, urls.poster(item, 400), m.poster, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+    } else {
+        val title = if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
+        val sub = if (item.kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item)
+        WideCard(item, urls.landscape(item, 640), m.wide, title, sub, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+    }
+}
+
+private const val HERO_LIST = 4
+
+/** How many started items the large card and its list show. */
+private fun heroCount(m: Metrics) = if (m.columns >= 2) 1 + HERO_LIST else 1
+
+/** The large "continue watching" card; on wide windows the next started items as a list beside it. */
+@Composable
+private fun Hero(app: AppState, resume: List<MediaItem>, m: Metrics) {
+    val s = LocalStrings.current
+    val urls = app.images ?: return
+    val first = resume.first()
+    Row(Modifier.fillMaxWidth().padding(horizontal = m.margin, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Box(
+            Modifier.weight(1.6f).height(if (m.columns >= 2) 360.dp else 300.dp).clip(RoundedCornerShape(16.dp))
+                .clickable { app.open(first) }.pointerHoverIcon(PointerIcon.Hand),
+        ) {
+            NetImage(urls.backdrop(first, 1600) ?: urls.landscape(first, 1280), Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(bottomScrim))
+            Column(Modifier.align(Alignment.BottomStart).padding(24.dp).fillMaxWidth(0.8f)) {
+                Text(s.continueWatching.uppercase(), color = ChillColors.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (first.kind == ItemKind.EPISODE) "${first.seriesName}: ${first.name}" else first.name,
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(s.metaLine(first), color = ChillColors.text2, fontSize = 14.sp)
+                progressOf(first)?.let { Spacer(Modifier.height(10.dp)); ProgressLine(it, Modifier.width(260.dp)) }
+            }
+            FilledIconButton(
+                onClick = { app.play(first) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).size(64.dp).pointerHoverIcon(PointerIcon.Hand),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = ChillColors.accent, contentColor = ChillColors.onAccent),
+            ) { Icon(ChillIcons.Play, s.resume, Modifier.size(36.dp)) }
+        }
+        if (m.columns >= 2 && resume.size > 1) {
+            Column(Modifier.weight(1f).height(360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                resume.drop(1).take(HERO_LIST).forEach { item -> ResumeListEntry(app, item) }
+            }
+        }
+    }
+}
+
+/** One line of the "continue watching" list next to the large card. */
+@Composable
+private fun ResumeListEntry(app: AppState, item: MediaItem) {
+    val s = LocalStrings.current
+    val urls = app.images ?: return
+    Row(
+        Modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(10.dp)).clickable { app.open(item) }
+            .pointerHoverIcon(PointerIcon.Hand).background(ChillColors.surface).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NetImage(urls.landscape(item, 320), Modifier.width(110.dp).height(62.dp).clip(RoundedCornerShape(8.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.metaLine(item), color = ChillColors.text2, fontSize = 12.sp, maxLines = 1)
+            progressOf(item)?.let { Spacer(Modifier.height(6.dp)); ProgressLine(it) }
+        }
+        FilledIconButton(
+            onClick = { app.play(item) }, modifier = Modifier.size(40.dp).pointerHoverIcon(PointerIcon.Hand),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = ChillColors.surface2, contentColor = ChillColors.text),
+        ) { Icon(ChillIcons.Play, s.resume, Modifier.size(22.dp)) }
+    }
+}

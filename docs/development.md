@@ -372,11 +372,11 @@ Requirements on Linux (T3 Box since 2026-12-06):
 cd desktop
 ../tools/gradle-gedrosselt.sh test         # unit tests of shared/ and desktop/ (JVM)
 ../tools/gradle-gedrosselt.sh :shared:jvmTest   # only shared/
-../tools/gradle-gedrosselt.sh stage        # build/stage: all jars + chillfin-desktop.sh
-../tools/gradle-gedrosselt.sh windowsZip   # build/distributions/chillfin-desktop-windows-x64.zip
+../tools/gradle-gedrosselt.sh stage        # build/stage: all jars + chilifin-desktop.sh
+../tools/gradle-gedrosselt.sh windowsZip   # build/distributions/chilifin-desktop-windows-x64.zip
 
-export CHILLFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # only on the T3 Box
-build/stage/chillfin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] \
+export CHILIFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # only on the T3 Box
+build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] \
     [--lang=en|de] [--size=<w>x<h>] [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
 ```
 
@@ -385,27 +385,27 @@ build/stage/chillfin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<m
 - `--renderer=auto` (default): OpenGL in a hidden GLFW window, the software renderer when OpenGL
   is missing or itself runs on the CPU (llvmpipe and similar). `egl` is an OpenGL context without
   any window (Linux with Mesa only), for measuring.
-- `--mute` or `CHILLFIN_MUTE=1`: no audio output (`ao=null`). **Always on the T3 Box.**
+- `--mute` or `CHILIFIN_MUTE=1`: no audio output (`ao=null`). **Always on the T3 Box.**
 - `--stats` shows renderer, decoder, frames per second and position in the player.
 - `--play` plays a file or URL without a server (no progress reports), e.g. a generated test
   video.
-- Files: `settings.json` and `session.json` (the token, owner-only) in `~/.config/chillfin`,
-  on Windows `%APPDATA%\chillfin`; `CHILLFIN_CONFIG_DIR` overrides the folder (use a scratch
-  folder for tests). Image cache: `~/.cache/chillfin/images`, on Windows
-  `%LOCALAPPDATA%\chillfin\cache`, at most 300 MB.
-- The start script sets `-Xmx768m`; `CHILLFIN_JAVA_OPTS` adds JVM options.
+- Files: `settings.json` and `session.json` (the token, owner-only) in `~/.config/chilifin`,
+  on Windows `%APPDATA%\chilifin`; `CHILIFIN_CONFIG_DIR` overrides the folder (use a scratch
+  folder for tests). Image cache: `~/.cache/chilifin/images`, on Windows
+  `%LOCALAPPDATA%\chilifin\cache`, at most 300 MB.
+- The start script sets `-Xmx768m`; `CHILIFIN_JAVA_OPTS` adds JVM options.
 - Keys in the player: Space or K play/pause, ←/→ ±10 s, ↑/↓ volume, M mute, F or double-click
   fullscreen, Esc leaves fullscreen and then the player, S skip intro, N next episode.
 - Measuring without a window (frames per second and CPU of the whole process):
-  `java -cp 'build/stage/lib/*' app.chillfin.desktop.BenchKt <file> <sw|gl|egl> 1920x1080 10 [hwdec]`.
+  `java -cp 'build/stage/lib/*' app.chilifin.desktop.BenchKt <file> <sw|gl|egl> 1920x1080 10 [hwdec]`.
 - **On the T3 Box** the app only runs in an own agent display (`agent-desktop` MCP server,
   `agent_launch`), with `--mute`, with the test account `chillfin-test` and a scratch
-  `CHILLFIN_CONFIG_DIR`. Close the window after each check, never two instances at once (the box
+  `CHILIFIN_CONFIG_DIR`. Close the window after each check, never two instances at once (the box
   has 14 GB RAM). That display has no GPU for windows: Skia draws in software and `auto` picks
   mpv's software renderer. Measure the GPU path there with `egl`.
 - Test videos are generated, not in the repo, e.g.
   `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -c:a aac -shortest test.mp4`.
 
 **Windows** (built on Linux, not tried on Windows yet): unpack the zip, add Java 21 and
-`libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chillfin-desktop.bat`.
+`libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chilifin-desktop.bat`.
 Details in `desktop/dist/windows/README.txt`, which is part of the zip.

@@ -1,4 +1,4 @@
-// chillfin for the PC (plan phase 3): Compose Desktop UI, mpv player, Jellyfin logic from ../shared.
+// ChiliFin for the PC (plan phase 3): Compose Desktop UI, mpv player, Jellyfin logic from ../shared.
 // Build and run instructions: docs/development.md -> "PC application".
 import org.gradle.api.attributes.Attribute
 
@@ -12,7 +12,7 @@ plugins {
     id("com.android.kotlin.multiplatform.library") version "9.5.0" apply false
 }
 
-group = "app.chillfin"
+group = "app.chilifin"
 version = "0.2.0"
 
 kotlin {
@@ -46,7 +46,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "app.chillfin.desktop.MainKt"
+        mainClass = "app.chilifin.desktop.MainKt"
     }
 }
 
@@ -88,9 +88,9 @@ val windowsRuntimeClasspath: Configuration = configurations.create("windowsRunti
 tasks.register<Zip>("windowsZip") {
     group = "distribution"
     description = "Builds a runnable Windows x64 zip of the PC app (without Java and libmpv)."
-    archiveFileName.set("chillfin-desktop-windows-x64.zip")
+    archiveFileName.set("chilifin-desktop-windows-x64.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    into("chillfin-desktop") {
+    into("chilifin-desktop") {
         from(tasks.jar) { into("lib") }
         libraries(windowsRuntimeClasspath)
         from("dist/windows")
