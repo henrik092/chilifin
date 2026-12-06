@@ -38,6 +38,7 @@ import com.github.damontecres.wholphin.services.AppUpgradeHandler
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.DatePlayedInvalidationService
 import com.github.damontecres.wholphin.services.DeviceProfileService
+import com.github.damontecres.wholphin.services.FernsteuerungEmpfaenger
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.IntentResult
 import com.github.damontecres.wholphin.services.IntentService
@@ -141,6 +142,10 @@ class MainActivity : AppCompatActivity() {
     // Note: unused but injected to ensure it is created
     @Inject
     lateinit var serverEventListener: ServerEventListener
+
+    // chillfin: accepts Jellyfin's remote "Play" command (step 2.6); unused but injected to ensure it is created
+    @Inject
+    lateinit var fernsteuerungEmpfaenger: FernsteuerungEmpfaenger
 
     // Note: unused but injected to ensure it is created
     @Inject

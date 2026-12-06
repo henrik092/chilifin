@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -154,6 +155,7 @@ fun restzeit(item: BaseItem): Duration? {
 fun HandyKopf(
     titel: String,
     onZurueck: () -> Unit,
+    aktionen: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = { Text(titel, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
@@ -162,6 +164,7 @@ fun HandyKopf(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.handy_back))
             }
         },
+        actions = aktionen,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
     )
 }

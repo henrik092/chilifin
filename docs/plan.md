@@ -11,7 +11,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator, 2.6 checked in emulators and on the stick |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
@@ -154,7 +154,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.3 | Browsing: home page, libraries, movie and series page, episode page with all episodes of the season, search | Checked in the emulator 2026-12-06 (below), open on the S25 |
 | 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server. Checked in the emulator 2026-12-06 (below), open on the S25 |
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
-| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there |
+| 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there. Checked 2026-12-06 in emulators and on the stick (below), open on the S25 |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
 
 ### Step 2.2, as it went on 2026-12-06
@@ -306,6 +306,73 @@ changed; the TV never sets the new field, so it stays `null` and the TV's bitrat
 applies as before. Not run
 on the TV emulator or the stick in this step.
 
+### Step 2.6, as it went on 2026-12-06
+
+Implemented and checked by one agent (Claude Opus) on the branch `t3/remote-control`. Reasons in
+`decisions.md` ("Remote control from the phone").
+
+- **TV:** new class `services/FernsteuerungEmpfaenger.kt` listens for Jellyfin's remote "Play"
+  command while the app is in the foreground and a user is signed in, and opens Wholphin's
+  player like the `PLAYBACK` intent does (position from the command, `StartIndex` for lists,
+  "shuffle" supported, "play next/last" and "instant mix" ignored). A running player is closed
+  first; on the setup pages nothing happens. Pause, seek and stop stay Wholphin's own handling.
+  The only Wholphin file changed is `MainActivity.kt` (one injected field, marked
+  `// chillfin:`). The TV UI does not change.
+- **Phone:** a cast button in the top bar of the home, movie and series pages opens "Play on TV"
+  with the TVs that can be controlled right now (Jellyfin sessions with media control, not the
+  phone itself, one per device, named "client – device") and "This phone". With a TV chosen,
+  Play, Resume and episode taps start there, with the resume position. A panel above the bottom
+  bar shows poster, title, "S1 · E3 · on <TV>", progress and play/pause; expanded it has a seek
+  bar, −10 s/+10 s, stop and "Play on this phone again". The phone asks the server every 2 s;
+  between answers the position runs on locally. The phone also accepts "Play" from outside.
+- **Tests:** 23 new unit tests (command conversion, target list, position estimate, page key).
+
+| Checked | Where | Result |
+|---|---|---|
+| Unit tests | T3 Box | 505 of 505 green (482 before, 23 new); debug and release build |
+| Target list | phone and TV emulator (T3 Box), test account | only the TV is listed ("chillfin (Debug) – sdk_google_atv64_x86_64"), not the phone itself; with no TV: "No TV found" |
+| Start an episode (Gate S1E1) from the phone | emulators | TV log "remote play request", player opens, server shows the episode on the TV |
+| Resume a film (Apollo 11) | emulators | command carries 18,304,950,000 ticks, TV starts at 30:30, server 30:44 a few seconds later |
+| Pause, −10 s, +10 s, +10 s, play | emulators | server paused; exact jumps 31:06.6 → 30:56.6 → 31:16.6; playing again |
+| Seek bar to 72:09 | emulators | server position 72:09 |
+| Second start while one plays | emulators | old player closes and reports its position (1:12:16), new one starts |
+| Stop | emulators | TV back on the page before, server shows nothing playing |
+| Episode sheet "Play" on the series page | emulators | toast "Starting “…” on …", episode plays on the TV |
+| TV gone (emulator stopped) | emulators | panel shows "Not reachable" |
+| "Play on this phone again" | emulators | target reset, next Play starts the local player |
+| "Play" sent to the phone | phone emulator | phone player opens at 1:00 and replaces a running one |
+| German texts | phone emulator, device language German | sheet, panel and toasts German |
+| Release build on the stick, Wholphin untouched | stick | installed with `adb install -r`, precompiled; Wholphin still `1.1.2-0-gc530f5c5`, last update 2026-11-29 |
+| Scrolling "Continue watching", Henrik's account, nothing playing | stick | run 1: median 16.7 ms, 90 % 16.7 ms, 3 % over 25 ms, 15 over 50 ms (1260 frames); run 2: median 16.7 ms, 90 % 16.7 ms, 1 % over 25 ms, 0 over 50 ms (1273 frames). Same as step 1.12 |
+| Start Gate S1E1 and E2 from the phone (phone emulator on the main PC, test account) | stick | the stick is listed as "chillfin – Henrik's 2nd Fire TV"; log "remote play request", player opens (E2 at its resume position 1:12), server shows the episode, panel shows "Gate · S1 · E1 · on chillfin – Henrik's 2nd Fire TV" |
+| Pause, play, stop from the phone (same API call the phone panel makes, sent right after a start from the phone) | stick | **stop works** (player closes, server shows nothing playing). **Pause has no effect on the stick in this state**, and neither has the remote's own pause key (`KEYCODE_MEDIA_PAUSE`) without any remote control: the TV was in standby (HDMI-CEC power status "standby"), Henrik was not watching. Pause and seek therefore count as checked in the emulators only |
+| Remote start while the user selection is open | stick | log "remote play ignored, no user page open", nothing plays |
+| Same episode started again after a playback error | stick | first build: the old error page came back. Fixed (page moved by 1 ms); afterwards every restart of the same episode opened a new player |
+| Back to Henrik's account, home screen, standby | stick | done, `mWakefulness=Asleep` at the end |
+
+Observations and open points:
+
+- **Playback on the stick with the TV in standby:** most starts stopped after about 10 s with
+  Media3's "Player stuck playing with no progress for 10000 ms"; Wholphin then falls back to a
+  transcode, which stalls the same way. The same happens when the episode is started on the stick
+  itself through the `PLAYBACK` intent, without remote control. The server was not the cause (it
+  transcoded at 18× speed). Most likely the switched-off TV (no HDMI sink); to be checked once
+  with the TV on, together with pause.
+- **Restart after that error showed the old error page** (same title, same position = same page
+  key while the old page was still fading out). Fixed in this step (page moved by 1 ms,
+  `decisions.md`); checked on the stick with the fixed build.
+- **The stick sometimes stays without remote control:** after switching the user in chillfin
+  the session had no remote control until chillfin was restarted, and once (19:31, during the
+  playback errors) the websocket dropped and did not come back for over 2 minutes (the SDK
+  retries with growing pauses up to 5 minutes). A restart of chillfin fixed it both times. Not
+  investigated whether this is Wholphin's behavior or comes from this step; the phone shows
+  "Not reachable" meanwhile.
+- **The phone panel shows "Not reachable" when a request times out** (seen in the phone emulator
+  on the main PC, whose network to the server dropped several times); it recovers with the next
+  answer.
+- Not checked: Jellyfin Web's cast menu sending to chillfin; the panel in landscape; pause and
+  seek on the stick with the TV on; Henrik on the S25.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -316,9 +383,8 @@ What already exists for this and what is missing:
   2026-11-07). So the same server address should work on the go, **unchecked for Jellyfin**.
   Wholphin only knows one bitrate limit for all networks; the phone has one for Wi-Fi and one
   for mobile data since step 2.5.
-- **Remote control:** needs new code on **both** sides. On the TV, Wholphin can let a running
-  playback be paused, stopped and seeked, but cannot start one from outside. The connection only
-  exists while the app is open on the stick. The phone side is missing entirely.
+- **Remote control:** built in step 2.6 (above). It works only while chillfin is open on the
+  stick, because the connection to the server only exists then.
 - **Downloading:** there is nothing for it in the Wholphin code. This is the biggest chunk and
   comes last. A possible code source is the official Jellyfin Android app (GPL-2.0). To decide
   beforehand: original file or a version downscaled by the server, storage location, upper limit.

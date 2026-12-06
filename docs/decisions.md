@@ -2,6 +2,67 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Remote control from the phone (step 2.6)
+
+Decisions of the agent in step 2.6, reversible:
+
+- **Jellyfin's own remote control, no own protocol.** The phone sends the standard "Play" and
+  playstate commands through the server (`sessionApi.play`, `sessionApi.sendPlaystateCommand`);
+  the TV listens for the websocket `Play` message. Reason: works with any Jellyfin client in
+  both directions (Jellyfin Web's cast menu can target chillfin, the phone can target other
+  clients), no extra connection between the devices. Rejected: a direct connection phone → TV
+  (discovery, pairing, firewall), Google Cast (needs a receiver app and Google services, the Fire
+  TV has no Cast).
+- **TV side in an own class** (`services/FernsteuerungEmpfaenger.kt`), created like Wholphin's
+  `ServerEventListener` by injection into `MainActivity` (one marked field). It opens
+  `Destination.Playback` on top of the current page, the same destination the `PLAYBACK`
+  intent uses. Rejected: extending `ServerEventListener` (Wholphin file, more lines to merge);
+  putting the item's detail page under the player as the intent does (the TV should return to
+  where it was).
+- **Only "play now" and "shuffle"** start something. "Play next", "play last" and "instant mix"
+  need a queue that Wholphin's player does not have; they are ignored. With several items (the
+  server adds the following episodes when an episode is started), the one at `StartIndex` plays
+  and Wholphin's next-up continues from there.
+- **Requested version, audio and subtitle track are ignored** (`MediaSourceId`,
+  `AudioStreamIndex`, `SubtitleStreamIndex`): the TV chooses as always (remembered per item,
+  otherwise by its settings). Passing them on would need new fields in Wholphin's
+  `Destination.Playback` and `PlaybackViewModel`. The phone does not send them.
+- **No remote start on the setup pages** (server or user selection, PIN): a command from outside
+  must never skip a sign-in. A running player is closed first (position reported), then the
+  new title starts.
+- **Same title at the same position again gets a page moved by 1 ms.** The navigation keeps a
+  page's ViewModel by its destination and only drops it once the old page has left the screen.
+  On the stick, restarting a title after a playback error showed the old error page again,
+  because the closing animation outlasted the 700 ms pause. A start 1 ms later is invisible, and
+  it avoids a change to Wholphin's `Destination.Playback` (an extra key field).
+- **The phone also accepts "Play"**, because it came almost for free: the phone UI opens its own
+  player for it (`HandyFernStarts` → `HandyNavigator.vonFernAbspielen`). It always plays on the
+  phone itself, even if a TV is chosen as target.
+- **The supported commands the TV announces stay as in Wholphin** (`DisplayMessage`,
+  `SendString`, media control on, video). "Play" and the playstate commands are not
+  "general commands" and need no entry; the server lists the TV as controllable as soon as its
+  websocket is connected (checked).
+- **Phone: the target is remembered by device ID, not session ID.** The server creates a new
+  session (new ID) when the TV app reconnects; the device ID stays. The target is kept in
+  memory only: after the phone app restarts, it plays locally again. Rejected: remembering the
+  target permanently (Henrik would start things on a TV that is off).
+- **Target list:** sessions the server reports as controllable for the signed-in user
+  (`controllableByUserId`), that play video, accept media control right now (websocket
+  connected) and are not the phone itself; one entry per device; name "client – device"
+  (e.g. "chillfin – Fire TV").
+- **Panel state by polling every 2 s while the app is visible**, not by the websocket. Polling
+  is simpler and stops by itself in the background; the websocket subscription for session
+  updates (`SessionsStart`) is what Jellyfin's admin dashboard uses and was not tried with a
+  normal user. Between two updates the position
+  runs on with the phone's clock; after an own seek or pause the phone shows the expected state
+  at once and ignores contradicting reports for 6 s (`FernUhr`). Seeking uses explicit `Seek`
+  with the target position, so ±10 s is exactly 10 s (Wholphin's `Rewind`/`FastForward` use the
+  TV's own skip settings).
+- **Where the button and the panel are:** the round "Play on TV" button sits next to the search
+  field on the home page (design "Overview") and in the top bar of the movie and series pages.
+  The panel sits above the bottom bar (in landscape at the bottom of the content), collapsed one
+  line with play/pause, expanded with time bar, ±10 s, stop and "Play on this phone again".
+
 ## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
 
 Decisions of the agent in steps 2.4 and 2.5, reversible:

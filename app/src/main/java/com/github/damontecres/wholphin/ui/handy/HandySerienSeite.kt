@@ -326,7 +326,9 @@ fun HandySerienSeite(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            HandyKopf(serienLaden.let { (it as? DataLoadingState.Success)?.data?.name } ?: "", onZurueck = { navigator.zurueck() })
+            HandyKopf(serienLaden.let { (it as? DataLoadingState.Success)?.data?.name } ?: "", onZurueck = { navigator.zurueck() }) {
+                FernZielKnopf(Modifier.padding(end = 8.dp))
+            }
         },
     ) { innen ->
         when (serienLaden) {

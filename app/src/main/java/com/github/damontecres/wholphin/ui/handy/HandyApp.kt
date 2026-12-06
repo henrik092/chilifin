@@ -4,12 +4,13 @@ package com.github.damontecres.wholphin.ui.handy
 // Frame of the signed-in app: bar at the bottom (on the left in landscape) and own back stack.
 
 import android.content.Context
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -28,9 +29,13 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -132,18 +137,25 @@ fun HandyApp(
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     bibliothekenViewModel: HandyBibliothekenViewModel = hiltViewModel(),
+    fernViewModel: HandyFernsteuerungViewModel = hiltViewModel(),
 ) {
     val stapel = rememberNavBackStack(HandyZiel.Start)
     // After the app was killed in the background, Android restores this stack. Do not restart
     // playback by itself then (Wholphin does the same on the TV in MainActivity).
     remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen } }
     val context = LocalContext.current
-    val navigator = remember(stapel, context) { HandyNavigator(stapel, context) }
+    val navigator = remember(stapel, context, fernViewModel) { HandyNavigator(stapel, context, fernViewModel::abspielen) }
+    // Remote control (step 2.6): sheet to choose the device, and starts sent from other devices.
+    var fernAuswahlOffen by rememberSaveable { mutableStateOf(false) }
+    val fern = remember(fernViewModel) { HandyFern(fernViewModel) { fernAuswahlOffen = true } }
+    LaunchedEffect(navigator) {
+        fernViewModel.eingehendeStarts.collect { navigator.vonFernAbspielen(it.itemId, it.positionMs) }
+    }
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
     val sucheBereit by bibliothekenViewModel.sucheBereit.collectAsState()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
-    CompositionLocalProvider(LocalHandyNavigator provides navigator) {
+    CompositionLocalProvider(LocalHandyNavigator provides navigator, LocalHandyFern provides fern) {
         val aktuell = navigator.aktuellerReiter
         // The player fills the whole screen: no bar, no insets (it handles them itself).
         val spielerOben = stapel.lastOrNull() is HandyZiel.Abspielen
@@ -195,11 +207,11 @@ fun HandyApp(
                         }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                     NavDisplay(
                         backStack = stapel,
                         onBack = { navigator.zurueck() },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         entryDecorators =
                             listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
@@ -213,8 +225,13 @@ fun HandyApp(
                             }
                         },
                     )
+                    // Remote panel above the bottom bar while a device is chosen (not over the player).
+                    if (!spielerOben) FernBedienung(fernViewModel)
                 }
             }
+        }
+        if (fernAuswahlOffen) {
+            FernZielAuswahl(fernViewModel) { fernAuswahlOffen = false }
         }
     }
 }
