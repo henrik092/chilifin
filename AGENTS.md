@@ -46,6 +46,7 @@ Messen und für die Wiedergabe gebraucht wird.
 | Bauen | auf der T3 Box immer gedrosselt mit `tools/gradle-gedrosselt.sh <Gradle-Aufgabe>`; die Box teilen sich mehrere Agents |
 | TV-Emulator | Gerät `chillfin-tv` auf der T3 Box, ohne Fenster; nicht gleichzeitig mit einem Bau starten |
 | Zugangsdaten für Tests | API-Schlüssel in `~/.config/jellyfin-agent/credentials` auf der T3 Box; nie ausgeben, nie committen |
+| Testkonto | `chillfin-test` in Jellyfin (versteckt, kein Admin, seit 2026-12-06). Zugang in `~/.config/jellyfin-agent/chillfin-test` auf der T3 Box. Alles, was abspielt, läuft unter diesem Konto, nicht unter Henriks |
 
 - Auf dem Fire TV ist Wholphin die Haupt-App und wird automatisch aktualisiert. Nicht
   deinstallieren und nicht anfassen. chillfin bekommt eine eigene Paket-ID und läuft daneben.

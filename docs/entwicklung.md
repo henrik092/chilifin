@@ -151,10 +151,14 @@ in Phase 1 als `tools/firetv-messen.sh`.
 - Server und API-Schlüssel: siehe `AGENTS.md` → „Umgebung“.
 - Eine App meldet man ohne Henriks Zutun per Quick Connect an: Code in der App anzeigen lassen,
   mit dem API-Schlüssel bestätigen (`/QuickConnect/Authorize?code=…&userId=…`).
-- **Wiedergabe-Tests verändern den Gesehen-Stand des angemeldeten Kontos.** Dafür ist ein eigenes
-  Testkonto vorgesehen (siehe `plan.md`, Phase 1). Bis es das gibt: Stand der Testfolge vorher
-  sichern und danach zurücksetzen, „zuletzt gespielt“ verschwindet nur über „als ungesehen
-  markieren“ (`DELETE /UserPlayedItems/{id}`).
+- **Wiedergabe-Tests verändern den Gesehen-Stand des angemeldeten Kontos.** Dafür gibt es seit
+  2026-12-06 das Testkonto `chillfin-test` (versteckt, kein Admin, sieht alle Bibliotheken, darf
+  nichts löschen). Name, ID und Passwort stehen in `~/.config/jellyfin-agent/chillfin-test` auf der
+  T3 Box. Anmelden per Quick Connect mit der ID des Testkontos oder mit Name und Passwort. Auf der
+  Anmeldeseite erscheint es nicht, den Namen muss man eintippen.
+- Henriks Konto nur dort, wo es auf seine Daten ankommt (`plan.md`, „Konten und Geräte-ID“), und
+  dann ohne Wiedergabe. Falls doch einmal etwas abgespielt wurde: „zuletzt gespielt“ verschwindet
+  nur über „als ungesehen markieren“ (`DELETE /UserPlayedItems/{id}`).
 - Wiedergabe-Tests bei ausgeschaltetem Fernseher sind nicht aussagekräftig (kein HDMI-Empfänger,
   der Ton fällt auf Umwandlung zurück). Einzelheiten im Homelab-Repo.
 

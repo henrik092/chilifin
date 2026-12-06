@@ -28,6 +28,9 @@ Erledigt und geprüft (2026-12-06):
 - Wholphin `v1.1.2` baut auf der T3 Box unverändert und startet im Emulator.
 - Gebaut wird auf der T3 Box gedrosselt (`tools/gradle-gedrosselt.sh`), damit andere Agents nicht
   ausgebremst werden.
+- Henrik hat am 2026-12-06 freigegeben: die Vorbereitung nach `main`, das Testkonto in Jellyfin,
+  den Start von Phase 1 samt Push des Wholphin-Imports ins private GitHub-Repo. GitHub Actions ist
+  im Repo seitdem abgeschaltet.
 
 Offen:
 
@@ -52,7 +55,7 @@ Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 | 1.5 | Fassungsnummer aus der Zahl der Commits statt aus Tags. Bis dahin baut nur ein Klon, der den Tag `v1.1.2` hat | Bau in einem frischen Klon ohne Tags ergibt dieselbe Nummer wie auf der T3 Box, die App startet. Unit-Tests grün |
 | 1.6 | Eigenen Signierschlüssel anlegen (außerhalb des Repos, Kopie auf den Haupt-PC) und eine Signierkonfiguration in die Build-Datei einbauen. Wholphins Build signiert nur in dessen CI | Release-Bau lässt sich über einen älteren Release-Bau installieren |
 | 1.7 | Native Zusatzbausteine (Fassung 0.2.4): zuerst aus den Quellen bauen, sonst fertige Pakete (braucht ein Token von Henrik). Der Bau aus den Quellen braucht mehr als das NDK, siehe `wholphin-grundlage.md` | MPV-Player startet, Tonformate wie in Wholphin |
-| 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Braucht Henriks Ja**, weil es den Server ändert | Tests laufen unter dem Testkonto |
+| 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Erledigt 2026-12-06** mit Henriks Ja: Konto `chillfin-test`, kein Admin, alle Bibliotheken, Anmeldung geprüft | Tests laufen unter dem Testkonto |
 | 1.9 | Im Emulator durchgehen (Debug-Fassung, Testkonto): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
 | 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen. Bisher ungeprüft | startet und spielt ab |
 | 1.11 | Messskript `tools/firetv-messen.sh` schreiben | liefert für Wholphin die Werte vom 2026-12-05 |
@@ -179,8 +182,6 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 
 | Was | Wann nötig |
 |---|---|
-| Freigabe für den Push des Imports, GitHub Actions im Repo abschalten | Schritt 1.2 |
-| Ja oder Nein zum Testkonto in Jellyfin | vor Schritt 1.8 |
 | GitHub-Token mit `read:packages`, nur falls der Bau der Zusatzbausteine aus den Quellen scheitert | Schritt 1.7 |
 | Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen | für Arbeit am PC |
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
