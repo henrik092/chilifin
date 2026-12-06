@@ -57,9 +57,11 @@ fun HandyFilmSeite(
         hiltViewModel<MovieViewModel, MovieViewModel.Factory>(
             creationCallback = { it.create(ziel.id) },
         ),
+    downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
     val navigator = handyNavigator()
     val state by viewModel.state.collectAsState()
+    val downloads by downloadsViewModel.alle.collectAsState()
     // Reload on return (later: after playback) so the progress is up to date.
     // The first time, the ViewModel loads by itself.
     var ersterStart by rememberSaveable { mutableStateOf(true) }
@@ -103,7 +105,12 @@ fun HandyFilmSeite(
             }
 
             is DataLoadingState.Success -> {
-                FilmInhalt(laden.data, onAbspielen = { navigator.abspielen(it) }, Modifier.padding(innen))
+                FilmInhalt(
+                    laden.data,
+                    onAbspielen = { navigator.abspielen(it) },
+                    Modifier.padding(innen),
+                    download = { HandyDownloadKnopf(laden.data, downloads[laden.data.id], downloadsViewModel) },
+                )
             }
         }
     }
@@ -127,6 +134,7 @@ private fun FilmInhalt(
     film: BaseItem,
     onAbspielen: (BaseItem) -> Unit,
     modifier: Modifier = Modifier,
+    download: @Composable () -> Unit = {},
 ) {
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     Column(
@@ -161,7 +169,11 @@ private fun FilmInhalt(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(4.dp))
-                AbspielenKnopf(film, text = null, onAbspielen = onAbspielen)
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AbspielenKnopf(film, text = null, onAbspielen = onAbspielen)
+                    // Download button (step 2.7)
+                    download()
+                }
                 if (quer) {
                     film.data.overview?.let { Beschreibung(it) }
                 }

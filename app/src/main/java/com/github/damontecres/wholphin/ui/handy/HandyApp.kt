@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -132,13 +133,17 @@ fun HandyApp(
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     bibliothekenViewModel: HandyBibliothekenViewModel = hiltViewModel(),
+    downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
     val stapel = rememberNavBackStack(HandyZiel.Start)
     // After the app was killed in the background, Android restores this stack. Do not restart
     // playback by itself then (Wholphin does the same on the TV in MainActivity).
-    remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen } }
+    remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen } }
     val context = LocalContext.current
-    val navigator = remember(stapel, context) { HandyNavigator(stapel, context) }
+    val navigator =
+        remember(stapel, context) {
+            HandyNavigator(stapel, context) { id -> downloadsViewModel.alle.value[id]?.zustand == DownloadZustand.FERTIG }
+        }
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
     val sucheBereit by bibliothekenViewModel.sucheBereit.collectAsState()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
@@ -146,7 +151,7 @@ fun HandyApp(
     CompositionLocalProvider(LocalHandyNavigator provides navigator) {
         val aktuell = navigator.aktuellerReiter
         // The player fills the whole screen: no bar, no insets (it handles them itself).
-        val spielerOben = stapel.lastOrNull() is HandyZiel.Abspielen
+        val spielerOben = stapel.lastOrNull().let { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
         // Portrait and landscape share the same structure so nothing is recreated on rotation
         // (scroll position, ViewModels). In landscape the bar sits on the left instead of the bottom.
         Scaffold(
@@ -271,15 +276,27 @@ private fun Seite(
             HandyEinstellungenSeite()
         }
 
+        HandyZiel.Downloads -> {
+            val navigator = handyNavigator()
+            HandyDownloadsSeite(onAbspielen = { navigator.offlineAbspielen(it) })
+        }
+
+        is HandyZiel.OfflineAbspielen -> {
+            val navigator = handyNavigator()
+            HandyOfflineSpieler(key, onSchliessen = { navigator.spielerSchliessen(key) })
+        }
+
         else -> {
             Text(stringResource(R.string.handy_unknown_page, key.toString()))
         }
     }
 }
 
+@Composable
 private fun HandyReiter.symbol(): ImageVector =
     when (this) {
         HandyReiter.START -> Icons.Default.Home
         HandyReiter.SUCHE -> Icons.Default.Search
         HandyReiter.BIBLIOTHEK -> Icons.AutoMirrored.Filled.List
+        HandyReiter.DOWNLOADS -> ImageVector.vectorResource(R.drawable.handy_download)
     }
