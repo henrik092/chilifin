@@ -2,6 +2,53 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Phone: feature parity with the TV (step 2.8)
+
+Henrik's wish (`wishes.md`); built by five agents in parallel (`plan.md` → "Step 2.8"). Choices
+of the agents and the integrator, reversible:
+
+- **Shared frame first, then lanes in own files.** New pages implement
+  `HandyZiel.EigeneSeite` in their own file and draw themselves; players implement
+  `HandyZiel.SpielerZiel`; strings per lane in `strings_handy_<lane>.xml`. Reason: five agents
+  could work at the same time without touching the same files, and the merges had no conflicts.
+- **Out of scope: music, live TV, photos, books.** The server has none of them (checked
+  2026-12-06), so they would be unused and untestable. TV-only settings (screensaver, refresh
+  rate, D-pad, launcher tiles, interface language) are not offered on the phone.
+- **Item menu on long press** on every tile and a "more" button on detail pages, with the
+  entries of Wholphin's TV context menu. "Remove from continue watching" does what the TV does
+  (Wholphin's own `removeContinueWatching` is an empty stub). Shuffle is not offered for plain
+  folders (Wholphin's queue does not support them). "Play from start", chapters, extras and local
+  trailers always stream: they bypass a download and a chosen remote TV.
+- **Detail pages use an own ViewModel** (`HandyDetailDaten.kt`) on Wholphin's services instead of
+  `MovieViewModel`, because those ViewModels navigate through the TV's `NavigationManager`
+  (delete calls the TV's back) and start theme music and the backdrop.
+- **Correction** to "Library grid sorted by name" (step 2.3 below): the phone now has sort,
+  filter, grid/list and letter jump. It stores its choice in its own SharedPreferences
+  (`handy_browse_ansicht`) per user, library and tab; the TV's saved sort/filter is still neither
+  read nor written. A library opens on the "Library" tab (the TV opens on "Recommended").
+- **"Play all" and "Shuffle" in a library or collection ignore the active sort and filter.** The
+  queue page (`AbspielenListe`) only takes the parent; passing filter and sort would need a
+  contract change. Playlists have no sort/filter, so "play from here" matches the player's order.
+- **Queue player on `Destination.PlaybackList`**, with a new field `maxBitrate` (marked
+  `chillfin:`; the TV never sets it, so it behaves as before), so the per-network limit applies
+  from the first segment instead of reloading.
+- **Player menu follows the TV's rules:** speed only with MPV or when the audio is decoded in the
+  app, video scale only with ExoPlayer, subtitle delay only with MPV. Zoom also by pinching. The
+  quality chosen in the player only applies to the running session.
+- **Settings use Wholphin's own preference keys and definitions** (per device, so the TV is not
+  affected). No "external player" on the phone: `PlaybackViewModel` throws on it. A PIN is a
+  device-local value; PIN users get a numeric keypad with "sign in with password instead",
+  because a PIN set on the TV can contain arrow keys.
+- **Seerr on the phone has own ViewModels** on Wholphin's `SeerrService`/`SeerrApi` (the TV pages
+  navigate through the TV). Deliberate differences from the TV, to avoid wrong requests:
+  a movie request always goes through a sheet with a confirm button; "cancel request" removes
+  only the user's own unapproved request (Wholphin deletes the first request on the title, which
+  can be someone else's); the season choice preselects only the user's own pending seasons;
+  updating a pending series request only touches one with the same 4K setting. A title already in
+  the library opens the Seerr page with "Open in library" instead of jumping there. The Seerr
+  search section hides titles that are fully available, and the TV setting "include Discover in
+  search" is not read. The Discover tab appears only while Seerr is connected.
+
 ## 2026-12-06 – PC player: order of closing, GLFW once per process
 
 After the review of the PC application (`plan.md` → "Review of the PC application"):
@@ -506,10 +553,12 @@ Decisions of the agents in step 2.3, reversible:
 - **Bar on the left in landscape**, so the content keeps its height.
 - **Library grid sorted by name**, without the TV's sort and filter settings, and it does not
   write them. Reason: the TV settings stay untouched; sort/filter for the phone can follow later.
+  Superseded by step 2.8 (sort and filter on the phone, stored separately).
 - **Unwatched series start with episode 1 of the first regular season.** Jellyfin's "next up"
   is empty or odd for unwatched series and would often land on Specials.
 - **Search limited** to movies, shows, episodes, collections and videos. People, music,
-  Live TV and Seerr are not shown on the phone yet.
+  Live TV and Seerr are not shown on the phone yet. Since step 2.8 also people, playlists and
+  Seerr results.
 - **Music and Live TV libraries are hidden** on the phone, because there is no player page for
   them yet.
 
