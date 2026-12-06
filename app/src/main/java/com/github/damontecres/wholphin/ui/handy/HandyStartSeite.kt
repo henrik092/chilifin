@@ -109,7 +109,7 @@ fun HandyStartSeite(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                StartKopf(current, onBenutzerWechseln, onServerWechseln) {
+                StartKopf(current, onBenutzerWechseln, onServerWechseln, { navigator.einstellungenOeffnen() }) {
                     navigator.reiterWaehlen(HandyReiter.SUCHE)
                 }
                 FilterChips(liste, gewaehlt) { gewaehlt = it }
@@ -135,6 +135,7 @@ private fun StartKopf(
     current: CurrentUser,
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
+    onEinstellungen: () -> Unit,
     onSuche: () -> Unit,
 ) {
     var menueOffen by remember { mutableStateOf(false) }
@@ -189,6 +190,14 @@ private fun StartKopf(
                     onClick = {
                         menueOffen = false
                         onServerWechseln()
+                    },
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.handy_settings)) },
+                    onClick = {
+                        menueOffen = false
+                        onEinstellungen()
                     },
                 )
             }

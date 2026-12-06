@@ -8,8 +8,6 @@
     <string name="handy_back">Zurück</string>
     <string name="handy_unknown_page">Unbekannte Seite: %1$s</string>
     <string name="handy_cannot_open">Diese Art von Eintrag kann chillfin auf dem Handy noch nicht öffnen</string>
-    <string name="handy_play_coming">%1$s: Abspielen kommt im nächsten Schritt</string>
-    <string name="handy_title_fallback">Titel</string>
 
     <!-- Shared -->
     <string name="handy_try_again">Nochmal versuchen</string>
@@ -111,4 +109,34 @@
     <string name="handy_error_movie">Film konnte nicht geladen werden</string>
     <string name="handy_error_show">Serie konnte nicht geladen werden</string>
     <string name="handy_search_no_libraries">Keine Film- oder Serienbibliothek zum Durchsuchen</string>
+
+    <!-- Player (step 2.4) -->
+    <string name="handy_player_error">Dieser Titel konnte nicht abgespielt werden</string>
+    <string name="handy_play_pause">Abspielen oder Pause</string>
+    <string name="handy_seek_back_10">10 Sekunden zurück</string>
+    <string name="handy_seek_forward_10">10 Sekunden vor</string>
+    <string name="handy_audio_track">Tonspur</string>
+    <string name="handy_subtitles">Untertitel</string>
+    <string name="handy_subtitles_off">Aus</string>
+    <string name="handy_fullscreen">Vollbild</string>
+    <string name="handy_fullscreen_exit">Vollbild beenden</string>
+    <string name="handy_next_episode">Nächste Folge</string>
+    <string name="handy_next_episode_in">Startet in %1$d s</string>
+    <string name="handy_play_now">Jetzt abspielen</string>
+    <string name="handy_skip_intro">Intro überspringen</string>
+    <string name="handy_skip_credits">Abspann überspringen</string>
+    <string name="handy_skip_recap">Rückblick überspringen</string>
+    <string name="handy_skip_preview">Vorschau überspringen</string>
+    <string name="handy_skip_commercial">Werbung überspringen</string>
+
+    <!-- Settings (step 2.5) -->
+    <string name="handy_settings">Einstellungen</string>
+    <string name="handy_settings_quality">Wiedergabequalität</string>
+    <string name="handy_quality_hint">Der Player prüft das Netz bei jedem Start der Wiedergabe. Bei niedrigeren Grenzen rechnet der Server das Video kleiner.</string>
+    <string name="handy_quality_wifi">Höchste Qualität im WLAN</string>
+    <string name="handy_quality_mobile">Höchste Qualität über mobile Daten</string>
+    <string name="handy_quality_unlimited">Unbegrenzt (Originaldatei)</string>
+    <string name="handy_network_now">Aktuelles Netz: %1$s</string>
+    <string name="handy_network_wifi">WLAN</string>
+    <string name="handy_network_mobile">mobile Daten</string>
 </resources>

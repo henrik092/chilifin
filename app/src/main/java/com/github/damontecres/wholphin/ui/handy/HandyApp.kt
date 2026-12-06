@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,6 +134,9 @@ fun HandyApp(
     bibliothekenViewModel: HandyBibliothekenViewModel = hiltViewModel(),
 ) {
     val stapel = rememberNavBackStack(HandyZiel.Start)
+    // After the app was killed in the background, Android restores this stack. Do not restart
+    // playback by itself then (Wholphin does the same on the TV in MainActivity).
+    remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen } }
     val context = LocalContext.current
     val navigator = remember(stapel, context) { HandyNavigator(stapel, context) }
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
@@ -141,12 +145,15 @@ fun HandyApp(
 
     CompositionLocalProvider(LocalHandyNavigator provides navigator) {
         val aktuell = navigator.aktuellerReiter
+        // The player fills the whole screen: no bar, no insets (it handles them itself).
+        val spielerOben = stapel.lastOrNull() is HandyZiel.Abspielen
         // Portrait and landscape share the same structure so nothing is recreated on rotation
         // (scroll position, ViewModels). In landscape the bar sits on the left instead of the bottom.
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = if (spielerOben) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
             bottomBar = {
-                if (!quer) {
+                if (!quer && !spielerOben) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         HandyReiter.entries.forEach { reiter ->
                             NavigationBarItem(
@@ -167,7 +174,7 @@ fun HandyApp(
             },
         ) { innen ->
             Row(Modifier.fillMaxSize().padding(innen).consumeWindowInsets(innen)) {
-                if (quer) {
+                if (quer && !spielerOben) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         windowInsets = WindowInsets(0),
@@ -254,6 +261,14 @@ private fun Seite(
 
         is HandyZiel.Serie -> {
             HandySerienSeite(key)
+        }
+
+        is HandyZiel.Abspielen -> {
+            HandySpieler(key)
+        }
+
+        HandyZiel.Einstellungen -> {
+            HandyEinstellungenSeite()
         }
 
         else -> {

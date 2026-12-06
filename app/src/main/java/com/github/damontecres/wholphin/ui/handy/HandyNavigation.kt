@@ -61,6 +61,18 @@ sealed interface HandyZiel : NavKey {
         val folgeNummer: Int?,
         val nr: Long,
     ) : HandyZiel
+
+    /** Player for a movie or an episode, starting at [positionMs] (0 = from the start). */
+    @Serializable
+    data class Abspielen(
+        val id: UUID,
+        val positionMs: Long,
+        val nr: Long,
+    ) : HandyZiel
+
+    /** Settings of the phone (quality per network). */
+    @Serializable
+    data object Einstellungen : HandyZiel
 }
 
 /** The tabs of the bottom bar. Downloads is added in step 2.7. */
@@ -81,6 +93,7 @@ private fun NavKey.ohneNr(): NavKey =
         is HandyZiel.Raster -> copy(nr = 0)
         is HandyZiel.Film -> copy(nr = 0)
         is HandyZiel.Serie -> copy(nr = 0)
+        is HandyZiel.Abspielen -> copy(nr = 0)
         else -> this
     }
 
@@ -196,18 +209,24 @@ class HandyNavigator(
     }
 
     /**
-     * The single place all play buttons go through. Step 2.4 replaces only this function
-     * with the player.
+     * The single place all play buttons go through: opens the player, at the item's resume
+     * position if it was started.
      */
     fun abspielen(item: BaseItem) {
-        val titel =
-            if (item.type == BaseItemKind.EPISODE) item.name ?: item.title else item.title ?: item.name
-        Toast
-            .makeText(
-                context,
-                context.getString(R.string.handy_play_coming, titel ?: context.getString(R.string.handy_title_fallback)),
-                Toast.LENGTH_SHORT,
-            ).show()
+        hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr()))
+    }
+
+    /** Closes the player [ziel] (back button, end of playback, stop from outside). */
+    fun spielerSchliessen(ziel: HandyZiel.Abspielen) {
+        if (stapel.lastOrNull() == ziel) {
+            zurueck()
+        } else {
+            stapel.remove(ziel)
+        }
+    }
+
+    fun einstellungenOeffnen() {
+        hinzufuegen(HandyZiel.Einstellungen)
     }
 }
 

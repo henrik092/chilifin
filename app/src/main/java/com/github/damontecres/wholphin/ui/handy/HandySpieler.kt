@@ -1,0 +1,968 @@
+package com.github.damontecres.wholphin.ui.handy
+
+// chillfin: own file for the phone UI (phase 2), not from Wholphin.
+// Player with touch controls (step 2.4). The playback itself is Wholphin's PlaybackViewModel,
+// the same as on the TV (player creation, stream choice, audio/subtitle change, intro segments,
+// next up, progress reports to the server). Only the page around it is new.
+
+import android.content.pm.ActivityInfo
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.annotation.DrawableRes
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.SubtitleView
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
+import androidx.media3.ui.compose.state.rememberPresentationState
+import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.TrackIndex
+import com.github.damontecres.wholphin.mpv.MpvPlayer
+import com.github.damontecres.wholphin.preferences.AssPlaybackMode
+import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
+import com.github.damontecres.wholphin.ui.playback.PlaybackState
+import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
+import com.github.damontecres.wholphin.ui.playback.PlayerInstance
+import com.github.damontecres.wholphin.ui.playback.PlayerState
+import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
+import com.github.damontecres.wholphin.ui.playback.rememberPlayerState
+import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.applyTo
+import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.calculateEdgeSize
+import com.github.damontecres.wholphin.ui.seekBack
+import com.github.damontecres.wholphin.ui.seekForward
+import com.github.damontecres.wholphin.util.LoadingState
+import com.github.damontecres.wholphin.util.Media3SubtitleOverride
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.peerless2012.ass.media.widget.AssSubtitleView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.MediaSegmentType
+import timber.log.Timber
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** How far the ±10 s buttons and the double tap jump. */
+private val SPRUNG = 10.seconds
+
+/** Controls hide after this long without a touch while playing. */
+private val AUSBLENDEN_NACH = 4.seconds
+
+/**
+ * Reads the quality limit for the current network once, before the player is created
+ * (step 2.5). Kept in a ViewModel so a rotation does not ask again.
+ */
+@HiltViewModel
+class HandySpielerStartViewModel
+    @Inject
+    constructor(
+        private val qualitaet: HandyQualitaet,
+    ) : ViewModel() {
+        private val _limit = MutableStateFlow<Long?>(null)
+        val limit: StateFlow<Long?> = _limit
+
+        init {
+            viewModelScope.launchIO {
+                _limit.value =
+                    try {
+                        qualitaet.limitJetzt().second
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: reading the quality limit failed, using the mobile default")
+                        HANDY_STANDARD_MOBIL
+                    }
+            }
+        }
+    }
+
+/** Player page of the phone. Full screen, black, controls on top. */
+@Composable
+fun HandySpieler(
+    ziel: HandyZiel.Abspielen,
+    startViewModel: HandySpielerStartViewModel = hiltViewModel(),
+) {
+    val limit by startViewModel.limit.collectAsState()
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val wert = limit
+        if (wert == null) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else {
+            SpielerMitLimit(ziel, wert)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SpielerMitLimit(
+    ziel: HandyZiel.Abspielen,
+    limit: Long,
+) {
+    val navigator = handyNavigator()
+    val destination =
+        remember(ziel, limit) {
+            Destination.Playback(itemId = ziel.id, positionMs = ziel.positionMs, maxBitrate = limit)
+        }
+    val viewModel =
+        hiltViewModel<PlaybackViewModel, PlaybackViewModel.Factory>(
+            creationCallback = { it.create(destination) },
+        )
+    val schliessen = { navigator.spielerSchliessen(ziel) }
+
+    // Wholphin's ViewModel leaves the player via NavigationManager.goBack() (end without a next
+    // episode, stop from another Jellyfin client, return to the app after it was in the
+    // background). On the phone that stack is not shown; the player puts its destination there
+    // and closes as soon as it is gone.
+    val navigationManager = viewModel.navigationManager
+    DisposableEffect(destination) {
+        navigationManager.backStack.add(destination)
+        onDispose { navigationManager.backStack.remove(destination) }
+    }
+    LaunchedEffect(destination) {
+        var warOben = false
+        snapshotFlow { navigationManager.backStack.lastOrNull() == destination }.collect { oben ->
+            if (oben) {
+                warOben = true
+            } else if (warOben) {
+                schliessen()
+            }
+        }
+    }
+    // As on the TV: leaving the app stops playback and reports the position.
+    LifecycleStartEffect(destination) {
+        onStopOrDispose { viewModel.release() }
+    }
+
+    val state by viewModel.state.collectAsState()
+    when (val laden = state.loading) {
+        is LoadingState.Error -> {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                HandyFehler(
+                    stringResource(R.string.handy_player_error),
+                    onNochmal = null,
+                    detail = laden.localizedMessage.takeIf { it.isNotBlank() },
+                )
+                ZurueckKnopf(schliessen, Modifier.align(Alignment.TopStart))
+            }
+        }
+
+        LoadingState.Pending, LoadingState.Loading -> {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                ZurueckKnopf(schliessen, Modifier.align(Alignment.TopStart))
+            }
+        }
+
+        LoadingState.Success -> {
+            val instanz by viewModel.currentPlayer.collectAsState()
+            instanz?.let { SpielerInhalt(it, viewModel, state, schliessen) }
+        }
+    }
+}
+
+@Composable
+private fun ZurueckKnopf(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.handy_back),
+            tint = Color.White,
+        )
+    }
+}
+
+/** Which track menu is open. */
+private enum class Menue { TON, UNTERTITEL }
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SpielerInhalt(
+    instanz: PlayerInstance,
+    viewModel: PlaybackViewModel,
+    state: PlaybackState,
+    onSchliessen: () -> Unit,
+) {
+    val player = instanz.player
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    LaunchedEffect(density) { viewModel.updateDensity(density) }
+    LaunchedEffect(state.currentPlayback?.subtitleDelay) {
+        (player as? MpvPlayer)?.subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO
+    }
+    val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    VollbildImQuerformat(quer)
+
+    val presentationState = rememberPresentationState(player, false)
+    // MPV scales the picture itself (as in Wholphin's PlaybackPage)
+    val skalierung = if (instanz.backend == PlayerBackend.MPV) ContentScale.FillBounds else ContentScale.Fit
+    val spielerZustand by rememberPlayerState(player)
+    val playPause = rememberPlayPauseButtonState(player)
+    var puffert by remember { mutableStateOf(false) }
+    LaunchedEffect(spielerZustand) {
+        // Short buffering should not make the spinner flash
+        if (spielerZustand == PlayerState.BUFFERING) {
+            delay(250)
+            puffert = true
+        } else {
+            puffert = false
+        }
+    }
+
+    var sichtbar by remember { mutableStateOf(true) }
+    var beruehrt by remember { mutableIntStateOf(0) }
+    var menue by remember { mutableStateOf<Menue?>(null) }
+    var ziehen by remember { mutableStateOf<Float?>(null) }
+    val interaktion = {
+        beruehrt++
+        viewModel.reportInteraction()
+    }
+    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen) {
+        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null) {
+            delay(AUSBLENDEN_NACH)
+            sichtbar = false
+        }
+    }
+
+    var position by remember { mutableLongStateOf(player.currentPosition.coerceAtLeast(0)) }
+    var dauer by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
+    LaunchedEffect(player, sichtbar) {
+        while (sichtbar) {
+            position = player.currentPosition.coerceAtLeast(0)
+            dauer = player.duration.coerceAtLeast(0)
+            delay(500)
+        }
+    }
+
+    BackHandler(state.nextUp != null && player.isPlaying) {
+        scope.launch { viewModel.cancelUpNextEpisode() }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(player) {
+                detectTapGestures(
+                    onTap = {
+                        sichtbar = !sichtbar
+                        interaktion()
+                    },
+                    onDoubleTap = { punkt ->
+                        if (punkt.x < size.width / 2) player.seekBack(SPRUNG) else player.seekForward(SPRUNG)
+                        position = player.currentPosition.coerceAtLeast(0)
+                        interaktion()
+                    },
+                )
+            },
+    ) {
+        // Picture and subtitles share the area of the video (letterboxed in portrait)
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .resizeWithContentScale(skalierung, presentationState.videoSizeDp),
+        ) {
+            PlayerSurface(
+                player = player,
+                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (presentationState.coverSurface) {
+                Box(Modifier.matchParentSize().background(Color.Black))
+            }
+            Untertitel(instanz, viewModel, state, sichtbar = !presentationState.coverSurface)
+        }
+
+        if (presentationState.coverSurface || (puffert && !sichtbar)) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+
+        AnimatedVisibility(
+            visible = sichtbar,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Steuerung(
+                player = player,
+                state = state,
+                zeigePlay = playPause.showPlay,
+                puffert = puffert,
+                position = ziehen?.let { (it * dauer).toLong() } ?: position,
+                dauer = dauer,
+                quer = quer,
+                menue = menue,
+                onMenue = {
+                    menue = it
+                    interaktion()
+                },
+                onPlayPause = {
+                    playPause.onClick()
+                    interaktion()
+                },
+                onSprung = { vor ->
+                    if (vor) player.seekForward(SPRUNG) else player.seekBack(SPRUNG)
+                    position = player.currentPosition.coerceAtLeast(0)
+                    interaktion()
+                },
+                onZiehen = {
+                    ziehen = it
+                    interaktion()
+                },
+                onZiehenFertig = {
+                    ziehen?.let { anteil ->
+                        val ziel = (anteil * dauer).toLong()
+                        player.seekTo(ziel)
+                        position = ziel
+                    }
+                    ziehen = null
+                    interaktion()
+                },
+                onTon = { viewModel.changeAudioStream(it) },
+                onUntertitel = { viewModel.changeSubtitleStream(it) },
+                onNaechste = {
+                    viewModel.playNextUp()
+                    interaktion()
+                },
+                onZurueck = onSchliessen,
+            )
+        }
+
+        // "Skip intro" etc. Without touching it disappears after 10 s; while the controls are
+        // shown it stays reachable as long as the segment runs.
+        val segment = state.currentSegment
+        if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {
+            SegmentKnopf(
+                segment = segment,
+                onUeberspringen = { viewModel.updateSegment(segment.segment.id, false) },
+                onZeitAbgelaufen = { viewModel.updateSegment(segment.segment.id, true) },
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(end = 16.dp, bottom = if (sichtbar) 112.dp else 24.dp),
+            )
+        }
+
+        state.nextUp?.let { naechste ->
+            NaechsteFolge(
+                naechste = naechste,
+                viewModel = viewModel,
+                onAbbrechen = {
+                    if (player.isPlaying) {
+                        scope.launch { viewModel.cancelUpNextEpisode() }
+                    } else {
+                        onSchliessen()
+                    }
+                },
+                modifier =
+                    Modifier
+                        .align(if (quer) Alignment.BottomEnd else Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(16.dp),
+            )
+        }
+    }
+}
+
+/** Landscape: hide status and navigation bar (swipe brings them back for a moment). */
+@Composable
+private fun VollbildImQuerformat(quer: Boolean) {
+    val activity = LocalActivity.current
+    val view = LocalView.current
+    DisposableEffect(quer, activity) {
+        val window = activity?.window
+        val steuerung = window?.let { WindowCompat.getInsetsController(it, view) }
+        steuerung?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (quer) {
+            steuerung?.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            steuerung?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { steuerung?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    // The full-screen button fixes the orientation; leaving the player gives it back.
+    DisposableEffect(activity) {
+        val vorher = activity?.requestedOrientation
+        onDispose {
+            if (vorher != null) activity.requestedOrientation = vorher
+        }
+    }
+}
+
+@Composable
+private fun Steuerung(
+    player: Player,
+    state: PlaybackState,
+    zeigePlay: Boolean,
+    puffert: Boolean,
+    position: Long,
+    dauer: Long,
+    quer: Boolean,
+    menue: Menue?,
+    onMenue: (Menue?) -> Unit,
+    onPlayPause: () -> Unit,
+    onSprung: (Boolean) -> Unit,
+    onZiehen: (Float) -> Unit,
+    onZiehenFertig: () -> Unit,
+    onTon: (Int) -> Unit,
+    onUntertitel: (Int) -> Unit,
+    onNaechste: () -> Unit,
+    onZurueck: () -> Unit,
+) {
+    val activity = LocalActivity.current
+    val item = state.currentPlayback?.item
+    val info = state.currentMediaInfo
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        // Top: back, title, audio track, subtitles
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp),
+        ) {
+            ZurueckKnopf(onZurueck)
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    item?.let { titelZeile(it) } ?: "",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                item?.let { untertitelZeile(it) }?.let {
+                    Text(
+                        it,
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (info.audioStreams.isNotEmpty()) {
+                SpurMenue(
+                    symbol = R.drawable.handy_audiotrack,
+                    beschreibung = stringResource(R.string.handy_audio_track),
+                    offen = menue == Menue.TON,
+                    onOffen = { onMenue(if (it) Menue.TON else null) },
+                    spuren = info.audioStreams,
+                    gewaehlt = state.currentPlayback?.audioIndex,
+                    mitAus = false,
+                    onWahl = onTon,
+                )
+            }
+            if (info.subtitleStreams.isNotEmpty()) {
+                SpurMenue(
+                    symbol = R.drawable.handy_subtitles,
+                    beschreibung = stringResource(R.string.handy_subtitles),
+                    offen = menue == Menue.UNTERTITEL,
+                    onOffen = { onMenue(if (it) Menue.UNTERTITEL else null) },
+                    spuren = info.subtitleStreams,
+                    gewaehlt = state.currentPlayback?.subtitleIndex,
+                    mitAus = true,
+                    onWahl = onUntertitel,
+                )
+            }
+        }
+
+        // Middle: -10 s, play/pause, +10 s
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (quer) 56.dp else 32.dp),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            SprungKnopf(vor = false, onClick = { onSprung(false) })
+            Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                if (puffert) {
+                    CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
+                } else {
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+                        Icon(
+                            painterResource(if (zeigePlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
+                            contentDescription = stringResource(R.string.handy_play_pause),
+                            tint = Color.White,
+                            modifier = Modifier.size(56.dp),
+                        )
+                    }
+                }
+            }
+            SprungKnopf(vor = true, onClick = { onSprung(true) })
+        }
+
+        // Bottom: time bar with elapsed and remaining time, next episode, full screen
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Slider(
+                value = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
+                onValueChange = onZiehen,
+                onValueChangeFinished = onZiehenFertig,
+                enabled = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+                colors =
+                    SliderDefaults.colors(
+                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    ),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(zeitText(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    " / ${zeitText(dauer)}",
+                    color = Color.White.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Box(Modifier.weight(1f))
+                Text(
+                    "-" + zeitText((dauer - position).coerceAtLeast(0)),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (state.hasNext) {
+                    IconButton(onClick = onNaechste) {
+                        Icon(
+                            painterResource(R.drawable.baseline_skip_next_24),
+                            contentDescription = stringResource(R.string.handy_next_episode),
+                            tint = Color.White,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        activity?.requestedOrientation =
+                            if (quer) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            }
+                    },
+                ) {
+                    Icon(
+                        painterResource(if (quer) R.drawable.handy_fullscreen_exit else R.drawable.handy_fullscreen),
+                        contentDescription = stringResource(if (quer) R.string.handy_fullscreen_exit else R.string.handy_fullscreen),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Round arrow with "10" in it; mirrored for forward. */
+@Composable
+private fun SprungKnopf(
+    vor: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.handy_replay),
+                contentDescription =
+                    stringResource(if (vor) R.string.handy_seek_forward_10 else R.string.handy_seek_back_10),
+                tint = Color.White,
+                modifier = Modifier.size(44.dp).scale(scaleX = if (vor) -1f else 1f, scaleY = 1f),
+            )
+            Text(
+                "10",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 5.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpurMenue(
+    @DrawableRes symbol: Int,
+    beschreibung: String,
+    offen: Boolean,
+    onOffen: (Boolean) -> Unit,
+    spuren: List<SimpleMediaStream>,
+    gewaehlt: Int?,
+    mitAus: Boolean,
+    onWahl: (Int) -> Unit,
+) {
+    Box {
+        IconButton(onClick = { onOffen(true) }) {
+            Icon(painterResource(symbol), contentDescription = beschreibung, tint = Color.White)
+        }
+        DropdownMenu(expanded = offen, onDismissRequest = { onOffen(false) }) {
+            Text(
+                beschreibung,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (mitAus) {
+                SpurEintrag(
+                    text = stringResource(R.string.handy_subtitles_off),
+                    zusatz = null,
+                    aktiv = gewaehlt == null || gewaehlt < 0,
+                ) {
+                    onOffen(false)
+                    onWahl(TrackIndex.DISABLED)
+                }
+            }
+            spuren.forEach { spur ->
+                SpurEintrag(
+                    text = spur.displayTitle,
+                    zusatz = spur.streamTitle?.takeIf { it != spur.displayTitle },
+                    aktiv = gewaehlt == spur.index,
+                ) {
+                    onOffen(false)
+                    onWahl(spur.index)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpurEintrag(
+    text: String,
+    zusatz: String?,
+    aktiv: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                zusatz?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        leadingIcon = {
+            if (aktiv) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            } else {
+                Box(Modifier.size(24.dp))
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.widthIn(min = 200.dp, max = 360.dp),
+    )
+}
+
+@Composable
+private fun SegmentKnopf(
+    segment: MediaSegmentState,
+    onUeberspringen: () -> Unit,
+    onZeitAbgelaufen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!segment.interacted) {
+        LaunchedEffect(segment.segment.id) {
+            delay(10.seconds)
+            onZeitAbgelaufen()
+        }
+    }
+    val text =
+        when (segment.segment.type) {
+            MediaSegmentType.INTRO -> R.string.handy_skip_intro
+            MediaSegmentType.OUTRO -> R.string.handy_skip_credits
+            MediaSegmentType.RECAP -> R.string.handy_skip_recap
+            MediaSegmentType.PREVIEW -> R.string.handy_skip_preview
+            MediaSegmentType.COMMERCIAL -> R.string.handy_skip_commercial
+            MediaSegmentType.UNKNOWN -> R.string.handy_skip_intro
+        }
+    FilledTonalButton(onClick = onUeberspringen, modifier = modifier) {
+        Text(stringResource(text), fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Card "Next episode" at the end of an episode, with Wholphin's auto-play countdown. */
+@Composable
+private fun NaechsteFolge(
+    naechste: BaseItem,
+    viewModel: PlaybackViewModel,
+    onAbbrechen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val prefs = viewModel.preferences.appPreferences.playbackPreferences
+    var autoStart by remember(naechste.id) { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
+    var rest by remember(naechste.id) { mutableLongStateOf(prefs.autoPlayNextDelaySeconds) }
+    if (autoStart) {
+        LaunchedEffect(naechste.id) {
+            while (rest > 0) {
+                delay(1.seconds)
+                rest--
+            }
+            if (autoStart) viewModel.playNextUp()
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = breitesBild(naechste, 320),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .width(128.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.handy_next_episode),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        folgenTitel(naechste),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (autoStart && rest > 0) {
+                        Text(
+                            stringResource(R.string.handy_next_episode_in, rest.toInt()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = {
+                    autoStart = false
+                    onAbbrechen()
+                }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.handy_cancel))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = {
+                    autoStart = false
+                    onAbbrechen()
+                }) { Text(stringResource(R.string.handy_cancel)) }
+                Button(onClick = {
+                    autoStart = false
+                    viewModel.reportInteraction()
+                    viewModel.playNextUp()
+                }) { Text(stringResource(R.string.handy_play_now)) }
+            }
+        }
+    }
+}
+
+/** Subtitles drawn by Media3 (and libass), styled with Wholphin's subtitle settings. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun Untertitel(
+    instanz: PlayerInstance,
+    viewModel: PlaybackViewModel,
+    state: PlaybackState,
+    sichtbar: Boolean,
+) {
+    val density = LocalDensity.current
+    val prefs = viewModel.preferences.appPreferences
+    val einstellungen =
+        remember(state.currentMediaInfo) {
+            val oberflaeche = prefs.interfacePreferences
+            if (oberflaeche.subtitlesPreferences.useSeparateHdr && state.currentMediaInfo.videoStream?.hdr == true) {
+                oberflaeche.hdrSubtitlesPreferences
+            } else {
+                oberflaeche.subtitlesPreferences
+            }
+        }
+    val bildDeckkraft = remember(einstellungen) { einstellungen.imageSubtitleOpacity / 100f }
+    val bildUntertitel = remember(state.subtitleCues) { state.subtitleCues.firstOrNull()?.bitmap != null }
+    var anzahl by remember(density) { mutableIntStateOf(0) }
+    val zeigen = sichtbar && state.currentPlayback?.subtitleIndexEnabled == true
+    var angewendet by remember { mutableStateOf(einstellungen) }
+    AndroidView(
+        factory = { context ->
+            SubtitleView(context).apply {
+                einstellungen.applyTo(this)
+                instanz.assHandler?.let { assHandler ->
+                    if (prefs.playbackPreferences.overrides.assPlaybackMode == AssPlaybackMode.ASS_LIBASS) {
+                        addView(
+                            AssSubtitleView(context, assHandler).apply {
+                                layoutParams =
+                                    FrameLayout
+                                        .LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ).apply { gravity = Gravity.CENTER }
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        update = { ansicht ->
+            if (angewendet != einstellungen) {
+                einstellungen.applyTo(ansicht)
+                angewendet = einstellungen
+            }
+            ansicht.setCues(state.subtitleCues)
+            if (state.subtitleCues.size > anzahl) {
+                // Media3 creates a painter per cue, so the style is applied again for new cues
+                Media3SubtitleOverride(einstellungen.calculateEdgeSize(density)).apply(ansicht)
+                anzahl = state.subtitleCues.size
+            }
+            ansicht.children.firstOrNull { it is AssSubtitleView }?.let {
+                val lp = it.layoutParams
+                if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                    it.layoutParams =
+                        FrameLayout
+                            .LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ).apply { gravity = Gravity.CENTER }
+                }
+            }
+        },
+        onReset = { it.setCues(null) },
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha =
+                        when {
+                            !zeigen -> 0f
+                            bildUntertitel -> bildDeckkraft
+                            else -> 1f
+                        }
+                },
+    )
+}
+
+/** Top line: the movie, or the series of an episode. */
+private fun titelZeile(item: BaseItem): String = (if (item.type == BaseItemKind.EPISODE) item.data.seriesName else item.name) ?: ""
+
+/** Second line for episodes: "S1 · E3 · Name". */
+@Composable
+private fun untertitelZeile(item: BaseItem): String? = if (item.type == BaseItemKind.EPISODE) folgenTitel(item) else null
+
+@Composable
+private fun folgenTitel(item: BaseItem): String {
+    val d = item.data
+    val nummer =
+        if (d.parentIndexNumber != null && d.indexNumber != null) {
+            stringResource(R.string.handy_season_episode_short, d.parentIndexNumber!!, d.indexNumber!!)
+        } else {
+            null
+        }
+    return listOfNotNull(nummer, item.name).joinToString(" · ")
+}
+
+/** "1:02:03" or "4:05". Negative values count as 0. */
+fun zeitText(ms: Long): String {
+    val sekunden = ms.coerceAtLeast(0) / 1000
+    val h = sekunden / 3600
+    val m = (sekunden % 3600) / 60
+    val s = sekunden % 60
+    return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
+}

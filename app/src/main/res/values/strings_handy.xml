@@ -8,8 +8,6 @@
     <string name="handy_back">Back</string>
     <string name="handy_unknown_page">Unknown page: %1$s</string>
     <string name="handy_cannot_open">chillfin can\'t open this kind of item on the phone yet</string>
-    <string name="handy_play_coming">%1$s: playback comes in the next step</string>
-    <string name="handy_title_fallback">Title</string>
 
     <!-- Shared -->
     <string name="handy_try_again">Try again</string>
@@ -111,4 +109,34 @@
     <string name="handy_error_movie">Couldn\'t load the movie</string>
     <string name="handy_error_show">Couldn\'t load the show</string>
     <string name="handy_search_no_libraries">No movie or show library to search</string>
+
+    <!-- Player (step 2.4) -->
+    <string name="handy_player_error">Couldn\'t play this title</string>
+    <string name="handy_play_pause">Play or pause</string>
+    <string name="handy_seek_back_10">Back 10 seconds</string>
+    <string name="handy_seek_forward_10">Forward 10 seconds</string>
+    <string name="handy_audio_track">Audio track</string>
+    <string name="handy_subtitles">Subtitles</string>
+    <string name="handy_subtitles_off">Off</string>
+    <string name="handy_fullscreen">Full screen</string>
+    <string name="handy_fullscreen_exit">Exit full screen</string>
+    <string name="handy_next_episode">Next episode</string>
+    <string name="handy_next_episode_in">Starts in %1$d s</string>
+    <string name="handy_play_now">Play now</string>
+    <string name="handy_skip_intro">Skip intro</string>
+    <string name="handy_skip_credits">Skip credits</string>
+    <string name="handy_skip_recap">Skip recap</string>
+    <string name="handy_skip_preview">Skip preview</string>
+    <string name="handy_skip_commercial">Skip ad</string>
+
+    <!-- Settings (step 2.5) -->
+    <string name="handy_settings">Settings</string>
+    <string name="handy_settings_quality">Playback quality</string>
+    <string name="handy_quality_hint">The player checks the network each time playback starts. Lower limits make the server convert the video to a smaller size.</string>
+    <string name="handy_quality_wifi">Max quality on Wi-Fi</string>
+    <string name="handy_quality_mobile">Max quality on mobile data</string>
+    <string name="handy_quality_unlimited">Unlimited (original file)</string>
+    <string name="handy_network_now">Current network: %1$s</string>
+    <string name="handy_network_wifi">Wi-Fi</string>
+    <string name="handy_network_mobile">mobile data</string>
 </resources>
