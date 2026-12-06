@@ -1,5 +1,6 @@
-// Separate Gradle build for the PC prototype (plan step 3.1). It is deliberately not included in
-// the Android build in the repository root, so `:app` is not affected by anything in here.
+// Separate Gradle build for the PC application (plan phase 3). It is deliberately not included
+// in the Android build in the repository root, so `:app` is not affected by anything in here.
+// The shared Kotlin Multiplatform module lives in ../shared and is built from here.
 pluginManagement {
     repositories {
         gradlePluginPortal()
@@ -16,3 +17,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "chillfin-desktop"
+
+include(":shared")
+project(":shared").projectDir = file("../shared")

@@ -6,6 +6,10 @@ plugins {
     kotlin("jvm") version "2.4.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("org.jetbrains.compose") version "1.13.0"
+    kotlin("plugin.serialization") version "2.4.21"
+    // Only for ../shared; declared here so all plugins share one class loader.
+    kotlin("multiplatform") version "2.4.21" apply false
+    id("com.android.kotlin.multiplatform.library") version "9.5.0" apply false
 }
 
 group = "app.chillfin"
