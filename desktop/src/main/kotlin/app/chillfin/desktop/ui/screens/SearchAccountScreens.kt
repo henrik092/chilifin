@@ -181,7 +181,7 @@ fun AccountScreen(app: AppState) {
                     }
                     Spacer(Modifier.height(20.dp))
                     Fact(s.server, "${session.server.name} · ${session.server.address}")
-                    Fact(s.version, "chillfin ${app.version}")
+                    Fact(s.version, "ChiliFin ${app.version}")
                     Fact(s.player, "mpv · " + when (app.playerOptions.renderer) {
                         RendererChoice.AUTO -> "auto (OpenGL, fallback software)"
                         RendererChoice.GL -> "OpenGL"

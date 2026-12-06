@@ -51,7 +51,7 @@ class PlaybackServiceTest {
         assertTrue(body.contains("\"UserId\":\"${Ids.USER}\""), body)
         assertTrue(body.contains("\"StartTimeTicks\":0"), body)
         assertTrue(body.contains("\"AudioStreamIndex\":1"), body)
-        assertTrue(body.contains("chillfin (mpv)"), body)
+        assertTrue(body.contains("ChiliFin (mpv)"), body)
     }
 
     @Test

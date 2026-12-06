@@ -11,6 +11,7 @@ import app.chillfin.shared.model.ItemKind
 import app.chillfin.shared.model.MediaItem
 import app.chillfin.shared.playback.PlaybackPlan
 import app.chillfin.shared.playback.PlaybackService
+import app.chillfin.shared.playback.TrackPreference
 import app.chillfin.shared.playback.PlayerSnapshot
 import app.chillfin.shared.playback.ProgressReporter
 import app.chillfin.shared.playback.Segment
@@ -120,10 +121,10 @@ class PlayerController(
     }
 
     /** Plays a Jellyfin item; [startSeconds] null resumes at the saved position. */
-    fun play(item: MediaItem, startSeconds: Double? = null) {
+    fun play(item: MediaItem, startSeconds: Double? = null, tracks: TrackPreference? = null) {
         autoNextCancelled = false
         _ui.value = PlayerUi(item = item, title = titleOf(item), subtitle = episodeTitle(item), loading = true)
-        start(item, startSeconds, null, null)
+        start(item, startSeconds, null, null, tracks)
     }
 
     /** Plays a local file or URL without a server (developer option `--play`). */
@@ -132,7 +133,7 @@ class PlayerController(
         mpv.load(url)
     }
 
-    private fun start(item: MediaItem, startSeconds: Double?, audio: Int?, subtitle: Int?) {
+    private fun start(item: MediaItem, startSeconds: Double?, audio: Int?, subtitle: Int?, tracks: TrackPreference? = null) {
         val service = playback ?: return
         val api = session!!.api
         loadJob?.cancel()
@@ -140,7 +141,14 @@ class PlayerController(
             reporter?.stop(lastPosition)
             reporter = null
             val plan = try {
-                service.prepare(item, startSeconds, audio, subtitle)
+                val first = service.prepare(item, startSeconds, audio, subtitle)
+                // The next episode keeps the languages chosen in the previous one.
+                val (a, sub) = tracks?.pick(first) ?: (first.audioIndex to first.subtitleIndex)
+                when {
+                    a == first.audioIndex && sub == first.subtitleIndex -> first
+                    first.trackChangeNeedsReload -> service.prepare(item, startSeconds, a, sub ?: PlaybackService.SUBTITLES_OFF)
+                    else -> first.copy(audioIndex = a, subtitleIndex = sub)
+                }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.message ?: e.toString()) }
                 return@launch
@@ -261,9 +269,11 @@ class PlayerController(
     }
 
     fun playNext() {
-        val next = _ui.value.nextEpisode ?: return
+        val u = _ui.value
+        val next = u.nextEpisode ?: return
+        val tracks = u.plan?.let { TrackPreference.of(it, u.audioIndex, u.subtitleIndex) }
         scope.launch { reporter?.stop(lastPosition) }
-        play(next, startSeconds = null)
+        play(next, startSeconds = null, tracks = tracks)
     }
 
     fun cancelAutoNext() {

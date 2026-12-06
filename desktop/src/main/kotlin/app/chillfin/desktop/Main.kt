@@ -35,7 +35,7 @@ import kotlin.system.exitProcess
 
 const val APP_VERSION = "0.2.0"
 
-private const val USAGE = """chillfin for the PC
+private const val USAGE = """ChiliFin for the PC
 
 usage: chillfin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=en|de] [--size=<w>x<h>]
                 [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
@@ -94,10 +94,13 @@ fun main(args: Array<String>) {
             onCloseRequest = {
                 // Report the stop of a running playback before the process ends.
                 app.player?.let { p -> runBlocking { withTimeoutOrNull(3000) { p.finish() } } }
+                // Compose ends the process after the window; in some runs the JVM's shutdown then
+                // hung for 20 s and more (cause not found). The watchdog ends it in any case.
+                Thread({ Thread.sleep(5000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()
                 exitApplication()
             },
             state = windowState,
-            title = "chillfin",
+            title = "ChiliFin",
             onPreviewKeyEvent = { e ->
                 app.playerKeys?.invoke(e)
                     ?: if (e.type == KeyEventType.KeyDown && ((e.key == Key.DirectionLeft && e.isAltPressed) || e.key == Key.Escape)) app.back() else false

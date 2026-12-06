@@ -46,8 +46,11 @@ data class MediaItem(
     val primaryAspectRatio: Double? = null,
     val isFolder: Boolean = false,
 ) {
-    /** Started but not finished. */
-    val isResumable: Boolean get() = positionTicks > 0 && !played
+    /**
+     * Has a saved position. Also true for items marked as watched that are being watched again:
+     * Jellyfin keeps the watched mark and stores the new position.
+     */
+    val isResumable: Boolean get() = positionTicks > 0
 
     /** Remaining time of a started item in ticks, null if not started or unknown. */
     val remainingTicks: Long?

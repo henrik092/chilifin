@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import app.chillfin.desktop.player.PlayerController
@@ -232,14 +233,26 @@ class AppState(
 
     fun closePlayer() {
         playRequest = null
-        if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = WindowPlacement.Floating
+        isFullscreen = false
         refreshTick++
     }
+
+    /** Placement and size before fullscreen, restored when leaving it (maximized stays maximized). */
+    private var beforeFullscreen: Pair<WindowPlacement, DpSize>? = null
 
     var isFullscreen: Boolean
         get() = windowState.placement == WindowPlacement.Fullscreen
         set(value) {
-            windowState.placement = if (value) WindowPlacement.Fullscreen else WindowPlacement.Floating
+            if (value == isFullscreen) return
+            if (value) {
+                beforeFullscreen = windowState.placement to windowState.size
+                windowState.placement = WindowPlacement.Fullscreen
+            } else {
+                val (placement, size) = beforeFullscreen ?: (WindowPlacement.Floating to windowState.size)
+                windowState.placement = placement
+                if (placement == WindowPlacement.Floating) windowState.size = size
+                beforeFullscreen = null
+            }
         }
 
     suspend fun signOut() {

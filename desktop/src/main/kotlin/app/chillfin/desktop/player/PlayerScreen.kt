@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,8 @@ private val hiddenCursor: PointerIcon by lazy {
 }
 
 private const val HIDE_AFTER_MS = 3000L
+
+private val CONTROLS_BOTTOM_HEIGHT = 110.dp
 
 fun formatTime(seconds: Double): String {
     val s = seconds.toLong().coerceAtLeast(0)
@@ -144,6 +147,17 @@ fun PlayerScreen(app: AppState, request: app.chillfin.desktop.ui.PlayRequest, in
     // text every second); only a real change of position counts as activity.
     var lastPointer by remember { mutableStateOf(Offset.Unspecified) }
 
+    // Subtitles move up while the controls are shown, so the seek bar does not cover them.
+    // sub-pos is the line position in percent of the height; libass moves only lines without an
+    // explicit position, so typeset signs in ASS subtitles stay where they are. (sub-margin-y had
+    // no visible effect with mpv 0.37.)
+    var videoHeightPx by remember { mutableStateOf(0) }
+    val barPx = with(LocalDensity.current) { CONTROLS_BOTTOM_HEIGHT.toPx() }
+    LaunchedEffect(controlsVisible, videoHeightPx) {
+        val pos = if (controlsVisible && videoHeightPx > 0) (100 - barPx / videoHeightPx * 100).toInt().coerceIn(50, 100) else 100
+        controller.mpv.setProperty("sub-pos", pos.toString())
+    }
+
     app.playerKeys = { e: KeyEvent ->
         if (e.type != KeyEventType.KeyDown) false else {
             activity()
@@ -181,7 +195,10 @@ fun PlayerScreen(app: AppState, request: app.chillfin.desktop.ui.PlayRequest, in
         // Video
         Canvas(
             Modifier.fillMaxSize()
-                .onSizeChanged { controller.renderer.setTargetSize(it.width, it.height) }
+                .onSizeChanged {
+                    controller.renderer.setTargetSize(it.width, it.height)
+                    videoHeightPx = it.height
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { activity(); controller.mpv.togglePause() },
@@ -252,9 +269,11 @@ fun PlayerScreen(app: AppState, request: app.chillfin.desktop.ui.PlayRequest, in
             }
         }
 
-        // Skip intro and next episode stay visible without the controls.
+        // Skip intro and next episode stay visible without the controls. Their place does not
+        // change with the controls: moving the mouse to the button shows the controls, and a
+        // button that moved away then would leave the click to the seek bar.
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = if (controlsVisible) 120.dp else 40.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

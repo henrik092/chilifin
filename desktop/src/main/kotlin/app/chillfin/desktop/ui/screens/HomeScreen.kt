@@ -86,7 +86,7 @@ fun HomeScreen(app: AppState, page: Page.Home) {
             LazyColumn(state = page.list, modifier = Modifier.fillMaxSize()) {
                 item {
                     Text(
-                        "chillfin", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                        "ChiliFin", fontSize = 28.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = m.margin, top = 20.dp, bottom = 8.dp),
                     )
                 }

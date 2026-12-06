@@ -13,6 +13,6 @@ import org.jellyfin.sdk.model.DeviceInfo
 fun createAndroidJellyfin(context: Context, deviceId: String, deviceName: String, appVersion: String): Jellyfin =
     createJellyfin {
         this.context = context.applicationContext
-        clientInfo = ClientInfo(name = "chillfin", version = appVersion)
+        clientInfo = ClientInfo(name = "ChiliFin", version = appVersion)
         deviceInfo = DeviceInfo(id = deviceId, name = deviceName)
     }

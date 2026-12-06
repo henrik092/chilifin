@@ -135,7 +135,7 @@ object EnglishStrings : Strings {
     override fun items(n: Int) = if (n == 1) "1 item" else "$n items"
     override val watched = "Watched"
 
-    override val welcome = "Welcome to chillfin"
+    override val welcome = "Welcome to ChiliFin"
     override val whichServer = "Which Jellyfin server do you want to connect to?"
     override val serverAddress = "Server address"
     override val serverAddressHint = "e.g. 192.168.1.10:8096 or https://jellyfin.example.org"
@@ -231,7 +231,7 @@ object GermanStrings : Strings {
     override fun items(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
     override val watched = "Gesehen"
 
-    override val welcome = "Willkommen bei chillfin"
+    override val welcome = "Willkommen bei ChiliFin"
     override val whichServer = "Mit welchem Jellyfin-Server möchtest du dich verbinden?"
     override val serverAddress = "Serveradresse"
     override val serverAddressHint = "z. B. 192.168.1.10:8096 oder https://jellyfin.example.org"

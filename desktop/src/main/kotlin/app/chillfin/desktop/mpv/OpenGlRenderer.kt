@@ -83,7 +83,7 @@ class OpenGlRenderer(
         check(GLFW.glfwInit()) { "glfwInit failed" }
         GLFW.glfwDefaultWindowHints()
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE)
-        glfwWindow = GLFW.glfwCreateWindow(16, 16, "chillfin mpv", 0L, 0L)
+        glfwWindow = GLFW.glfwCreateWindow(16, 16, "ChiliFin mpv", 0L, 0L)
         check(glfwWindow != 0L) { "glfwCreateWindow failed" }
         GLFW.glfwMakeContextCurrent(glfwWindow)
         procAddress = { GLFW.glfwGetProcAddress(it) }

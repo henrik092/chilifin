@@ -146,7 +146,7 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
             Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("chillfin", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = ChillColors.accent)
+            Text("ChiliFin", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = ChillColors.accent)
             Spacer(Modifier.height(8.dp))
             val srv = server
             if (srv == null) {

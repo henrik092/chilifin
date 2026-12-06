@@ -87,10 +87,10 @@ val windowsRuntimeClasspath: Configuration = configurations.create("windowsRunti
 // libmpv-2.dll on the target PC (see dist/windows/README.txt).
 tasks.register<Zip>("windowsZip") {
     group = "distribution"
-    description = "Builds a runnable Windows x64 zip of the prototype (without Java and libmpv)."
-    archiveFileName.set("chillfin-desktop-prototype-windows-x64.zip")
+    description = "Builds a runnable Windows x64 zip of the PC app (without Java and libmpv)."
+    archiveFileName.set("chillfin-desktop-windows-x64.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    into("chillfin-desktop-prototype") {
+    into("chillfin-desktop") {
         from(tasks.jar) { into("lib") }
         libraries(windowsRuntimeClasspath)
         from("dist/windows")

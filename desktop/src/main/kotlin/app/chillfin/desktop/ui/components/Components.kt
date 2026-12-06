@@ -80,7 +80,8 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentS
 
 /** Shared share of [item], null if not started. */
 fun progressOf(item: MediaItem): Float? {
-    if (item.played) return null
+    // A watched item that is being watched again has a position and shows it.
+    if (item.played && item.positionTicks <= 0) return null
     item.playedPercentage?.let { if (it > 0) return (it / 100).toFloat() }
     val total = item.runTimeTicks ?: return null
     if (item.positionTicks <= 0 || total <= 0) return null

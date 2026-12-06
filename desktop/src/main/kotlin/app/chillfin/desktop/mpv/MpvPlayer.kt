@@ -107,6 +107,8 @@ class MpvPlayer(
         setProperty("start", if (startSeconds > 0) "%.3f".format(java.util.Locale.ROOT, startSeconds) else "none")
         setProperty("aid", aid)
         setProperty("sid", sid)
+        // With keep-open mpv pauses at the end of a file, and the pause would carry over.
+        setProperty("pause", "no")
         _state.value = _state.value.copy(ended = false, loaded = false, error = null, timePos = startSeconds)
         command("loadfile", url, "replace")
     }

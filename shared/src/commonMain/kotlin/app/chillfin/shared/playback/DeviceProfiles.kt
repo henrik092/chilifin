@@ -22,7 +22,7 @@ object DeviceProfiles {
      * directly; then it sends HLS with H.264/HEVC.
      */
     fun mpv(maxBitrate: Int? = null): DeviceProfile = DeviceProfile(
-        name = "chillfin (mpv)",
+        name = "ChiliFin (mpv)",
         maxStreamingBitrate = maxBitrate ?: 200_000_000,
         maxStaticBitrate = maxBitrate ?: 200_000_000,
         directPlayProfiles = listOf(

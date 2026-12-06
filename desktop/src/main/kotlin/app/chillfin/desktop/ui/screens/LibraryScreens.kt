@@ -42,7 +42,6 @@ import app.chillfin.desktop.ui.components.Loading
 import app.chillfin.desktop.ui.components.NetImage
 import app.chillfin.desktop.ui.components.PageHeader
 import app.chillfin.desktop.ui.components.PosterCard
-import app.chillfin.desktop.ui.components.bottomScrim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -67,15 +66,21 @@ fun LibrariesScreen(app: AppState, page: Page.Libraries) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(st.value, key = { it.id }) { lib ->
-                        Box(
-                            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
-                                .clickable { app.openLibrary(lib) }.pointerHoverIcon(PointerIcon.Hand),
-                        ) {
-                            NetImage(app.images?.library(lib, 800), Modifier.fillMaxSize())
-                            Box(Modifier.fillMaxSize().background(bottomScrim))
+                        // Jellyfin's library images usually contain the name already, so the
+                        // name goes below the tile, and into it only when there is no image.
+                        val url = app.images?.library(lib, 800)
+                        Column(Modifier.clickable { app.openLibrary(lib) }.pointerHoverIcon(PointerIcon.Hand)) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                                    .background(ChillColors.surface2),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (url != null) NetImage(url, Modifier.fillMaxSize())
+                                else Text(lib.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ChillColors.text2)
+                            }
                             Text(
-                                lib.name, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
+                                lib.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                             )
                         }
                     }

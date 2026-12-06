@@ -90,7 +90,7 @@ private fun BackButton(app: AppState, modifier: Modifier = Modifier) {
         onClick = { app.back() },
         modifier = modifier.padding(12.dp).size(44.dp).pointerHoverIcon(PointerIcon.Hand),
         colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-            containerColor = androidx.compose.ui.graphics.Color(0xB30D0F12), contentColor = ChillColors.text,
+            containerColor = androidx.compose.ui.graphics.Color(0xF21A1D22), contentColor = ChillColors.text,
         ),
     ) { Icon(ChillIcons.Back, LocalStrings.current.back) }
 }
@@ -98,9 +98,16 @@ private fun BackButton(app: AppState, modifier: Modifier = Modifier) {
 private fun Strings.movieMeta(item: MediaItem): String = listOfNotNull(
     item.productionYear?.toString(),
     duration(item.runTimeTicks),
-    item.officialRating,
+    shortRating(item.officialRating),
     item.communityRating?.let { "★ %.1f".format(it) },
 ).joinToString(" · ")
+
+/**
+ * Age rating as one short value: metadata often holds several variants ("DE:FSK 0 / DE:FSK-0")
+ * and a country prefix; the first variant without the prefix is enough.
+ */
+internal fun shortRating(rating: String?): String? =
+    rating?.split('/')?.firstOrNull()?.trim()?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() }
 
 /** Movie (or other single video): backdrop, poster, facts, play/resume, description. */
 @Composable
