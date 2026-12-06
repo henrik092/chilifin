@@ -2,6 +2,45 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
+
+Decisions of the agent in steps 2.4 and 2.5, reversible:
+
+- **The player is a page of the phone navigation** (`HandyZiel.Abspielen`) and reuses Wholphin's
+  `PlaybackViewModel` unchanged in its logic. While it is open, the phone page also puts a
+  `Destination.Playback` onto Wholphin's `NavigationManager` and removes it again; the phone
+  player closes as soon as that entry is no longer on top. Reason: the ViewModel calls
+  `navigationManager.goBack()` at the end without a next episode, on a STOP command from the
+  server and when the app returns (`MainActivity.onRestart`); this way all three close the phone
+  player without changing Wholphin. Rejected: a second, own playback ViewModel (duplicates
+  reporting, segments, next up, track selection); a separate activity (the services need the same
+  `AppCompatActivity`).
+- **Limit per network as a field `maxBitrate` in `Destination.Playback`** (default `null` = the
+  TV setting, as before). Two marked lines in Wholphin (`Destination.kt`,
+  `PlaybackViewModel.init`). Rejected: writing the limit into the TV's playback preference
+  before every start (changes the TV setting and races with it); `changeMaxBitrate` after the
+  start (first loads the stream with the wrong limit, then restarts it).
+- **The two limits are global per device** in Wholphin's key-value store
+  (`chillfin_handy_max_bitrate_wifi`, `_mobile`), not per user. Henrik is the only real user of
+  the phone. Rejected: per user in the user preferences (proto change in Wholphin code).
+- **Network rules** (`netzArt`): no network or cellular → mobile; unmetered → Wi-Fi; a VPN on
+  top of Wi-Fi or Ethernet → Wi-Fi (to be safe in case the VPN network does not carry the
+  unmetered flag; not checked with Tailscale on the S25);
+  everything else, e.g. a metered Wi-Fi hotspot of another phone, → mobile. The network is read
+  once at the start of playback; switching networks during playback keeps the limit. Rejected:
+  only `TRANSPORT_WIFI` (a phone hotspot would count as Wi-Fi); following network changes during
+  playback (restarts the stream, can come later if needed).
+- **"Unlimited" is sent as `Int.MAX_VALUE`**, because 0 or no value would make the
+  `PlaybackViewModel` fall back to the TV setting (Wholphin default 100 Mbit/s). The list of choices is Wholphin's bitrate list plus "Unlimited".
+- **Leaving the app stops playback**, as on the TV (`LifecycleStartEffect` → `release`, progress
+  is reported). Background audio and picture-in-picture are not part of this step.
+- **Controls:** fade out after 4 s while the video runs (not while a menu is open or the time bar
+  is dragged); double tap left/right jumps ±10 s; the fullscreen button switches orientation;
+  in landscape the system bars are hidden. Rejected: always-visible controls, gestures for
+  volume and brightness (not asked for).
+- **Icons as vector drawables** copied from Material Symbols (Apache-2.0) instead of the
+  `material-icons-extended` library (large, only five icons needed).
+
 ## 2026-12-06 – PC player: mpv render API, Compose draws the frame (step 3.1)
 
 Decision of the agent from the experiment in step 3.1 (numbers: `plan.md`,

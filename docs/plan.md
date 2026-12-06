@@ -11,7 +11,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 and 2.3 checked in the emulator |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
@@ -152,8 +152,8 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.1 | Designs for the phone UI (plain, dark). Henrik chooses | done 2026-12-06: design "Overview" (`decisions.md`) |
 | 2.2 | Experiment: one phone screen on the existing logic, TV/phone switch | runs on phone and stick from the same build. Checked in the emulator 2026-12-06 (below), open on S25 and stick |
 | 2.3 | Browsing: home page, libraries, movie and series page, episode page with all episodes of the season, search | Checked in the emulator 2026-12-06 (below), open on the S25 |
-| 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server |
-| 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale |
+| 2.4 | Playback with touch: seeking, audio and subtitle selection, skip intro, next episode, portrait and landscape | progress arrives on the server. Checked in the emulator 2026-12-06 (below), open on the S25 |
+| 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
 | 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while chillfin is open there |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later |
 
@@ -247,6 +247,65 @@ Not checkable in the emulator: watched marks and progress bars (the test account
 watched anything, and changing watched state on the server was not part of the test).
 Open: Henrik on the S25.
 
+### Step 2.4 and 2.5, as it went on 2026-12-06
+
+Implemented and checked in the emulator by one agent (Claude Opus). New files in `ui/handy/`
+(`HandySpieler.kt`, `HandyQualitaet.kt`, `HandyEinstellungenSeite.kt`), two marked lines in
+Wholphin (`Destination.Playback.maxBitrate`, its use in `PlaybackViewModel.init`). Reasons in
+`decisions.md`.
+
+- **Player** on Wholphin's `PlaybackViewModel` (same reporting, segments, next up, track
+  selection as on the TV). Top: back, title (series and "S1 · E2 · name"), audio and subtitle
+  menus. Middle: −10 s, play/pause, +10 s. Bottom: time bar, played and remaining time, next
+  episode (if there is one), fullscreen. Tap shows and hides the controls, they fade out after
+  4 s; double tap left/right jumps ±10 s. "Skip intro" (also credits, recap, preview,
+  commercial) appears per media segment and hides itself after 10 s; at the end a card "Next
+  episode" with countdown, "Play now" and cancel.
+- **Portrait and landscape:** in landscape the system bars are hidden; turning the phone does
+  not restart playback. Subtitles move up above the time bar while the controls are shown.
+- **Settings page** (account menu → Settings): "Max quality on Wi-Fi" (default unlimited) and
+  "Max quality on mobile data" (default 8 Mbit/s), plus the network the phone is on now. The
+  player reads the network once at the start (`ConnectivityManager`). The TV's bitrate setting is
+  neither used nor changed by the phone.
+
+| Checked in the emulator (`chillfin-handy`, test account) | Result |
+|---|---|
+| Apollo 11 over Wi-Fi | log "network WLAN, max bitrate 2147483647", server reports DirectPlay |
+| Same film, mobile limit 1 Mbit/s, Wi-Fi off (cellular only) | log "network MOBIL, max bitrate 1048576", server transcodes to 960×540 at 1 Mbit/s, reason `ContainerBitrateExceedsLimit`; Wi-Fi on again → DirectPlay |
+| Subtitles: choose external SRT in the menu | server shows the subtitle stream, text visible; in landscape above the time bar while the controls are shown |
+| Turn to landscape during playback | no restart (no new stream request), position continues, system bars hidden |
+| +10 s / −10 s buttons, double tap left and right, tap on the time bar | jumps as expected (e.g. 0:21 → 0:11, 0:51 → 0:41 paused) |
+| Film to the end | player closes, film page again, server: played |
+| Frieren S1E1: "Skip intro" | jumps from 0:37 to 1:33 (intro ends at 1:30); "Skip credits" in the credits |
+| Audio menu (Japanese Opus / Portuguese AAC) | switch works, position stays, server shows the new audio stream |
+| Back during an episode at 2:34 | server keeps the position, series page shows "Resume episode 1, 23 min left"; resume starts at 2:33 |
+| End of episode 1 | card "Next episode … Starts in 12 s", episode 1 played, episode 2 starts by itself |
+| Home button during playback, back into the app | playback stopped and reported (as on the TV), player closed |
+| System back gesture in the player | player closes, session ends |
+| Settings page, English and German, portrait and landscape | works; choice is kept |
+| Player and "Intro überspringen" with device language German | German texts |
+| Unit tests | 482 of 482 green (12 new for network rules, limits, time text) |
+| Crashes (`logcat -b crash`) | none |
+
+Observations, not fixed in this step:
+
+- Jellyfin only stores a position after 5 % of the runtime (server setting); a film stopped at
+  4:27 of 93 min is not "started" afterwards. Server behavior, not chillfin's.
+- The film page does not reload after the player closes, so its button still says "Play" from
+  the start. The series page reloads. Small, belongs to the leftovers of 2.3.
+- The episode list shows no progress bars (leftover of 2.3).
+- In the emulator the server transcodes the Frieren episodes anyway (emulator decoders:
+  `AudioCodecNotSupported`, `VideoProfileNotSupported`); on the S25 that should be direct play.
+- Once, episode 2 stood still for a few seconds after the automatic start (transcode buffering in
+  the emulator); started by hand it ran normally.
+
+Open: Henrik on the S25 (touch feel, rotation with the real sensor, picture quality of the
+limits), and the real test over mobile data with Tailscale (does the phone count Tailscale over
+mobile data as "mobile", does the episode play). The TV is not affected by design: no TV page
+changed; the TV never sets the new field, so it stays `null` and the TV's bitrate setting
+applies as before. Not run
+on the TV emulator or the stick in this step.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -255,7 +314,8 @@ What already exists for this and what is missing:
   „Android-Nightly-Build“).
 - **On the go:** Henrik's phone is in the tailnet, `titan` forwards into the home network (since
   2026-11-07). So the same server address should work on the go, **unchecked for Jellyfin**.
-  Wholphin only knows one bitrate limit for all networks.
+  Wholphin only knows one bitrate limit for all networks; the phone has one for Wi-Fi and one
+  for mobile data since step 2.5.
 - **Remote control:** needs new code on **both** sides. On the TV, Wholphin can let a running
   playback be paused, stopped and seeked, but cannot start one from outside. The connection only
   exists while the app is open on the stick. The phone side is missing entirely.

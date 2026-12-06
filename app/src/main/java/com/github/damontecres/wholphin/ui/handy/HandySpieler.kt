@@ -14,6 +14,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -41,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -361,7 +361,15 @@ private fun SpielerInhalt(
             if (presentationState.coverSurface) {
                 Box(Modifier.matchParentSize().background(Color.Black))
             }
-            Untertitel(instanz, viewModel, state, sichtbar = !presentationState.coverSurface)
+            // In landscape the picture fills the height; lift the subtitles above the time bar
+            // while the controls are shown.
+            Untertitel(
+                instanz,
+                viewModel,
+                state,
+                sichtbar = !presentationState.coverSurface,
+                angehoben = quer && sichtbar,
+            )
         }
 
         if (presentationState.coverSurface || (puffert && !sichtbar)) {
@@ -770,7 +778,7 @@ private fun SegmentKnopf(
             MediaSegmentType.COMMERCIAL -> R.string.handy_skip_commercial
             MediaSegmentType.UNKNOWN -> R.string.handy_skip_intro
         }
-    FilledTonalButton(onClick = onUeberspringen, modifier = modifier) {
+    Button(onClick = onUeberspringen, modifier = modifier) {
         Text(stringResource(text), fontWeight = FontWeight.SemiBold)
     }
 }
@@ -864,8 +872,10 @@ private fun Untertitel(
     viewModel: PlaybackViewModel,
     state: PlaybackState,
     sichtbar: Boolean,
+    angehoben: Boolean,
 ) {
     val density = LocalDensity.current
+    val abstandUnten by animateDpAsState(if (angehoben) 96.dp else 0.dp)
     val prefs = viewModel.preferences.appPreferences
     val einstellungen =
         remember(state.currentMediaInfo) {
@@ -928,6 +938,7 @@ private fun Untertitel(
         modifier =
             Modifier
                 .fillMaxSize()
+                .padding(bottom = abstandUnten)
                 .graphicsLayer {
                     alpha =
                         when {
