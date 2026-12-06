@@ -1,28 +1,32 @@
 package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: own file for the phone UI (phase 2), not from Wholphin.
-// Settings of the phone (step 2.5): maximum quality on Wi-Fi and on mobile data.
-// Since step 2.7 also whether downloads may use mobile data.
+// Settings of the phone. Since the feature-parity work a hub with sections that open own pages
+// (HandyEinstellungenBereiche.kt and others). The quality page holds the limits per network
+// (step 2.5) and whether downloads may use mobile data (step 2.7).
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,14 +35,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.launchIO
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.Serializable
 import javax.inject.Inject
 
 @HiltViewModel
@@ -73,12 +78,87 @@ class HandyEinstellungenViewModel
         }
     }
 
+/** A section of the settings hub. */
+private data class Bereich(
+    val titel: Int,
+    val text: Int,
+    val symbol: ImageVector,
+    val ziel: HandyZiel,
+)
+
+/** The settings hub, opened from the account menu on the home page. */
 @Composable
-fun HandyEinstellungenSeite(
+fun HandyEinstellungenSeite() {
+    val navigator = handyNavigator()
+    val bereiche =
+        buildList {
+            add(Bereich(R.string.handy_settings_playback, R.string.handy_settings_playback_text, Icons.Default.PlayArrow, HandyWiedergabeEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_quality, R.string.handy_settings_quality_text, Icons.Default.Settings, HandyQualitaetEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_subtitles_audio, R.string.handy_settings_subtitles_audio_text, Icons.Default.Create, HandyUntertitelEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_player, R.string.handy_settings_player_text, Icons.Default.Build, HandySpielerEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_home, R.string.handy_settings_home_text, Icons.Default.Home, HandyStartseiteAnpassenZiel))
+            add(Bereich(R.string.handy_settings_account, R.string.handy_settings_account_text, Icons.Default.Lock, HandyKontoEinstellungenZiel))
+            if (BuildConfig.DISCOVER_ENABLED) {
+                add(Bereich(R.string.handy_settings_seerr, R.string.handy_settings_seerr_text, Icons.Default.Search, HandySeerrEinrichtenZiel))
+            }
+            add(Bereich(R.string.handy_settings_storage, R.string.handy_settings_storage_text, Icons.Default.Delete, HandySpeicherEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_about, R.string.handy_settings_about_text, Icons.Default.Info, HandyUeberEinstellungenZiel))
+        }
+    HandyEinstellungenRahmen(stringResource(R.string.handy_settings)) {
+        bereiche.forEach { bereich ->
+            item(key = bereich.titel) {
+                BereichZeile(bereich) { navigator.hinzufuegen(bereich.ziel) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BereichZeile(
+    bereich: Bereich,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(bereich.symbol, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(bereich.titel), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(bereich.text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Quality per network and downloads over mobile data (the former settings page). */
+@Serializable
+data object HandyQualitaetEinstellungenZiel : HandyZiel.EigeneSeite {
+    @Composable
+    override fun Inhalt() {
+        HandyQualitaetSeite()
+    }
+}
+
+@Composable
+private fun HandyQualitaetSeite(
     viewModel: HandyEinstellungenViewModel = hiltViewModel(),
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
-    val navigator = handyNavigator()
     val wlan by viewModel.wlan.collectAsState()
     val mobil by viewModel.mobil.collectAsState()
     val netz by viewModel.netz.collectAsState()
@@ -89,145 +169,56 @@ fun HandyEinstellungenSeite(
         onPauseOrDispose { }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { HandyKopf(stringResource(R.string.handy_settings), onZurueck = { navigator.zurueck() }) },
-    ) { innen ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(innen)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text(
-                stringResource(R.string.handy_settings_quality),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            )
-            EinstellungZeile(
+    HandyEinstellungenRahmen(stringResource(R.string.handy_settings_quality)) {
+        item(key = "wlan") {
+            HandyWertZeile(
                 titel = stringResource(R.string.handy_quality_wifi),
                 wert = wlan?.let { bitrateText(it) } ?: "",
                 onClick = { auswahl = HandyNetz.WLAN },
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            EinstellungZeile(
+        }
+        item(key = "mobil") {
+            HandyWertZeile(
                 titel = stringResource(R.string.handy_quality_mobile),
                 wert = mobil?.let { bitrateText(it) } ?: "",
                 onClick = { auswahl = HandyNetz.MOBIL },
             )
-            Text(
-                stringResource(R.string.handy_quality_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-            Text(
+        }
+        item(key = "hinweis") {
+            HandyHinweis(stringResource(R.string.handy_quality_hint))
+            HandyHinweis(
                 stringResource(
                     R.string.handy_network_now,
                     stringResource(if (netz == HandyNetz.WLAN) R.string.handy_network_wifi else R.string.handy_network_mobile),
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
             )
-
-            Text(
-                stringResource(R.string.handy_settings_downloads),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
+        }
+        item(key = "downloads") {
+            HandyAbschnitt(stringResource(R.string.handy_settings_downloads))
+            HandySchalterZeile(
+                titel = stringResource(R.string.handy_download_mobile),
+                untertitel = stringResource(R.string.handy_download_mobile_hint),
+                wert = mobilDownload,
+                onWechsel = { downloadsViewModel.mobilErlauben(it) },
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = mobilDownload,
-                            role = Role.Switch,
-                            onValueChange = { downloadsViewModel.mobilErlauben(it) },
-                        ).heightIn(min = 64.dp)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.handy_download_mobile), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.handy_download_mobile_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = mobilDownload, onCheckedChange = null)
-            }
         }
     }
 
     auswahl?.let { fuer ->
-        BitrateDialog(
+        val texte = handyBitrateWahl.map { bitrateText(it) }
+        val aktuell = if (fuer == HandyNetz.WLAN) wlan else mobil
+        HandyWahlDialog(
             titel = stringResource(if (fuer == HandyNetz.WLAN) R.string.handy_quality_wifi else R.string.handy_quality_mobile),
-            aktuell = if (fuer == HandyNetz.WLAN) wlan else mobil,
+            texte = texte,
+            gewaehlt = handyBitrateWahl.indexOf(aktuell),
             onWahl = {
-                viewModel.setzen(fuer, it)
+                viewModel.setzen(fuer, handyBitrateWahl[it])
                 auswahl = null
             },
             onSchliessen = { auswahl = null },
         )
     }
-}
-
-@Composable
-private fun EinstellungZeile(
-    titel: String,
-    wert: String,
-    onClick: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(titel, style = MaterialTheme.typography.bodyLarge)
-        Text(wert, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun BitrateDialog(
-    titel: String,
-    aktuell: Long?,
-    onWahl: (Long) -> Unit,
-    onSchliessen: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onSchliessen,
-        title = { Text(titel) },
-        text = {
-            // A plain scrolling column: a lazy list inside AlertDialog trips over intrinsic measuring.
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                handyBitrateWahl.forEach { wert ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onWahl(wert) }
-                                .padding(vertical = 2.dp),
-                    ) {
-                        RadioButton(selected = wert == aktuell, onClick = { onWahl(wert) })
-                        Text(bitrateText(wert), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onSchliessen) { Text(stringResource(R.string.handy_cancel)) } },
-    )
 }
 
 @Composable

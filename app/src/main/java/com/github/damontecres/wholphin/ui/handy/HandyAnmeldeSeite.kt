@@ -1,7 +1,8 @@
 package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
-// Logic comes unchanged from Wholphin's SwitchUserViewModel.
+// Logic comes unchanged from Wholphin's SwitchUserViewModel. PIN prompt and "remove user"
+// since the feature-parity work (HandyPinEingabe.kt).
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -25,6 +26,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -83,28 +89,66 @@ fun HandyAnmeldeSeite(
     var formular by remember { mutableStateOf<Formular?>(null) }
     var meldung by remember { mutableStateOf<String?>(null) }
     var wechselt by remember { mutableStateOf(false) }
+    var pinFuer by remember { mutableStateOf<JellyfinUser?>(null) }
+    var entfernen by remember { mutableStateOf<JellyfinUser?>(null) }
+
+    fun anmeldenOhnePin(user: JellyfinUser) {
+        wechselt = true
+        scope.launch {
+            val ergebnis = viewModel.trySwitchUser(user).await()
+            wechselt = false
+            when (val r = ergebnis) {
+                is SwitchUserResult.Error -> {
+                    meldung = r.errorMessage
+                    if (r.showLogin) formular = Formular(user)
+                }
+
+                SwitchUserResult.Success -> {}
+            }
+        }
+    }
 
     fun benutzerGewaehlt(user: JellyfinUser) {
         if (wechselt) return
         meldung = null
-        if (user.accessToken == null || user.requireLogin || user.hasPin) {
-            // There is no PIN prompt on the phone yet; the Jellyfin password replaces it.
+        if (user.accessToken == null || user.requireLogin) {
             formular = Formular(user)
+        } else if (user.hasPin) {
+            // PIN stored on this device (HandyPinEingabe.kt); the password stays as a way out.
+            pinFuer = user
         } else {
-            wechselt = true
-            scope.launch {
-                val ergebnis = viewModel.trySwitchUser(user).await()
-                wechselt = false
-                when (val r = ergebnis) {
-                    is SwitchUserResult.Error -> {
-                        meldung = r.errorMessage
-                        if (r.showLogin) formular = Formular(user)
-                    }
-
-                    SwitchUserResult.Success -> {}
-                }
-            }
+            anmeldenOhnePin(user)
         }
+    }
+
+    pinFuer?.let { user ->
+        HandyPinAbfrage(
+            name = user.name ?: "",
+            pin = user.pin ?: "",
+            onRichtig = {
+                pinFuer = null
+                anmeldenOhnePin(user)
+            },
+            onPasswort = {
+                pinFuer = null
+                formular = Formular(user)
+            },
+            onSchliessen = { pinFuer = null },
+        )
+    }
+    entfernen?.let { user ->
+        AlertDialog(
+            onDismissRequest = { entfernen = null },
+            title = { Text(stringResource(R.string.handy_settings_remove_user_title, user.name ?: "")) },
+            text = { Text(stringResource(R.string.handy_settings_remove_user_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    entfernen = null
+                    viewModel.removeUser(user)
+                }) { Text(stringResource(R.string.handy_remove), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { entfernen = null }) { Text(stringResource(R.string.handy_cancel)) } },
+        )
     }
 
     val f = formular
@@ -187,7 +231,11 @@ fun HandyAnmeldeSeite(
                     item { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
                 items(state.users, key = { it.user.id.toString() }) { user ->
-                    BenutzerZeile(user, onClick = { benutzerGewaehlt(user.user) })
+                    BenutzerZeile(
+                        user,
+                        onClick = { benutzerGewaehlt(user.user) },
+                        onEntfernen = if (user.known) ({ entfernen = user.user }) else null,
+                    )
                 }
                 item {
                     Karte(onClick = {
@@ -224,7 +272,9 @@ private data class Formular(
 private fun BenutzerZeile(
     user: JellyfinUserAndImage,
     onClick: () -> Unit,
+    onEntfernen: (() -> Unit)? = null,
 ) {
+    var menue by remember { mutableStateOf(false) }
     Karte(onClick = onClick) {
         Box(
             Modifier
@@ -257,6 +307,23 @@ private fun BenutzerZeile(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+        }
+        if (onEntfernen != null) {
+            // Signed-in users can be removed from this device (Wholphin's SwitchUserViewModel.removeUser).
+            Box {
+                IconButton(onClick = { menue = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.handy_settings_user_options))
+                }
+                DropdownMenu(expanded = menue, onDismissRequest = { menue = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.handy_settings_remove_user)) },
+                        onClick = {
+                            menue = false
+                            onEntfernen()
+                        },
+                    )
+                }
             }
         }
     }
