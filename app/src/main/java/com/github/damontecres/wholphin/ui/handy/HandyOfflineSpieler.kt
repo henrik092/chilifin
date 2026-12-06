@@ -34,6 +34,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -113,6 +114,7 @@ class HandyOfflineSpielerViewModel
         private var player: Player? = null
         private var laufzeitMs: Long? = null
         private var resources: Resources? = null
+        private var fehlgeschlagen = false
 
         init {
             viewModelScope.launch {
@@ -189,6 +191,7 @@ class HandyOfflineSpielerViewModel
             amEnde: Boolean = false,
         ) {
             val p = player ?: return
+            if (fehlgeschlagen) return
             val dauer = laufzeitMs ?: p.duration.takeIf { it != C.TIME_UNSET }
             val (position, gesehen) = fortschrittBewerten(p.currentPosition, dauer, amEnde)
             downloads.fortschrittMerken(ziel.id, position, gesehen, senden)
@@ -203,6 +206,14 @@ class HandyOfflineSpielerViewModel
                 sichern(senden = true, amEnde = true)
                 _ende.value = true
             }
+        }
+
+        /** A broken or unreadable file: show the error page instead of a black screen. */
+        override fun onPlayerError(error: PlaybackException) {
+            Timber.e(error, "chillfin: offline playback of %s failed", ziel.id)
+            // The position of a failed player says nothing; keep the stored one.
+            fehlgeschlagen = true
+            _laden.value = OfflineLaden.Fehler
         }
 
         override fun onCues(cueGroup: CueGroup) {

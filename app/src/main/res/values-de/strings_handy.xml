@@ -194,6 +194,8 @@
     <string name="handy_download_error_signed_out">Vom Server abgemeldet</string>
     <string name="handy_download_error_network">Netzwerkfehler</string>
     <string name="handy_download_error_http">Serverfehler %1$s</string>
+    <string name="handy_download_error_incomplete">Die Umwandlung auf dem Server endete zu früh</string>
+    <string name="handy_download_error_interrupted">Zu oft unterbrochen, bitte erneut versuchen</string>
     <string name="handy_download_delete">Download löschen</string>
     <string name="handy_download_cancel">Download abbrechen</string>
     <string name="handy_download_delete_title">Download löschen?</string>

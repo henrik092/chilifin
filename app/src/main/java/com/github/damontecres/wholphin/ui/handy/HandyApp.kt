@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -146,10 +147,12 @@ fun HandyApp(
     // playback by itself then (Wholphin does the same on the TV in MainActivity).
     remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen } }
     val context = LocalContext.current
+    val aktuellerBenutzer by rememberUpdatedState(current)
     val navigator =
         remember(stapel, context, fernViewModel) {
             HandyNavigator(stapel, context, fernViewModel::abspielen) { id ->
-                downloadsViewModel.alle.value[id]?.zustand == DownloadZustand.FERTIG
+                // Only own downloads whose file is there play from the phone (step 2.7)
+                downloadsViewModel.lokalAbspielbar(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
             }
         }
     // Remote control (step 2.6): sheet to choose the device, and starts sent from other devices.

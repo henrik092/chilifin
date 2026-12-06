@@ -41,8 +41,11 @@
         </intent>
     </queries>
 
+    <!-- chillfin: backup rules without the phone's downloads (step 2.7) -->
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/chilifin_data_extraction_rules"
+        android:fullBackupContent="@xml/chilifin_backup_rules"
         android:banner="@mipmap/ic_chilifin_banner"
         android:icon="@mipmap/ic_chilifin"
         android:label="@string/app_name"

@@ -18,6 +18,61 @@ After the review of the PC application (`plan.md` → "Review of the PC applicat
   be late. Reason: loads run in coroutines that can finish after the page is gone; a no-op after
   close is simpler to prove than an order of all callers.
 
+## 2026-12-06 – Downloads: fixes after the review of step 2.7
+
+A read-only review (Claude Fable) found three blockers and ten smaller points in step 2.7.
+Changed rules, decided by the agent, reversible:
+
+- **A queued, running or finished download is never replaced.** Adding a download (single or
+  season) only takes the place of a missing or failed one (`darfErsetzen`), checked under the
+  lock of the list. The choice dialog loads afresh on every opening. Reason: the dialog's
+  ViewModel lives as long as the page; a second "Download season" showed the old list and queued
+  finished episodes again (files downloaded twice, progress lost). The queue keeps the episode
+  order (creation time + index).
+- **Deleting keeps unsent progress as a remainder.** If a deleted download still has progress to
+  send, a "remainder" without files stays in the list (`rest = true`, invisible in the UI) until
+  the sync sent it or took over a newer server state; a 404 from the server drops it. Downloading
+  the item again takes the progress over. Rejected: refuse deleting while progress is unsent
+  (the user may need the space now), send before deleting (often offline then).
+- **"Smaller" counts as complete only if the file covers the runtime.** Jellyfin ends the
+  progressive stream normally also when ffmpeg stopped early, so a clean end proves nothing. After
+  the download the worker reads the duration of the MPEG-TS file from its first and last program
+  clock (PCR, own parser over the first and last 2 MB, `tsDauerMs`) and compares it with the
+  runtime: at most 2 % (at least 10 s) shorter. Otherwise it counts as a network error (discarded,
+  tried again, after three attempts "The server's conversion ended too early"). Rejected: size
+  against the estimate (the encoder's real bitrate varies too much), Media3's
+  `MetadataRetriever` (in 1.11 in a module the app does not have). Additionally the offline
+  player counts the end of a file as "watched" only past 90 % of the runtime.
+- **Resuming an "Original" checks the part.** Total size and `Last-Modified` (or `ETag`) are saved
+  as soon as the server answers; a resume sends `If-Range` with it (checked against the server:
+  same date → 206, other date → 200 with the whole file, which then overwrites the part). The
+  `Content-Range` of a 206 must also name the same total and start exactly at the end of the part,
+  else the part is dropped and the file loaded from the start. A 416 answer (`bytes */<total>`)
+  with a part of the full size counts as complete (app killed between the last byte and the rename).
+- **The list is written with `AtomicFile`** (fsync, rename). A list that cannot be parsed is kept
+  as `downloads.json.bad` and the app starts with an empty list; folders without an entry (left
+  over by a crash between list update and delete) are removed only after a successful read and
+  while no `.bad` file exists, so the videos of a lost list are never deleted automatically.
+- **Worker:** one worker at a time (a lock in `HandyDownloads`; a replaced worker finishes
+  putting its download back first), downloads still marked as running are reset at the start.
+  Back-off after network errors is linear (30 s, 60 s, 90 s …) instead of exponential, because
+  the attempt count belongs to the work, not to one download. "Try again" and the app start
+  replace a waiting worker instead of appending behind it. A "smaller" download fails after five
+  interruptions in a row ("Stopped too often") instead of converting again and again.
+- **Space:** the dialog's warning counts what queued downloads still need. The worker stops with
+  "Not enough storage space" below 200 MB free (`PLATZ_MINDESTENS`), also after "Download anyway";
+  a "smaller" part is deleted then (it cannot be continued).
+- **Downloads belong to the account that made them.** In the signed-in app a title plays from the
+  phone only if it was downloaded by the signed-in user on this server and its file exists;
+  otherwise it streams (also from the Downloads tab, then from the start). The offline area plays
+  every download; its progress goes to the account that downloaded it. Rejected: one download per
+  account (another key and folder layout for a rare case).
+- **A short look at a watched title** (under 5 %) changes nothing locally, as in Jellyfin.
+- **Auto-backup excludes the downloads** (`chilifin_backup_rules.xml`,
+  `chilifin_data_extraction_rules.xml`, referenced in Wholphin's `AndroidManifest.xml`, marked
+  `chillfin:`): videos of several GB exceed the 25 MB backup quota, and a restored list without
+  its files would show downloads that are not there.
+
 ## 2026-12-06 – Download for offline on the phone (step 2.7)
 
 Henrik set: per download "Original" (file as on the server) or "Smaller" (server transcode,

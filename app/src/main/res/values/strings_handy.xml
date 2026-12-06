@@ -194,6 +194,8 @@
     <string name="handy_download_error_signed_out">Signed out of the server</string>
     <string name="handy_download_error_network">Network error</string>
     <string name="handy_download_error_http">Server error %1$s</string>
+    <string name="handy_download_error_incomplete">The server\'s conversion ended too early</string>
+    <string name="handy_download_error_interrupted">Stopped too often, please try again</string>
     <string name="handy_download_delete">Delete download</string>
     <string name="handy_download_cancel">Cancel download</string>
     <string name="handy_download_delete_title">Delete download?</string>

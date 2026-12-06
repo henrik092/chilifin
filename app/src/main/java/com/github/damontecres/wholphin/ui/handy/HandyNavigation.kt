@@ -250,9 +250,16 @@ class HandyNavigator(
         }
     }
 
-    /** Plays a download from the Downloads tab (local position only). */
+    /**
+     * Plays a download from the Downloads tab (local position only). A download of another account
+     * or one whose file is missing streams instead.
+     */
     fun offlineAbspielen(id: UUID) {
-        hinzufuegen(HandyZiel.OfflineAbspielen(id, null, null, neueNr()))
+        if (heruntergeladen(id)) {
+            hinzufuegen(HandyZiel.OfflineAbspielen(id, null, null, neueNr()))
+        } else {
+            hinzufuegen(HandyZiel.Abspielen(id, 0L, neueNr()))
+        }
     }
 
     /**
