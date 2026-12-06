@@ -44,6 +44,8 @@ Messen und für die Wiedergabe gebraucht wird.
 | Testgerät Handy | Samsung Galaxy S25 Ultra |
 | Android SDK | `~/Android/Sdk`, einrichten mit `tools/android-sdk-einrichten.sh` (T3 Box: erledigt 2026-12-06) |
 | Bauen | auf der T3 Box immer gedrosselt mit `tools/gradle-gedrosselt.sh <Gradle-Aufgabe>`; die Box teilen sich mehrere Agents |
+| Native Zusatzbausteine | `tools/zusatzbausteine-bauen.sh` legt sie nach `app/libs/` (nicht im Repo). Ohne sie fehlen MPV-Player und Zusatz-Decoder |
+| Messen am Stick | `tools/firetv-messen.sh <paket>`; drückt nur bei wachem Stick, richtiger App im Vordergrund und ohne laufende Wiedergabe |
 | TV-Emulator | Gerät `chillfin-tv` auf der T3 Box, ohne Fenster; nicht gleichzeitig mit einem Bau starten |
 | Zugangsdaten für Tests | API-Schlüssel in `~/.config/jellyfin-agent/credentials` auf der T3 Box; nie ausgeben, nie committen |
 | Testkonto | `chillfin-test` in Jellyfin (versteckt, kein Admin, seit 2026-12-06). Zugang in `~/.config/jellyfin-agent/chillfin-test` auf der T3 Box. Alles, was abspielt, läuft unter diesem Konto, nicht unter Henriks |

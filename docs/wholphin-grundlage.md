@@ -75,6 +75,7 @@ Im Code:
 | Kacheln „Weiterschauen“ im Launcher (`TvProviderWorker`) | immer an, kein Schalter | aus, über einen Schalter im Bau wie `UPDATING_ENABLED`. Sonst schreiben Wholphin, die offizielle App und chillfin in dieselbe Reihe. Eine sichtbare Einstellung dafür wäre ein Eingriff in Wholphins Einstellungs-Dateien und steht als Kandidat in `wuensche.md` |
 | Fassungsnummer | `versionCode` = Anzahl der Git-Tags `v*`/`p*`, `versionName` aus `git describe` | aus der Zahl der Commits, ohne Tags (siehe unten) |
 | Signieren | nur für Wholphins CI vorgesehen | eigene Signierkonfiguration `chillfin` für Release-Bauten. Sie greift, wenn `~/.config/chillfin/keystore.properties` da ist |
+| Recht `REQUEST_INSTALL_PACKAGES` | in der Variante `default` vorhanden (für Wholphins Selbst-Update) | entfernt, über die eigene Datei `app/src/default/AndroidManifest.xml`, wie Wholphin es in `firetv` und `appstore` tut |
 
 Beim Import selbst:
 
@@ -102,7 +103,10 @@ keine Tags. Das hat zwei Folgen, solange Schritt 1.5 nicht gemacht ist:
 Umgesetzt am 2026-12-06 in `app/build.gradle.kts` (Schritt 1.5):
 
 - `versionCode` = Zahl der Commits (`git rev-list --count HEAD`). Auf allen Rechnern gleich und
-  immer steigend. Android lässt damit jede neuere Fassung über eine ältere installieren.
+  auf `main` immer steigend. Android lässt damit jede neuere Fassung über eine ältere installieren
+  (geprüft). Zwei Grenzen: Ein Bau von einem Zweig mit mehr Commits hat eine höhere Nummer als ein
+  späterer Bau von `main`. Android lehnt den dann ab (`VERSION_DOWNGRADE`), es geht nichts still
+  kaputt. Und ein flacher Klon (`--depth`) zählt zu wenige Commits.
 - `versionName` = `<Wholphin-Stand>-0-g<Commit>`, z. B. `1.1.2-0-gc53e4911`. Der Wholphin-Stand
   steht als `wholphinBase` in der Build-Datei und wird bei jedem eingespielten Update angehoben.
 - Die mittlere Zahl bleibt **0**. Grund: `AppUpgradeHandler` entscheidet anhand dieser Zahl, welche
@@ -146,8 +150,15 @@ git fetch --no-tags wholphin refs/tags/v1.2.0:refs/tags/v1.2.0
 git merge v1.2.0          # Konflikte lösen, eigene Änderungen behalten
 ```
 
-Danach den Wholphin-Stand in der Fassungsnummer anheben, bauen, im Emulator starten, auf dem Stick
-messen (siehe `entwicklung.md`).
+Danach den Wholphin-Stand in der Fassungsnummer anheben (`wholphinBase`), bauen, im Emulator
+starten, auf dem Stick messen (siehe `entwicklung.md`). Dazu jedes Mal nachsehen:
+
+- **Neue Schwellen in `AppUpgradeHandler`.** Steht dort eine Schwelle mit genau dem neuen Stand und
+  einer Null in der Mitte (Muster `X.Y.Z-0-g0`, Wholphin benutzt es), liefe diese Anpassung bei
+  jedem chillfin-Update erneut. Dann die mittlere Zahl in `versionName` für diesen Stand anheben.
+- **Neue Fassung der Zusatzbausteine** (`gradle/libs.versions.toml`): in
+  `tools/zusatzbausteine-bauen.sh` den Commit des neuen Tags eintragen und neu bauen.
+- **Neue Aufrufe nach außen und neue Stellen, die am Schalter `UPDATING_ENABLED` vorbeigehen.**
 
 - **Immer als echter Merge, immer im Worktree, direkt zu GitHub.** Der Import und jedes Update
   müssen als Merge-Commit auf `main` ankommen. Ein Squash oder Rebase trennt die gemeinsame
@@ -173,24 +184,27 @@ Wholphin bindet drei Bausteine mit nativem Code ein, die nicht im Wholphin-Repo 
 Ohne sie baut und startet die App (geprüft, siehe `entwicklung.md`). Der MPV-Player wirft dann
 aber einen Fehler, und was das Gerät nicht selbst abspielt, muss der Server umwandeln.
 
-Zwei Wege:
+**Stand 2026-12-06: aus den Quellen gebaut.** `tools/zusatzbausteine-bauen.sh` holt den Tag der
+Fassung, die Wholphin erwartet (`gradle/libs.versions.toml`, für `v1.1.2` ist das `0.2.4`), prüft
+ihn gegen einen im Skript eingetragenen Commit, baut alles und legt drei AAR-Dateien nach
+`app/libs/`. Dort nimmt sie der chillfin-Bau von selbst (`app/build.gradle.kts`, „Using local …“).
 
-1. **Aus den Quellen bauen.** Unabhängig von fremden Paketquellen. Noch nicht versucht. Wholphin
-   `v1.1.2` erwartet die Fassung `0.2.4` (`gradle/libs.versions.toml`), also den Tag `v0.2.4` von
-   wholphin-extensions. Nach dessen Anleitung braucht der Bau:
-   - das Android NDK (Wholphins eigener Bau nutzt `ndk;29.0.14206865`),
-   - für `libmpv`: `get_dependencies.sh`, `pip install meson jsonschema`, dann `buildall.sh` je
-     Architektur (`armv7l` für den Stick, `arm64` fürs Handy, `x86_64` für den Emulator),
-   - für die Decoder: `build_decoders.sh <NDK-Pfad>`,
-   - zum Schluss `./gradlew assembleRelease` und die `.aar`-Dateien nach `app/libs/` kopieren.
+| Datei | Größe | Inhalt |
+|---|---|---|
+| `lib-decoder-ffmpeg-release.aar` | 2,5 MB | Ton-Decoder: DTS, AC-3, E-AC-3, TrueHD, MLP, FLAC, ALAC, MP3, µ-law, A-law |
+| `lib-decoder-av1-release.aar` | 2,3 MB | AV1 (dav1d) |
+| `wholphin-mpv-release.aar` | 40 MB | `libmpv` mit eigenem ffmpeg, je für `armeabi-v7a`, `arm64-v8a`, `x86_64` |
 
-   Auf der T3 Box fehlen dafür `meson`, `ninja` und `nasm` (geprüft 2026-12-06), `cmake` ist da.
-   Die nativen Bauten laufen außerhalb von Gradle. Auf der T3 Box deshalb mit denselben Grenzen
-   starten wie `tools/gradle-gedrosselt.sh`. Der Ordner `app/libs/` wird nicht mit abgeglichen,
-   jeder Rechner braucht die Dateien also selbst.
-2. **Fertige Pakete** von GitHub Packages. Braucht ein klassisches GitHub-Token mit dem Recht
-   `read:packages` in `~/.gradle/gradle.properties`. Das Token der `gh`-Anmeldung auf der T3 Box
-   hat dieses Recht nicht (geprüft 2026-12-06).
+- Ein voller Lauf dauert auf der T3 Box gedrosselt rund 16 Minuten. Voraussetzungen und Aufruf:
+  `entwicklung.md` → „Native Zusatzbausteine“.
+- Die Dateien liegen **nicht im Repo** (`app/libs/` steht in der `.gitignore`, der Ordner wird nicht
+  abgeglichen). Dauerhaft liegen sie auf der T3 Box unter
+  `~/.local/share/chillfin/zusatzbausteine/<fassung>/`, mit Prüfsummen. Jeder weitere Rechner, der
+  bauen soll, baut sie selbst oder bekommt diesen Ordner kopiert.
+- Die Quellen dazu (ffmpeg, dav1d, mpv, libass und weitere, rund 4,5 GB mit Zwischenständen)
+  liegen unter `~/.cache/chillfin/` und dürfen gelöscht werden.
+- Der zweite Weg, fertige Pakete von GitHub Packages, ist damit nicht nötig. Er bräuchte ein
+  klassisches GitHub-Token mit dem Recht `read:packages`.
 
 ## Lizenzen
 
@@ -212,3 +226,7 @@ Zwei Wege:
   oben und Googles Bibliotheken (AndroidX, Media3) stehen. Wholphin und die offizielle
   Android-TV-App tun genau das und stehen so in den Stores. Für die private Nutzung spielt es
   keine Rolle.
+- Ebenfalls vor einer Veröffentlichung: `libmpv` bringt ein ffmpeg mit, das mit
+  `--enable-gpl --enable-version3` gebaut wird (so steht es in den Bauskripten von
+  wholphin-extensions), also unter GPL Version 3. Für die private Nutzung spielt auch das keine
+  Rolle.

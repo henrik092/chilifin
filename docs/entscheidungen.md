@@ -2,6 +2,32 @@
 
 Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
 
+## 2026-12-06 – Phase 1: wie chillfin sich von Wholphin unterscheidet
+
+Entscheidungen des Agents beim Umsetzen von Phase 1, alle umkehrbar. Einzelheiten und Stellen im
+Code: `wholphin-grundlage.md` → „Was für chillfin geändert wird“.
+
+- **Fassungsnummer ohne Git-Tags.** `versionCode` ist die Zahl der Commits, `versionName` hat die
+  Form `1.1.2-0-g<Commit>`. Grund: `repo-sync` überträgt keine Tags, mit Wholphins Verfahren baut
+  ein Klon ohne Tags gar nicht. Verworfen: die Zahl der Commits in der Mitte des Namens
+  (`1.1.2-1975-g…`). Wholphin liest diese Zahl aus, um nach einem Update Anpassungen
+  nachzuziehen. Eine große Zahl ließe sie aus.
+- **Update-Prüfung, Versionshinweise und Launcher-Kacheln sind aus, über Schalter im Bau.** Keine
+  neue Einstellung in der App. Grund: Die Update-Prüfung zeigt auf Wholphins Veröffentlichungen
+  und würde Wholphin über chillfin installieren wollen. Die Kacheln „Weiterschauen“ gäbe es sonst
+  doppelt (Wholphin schreibt sie schon). Ein Schalter im Bau ändert zwei Zeilen in Wholphins
+  Dateien, eine Einstellung viele.
+- **Eigener Client-Name am Server („chillfin“).** Damit teilt chillfin keine serverseitigen
+  Einstellungen mit Wholphin und kann dort nichts verstellen. Folge: chillfin übernimmt Henriks
+  angepasste Startseite nicht von selbst (`plan.md`, „Für Schritt 1.12 vorgemerkt“).
+- **Symbol und Banner sind vorläufig:** dunkler Grund, türkiser offener Ring mit Wiedergabe-Dreieck,
+  Schriftzug „chillfin“. Nur ein Platzhalter, damit die App neben Wholphin zu erkennen ist. Das
+  richtige Aussehen entscheidet Henrik später anhand von Beispielen.
+- **Eigener Signierschlüssel, außerhalb des Repos** (`entwicklung.md` → „Signieren“).
+- **Native Zusatzbausteine aus den Quellen gebaut**, nicht als fertige Pakete geladen. Grund: kein
+  GitHub-Token nötig, keine Abhängigkeit von einer fremden Paketquelle. Die fertigen Dateien
+  liegen außerhalb des Repos (rund 45 MB, sie lassen sich jederzeit neu bauen).
+
 ## 2026-12-06 – Wholphin komplett übernehmen, dann umbauen
 
 - Henriks Wahl. Wholphin `v1.1.2` wird als Ganzes mit seiner Git-Historie ins Repo geholt und

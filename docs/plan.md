@@ -46,6 +46,18 @@ alles Weitere. Wholphin bleibt Henriks Haupt-App und wird nicht angefasst.
 Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 `wholphin-grundlage.md` → „Was für chillfin geändert wird“.
 
+**Stand 2026-12-06.** Was geprüft wurde und wie, steht in `entwicklung.md` → „Phase 1, geprüft“.
+
+| Schritt | Stand |
+|---|---|
+| 1.1 bis 1.5 | erledigt und geprüft |
+| 1.6 | Schlüssel angelegt, Signieren und Update geprüft. **Offen:** Kopie des Schlüssels auf den Haupt-PC (PC war aus) |
+| 1.7 | aus den Quellen gebaut und im Emulator geprüft: MPV-Player spielt, DTS-Ton läuft direkt statt über Umwandlung am Server. **Offen:** dasselbe am Stick (andere Architektur), zusammen mit 1.12 |
+| 1.8 bis 1.10 | erledigt und geprüft |
+| 1.11 | Skript geschrieben, im Emulator geprüft. **Offen:** die Abnahme am Stick (Werte für Wholphin wie am 2026-12-05) |
+| 1.12 | offen. Der Stick muss dafür wach sein, also mit Henrik abgestimmt |
+| 1.13 | offen, bei Henrik |
+
 | Nr. | Schritt | Abnahme |
 |---|---|---|
 | 1.1 | Wholphin `v1.1.2` mit Historie holen, **in einem T3-Worktree, nie im Hauptordner**: `git remote add wholphin …`, nur diesen Tag holen, `git merge --allow-unrelated-histories v1.1.2`. Im selben Merge: Wholphins Workflows und `renovate.json` entfernen, `.gitignore` zusammenführen (ohne die Zeile `docs/`), unsere `README.md` behalten | Repo baut wie in Phase 0, Wholphins Unit-Tests laufen wie vor dem Import (Ausgangswert in `entwicklung.md`). `git status` zeigt eine neue Datei unter `docs/` als unverfolgt. Kein Workflow im Repo |
@@ -57,7 +69,7 @@ Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 | 1.7 | Native Zusatzbausteine (Fassung 0.2.4): zuerst aus den Quellen bauen, sonst fertige Pakete (braucht ein Token von Henrik). Der Bau aus den Quellen braucht mehr als das NDK, siehe `wholphin-grundlage.md` | MPV-Player startet, Tonformate wie in Wholphin |
 | 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Erledigt 2026-12-06** mit Henriks Ja: Konto `chillfin-test`, kein Admin, alle Bibliotheken, Anmeldung geprüft | Tests laufen unter dem Testkonto |
 | 1.9 | Im Emulator durchgehen (Debug-Fassung, Testkonto): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
-| 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen. Bisher ungeprüft | startet und spielt ab |
+| 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen | startet und spielt ab |
 | 1.11 | Messskript `tools/firetv-messen.sh` schreiben | liefert für Wholphin die Werte vom 2026-12-05 |
 | 1.12 | **Release-Fassung** auf dem Stick installieren (Standby oder Henriks Freigabe), vorkompilieren. Zuerst mit dem **Testkonto** anmelden und die Geräte-ID prüfen (unter der Tabelle). Dann mit **Henriks Konto** messen, ohne etwas abzuspielen: Nur so ist die Startseite dieselbe wie in Wholphin. Die Debug-Fassung ist nicht vergleichbar | Wholphin ist danach noch angemeldet. Bildabstand im Median 16,7 ms, Anteil langsamer Bilder nicht schlechter als Wholphin am selben Abend |
 | 1.13 | Henrik probiert es am Fernseher aus | Henriks Urteil |
@@ -85,6 +97,17 @@ andere App abmelden (so kenne ich das Verhalten des Servers, **hier ungeprüft**
 zuerst das Testkonto: Danach zeigt der Server unter „Geräte“ beide IDs. Erst wenn sie verschieden
 sind, mit Henriks Konto anmelden. Zwei Debug-Bauten vom selben Rechner (etwa ein Wholphin-Probe-Bau
 neben chillfin im Emulator) teilen sich die ID.
+
+**Für Schritt 1.12 vorgemerkt.**
+
+- Zum Messen muss der Stick wach sein. Das Messskript weckt ihn nie auf. Ob ein Aufwecken per ADB
+  den Fernseher einschaltet (HDMI-CEC), ist **ungeprüft**. Installieren und Vorkompilieren gehen
+  im Standby, Anmelden und Messen nicht.
+- Henriks angepasste Startseite liegt am Server unter dem Client-Namen „Wholphin“. chillfin
+  meldet sich als „chillfin“ und beginnt deshalb mit der Standard-Startseite. Für einen fairen
+  Vergleich müssen beide dieselbe Startseite zeigen: die Einstellungen einmal per API von
+  „Wholphin“ nach „chillfin“ kopieren (Wholphins Eintrag bleibt dabei unverändert) oder in
+  chillfin von Hand gleich einstellen. Auch der Hintergrundstil („Nur Bild“) muss gleich sein.
 
 Danach entscheidet Henrik, ob chillfin Wholphin auf dem Startbildschirm ersetzt. Erst dann lohnt
 ein automatisches Update wie beim Wholphin-Updater.
@@ -182,7 +205,7 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 
 | Was | Wann nötig |
 |---|---|
-| GitHub-Token mit `read:packages`, nur falls der Bau der Zusatzbausteine aus den Quellen scheitert | Schritt 1.7 |
+| Dem Messen am Stick zustimmen (der Stick muss wach sein) | Schritt 1.12 |
 | Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen | für Arbeit am PC |
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
 | App aufs Handy holen: über eine Download-Seite im Tailnet, wie bei „T3 Code Dev“. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
