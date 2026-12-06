@@ -44,7 +44,13 @@ Wholphin und Moonfin stehen im Homelab-Repo `prox-controll` unter
 - Remote `origin` = `git@github.com:henrik092/chillfin.git` (privat), Hauptzweig `main`.
 - Commit-Mail im Repo: `69328163+henrik092@users.noreply.github.com` (in jedem neuen Klon vor
   dem ersten Commit setzen, sonst lehnt GitHub den Push ab).
-- Push und Veröffentlichung nach Henriks globalen Regeln: nur mit Freigabe.
+- **Automatischer Abgleich (seit 2026-12-06, Henriks Auftrag):** `repo-sync` gleicht den
+  Hauptordner auf T3 Box und Haupt-PC alle 5 Minuten mit GitHub ab: Auto-Commit
+  „auto: <host> <zeit>“, rebase, push. Eigene Commits mit sinnvoller Nachricht sind erwünscht;
+  der Rest wird automatisch committet. Im Hauptordner bleibt `main` ausgecheckt, Branch-Arbeit
+  gehört in einen T3-Worktree. Bei Konflikt oder Secret-Verdacht stoppt der Abgleich mit
+  ntfy-Meldung. Betrieb: prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
+- Branches pushen, Pull Requests und Veröffentlichungen nur mit Henriks Freigabe.
 - Keine Secrets, Keystores (`*.jks`, `*.keystore`), `local.properties` oder `.env` committen.
 
 ## Rechner
@@ -52,14 +58,15 @@ Wholphin und Moonfin stehen im Homelab-Repo `prox-controll` unter
 | Rechner | Pfad | Stand |
 |---|---|---|
 | T3 Box | `~/git/chillfin` | angelegt 2026-12-06, T3-Projekt „chillfin“ |
-| Haupt-PC `rik-MS-7C35` | `~/git/chillfin` | noch nicht geklont |
+| Haupt-PC `rik-MS-7C35` | `~/git/chillfin` | richtet die T3 Box automatisch ein, sobald der PC an ist (`repo-sync-remote@chillfin`) |
 
-Klonen auf dem Haupt-PC:
+Von Hand (falls die Automatik nicht greift), auf dem jeweiligen Rechner:
 
 ```bash
-git clone git@github.com:henrik092/chillfin.git ~/git/chillfin
-git -C ~/git/chillfin config user.email 69328163+henrik092@users.noreply.github.com
+"$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" chillfin \
+    git@github.com:henrik092/chillfin.git git/chillfin main \
+    69328163+henrik092@users.noreply.github.com
 ```
 
-Danach in T3 Code als Projekt hinzufügen. Abgleich zwischen den Rechnern läuft über GitHub
-(push/pull), nicht über Nextcloud.
+Das klont, setzt die Commit-Mail und schaltet den Abgleich ein. Danach den Ordner in T3 Code als
+Projekt hinzufügen. Abgleich läuft über GitHub, nicht über Nextcloud.
