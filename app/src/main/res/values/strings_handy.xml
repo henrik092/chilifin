@@ -159,6 +159,7 @@
 
     <!-- Downloads (step 2.7) -->
     <string name="handy_tab_downloads">Downloads</string>
+    <string name="handy_tab_discover">Discover</string>
     <string name="handy_download">Download</string>
     <string name="handy_download_title">Download for offline</string>
     <string name="handy_download_season_title">Download season</string>

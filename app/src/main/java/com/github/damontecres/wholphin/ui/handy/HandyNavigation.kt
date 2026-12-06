@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.preferences.PlayerBackend
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -27,6 +28,22 @@ import kotlin.random.Random
  */
 @Serializable
 sealed interface HandyZiel : NavKey {
+    /**
+     * A page that lives in its own file and draws itself (feature-parity work, see
+     * docs/plan.md). New pages implement this instead of adding a branch to `Seite` in HandyApp.
+     * Subtypes must be in this package (sealed hierarchy).
+     */
+    sealed interface EigeneSeite : HandyZiel {
+        /** The page without its random number, for comparing destinations (double taps). */
+        fun ohneNr(): HandyZiel = this
+
+        @Composable
+        fun Inhalt()
+    }
+
+    /** A full-screen player page: no bar, not restored after the app was killed. */
+    sealed interface SpielerZiel : HandyZiel
+
     @Serializable
     data object Start : HandyZiel
 
@@ -75,7 +92,11 @@ sealed interface HandyZiel : NavKey {
         val nr: Long,
         val fortsetzen: Boolean = false,
         val zufall: Boolean = false,
-    ) : HandyZiel
+        /** "Play with": force a server transcode. */
+        val transkodieren: Boolean = false,
+        /** "Play with": this player instead of the one from the settings; null = setting. */
+        val backend: PlayerBackend? = null,
+    ) : SpielerZiel
 
     /** Settings of the phone (quality per network). */
     @Serializable
@@ -96,7 +117,19 @@ sealed interface HandyZiel : NavKey {
         val serverPositionMs: Long?,
         val serverAm: Long?,
         val nr: Long,
-    ) : HandyZiel
+    ) : SpielerZiel
+
+    /**
+     * Plays the children of [id] (series, season, playlist, collection, library) as a queue,
+     * starting at [startIndex]; [zufall] = shuffled. Drawn by `HandySpielerListe`.
+     */
+    @Serializable
+    data class AbspielenListe(
+        val id: UUID,
+        val startIndex: Int?,
+        val zufall: Boolean,
+        val nr: Long,
+    ) : SpielerZiel
 }
 
 /** The tabs of the bottom bar. */
@@ -107,10 +140,11 @@ enum class HandyReiter(
     START(R.string.handy_tab_home, HandyZiel.Start),
     SUCHE(R.string.handy_tab_search, HandyZiel.Suche),
     BIBLIOTHEK(R.string.handy_tab_library, HandyZiel.Bibliotheken),
+    ENTDECKEN(R.string.handy_tab_discover, HandyEntdeckenZiel),
     DOWNLOADS(R.string.handy_tab_downloads, HandyZiel.Downloads),
 }
 
-private fun neueNr() = Random.nextLong()
+fun neueNr() = Random.nextLong()
 
 /** The same page without its random number [HandyZiel.Raster.nr] etc., for comparing destinations. */
 private fun NavKey.ohneNr(): NavKey =
@@ -120,6 +154,8 @@ private fun NavKey.ohneNr(): NavKey =
         is HandyZiel.Serie -> copy(nr = 0)
         is HandyZiel.Abspielen -> copy(nr = 0)
         is HandyZiel.OfflineAbspielen -> copy(nr = 0)
+        is HandyZiel.AbspielenListe -> copy(nr = 0)
+        is HandyZiel.EigeneSeite -> ohneNr()
         else -> this
     }
 
@@ -143,7 +179,7 @@ class HandyNavigator(
         }
 
     /** Pushes [ziel], unless the same page is already on top (e.g. after a fast double tap). */
-    private fun hinzufuegen(ziel: HandyZiel) {
+    fun hinzufuegen(ziel: HandyZiel) {
         if (stapel.lastOrNull()?.ohneNr() == ziel.ohneNr()) return
         stapel.add(ziel)
     }
@@ -212,7 +248,28 @@ class HandyNavigator(
                     }
                 }
 
-                BaseItemKind.BOX_SET,
+                BaseItemKind.BOX_SET -> {
+                    HandySammlungZiel(item.id, neueNr())
+                }
+
+                BaseItemKind.PLAYLIST -> {
+                    HandyPlaylistZiel(item.id, neueNr())
+                }
+
+                BaseItemKind.PERSON -> {
+                    HandyPersonZiel(item.id, neueNr())
+                }
+
+                BaseItemKind.GENRE,
+                BaseItemKind.MUSIC_GENRE,
+                -> {
+                    HandyGefiltertZiel(HandyFilterArt.GENRE, item.id, item.name ?: "", sammlungsTyp, neueNr())
+                }
+
+                BaseItemKind.STUDIO -> {
+                    HandyGefiltertZiel(HandyFilterArt.STUDIO, item.id, item.name ?: "", sammlungsTyp, neueNr())
+                }
+
                 BaseItemKind.FOLDER,
                 BaseItemKind.COLLECTION_FOLDER,
                 BaseItemKind.USER_VIEW,
@@ -258,6 +315,27 @@ class HandyNavigator(
     }
 
     /**
+     * "Play with" from the item menu: always streams on this phone, at [positionMs], optionally
+     * with a forced transcode or another player.
+     */
+    fun abspielenMit(
+        item: BaseItem,
+        positionMs: Long,
+        transkodieren: Boolean = false,
+        backend: PlayerBackend? = null,
+    ) {
+        hinzufuegen(
+            HandyZiel.Abspielen(
+                item.id,
+                positionMs,
+                neueNr(),
+                transkodieren = transkodieren,
+                backend = backend,
+            ),
+        )
+    }
+
+    /**
      * Plays a download from the Downloads tab (local position only). A download of another account
      * or one whose file is missing streams instead.
      */
@@ -278,8 +356,20 @@ class HandyNavigator(
         positionMs: Long,
         zufall: Boolean = false,
     ) {
-        stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
+        stapel.removeAll { it is HandyZiel.SpielerZiel }
         stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr(), zufall = zufall))
+    }
+
+    /**
+     * Plays the children of [id] as a queue (series, season, playlist, collection), optionally
+     * shuffled. Not affected by remote control or downloads.
+     */
+    fun listeAbspielen(
+        id: UUID,
+        startIndex: Int? = null,
+        zufall: Boolean = false,
+    ) {
+        hinzufuegen(HandyZiel.AbspielenListe(id, startIndex, zufall, neueNr()))
     }
 
     /** Closes the player [ziel] (back button, end of playback, stop from outside). */

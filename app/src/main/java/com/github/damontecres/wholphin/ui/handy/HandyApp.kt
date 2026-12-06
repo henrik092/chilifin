@@ -69,7 +69,7 @@ import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
 import javax.inject.Inject
 
-/** Library types the phone UI can show (music, live TV etc. not yet). */
+/** Library types the phone UI can show (music, live TV, photos and books not yet). */
 private val gezeigteArten =
     setOf(
         CollectionType.MOVIES,
@@ -78,6 +78,7 @@ private val gezeigteArten =
         CollectionType.HOMEVIDEOS,
         CollectionType.MUSICVIDEOS,
         CollectionType.FOLDERS,
+        CollectionType.PLAYLISTS,
         CollectionType.UNKNOWN,
     )
 
@@ -133,7 +134,7 @@ fun HandyApp(
     val stapel = rememberNavBackStack(HandyZiel.Start)
     // After the app was killed in the background, Android restores this stack. Do not restart
     // playback by itself then (Wholphin does the same on the TV in MainActivity).
-    remember(stapel) { stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen } }
+    remember(stapel) { stapel.removeAll { it is HandyZiel.SpielerZiel } }
     val context = LocalContext.current
     val aktuellerBenutzer by rememberUpdatedState(current)
     val navigator =
@@ -152,10 +153,19 @@ fun HandyApp(
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
-    CompositionLocalProvider(LocalHandyNavigator provides navigator, LocalHandyFern provides fern) {
+    // Long-press / "more" menu for an item (HandyAktionen.kt), shared by all pages.
+    val aktionen = remember { HandyAktionen() }
+    CompositionLocalProvider(
+        LocalHandyNavigator provides navigator,
+        LocalHandyFern provides fern,
+        LocalHandyAktionen provides aktionen,
+    ) {
         val aktuell = navigator.aktuellerReiter
         // The player fills the whole screen: no bar, no insets (it handles them itself).
-        val spielerOben = stapel.lastOrNull().let { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
+        val spielerOben = stapel.lastOrNull() is HandyZiel.SpielerZiel
+        // Discover tab only while a Seerr server is set up for the user.
+        val seerrAktiv = rememberSeerrAktiv()
+        val reiterListe = HandyReiter.entries.filter { it != HandyReiter.ENTDECKEN || seerrAktiv }
         // Portrait and landscape share the same structure so nothing is recreated on rotation
         // (scroll position, ViewModels). In landscape the bar sits on the left instead of the bottom.
         Scaffold(
@@ -164,7 +174,7 @@ fun HandyApp(
             bottomBar = {
                 if (!quer && !spielerOben) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        HandyReiter.entries.forEach { reiter ->
+                        reiterListe.forEach { reiter ->
                             NavigationBarItem(
                                 selected = reiter == aktuell,
                                 onClick = { navigator.reiterWaehlen(reiter) },
@@ -188,7 +198,7 @@ fun HandyApp(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         windowInsets = WindowInsets(0),
                     ) {
-                        HandyReiter.entries.forEach { reiter ->
+                        reiterListe.forEach { reiter ->
                             NavigationRailItem(
                                 selected = reiter == aktuell,
                                 onClick = { navigator.reiterWaehlen(reiter) },
@@ -229,6 +239,9 @@ fun HandyApp(
         }
         if (fernAuswahlOffen) {
             FernZielAuswahl(fernViewModel) { fernAuswahlOffen = false }
+        }
+        aktionen.offen?.let { anfrage ->
+            HandyAktionenBlatt(anfrage = anfrage, onSchliessen = { aktionen.schliessen() })
         }
     }
 }
@@ -293,6 +306,14 @@ private fun Seite(
             HandyOfflineSpieler(key, onSchliessen = { navigator.spielerSchliessen(key) })
         }
 
+        is HandyZiel.AbspielenListe -> {
+            HandySpielerListe(key)
+        }
+
+        is HandyZiel.EigeneSeite -> {
+            key.Inhalt()
+        }
+
         else -> {
             Text(stringResource(R.string.handy_unknown_page, key.toString()))
         }
@@ -305,5 +326,6 @@ private fun HandyReiter.symbol(): ImageVector =
         HandyReiter.START -> Icons.Default.Home
         HandyReiter.SUCHE -> Icons.Default.Search
         HandyReiter.BIBLIOTHEK -> Icons.AutoMirrored.Filled.List
+        HandyReiter.ENTDECKEN -> ImageVector.vectorResource(R.drawable.handy_entdecken)
         HandyReiter.DOWNLOADS -> ImageVector.vectorResource(R.drawable.handy_download)
     }

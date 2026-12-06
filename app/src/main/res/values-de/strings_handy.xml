@@ -159,6 +159,7 @@
 
     <!-- Downloads (Schritt 2.7) -->
     <string name="handy_tab_downloads">Downloads</string>
+    <string name="handy_tab_discover">Entdecken</string>
     <string name="handy_download">Herunterladen</string>
     <string name="handy_download_title">Für offline herunterladen</string>
     <string name="handy_download_season_title">Staffel herunterladen</string>

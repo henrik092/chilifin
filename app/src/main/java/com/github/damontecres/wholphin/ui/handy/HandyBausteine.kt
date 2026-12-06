@@ -4,7 +4,7 @@ package com.github.damontecres.wholphin.ui.handy
 // Building blocks used by several phone pages.
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -245,6 +245,8 @@ fun HandyKachel(
             breit -> breitesBild(item)
             else -> posterBild(item)
         }
+    // Long press opens the item menu (HandyAktionen.kt).
+    val aktionen = handyAktionen()
     Column(modifier) {
         Box(
             Modifier
@@ -252,7 +254,16 @@ fun HandyKachel(
                 .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .then(if (item != null) Modifier.clickable { onClick(item) } else Modifier),
+                .then(
+                    if (item != null) {
+                        Modifier.combinedClickable(
+                            onClick = { onClick(item) },
+                            onLongClick = { aktionen.oeffnen(item) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             if (item != null) {
                 AsyncImage(

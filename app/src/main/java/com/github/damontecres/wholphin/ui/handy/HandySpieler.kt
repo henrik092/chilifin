@@ -249,6 +249,8 @@ private fun SpielerMitLimit(
                 positionMs = start.positionMs,
                 shuffle = ziel.zufall,
                 maxBitrate = start.limit,
+                forceTranscoding = ziel.transkodieren,
+                backend = ziel.backend,
             )
         }
     val viewModel =
