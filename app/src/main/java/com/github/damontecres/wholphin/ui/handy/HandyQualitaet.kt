@@ -125,7 +125,7 @@ class HandyQualitaet
         }
 
         companion object {
-            private const val SCHLUESSEL_WLAN = "chillfin_handy_max_bitrate_wifi"
-            private const val SCHLUESSEL_MOBIL = "chillfin_handy_max_bitrate_mobile"
+            private const val SCHLUESSEL_WLAN = "chilifin_handy_max_bitrate_wifi"
+            private const val SCHLUESSEL_MOBIL = "chilifin_handy_max_bitrate_mobile"
         }
     }

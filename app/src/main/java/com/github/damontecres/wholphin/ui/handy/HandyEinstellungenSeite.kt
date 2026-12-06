@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: own file for the phone UI (phase 2), not from Wholphin.
 // Settings of the phone (step 2.5): maximum quality on Wi-Fi and on mobile data.
+// Since step 2.7 also whether downloads may use mobile data.
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -70,11 +74,15 @@ class HandyEinstellungenViewModel
     }
 
 @Composable
-fun HandyEinstellungenSeite(viewModel: HandyEinstellungenViewModel = hiltViewModel()) {
+fun HandyEinstellungenSeite(
+    viewModel: HandyEinstellungenViewModel = hiltViewModel(),
+    downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
+) {
     val navigator = handyNavigator()
     val wlan by viewModel.wlan.collectAsState()
     val mobil by viewModel.mobil.collectAsState()
     val netz by viewModel.netz.collectAsState()
+    val mobilDownload by downloadsViewModel.mobilErlaubt.collectAsState()
     var auswahl by rememberSaveable { mutableStateOf<HandyNetz?>(null) }
     LifecycleResumeEffect(Unit) {
         viewModel.netzPruefen()
@@ -124,6 +132,36 @@ fun HandyEinstellungenSeite(viewModel: HandyEinstellungenViewModel = hiltViewMod
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+
+            Text(
+                stringResource(R.string.handy_settings_downloads),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = mobilDownload,
+                            role = Role.Switch,
+                            onValueChange = { downloadsViewModel.mobilErlauben(it) },
+                        ).heightIn(min = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.handy_download_mobile), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.handy_download_mobile_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = mobilDownload, onCheckedChange = null)
+            }
         }
     }
 

@@ -227,14 +227,15 @@ private fun naechsteText(
     }
 }
 
-/** Number of list rows before the first episode (header, description, seasons). */
-private const val ZEILEN_VOR_FOLGEN = 3
+/** Number of list rows before the first episode (header, description, seasons, "download season"). */
+private const val ZEILEN_VOR_FOLGEN = 4
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HandySerienSeite(
     ziel: HandyZiel.Serie,
     naechsteViewModel: HandyNaechsteFolgeViewModel = hiltViewModel(),
+    downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
     // SeriesViewModel loads the series only in its init block and has no public way to repeat
     // that. If that fails, "Try again" creates a fresh ViewModel under a new key (as in HandyRaster).
@@ -252,6 +253,7 @@ fun HandySerienSeite(
     val state by viewModel.state.collectAsState()
     val position by viewModel.position.collectAsState()
     val naechste by naechsteViewModel.folge.collectAsState()
+    val downloads by downloadsViewModel.alle.collectAsState()
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
 
     // Fetch the next episode again on every return (later: after playback) and on "Try again".
@@ -425,9 +427,22 @@ fun HandySerienSeite(
                                     )
                                 }
                             }
+                            if (folgen.isNotEmpty()) {
+                                item(key = "staffel-download-${episoden.seasonId}") {
+                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                                        StaffelDownloadKnopf(serienId = ziel.id, staffelId = episoden.seasonId)
+                                    }
+                                }
+                            }
                             // Accessing folgen[index] loads missing pages.
                             items(count = folgen.size, key = { "folge-${episoden.seasonId}-$it" }) { index ->
-                                FolgenZeile(folgen[index], onClick = { blatt = it })
+                                val folge = folgen[index]
+                                FolgenZeile(
+                                    folge,
+                                    eintrag = folge?.let { downloads[it.id] },
+                                    downloadsViewModel = downloadsViewModel,
+                                    onClick = { blatt = it },
+                                )
                             }
                         }
                     }
@@ -567,6 +582,8 @@ private fun folgenTitel(folge: BaseItem): String = listOfNotNull(folge.indexNumb
 @Composable
 private fun FolgenZeile(
     folge: BaseItem?,
+    eintrag: HandyDownload?,
+    downloadsViewModel: HandyDownloadsViewModel,
     onClick: (BaseItem) -> Unit,
 ) {
     Column {
@@ -577,7 +594,7 @@ private fun FolgenZeile(
                 Modifier
                     .fillMaxWidth()
                     .then(if (folge != null) Modifier.clickable { onClick(folge) } else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         ) {
             Box(
                 Modifier
@@ -630,6 +647,12 @@ private fun FolgenZeile(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
+            }
+            // Download button on every episode (step 2.7)
+            if (folge != null) {
+                HandyDownloadKnopf(folge, eintrag, downloadsViewModel)
+            } else {
+                Spacer(Modifier.width(48.dp))
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline)

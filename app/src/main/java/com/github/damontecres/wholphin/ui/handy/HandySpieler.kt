@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -89,6 +90,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.PlayerSurface
@@ -101,6 +103,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.mpv.MpvPlayer
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.launchIO
@@ -250,7 +253,7 @@ private fun SpielerMitLimit(
 }
 
 @Composable
-private fun ZurueckKnopf(
+internal fun ZurueckKnopf(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -265,6 +268,34 @@ private fun ZurueckKnopf(
 
 /** Which track menu is open. */
 private enum class Menue { TON, UNTERTITEL }
+
+/**
+ * What the controls show. Filled from Wholphin's PlaybackState (streaming) or by the offline
+ * player (step 2.7), so both share the same controls.
+ */
+internal data class SpielerAnzeige(
+    val titel: String,
+    val untertitel: String?,
+    val tonSpuren: List<SimpleMediaStream>,
+    val tonGewaehlt: Int?,
+    val utSpuren: List<SimpleMediaStream>,
+    val utGewaehlt: Int?,
+    val hatNaechste: Boolean,
+)
+
+@Composable
+private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
+    val item = state.currentPlayback?.item
+    return SpielerAnzeige(
+        titel = item?.let { titelZeile(it) } ?: "",
+        untertitel = item?.let { untertitelZeile(it) },
+        tonSpuren = state.currentMediaInfo.audioStreams,
+        tonGewaehlt = state.currentPlayback?.audioIndex,
+        utSpuren = state.currentMediaInfo.subtitleStreams,
+        utGewaehlt = state.currentPlayback?.subtitleIndex,
+        hatNaechste = state.hasNext,
+    )
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -282,151 +313,31 @@ private fun SpielerInhalt(
         (player as? MpvPlayer)?.subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO
     }
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    VollbildImQuerformat(quer)
-
-    val presentationState = rememberPresentationState(player, false)
-    // MPV scales the picture itself (as in Wholphin's PlaybackPage)
-    val skalierung = if (instanz.backend == PlayerBackend.MPV) ContentScale.FillBounds else ContentScale.Fit
-    val spielerZustand by rememberPlayerState(player)
-    val playPause = rememberPlayPauseButtonState(player)
-    var puffert by remember { mutableStateOf(false) }
-    LaunchedEffect(spielerZustand) {
-        // Short buffering should not make the spinner flash
-        if (spielerZustand == PlayerState.BUFFERING) {
-            delay(250)
-            puffert = true
-        } else {
-            puffert = false
-        }
-    }
-
-    var sichtbar by remember { mutableStateOf(true) }
-    var beruehrt by remember { mutableIntStateOf(0) }
-    var menue by remember { mutableStateOf<Menue?>(null) }
-    var ziehen by remember { mutableStateOf<Float?>(null) }
-    val interaktion = {
-        beruehrt++
-        viewModel.reportInteraction()
-    }
-    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen) {
-        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null) {
-            delay(AUSBLENDEN_NACH)
-            sichtbar = false
-        }
-    }
-
-    var position by remember { mutableLongStateOf(player.currentPosition.coerceAtLeast(0)) }
-    var dauer by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
-    LaunchedEffect(player, sichtbar) {
-        while (sichtbar) {
-            position = player.currentPosition.coerceAtLeast(0)
-            dauer = player.duration.coerceAtLeast(0)
-            delay(500)
-        }
-    }
 
     BackHandler(state.nextUp != null && player.isPlaying) {
         scope.launch { viewModel.cancelUpNextEpisode() }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .pointerInput(player) {
-                detectTapGestures(
-                    onTap = {
-                        sichtbar = !sichtbar
-                        interaktion()
-                    },
-                    onDoubleTap = { punkt ->
-                        if (punkt.x < size.width / 2) player.seekBack(SPRUNG) else player.seekForward(SPRUNG)
-                        position = player.currentPosition.coerceAtLeast(0)
-                        interaktion()
-                    },
-                )
-            },
-    ) {
-        // Picture and subtitles share the area of the video (letterboxed in portrait)
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .resizeWithContentScale(skalierung, presentationState.videoSizeDp),
-        ) {
-            PlayerSurface(
-                player = player,
-                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (presentationState.coverSurface) {
-                Box(Modifier.matchParentSize().background(Color.Black))
-            }
-            // In landscape the picture fills the height; lift the subtitles above the time bar
-            // while the controls are shown.
+    SpielerFlaeche(
+        instanz = instanz,
+        anzeige = spielerAnzeige(state),
+        onTon = { viewModel.changeAudioStream(it) },
+        onUntertitel = { viewModel.changeSubtitleStream(it) },
+        onNaechste = { viewModel.playNextUp() },
+        onZurueck = onSchliessen,
+        onInteraktion = { viewModel.reportInteraction() },
+        untertitel = { sichtbar, angehoben ->
             Untertitel(
-                instanz,
-                viewModel,
-                state,
-                sichtbar = !presentationState.coverSurface,
-                angehoben = quer && sichtbar,
+                instanz = instanz,
+                prefs = viewModel.preferences.appPreferences,
+                cues = state.subtitleCues,
+                hdr = state.currentMediaInfo.videoStream?.hdr == true,
+                aktiv = state.currentPlayback?.subtitleIndexEnabled == true,
+                sichtbar = sichtbar,
+                angehoben = angehoben,
             )
-        }
-
-        if (presentationState.coverSurface || (puffert && !sichtbar)) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
-        }
-
-        AnimatedVisibility(
-            visible = sichtbar,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Steuerung(
-                player = player,
-                state = state,
-                zeigePlay = playPause.showPlay,
-                puffert = puffert,
-                position = ziehen?.let { (it * dauer).toLong() } ?: position,
-                dauer = dauer,
-                quer = quer,
-                menue = menue,
-                onMenue = {
-                    menue = it
-                    interaktion()
-                },
-                onPlayPause = {
-                    playPause.onClick()
-                    interaktion()
-                },
-                onSprung = { vor ->
-                    if (vor) player.seekForward(SPRUNG) else player.seekBack(SPRUNG)
-                    position = player.currentPosition.coerceAtLeast(0)
-                    interaktion()
-                },
-                onZiehen = {
-                    ziehen = it
-                    interaktion()
-                },
-                onZiehenFertig = {
-                    ziehen?.let { anteil ->
-                        val ziel = (anteil * dauer).toLong()
-                        player.seekTo(ziel)
-                        position = ziel
-                    }
-                    ziehen = null
-                    interaktion()
-                },
-                onTon = { viewModel.changeAudioStream(it) },
-                onUntertitel = { viewModel.changeSubtitleStream(it) },
-                onNaechste = {
-                    viewModel.playNextUp()
-                    interaktion()
-                },
-                onZurueck = onSchliessen,
-            )
-        }
-
+        },
+    ) { sichtbar ->
         // "Skip intro" etc. Without touching it disappears after 10 s; while the controls are
         // shown it stays reachable as long as the segment runs.
         val segment = state.currentSegment
@@ -464,6 +375,165 @@ private fun SpielerInhalt(
     }
 }
 
+/**
+ * The player surface with gestures and controls, shared by streaming and offline playback.
+ * [untertitel] draws the subtitles over the picture; [ueberlagerung] adds buttons on top (skip
+ * intro, next episode), it gets whether the controls are shown.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun SpielerFlaeche(
+    instanz: PlayerInstance,
+    anzeige: SpielerAnzeige,
+    onTon: (Int) -> Unit,
+    onUntertitel: (Int) -> Unit,
+    onNaechste: () -> Unit,
+    onZurueck: () -> Unit,
+    onInteraktion: () -> Unit,
+    untertitel: @Composable (sichtbar: Boolean, angehoben: Boolean) -> Unit,
+    ueberlagerung: @Composable BoxScope.(steuerungSichtbar: Boolean) -> Unit = {},
+) {
+    val player = instanz.player
+    val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    VollbildImQuerformat(quer)
+
+    val presentationState = rememberPresentationState(player, false)
+    // MPV scales the picture itself (as in Wholphin's PlaybackPage)
+    val skalierung = if (instanz.backend == PlayerBackend.MPV) ContentScale.FillBounds else ContentScale.Fit
+    val spielerZustand by rememberPlayerState(player)
+    val playPause = rememberPlayPauseButtonState(player)
+    var puffert by remember { mutableStateOf(false) }
+    LaunchedEffect(spielerZustand) {
+        // Short buffering should not make the spinner flash
+        if (spielerZustand == PlayerState.BUFFERING) {
+            delay(250)
+            puffert = true
+        } else {
+            puffert = false
+        }
+    }
+
+    var sichtbar by remember { mutableStateOf(true) }
+    var beruehrt by remember { mutableIntStateOf(0) }
+    var menue by remember { mutableStateOf<Menue?>(null) }
+    var ziehen by remember { mutableStateOf<Float?>(null) }
+    val interaktion = {
+        beruehrt++
+        onInteraktion()
+    }
+    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen) {
+        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null) {
+            delay(AUSBLENDEN_NACH)
+            sichtbar = false
+        }
+    }
+
+    var position by remember { mutableLongStateOf(player.currentPosition.coerceAtLeast(0)) }
+    var dauer by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
+    LaunchedEffect(player, sichtbar) {
+        while (sichtbar) {
+            position = player.currentPosition.coerceAtLeast(0)
+            dauer = player.duration.coerceAtLeast(0)
+            delay(500)
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(player) {
+                detectTapGestures(
+                    onTap = {
+                        sichtbar = !sichtbar
+                        interaktion()
+                    },
+                    onDoubleTap = { punkt ->
+                        if (punkt.x < size.width / 2) player.seekBack(SPRUNG) else player.seekForward(SPRUNG)
+                        position = player.currentPosition.coerceAtLeast(0)
+                        interaktion()
+                    },
+                )
+            },
+    ) {
+        // Picture and subtitles share the area of the video (letterboxed in portrait)
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .resizeWithContentScale(skalierung, presentationState.videoSizeDp),
+        ) {
+            PlayerSurface(
+                player = player,
+                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (presentationState.coverSurface) {
+                Box(Modifier.matchParentSize().background(Color.Black))
+            }
+            // In landscape the picture fills the height; lift the subtitles above the time bar
+            // while the controls are shown.
+            untertitel(!presentationState.coverSurface, quer && sichtbar)
+        }
+
+        if (presentationState.coverSurface || (puffert && !sichtbar)) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+
+        AnimatedVisibility(
+            visible = sichtbar,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Steuerung(
+                player = player,
+                anzeige = anzeige,
+                zeigePlay = playPause.showPlay,
+                puffert = puffert,
+                position = ziehen?.let { (it * dauer).toLong() } ?: position,
+                dauer = dauer,
+                quer = quer,
+                menue = menue,
+                onMenue = {
+                    menue = it
+                    interaktion()
+                },
+                onPlayPause = {
+                    playPause.onClick()
+                    interaktion()
+                },
+                onSprung = { vor ->
+                    if (vor) player.seekForward(SPRUNG) else player.seekBack(SPRUNG)
+                    position = player.currentPosition.coerceAtLeast(0)
+                    interaktion()
+                },
+                onZiehen = {
+                    ziehen = it
+                    interaktion()
+                },
+                onZiehenFertig = {
+                    ziehen?.let { anteil ->
+                        val ziel = (anteil * dauer).toLong()
+                        player.seekTo(ziel)
+                        position = ziel
+                    }
+                    ziehen = null
+                    interaktion()
+                },
+                onTon = onTon,
+                onUntertitel = onUntertitel,
+                onNaechste = {
+                    onNaechste()
+                    interaktion()
+                },
+                onZurueck = onZurueck,
+            )
+        }
+
+        ueberlagerung(sichtbar)
+    }
+}
+
 /** Landscape: hide status and navigation bar (swipe brings them back for a moment). */
 @Composable
 private fun VollbildImQuerformat(quer: Boolean) {
@@ -492,7 +562,7 @@ private fun VollbildImQuerformat(quer: Boolean) {
 @Composable
 private fun Steuerung(
     player: Player,
-    state: PlaybackState,
+    anzeige: SpielerAnzeige,
     zeigePlay: Boolean,
     puffert: Boolean,
     position: Long,
@@ -510,8 +580,6 @@ private fun Steuerung(
     onZurueck: () -> Unit,
 ) {
     val activity = LocalActivity.current
-    val item = state.currentPlayback?.item
-    val info = state.currentMediaInfo
     Box(
         Modifier
             .fillMaxSize()
@@ -526,14 +594,14 @@ private fun Steuerung(
             ZurueckKnopf(onZurueck)
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
-                    item?.let { titelZeile(it) } ?: "",
+                    anzeige.titel,
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                item?.let { untertitelZeile(it) }?.let {
+                anzeige.untertitel?.let {
                     Text(
                         it,
                         color = Color.White.copy(alpha = 0.75f),
@@ -543,26 +611,26 @@ private fun Steuerung(
                     )
                 }
             }
-            if (info.audioStreams.isNotEmpty()) {
+            if (anzeige.tonSpuren.isNotEmpty()) {
                 SpurMenue(
                     symbol = R.drawable.handy_audiotrack,
                     beschreibung = stringResource(R.string.handy_audio_track),
                     offen = menue == Menue.TON,
                     onOffen = { onMenue(if (it) Menue.TON else null) },
-                    spuren = info.audioStreams,
-                    gewaehlt = state.currentPlayback?.audioIndex,
+                    spuren = anzeige.tonSpuren,
+                    gewaehlt = anzeige.tonGewaehlt,
                     mitAus = false,
                     onWahl = onTon,
                 )
             }
-            if (info.subtitleStreams.isNotEmpty()) {
+            if (anzeige.utSpuren.isNotEmpty()) {
                 SpurMenue(
                     symbol = R.drawable.handy_subtitles,
                     beschreibung = stringResource(R.string.handy_subtitles),
                     offen = menue == Menue.UNTERTITEL,
                     onOffen = { onMenue(if (it) Menue.UNTERTITEL else null) },
-                    spuren = info.subtitleStreams,
-                    gewaehlt = state.currentPlayback?.subtitleIndex,
+                    spuren = anzeige.utSpuren,
+                    gewaehlt = anzeige.utGewaehlt,
                     mitAus = true,
                     onWahl = onUntertitel,
                 )
@@ -620,7 +688,7 @@ private fun Steuerung(
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                 )
-                if (state.hasNext) {
+                if (anzeige.hatNaechste) {
                     IconButton(onClick = onNaechste) {
                         Icon(
                             painterResource(R.drawable.baseline_skip_next_24),
@@ -864,32 +932,36 @@ private fun NaechsteFolge(
     }
 }
 
-/** Subtitles drawn by Media3 (and libass), styled with Wholphin's subtitle settings. */
+/**
+ * Subtitles drawn by Media3 (and libass), styled with Wholphin's subtitle settings. [cues] are the
+ * current subtitle lines, [aktiv] whether a subtitle track is chosen.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-private fun Untertitel(
+internal fun Untertitel(
     instanz: PlayerInstance,
-    viewModel: PlaybackViewModel,
-    state: PlaybackState,
+    prefs: AppPreferences,
+    cues: List<Cue>,
+    hdr: Boolean,
+    aktiv: Boolean,
     sichtbar: Boolean,
     angehoben: Boolean,
 ) {
     val density = LocalDensity.current
     val abstandUnten by animateDpAsState(if (angehoben) 96.dp else 0.dp)
-    val prefs = viewModel.preferences.appPreferences
     val einstellungen =
-        remember(state.currentMediaInfo) {
+        remember(prefs, hdr) {
             val oberflaeche = prefs.interfacePreferences
-            if (oberflaeche.subtitlesPreferences.useSeparateHdr && state.currentMediaInfo.videoStream?.hdr == true) {
+            if (oberflaeche.subtitlesPreferences.useSeparateHdr && hdr) {
                 oberflaeche.hdrSubtitlesPreferences
             } else {
                 oberflaeche.subtitlesPreferences
             }
         }
     val bildDeckkraft = remember(einstellungen) { einstellungen.imageSubtitleOpacity / 100f }
-    val bildUntertitel = remember(state.subtitleCues) { state.subtitleCues.firstOrNull()?.bitmap != null }
+    val bildUntertitel = remember(cues) { cues.firstOrNull()?.bitmap != null }
     var anzahl by remember(density) { mutableIntStateOf(0) }
-    val zeigen = sichtbar && state.currentPlayback?.subtitleIndexEnabled == true
+    val zeigen = sichtbar && aktiv
     var angewendet by remember { mutableStateOf(einstellungen) }
     AndroidView(
         factory = { context ->
@@ -916,11 +988,11 @@ private fun Untertitel(
                 einstellungen.applyTo(ansicht)
                 angewendet = einstellungen
             }
-            ansicht.setCues(state.subtitleCues)
-            if (state.subtitleCues.size > anzahl) {
+            ansicht.setCues(cues)
+            if (cues.size > anzahl) {
                 // Media3 creates a painter per cue, so the style is applied again for new cues
                 Media3SubtitleOverride(einstellungen.calculateEdgeSize(density)).apply(ansicht)
-                anzahl = state.subtitleCues.size
+                anzahl = cues.size
             }
             ansicht.children.firstOrNull { it is AssSubtitleView }?.let {
                 val lp = it.layoutParams
