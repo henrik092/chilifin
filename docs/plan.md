@@ -212,5 +212,5 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 | Was | Wann nötig |
 |---|---|
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
-| App aufs Handy holen: über eine Download-Seite im Tailnet, wie bei „T3 Code Dev“. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
+| App aufs Handy holen: Download-Seite im Tailnet steht seit 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, Ordner `~/chillfin-public` auf der T3 Box). Vorerst mit der TV-Oberfläche. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
 | Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |
