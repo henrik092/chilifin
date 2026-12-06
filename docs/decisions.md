@@ -2,6 +2,22 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Chapter cards fall back to the trickplay frame
+
+Henrik saw empty chapter cards in the player. Cause: Jellyfin only stores chapter images when
+"Extract chapter images" is enabled for a library, and on CT 108 it is off in all libraries
+(trickplay is on for "Filme" and "Serien"). The chapters therefore have no image tag and the
+image request fails. Wholphin shows the same empty cards.
+
+- **Chapters without an image show the trickplay tile at their start position**, cut out of
+  the sheet in the app (`ChapterTrickplay`, `rememberChapterImageModel`, Wholphin's existing
+  `CoilTrickplayTransformation`). The smallest trickplay width of the item's own media source
+  is used, which is enough for a card and the cheapest to decode; the sheet URL is the one
+  playback already prefetches. A chapter image from the server still wins when there is one.
+- Rejected: switching on chapter image extraction on the server. It costs a run of ffmpeg over
+  the whole library, is a change to the production server and would only help ChiliFin as much
+  as the trickplay frames do already.
+
 ## 2026-12-06 – Phone: feature parity with the TV (step 2.8)
 
 Henrik's wish (`wishes.md`); built by five agents in parallel (`plan.md` → "Step 2.8"). Choices
