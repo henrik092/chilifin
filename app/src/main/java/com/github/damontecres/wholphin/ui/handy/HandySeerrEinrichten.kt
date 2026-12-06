@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.SeerrServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
+import com.github.damontecres.wholphin.data.model.SeerrUser
 import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.SeerrServerRepository
@@ -178,6 +179,12 @@ class HandySeerrEinrichtenViewModel
                 // The new server is added first; the earlier one is removed only once that worked, so a
                 // failed change keeps the working setup (Wholphin removes first).
                 val alt = verbindung.value
+                val alterNutzerVorher =
+                    when (val c = alt.connection) {
+                        is SeerrConnectionStatus.Success -> c.current.user
+                        is SeerrConnectionStatus.Error -> c.user
+                        SeerrConnectionStatus.NotConfigured -> null
+                    }
                 try {
                     when (methode) {
                         SeerrAuthMethod.API_KEY -> {
@@ -192,6 +199,7 @@ class HandySeerrEinrichtenViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "chillfin: saving the Seerr server failed")
+                    datenbankZuruecksetzen(erfolg, alterNutzerVorher)
                     wiederherstellen(alt.connection)
                     _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(ex)), ex.localizedMessage)
                     return@launchIO
@@ -219,6 +227,30 @@ class HandySeerrEinrichtenViewModel
         }
 
         /** Puts the earlier connection back after a failed change (as UserSwitchListener logs in at start). */
+        /**
+         * Undoes what Wholphin's `addAndChangeServer` already wrote before it failed: the new login row
+         * (it is written before the login is checked) goes, the earlier one comes back (a same-server
+         * change has already replaced its credentials). Otherwise the next app start could pick the
+         * failed server.
+         */
+        private suspend fun datenbankZuruecksetzen(
+            url: String,
+            alterNutzer: SeerrUser?,
+        ) {
+            try {
+                val jellyfinRowId = serverRepository.currentUser?.rowId
+                val neuerServer = seerrServerDao.getServer(url)?.server
+                if (jellyfinRowId != null && neuerServer != null && neuerServer.id != alterNutzer?.serverId) {
+                    seerrServerDao.deleteUser(neuerServer.id, jellyfinRowId)
+                }
+                if (alterNutzer != null) seerrServerDao.addUser(alterNutzer)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: restoring the earlier Seerr login in the database failed")
+            }
+        }
+
         private suspend fun wiederherstellen(alt: SeerrConnectionStatus) {
             when (alt) {
                 SeerrConnectionStatus.NotConfigured -> {

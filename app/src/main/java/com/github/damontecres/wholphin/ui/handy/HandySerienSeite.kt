@@ -279,7 +279,8 @@ fun HandySerienSeite(
     val staffelGesehen = remember { mutableStateMapOf<UUID, Boolean>() }
     // Confirmation before marking the whole series or a season (as the TV's SeriesDetails).
     var serieFragen by remember { mutableStateOf(false) }
-    var staffelFragen by remember { mutableStateOf<BaseItem?>(null) }
+    // Season to confirm with its current watched state (from the episode list).
+    var staffelFragen by remember { mutableStateOf<Pair<BaseItem, Boolean>?>(null) }
 
     // Episodes of the season on screen again (same season: the old list stays until the new one is
     // there), so progress bars and watched marks are current after playback (leftover of 2.3/2.4).
@@ -307,7 +308,6 @@ fun HandySerienSeite(
             }.collect {
                 naechsteViewModel.laden(ziel.id)
                 folgenAuffrischen()
-                viewModel.refresh()
             }
     }
 
@@ -315,8 +315,6 @@ fun HandySerienSeite(
     BeiAenderung(ziel.id) {
         naechsteViewModel.laden(ziel.id)
         folgenAuffrischen()
-        // Seasons again too (watched marks of the season buttons), in place.
-        viewModel.refresh()
         detailViewModel.laden(still = true)
     }
     // The series itself was deleted: nothing left to show. The open episode was deleted: close its sheet.
@@ -518,12 +516,15 @@ fun HandySerienSeite(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (staffel != null) {
-                                            val gesehen = staffelGesehen[staffel.id] ?: staffel.played
-                                            // The season list was loaded again and agrees: the override is no longer needed.
-                                            LaunchedEffect(staffel.id, staffel.played, staffelGesehen[staffel.id]) {
-                                                if (staffelGesehen[staffel.id] == staffel.played) staffelGesehen.remove(staffel.id)
+                                            // The season list of the OVERVIEW page has no user data (Wholphin loads it
+                                            // without), so the season counts as watched when all its episodes are.
+                                            val ausFolgen = staffelGesehenAusFolgen(folgen)
+                                            val gesehen = staffelGesehen[staffel.id] ?: ausFolgen
+                                            // The episode list was loaded again and agrees: the override is no longer needed.
+                                            LaunchedEffect(staffel.id, ausFolgen, staffelGesehen[staffel.id]) {
+                                                if (staffelGesehen[staffel.id] == ausFolgen) staffelGesehen.remove(staffel.id)
                                             }
-                                            TextButton(onClick = { staffelFragen = staffel }) {
+                                            TextButton(onClick = { staffelFragen = staffel to gesehen }) {
                                                 Text(
                                                     stringResource(
                                                         if (gesehen) R.string.handy_details_season_unwatched else R.string.handy_details_season_watched,
@@ -572,8 +573,7 @@ fun HandySerienSeite(
             onNein = { serieFragen = false },
         )
     }
-    staffelFragen?.let { staffel ->
-        val gesehen = staffelGesehen[staffel.id] ?: staffel.played
+    staffelFragen?.let { (staffel, gesehen) ->
         WirklichDialog(
             titel = staffel.name ?: "",
             text = stringResource(if (gesehen) R.string.handy_details_season_confirm_unwatched else R.string.handy_details_season_confirm_watched),
@@ -951,3 +951,6 @@ private fun WirklichDialog(
         dismissButton = { TextButton(onClick = onNein) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** A season counts as watched when its episode list is fully loaded and every episode is played. */
+internal fun staffelGesehenAusFolgen(folgen: List<BaseItem?>): Boolean = folgen.isNotEmpty() && folgen.all { it?.played == true }
