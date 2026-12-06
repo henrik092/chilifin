@@ -139,4 +139,21 @@
     <string name="handy_network_now">Current network: %1$s</string>
     <string name="handy_network_wifi">Wi-Fi</string>
     <string name="handy_network_mobile">mobile data</string>
+    <!-- Remote control (step 2.6) -->
+    <string name="handy_remote_button">Play on TV</string>
+    <string name="handy_remote_title">Play on</string>
+    <string name="handy_remote_this_phone">This phone</string>
+    <string name="handy_remote_searching">Looking for devices …</string>
+    <string name="handy_remote_none">No device found. Open ChiliFin on the TV and sign in with the same account.</string>
+    <string name="handy_remote_error">Couldn\'t load the devices</string>
+    <string name="handy_remote_refresh">Search again</string>
+    <string name="handy_remote_starting">Starting “%1$s” on %2$s</string>
+    <string name="handy_remote_unreachable">%1$s can\'t be reached. Is ChiliFin open there?</string>
+    <string name="handy_remote_on">on %1$s</string>
+    <string name="handy_remote_nothing_playing">Nothing playing</string>
+    <string name="handy_remote_not_reachable">Not reachable</string>
+    <string name="handy_remote_stop">Stop</string>
+    <string name="handy_remote_expand">Show controls</string>
+    <string name="handy_remote_collapse">Hide controls</string>
+    <string name="handy_remote_disconnect">Play on this phone again</string>
 </resources>

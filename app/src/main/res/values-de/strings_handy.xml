@@ -139,4 +139,21 @@
     <string name="handy_network_now">Aktuelles Netz: %1$s</string>
     <string name="handy_network_wifi">WLAN</string>
     <string name="handy_network_mobile">mobile Daten</string>
+    <!-- Fernsteuerung (Schritt 2.6) -->
+    <string name="handy_remote_button">Auf dem Fernseher abspielen</string>
+    <string name="handy_remote_title">Abspielen auf</string>
+    <string name="handy_remote_this_phone">Dieses Handy</string>
+    <string name="handy_remote_searching">Suche Geräte …</string>
+    <string name="handy_remote_none">Kein Gerät gefunden. Öffne ChiliFin auf dem Fernseher und melde dich mit demselben Konto an.</string>
+    <string name="handy_remote_error">Geräte konnten nicht geladen werden</string>
+    <string name="handy_remote_refresh">Erneut suchen</string>
+    <string name="handy_remote_starting">„%1$s“ startet auf %2$s</string>
+    <string name="handy_remote_unreachable">%1$s ist nicht erreichbar. Ist ChiliFin dort geöffnet?</string>
+    <string name="handy_remote_on">auf %1$s</string>
+    <string name="handy_remote_nothing_playing">Es läuft nichts</string>
+    <string name="handy_remote_not_reachable">Nicht erreichbar</string>
+    <string name="handy_remote_stop">Stopp</string>
+    <string name="handy_remote_expand">Steuerung zeigen</string>
+    <string name="handy_remote_collapse">Steuerung ausblenden</string>
+    <string name="handy_remote_disconnect">Wieder auf diesem Handy abspielen</string>
 </resources>

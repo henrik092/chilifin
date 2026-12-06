@@ -104,6 +104,8 @@ private fun NavKey.ohneNr(): NavKey =
 class HandyNavigator(
     private val stapel: MutableList<NavKey>,
     private val context: Context,
+    /** Remote control (step 2.6): starts the item on the chosen device; false = play here. */
+    private val fernAbspielen: (BaseItem) -> Boolean = { false },
 ) {
     /** The tab the topmost page belongs to. */
     val aktuellerReiter: HandyReiter
@@ -210,10 +212,24 @@ class HandyNavigator(
 
     /**
      * The single place all play buttons go through: opens the player, at the item's resume
-     * position if it was started.
+     * position if it was started. While a device is chosen for remote control, the item starts
+     * there instead.
      */
     fun abspielen(item: BaseItem) {
+        if (fernAbspielen(item)) return
         hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr()))
+    }
+
+    /**
+     * Another device asked this phone to play [id] (Jellyfin's remote "Play" command, step
+     * 2.6). Always plays here; a player that is already open is replaced.
+     */
+    fun vonFernAbspielen(
+        id: UUID,
+        positionMs: Long,
+    ) {
+        stapel.removeAll { it is HandyZiel.Abspielen }
+        stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr()))
     }
 
     /** Closes the player [ziel] (back button, end of playback, stop from outside). */

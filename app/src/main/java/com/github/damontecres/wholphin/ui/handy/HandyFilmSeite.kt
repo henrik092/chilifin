@@ -73,7 +73,11 @@ fun HandyFilmSeite(
     val scope = rememberCoroutineScope()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { HandyKopf(state.movie?.name ?: "", onZurueck = { navigator.zurueck() }) },
+        topBar = {
+            HandyKopf(state.movie?.name ?: "", onZurueck = { navigator.zurueck() }) {
+                FernZielKnopf(Modifier.padding(end = 8.dp))
+            }
+        },
     ) { innen ->
         when (val laden = state.loading) {
             DataLoadingState.Pending, DataLoadingState.Loading -> {

@@ -166,6 +166,7 @@ private fun StartKopf(
             )
             Text(stringResource(R.string.handy_search_field), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        FernZielKnopf()
         Box {
             IconButton(onClick = { menueOffen = true }) {
                 Icon(Icons.Default.AccountCircle, contentDescription = stringResource(R.string.handy_account))
