@@ -6,7 +6,7 @@
 |---|---|---|
 | Java | OpenJDK 21 | OpenJDK 21 |
 | Android SDK | `~/Android/Sdk`, eingerichtet 2026-12-06 | `~/Android/Sdk`. Das gab es schon von einem anderen Projekt (ältere Werkzeuge, Platform 34). Am 2026-12-06 kamen mit `tools/android-sdk-einrichten.sh` Platform 37.0, Build-Tools 36.0.0 und Platform-Tools dazu; das Alte blieb unberührt |
-| TV-Emulator | Gerät `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080) | nach Bedarf (`--emulator`) |
+| Emulatoren | `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080), seit 2026-12-06 auch `chillfin-handy` (Pixel 7, Android 16, Google APIs) | nach Bedarf (`--emulator`) |
 | ADB zum Fire TV | `adb` aus dem System, Stick `192.168.178.240:5555` | `~/Android/Sdk/platform-tools/adb` (nicht im Suchpfad). **Noch nie verbunden:** Beim ersten Mal fragt der Stick am Fernseher, ob er dem Rechner trauen soll |
 | Für die nativen Zusatzbausteine | NDK `29.0.14206865`, dazu `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (seit 2026-12-06) | Die fertigen Dateien sind kopiert (`~/.local/share/chillfin/zusatzbausteine/0.2.4/`, gleiche Prüfsummen), `tools/zusatzbausteine-bauen.sh` spielt sie ein. Die Werkzeuge zum Neubauen fehlen dort und sind nur nötig, wenn dort aus den Quellen gebaut wird |
 | Signierschlüssel | `~/.config/chillfin/` (seit 2026-12-06) | `~/.config/chillfin/`, Kopie vom 2026-12-06 (gleiche Prüfsummen, gleicher Fingerabdruck) |
@@ -20,12 +20,12 @@ sein eigenes.
 
 ```bash
 tools/android-sdk-einrichten.sh              # Bauwerkzeuge, rund 0,5 GB
-tools/android-sdk-einrichten.sh --emulator   # zusätzlich Emulator und TV-Abbild, zusammen rund 9,5 GB
+tools/android-sdk-einrichten.sh --emulator   # zusätzlich Emulator, TV- und Handy-Abbild, zusammen rund 14 GB
 ```
 
 Das Skript lädt Googles Kommandozeilenwerkzeuge (Prüfsumme wird verglichen), installiert die
 Plattform und die Build-Tools, die der übernommene Wholphin-Stand braucht, und legt mit
-`--emulator` das Gerät `chillfin-tv` an. Es braucht kein root. Liegt im SDK schon eine ältere
+`--emulator` die Geräte `chillfin-tv` und `chillfin-handy` an. Es braucht kein root. Liegt im SDK schon eine ältere
 Fassung der Werkzeuge von einem anderen Projekt (so auf dem Haupt-PC), bleibt sie unter
 `cmdline-tools/latest`, wie sie ist, und die neue kommt als `cmdline-tools/24.0` daneben. Bei der Installation nimmt Googles
 Werkzeug `android` die Lizenzbedingungen des Android SDK an (`$ANDROID_HOME/licenses`).
@@ -195,6 +195,12 @@ adb -s emulator-5584 emu kill                               # beenden
 
 - **Wofür:** Bildschirme, Bedienung mit Pfeiltasten (`adb shell input keyevent …`), Abläufe.
   So muss der Stick nicht belegt werden.
+- **Handy:** dasselbe mit `-avd chillfin-handy` und einem anderen Port (z. B. `-port 5586`). In
+  T3 Code lassen sich beide Geräte über das Geräte-Panel öffnen und mit dem dort ausgegebenen
+  `agent-device` bedienen (Tippen, Text, Bildschirmfotos); Henrik kann dabei zusehen. Drehen kann
+  `agent-device` nicht, dafür `adb shell settings put system accelerometer_rotation 0` und
+  `… user_rotation 1` (Querformat) bzw. `0` (Hochformat). Der Emulator findet keine Server im
+  Netz (kein Multicast), die Adresse von Hand eingeben.
 - Einen Titel ohne Klickerei abspielen:
   `adb -s emulator-5584 shell am start -a app.chillfin.PLAYBACK -n app.chillfin/com.github.damontecres.wholphin.MainActivity --es itemId <ID>`
 - Die Listen in den Einstellungen laufen im Kreis: „Runter“ am Ende springt an den Anfang. Wer

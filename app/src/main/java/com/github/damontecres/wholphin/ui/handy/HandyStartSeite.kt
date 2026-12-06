@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -140,8 +141,14 @@ fun HandyStartSeite(
             }
 
             is LoadingState.Error -> {
-                Box(Modifier.fillMaxSize().padding(innen), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.fillMaxSize().padding(innen).padding(20.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(laden.localizedMessage, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { viewModel.init() }) { Text("Nochmal versuchen") }
                 }
             }
 

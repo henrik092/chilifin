@@ -80,15 +80,20 @@ fun HandyAnmeldeSeite(
     // null = Liste der Benutzer; sonst Anmeldeformular für diesen Benutzer (Name leer = neuer Benutzer)
     var formular by remember { mutableStateOf<Formular?>(null) }
     var meldung by remember { mutableStateOf<String?>(null) }
+    var wechselt by remember { mutableStateOf(false) }
 
     fun benutzerGewaehlt(user: JellyfinUser) {
+        if (wechselt) return
         meldung = null
         if (user.accessToken == null || user.requireLogin || user.hasPin) {
             // PIN-Abfrage gibt es auf dem Handy noch nicht; das Jellyfin-Passwort ersetzt sie.
             formular = Formular(user)
         } else {
+            wechselt = true
             scope.launch {
-                when (val r = viewModel.trySwitchUser(user).await()) {
+                val ergebnis = viewModel.trySwitchUser(user).await()
+                wechselt = false
+                when (val r = ergebnis) {
                     is SwitchUserResult.Error -> {
                         meldung = r.errorMessage
                         if (r.showLogin) formular = Formular(user)
@@ -110,6 +115,7 @@ fun HandyAnmeldeSeite(
         AnmeldeFormular(
             server = server,
             benutzer = f.benutzer,
+            hinweis = meldung,
             viewModel = viewModel,
             onZurueck = {
                 viewModel.cancelQuickConnect()
@@ -118,6 +124,17 @@ fun HandyAnmeldeSeite(
             },
         )
         return
+    }
+
+    BackHandler {
+        // Kam man über „Benutzer wechseln“, ist noch jemand angemeldet: zurück zur Startseite.
+        // trySwitchUser speichert dabei den Server wieder als zuletzt benutzt (init() hat das gelöscht).
+        val aktuell = viewModel.serverRepository.current.value
+        if (aktuell != null && aktuell.server.id == server.id && !aktuell.user.isProtected) {
+            benutzerGewaehlt(aktuell.user)
+        } else {
+            viewModel.setupNavigationManager.navigateTo(SetupDestination.ServerList)
+        }
     }
 
     when (val laden = state.loading) {
@@ -247,6 +264,7 @@ private fun BenutzerZeile(
 private fun AnmeldeFormular(
     server: JellyfinServer,
     benutzer: JellyfinUser?,
+    hinweis: String?,
     viewModel: SwitchUserViewModel,
     onZurueck: () -> Unit,
 ) {
@@ -285,6 +303,19 @@ private fun AnmeldeFormular(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val fehler = state.switchUserState as? LoadingState.Error
+        if (fehler != null) {
+            Text(
+                if (fehler.message == "Invalid username or password") {
+                    "Benutzername oder Passwort falsch"
+                } else {
+                    fehler.localizedMessage
+                },
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else if (hinweis != null) {
+            Text(hinweis, color = MaterialTheme.colorScheme.error)
+        }
 
         if (quickConnect != null) {
             Spacer(Modifier.height(8.dp))
@@ -300,11 +331,16 @@ private fun AnmeldeFormular(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+            if (fehler == null) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                }
             }
             OutlinedButton(
-                onClick = { viewModel.cancelQuickConnect() },
+                onClick = {
+                    viewModel.cancelQuickConnect()
+                    viewModel.clearSwitchUserState()
+                },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text("Abbrechen") }
         } else {
@@ -313,6 +349,7 @@ private fun AnmeldeFormular(
                 onValueChange = {
                     name = it
                     gesendet = false
+                    if (state.switchUserState is LoadingState.Error) viewModel.clearSwitchUserState()
                 },
                 label = { Text("Benutzername") },
                 singleLine = true,
@@ -344,16 +381,6 @@ private fun AnmeldeFormular(
                 keyboardActions = KeyboardActions(onGo = { anmelden() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            (state.switchUserState as? LoadingState.Error)?.let { fehler ->
-                Text(
-                    if (fehler.message == "Invalid username or password") {
-                        "Benutzername oder Passwort falsch"
-                    } else {
-                        fehler.localizedMessage
-                    },
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
             Button(
                 onClick = { anmelden() },
                 enabled = name.isNotBlank() && !laeuft,
@@ -372,6 +399,7 @@ private fun AnmeldeFormular(
             if (state.quickConnectEnabled) {
                 OutlinedButton(
                     onClick = {
+                        gesendet = false
                         viewModel.clearSwitchUserState()
                         viewModel.initiateQuickConnect(server, benutzer)
                     },

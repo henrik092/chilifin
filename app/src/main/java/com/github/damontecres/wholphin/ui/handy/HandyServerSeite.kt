@@ -150,7 +150,7 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
             items(gefunden, key = { "g-" + it.url }) { server ->
                 GefundenZeile(
                     server = server,
-                    onClick = { viewModel.addServer(server.url, showToast = true) },
+                    onClick = { viewModel.addServer(server.url, showToast = false) },
                 )
             }
         }

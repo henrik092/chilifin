@@ -161,6 +161,9 @@ class MainActivity : AppCompatActivity() {
             serializersModule = requestSerializersModule
         }
 
+    // chillfin: true, wenn die Handy-Oberfläche läuft (Phase 2)
+    private var handy = false
+
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -230,7 +233,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         viewModel.appStart(intent)
-        val handy = istHandy(this)
+        handy = istHandy(this)
         Timber.i("chillfin: Oberfläche %s", if (handy) "Handy" else "Fernseher")
         setContent {
             MaterialTheme(colorScheme = PurpleThemeColors.darkScheme) {
@@ -318,7 +321,7 @@ class MainActivity : AppCompatActivity() {
     override fun onRestart() {
         super.onRestart()
         Timber.d("onRestart")
-        viewModel.appStart(null)
+        if (!handyAnmeldungLaeuft()) viewModel.appStart(null)
         if (!playExternalViewModel.launched.value) {
             // If restarting during playback that is not external, go back a page
             val lastDest = navigationManager.backStack.lastOrNull()
@@ -395,8 +398,24 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         Timber.v("onNewIntent")
         setIntent(intent)
-        viewModel.appStart(intent)
+        // chillfin: Rückkehr übers App-Symbol soll eine laufende Anmeldung auf dem Handy nicht verwerfen
+        val nurStart =
+            intent.action == Intent.ACTION_MAIN &&
+                intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+                intent.data == null
+        if (!(nurStart && handyAnmeldungLaeuft())) viewModel.appStart(intent)
     }
+
+    /**
+     * chillfin: true, wenn auf dem Handy gerade Server oder Benutzer gewählt werden. Dort wechselt
+     * man oft die App (Quick Connect im Browser bestätigen, Passwortmanager); ein Neustart der
+     * Anmeldung durch [MainActivityViewModel.appStart] würde das verwerfen.
+     */
+    private fun handyAnmeldungLaeuft(): Boolean =
+        handy &&
+            setupNavigationManager.backStack.lastOrNull().let {
+                it == SetupDestination.ServerList || it is SetupDestination.UserList
+            }
 
     fun changeDisplayMode(modeId: Int) {
         lifecycleScope.launch(WholphinDispatchers.Main + ExceptionHandler(autoToast = true)) {

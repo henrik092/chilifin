@@ -2,6 +2,23 @@
 
 Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
 
+## 2026-12-06 – Weiche Fernseher/Handy in einem Bau
+
+Entscheidung des Agents in Schritt 2.2, umkehrbar:
+
+- **Ein Bau für beide Geräte.** `MainActivity` fragt beim Start, ob das Gerät
+  `android.software.leanback` meldet oder im UI-Modus Fernseher läuft. Dann TV-Oberfläche wie
+  bisher, sonst die Handy-Oberfläche aus `ui/handy/`. Grund: Henrik muss nur eine APK verteilen,
+  und Wholphin-Dateien bleiben bis auf eine Stelle in `MainActivity` unberührt. Verworfen: eine
+  eigene Bauvariante oder eine zweite Activity für das Handy; vier Dienste setzen ohnehin
+  dieselbe `AppCompatActivity` voraus.
+- **Wholphins ViewModels und Navigation unverändert nutzen.** Die Handy-Seiten hängen an
+  `SwitchServerViewModel`, `SwitchUserViewModel`, `HomeViewModel` und `SetupNavigationManager`.
+  Grund: dieselbe Logik wie am Fernseher, weniger eigener Code, Wholphin-Updates kommen beiden
+  Oberflächen zugute. Wo ein ViewModel TV-Eigenheiten hat, bekommt das Handy später ein eigenes.
+- **Material 3 statt `tv-material`** für alle Handy-Seiten, weil `tv-material` nur auf Tasten
+  hört. Farben aus Entwurf B.
+
 ## 2026-12-06 – Handy-Oberfläche: Entwurf „Übersicht“
 
 Henrik hat aus drei Entwürfen „B · Übersicht“ gewählt (Bild: [`bilder/handy-entwurf-b.jpg`](bilder/handy-entwurf-b.jpg)):

@@ -2,7 +2,6 @@ package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: eigene Datei für die Handy-Oberfläche (Phase 2), nicht aus Wholphin.
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,9 +51,6 @@ fun HandyInhalt(
                             }
 
                             is SetupDestination.UserList -> {
-                                BackHandler {
-                                    setupNavigationManager.navigateTo(SetupDestination.ServerList)
-                                }
                                 HandyAnmeldeSeite(server = key.server)
                             }
 

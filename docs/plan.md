@@ -11,7 +11,7 @@ stehen in [`entscheidungen.md`](entscheidungen.md). Die Analyse der Grundlage st
 |---|---|---|
 | 0 Vorbereitung | Plan, Doku, Bauumgebung | erledigt (T3 Box und Haupt-PC) |
 | 1 chillfin am Fernseher | Wholphin-Stand unter eigenem Namen, läuft neben Wholphin, gleich flüssig | erledigt bis auf Henriks Urteil (1.13) |
-| 2 Handy-App | Touch-Oberfläche: zu Hause und unterwegs schauen, Fernseher fernsteuern, herunterladen | offen |
+| 2 Handy-App | Touch-Oberfläche: zu Hause und unterwegs schauen, Fernseher fernsteuern, herunterladen | läuft: 2.1 erledigt, 2.2 im Emulator geprüft |
 | 3 PC-Anwendung | Fenster-Anwendung für Linux Mint und Windows mit mpv | offen |
 | 4 Browser | offen, bis dahin Jellyfin Web | offen |
 
@@ -151,12 +151,48 @@ Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
 | Nr. | Schritt | Abnahme |
 |---|---|---|
 | 2.1 | Entwürfe für die Handy-Oberfläche (schlicht, dunkel). Henrik wählt aus | erledigt 2026-12-06: Entwurf „Übersicht“ (`entscheidungen.md`) |
-| 2.2 | Versuch: ein Handy-Bildschirm auf der vorhandenen Logik, Weiche Fernseher/Handy | läuft auf Handy und Stick aus demselben Bau |
+| 2.2 | Versuch: ein Handy-Bildschirm auf der vorhandenen Logik, Weiche Fernseher/Handy | läuft auf Handy und Stick aus demselben Bau. Im Emulator geprüft 2026-12-06 (unten), auf S25 und Stick offen |
 | 2.3 | Stöbern: Startseite, Bibliotheken, Film- und Serienseite, Folgenseite mit allen Folgen der Staffel, Suche | im Handy-Emulator und auf dem S25 |
 | 2.4 | Abspielen mit Touch: Spulen, Ton- und Untertitelwahl, Intro überspringen, nächste Folge, Hoch- und Querformat | Fortschritt kommt am Server an |
 | 2.5 | Unterwegs schauen: Qualität je Netz (WLAN, Mobilfunk) | Folge läuft über Mobilfunk mit Tailscale |
 | 2.6 | Fernseher fernsteuern: am Handy „Wiedergabe auf …“, am Fernseher das Starten von außen | Folge vom Handy am Stick starten und pausieren, während chillfin dort offen ist |
 | 2.7 | Herunterladen für offline | Folge im Flugmodus schauen, Fortschritt wird später abgeglichen |
+
+### Schritt 2.2, so gelaufen am 2026-12-06
+
+Der Aufbau trägt. Ein Bau, zwei Oberflächen: Auf Geräten ohne `android.software.leanback` und
+ohne UI-Modus Fernseher zeigt `MainActivity` die Handy-Seiten aus `ui/handy/`, sonst wie bisher
+Wholphins TV-Oberfläche. In `MainActivity` ändert sich nur der Aufruf von `MainContent`. Die
+Handy-Seiten nutzen Wholphins ViewModels unverändert (Server, Anmeldung, Startseite).
+
+| Geprüft im Emulator | Ergebnis |
+|---|---|
+| Handy-Emulator `chillfin-handy` (Pixel 7, Android 16) | Handy-Oberfläche erscheint |
+| Server per Adresse hinzufügen, gespeicherten Server wählen, Server entfernen (mit Rückfrage) | geht |
+| Anmelden mit Passwort (Testkonto), falsches Passwort zeigt „Benutzername oder Passwort falsch“ | geht |
+| Benutzer wechseln, angemeldeten Benutzer ohne Passwort wieder wählen | geht |
+| Startseite: große Karte „Weiterschauen“, Reihen mit Postern, quer wischen, Neustart bleibt angemeldet | geht |
+| Querformat | geht, große Karte dort flacher (erster Stand füllte den ganzen Bildschirm, behoben) |
+| TV-Emulator `chillfin-tv`, derselbe Bau | Wholphins TV-Oberfläche unverändert |
+| Abstürze (`logcat -b crash`) | keine |
+| Quick Connect starten, App verlassen, übers App-Symbol zurück | Code bleibt stehen, Abfrage läuft weiter |
+| Falsches Passwort, dann Quick Connect, dann Abbrechen | Formular wieder bedienbar |
+| „Benutzer wechseln“, dann Zurück | zurück zur Startseite, nach Neustart weiter angemeldet |
+
+Zweitprüfung durch ein zweites Modell (Claude Fable, nur lesend) fand zwei Blocker, beide behoben
+und im Emulator nachgeprüft: Wholphin setzt die Anmeldung bei jeder Rückkehr in die App neu auf
+(`onRestart`, `onNewIntent`), was Quick Connect und halb ausgefüllte Anmeldungen verwarf; auf dem
+Handy passiert das während der Anmeldung jetzt nicht mehr. Und das Formular blieb nach Fehler,
+Quick Connect und Abbrechen gesperrt. Kleinigkeiten daraus sind ebenfalls umgesetzt. Offen
+geblieben: Nach „Server entfernen“ verschwinden im Netz gefundene Server bis zum nächsten Öffnen
+der Seite; ist „Automatisch anmelden“ aus, versteckt das Handy die Startseite beim Verlassen nicht
+(Wholphin am Fernseher tut das).
+
+Noch nicht dabei (kommt ab 2.3): Detailseiten, Abspielen, Suche, Leiste unten, Filter-Chips,
+PIN-Eingabe (PIN-Benutzer melden sich vorerst mit dem Jellyfin-Passwort an). Eigene Texte stehen
+deutsch im Code; Reihentitel kommen aus Wholphin und folgen der Gerätesprache. Tippen auf einen
+Titel zeigt nur einen Hinweis. Suche nach Servern im Netz ist eingebaut, im Emulator aber nicht
+prüfbar (kein Multicast).
 
 Was dafür schon da ist und was fehlt:
 
@@ -217,5 +253,5 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 | Was | Wann nötig |
 |---|---|
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
-| App aufs Handy holen: Download-Seite im Tailnet steht seit 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, Ordner `~/chillfin-public` auf der T3 Box). Vorerst mit der TV-Oberfläche. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
+| App aufs Handy holen: Download-Seite im Tailnet steht seit 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, Ordner `~/chillfin-public` auf der T3 Box). Seit Schritt 2.2 mit der Handy-Oberfläche. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
 | Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |
