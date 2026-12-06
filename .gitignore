@@ -71,3 +71,6 @@ keystore.properties
 .env.*
 .fleet/
 Thumbs.db
+
+# Worktrees of Claude Code helper agents (must never be committed by repo-sync)
+/.claude/worktrees/
