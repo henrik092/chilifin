@@ -72,7 +72,7 @@ Im Code:
 | Aktion `…wholphin.PLAYBACK` | fest im Manifest und in `IntentService` | auf die neue Paket-ID |
 | Bauvariante | `default` mit Update-Prüfung an | `default` behalten (verlangt keinen Fernseher, nötig für das Handy), `UPDATING_ENABLED` auf aus |
 | Versionshinweise | lädt Wholphins Hinweise von GitHub | aus |
-| Kacheln „Weiterschauen“ im Launcher (`TvProviderWorker`) | immer an, kein Schalter | Schalter einbauen, Voreinstellung aus. Sonst schreiben Wholphin, die offizielle App und chillfin in dieselbe Reihe |
+| Kacheln „Weiterschauen“ im Launcher (`TvProviderWorker`) | immer an, kein Schalter | aus, über einen Schalter im Bau wie `UPDATING_ENABLED`. Sonst schreiben Wholphin, die offizielle App und chillfin in dieselbe Reihe. Eine sichtbare Einstellung dafür wäre ein Eingriff in Wholphins Einstellungs-Dateien und steht als Kandidat in `wuensche.md` |
 | Fassungsnummer | `versionCode` = Anzahl der Git-Tags `v*`/`p*`, `versionName` aus `git describe` | aus der Zahl der Commits, ohne Tags (siehe unten) |
 | Signieren | nur für Wholphins CI vorgesehen | eigene Signierkonfiguration, Schlüssel außerhalb des Repos |
 
@@ -90,20 +90,29 @@ Updates erschwert: das Kotlin-Paket, der Projektname in Gradle, der Name der APK
 des Absturzdialogs, einige Texte in den Übersetzungen (`app_name_long`, `display_preset_*`,
 `updated_toast`), der Name der Datenbank im privaten App-Speicher.
 
-**Fassungsnummer.** Wholphin zählt Tags. `repo-sync` überträgt keine Tags, auf dem Haupt-PC wäre
-`versionCode` also 1 statt 63, und ein Bau von dort ließe sich nicht über einen von der T3 Box
-installieren. Geplant: `versionCode` = Zahl der Commits (`git rev-list --count HEAD`, auf allen
-Rechnern gleich und immer steigend), `versionName` = Wholphin-Stand plus Zähler und Commit, z. B.
+**Fassungsnummer.** Wholphin bildet sie aus Git-Tags (`app/build.gradle.kts`): `versionCode` ist
+die Zahl der Tags `v*` und `p*`, `versionName` kommt aus `git describe`. `repo-sync` überträgt
+keine Tags. Das hat zwei Folgen, solange Schritt 1.5 nicht gemacht ist:
+
+- Ein Klon **ohne** Tags baut gar nicht. Gradle bricht schon beim Einlesen ab, weil
+  `git describe` scheitert (geprüft 2026-12-06 in einem Klon ohne Tags). Das träfe den Haupt-PC.
+- Mit nur dem einen geholten Tag `v1.1.2` ist `versionCode` 1. Wholphins eigene Fassung hat 63.
+  Das stört nicht, weil chillfin eine andere Paket-ID hat.
+
+Geplant: `versionCode` = Zahl der Commits (`git rev-list --count HEAD`, auf allen Rechnern gleich
+und immer steigend), `versionName` = Wholphin-Stand plus Zähler und Commit, z. B.
 `1.1.2-1975-gabc1234`. Das Muster muss bleiben: `Version.fromString` verlangt
 `N.N.N` oder `N.N.N-n-ghash`, und `AppUpgradeHandler` richtet seine Anpassungen beim Update nach
 Wholphins Fassungsnummern. Eigene Git-Tags dürfen nicht mit `v` oder `p` beginnen.
 **Ungeprüft**, bis es in Phase 1 gebaut ist.
 
-Die Geräte-ID kommt aus dem Jellyfin-SDK (`androidDevice`, liest `android_id`). chillfin hat eine
-andere Signatur als Wholphin und bekommt deshalb eine eigene ID (folgt aus dem Verhalten von
-Android ab Version 8; **am Stick ungeprüft**). Im Jellyfin-Dashboard erscheint chillfin als eigenes
-Gerät. Der Aufruf per ADB ändert sich auf
-`app.chillfin/com.github.damontecres.wholphin.MainActivity`.
+**Geräte-ID.** Sie kommt aus dem Jellyfin-SDK (`androidDevice`, liest `android_id`). Android
+vergibt diese ID ab Version 8 je Signierschlüssel, nicht je App. chillfin hat einen eigenen
+Schlüssel und bekommt deshalb eine andere ID als Wholphin (**am Stick ungeprüft**, die Prüfung
+steht in `plan.md`, Schritt 1.12). Im Jellyfin-Dashboard erscheint chillfin als eigenes Gerät.
+Zwei Apps mit demselben Schlüssel teilen sich die ID, etwa zwei Debug-Bauten vom selben Rechner.
+
+Der Aufruf per ADB ändert sich auf `app.chillfin/com.github.damontecres.wholphin.MainActivity`.
 
 ## Was bewusst gleich bleibt
 
@@ -132,9 +141,12 @@ git merge v1.2.0          # Konflikte lösen, eigene Änderungen behalten
 Danach den Wholphin-Stand in der Fassungsnummer anheben, bauen, im Emulator starten, auf dem Stick
 messen (siehe `entwicklung.md`).
 
-- **Immer als echter Merge.** Der Import und jedes Update müssen als Merge-Commit auf `main`
-  ankommen. Ein Squash oder Rebase trennt die gemeinsame Historie mit Wholphin, danach geht
-  `git merge` nicht mehr. `repo-sync` erhält Merges (`rebase --rebase-merges`).
+- **Immer als echter Merge, immer im Worktree, direkt zu GitHub.** Der Import und jedes Update
+  müssen als Merge-Commit auf `main` ankommen. Ein Squash oder Rebase trennt die gemeinsame
+  Historie mit Wholphin, danach geht `git merge` nicht mehr. `repo-sync` taugt dafür nicht: Es baut
+  Merges beim Abgleich neu auf (`rebase --rebase-merges`), und dabei gehen von Hand gelöste
+  Konflikte verloren (geprüft mit einem Versuch). Der Ablauf steht in `plan.md` unter der Tabelle
+  von Phase 1.
 - Erwartbare Konflikte: `README.md` und `.gitignore` (beide haben wir ersetzt), dazu jede
   Wholphin-Datei, die wir geändert haben. Mitgekommene Workflows wieder entfernen.
 - **Ungeprüft:** wie aufwendig ein solches Einspielen wirklich ist. Das zeigt erst der erste Lauf.
@@ -155,10 +167,19 @@ aber einen Fehler, und was das Gerät nicht selbst abspielt, muss der Server umw
 
 Zwei Wege:
 
-1. **Aus den Quellen bauen** (braucht das Android NDK; Wholphins eigener Bau nutzt
-   `ndk;29.0.14206865`). Unabhängig von fremden Paketquellen. Noch nicht versucht. Die fertigen
-   Dateien gehören nach `app/libs/*.aar`. Der Ordner wird nicht mit abgeglichen, jeder Rechner
-   braucht sie also selbst.
+1. **Aus den Quellen bauen.** Unabhängig von fremden Paketquellen. Noch nicht versucht. Wholphin
+   `v1.1.2` erwartet die Fassung `0.2.4` (`gradle/libs.versions.toml`), also den Tag `v0.2.4` von
+   wholphin-extensions. Nach dessen Anleitung braucht der Bau:
+   - das Android NDK (Wholphins eigener Bau nutzt `ndk;29.0.14206865`),
+   - für `libmpv`: `get_dependencies.sh`, `pip install meson jsonschema`, dann `buildall.sh` je
+     Architektur (`armv7l` für den Stick, `arm64` fürs Handy, `x86_64` für den Emulator),
+   - für die Decoder: `build_decoders.sh <NDK-Pfad>`,
+   - zum Schluss `./gradlew assembleRelease` und die `.aar`-Dateien nach `app/libs/` kopieren.
+
+   Auf der T3 Box fehlen dafür `meson`, `ninja` und `nasm` (geprüft 2026-12-06), `cmake` ist da.
+   Die nativen Bauten laufen außerhalb von Gradle. Auf der T3 Box deshalb mit denselben Grenzen
+   starten wie `tools/gradle-gedrosselt.sh`. Der Ordner `app/libs/` wird nicht mit abgeglichen,
+   jeder Rechner braucht die Dateien also selbst.
 2. **Fertige Pakete** von GitHub Packages. Braucht ein klassisches GitHub-Token mit dem Recht
    `read:packages` in `~/.gradle/gradle.properties`. Das Token der `gh`-Anmeldung auf der T3 Box
    hat dieses Recht nicht (geprüft 2026-12-06).
@@ -179,5 +200,7 @@ Zwei Wege:
   „nur GPL Version 2“.
 - **Vor einer Veröffentlichung zu klären** (meine Lesart, rechtlich ungeprüft): Eine Bibliothek
   unter LGPL-3.0 in einem Programm „nur GPL-2.0“ gilt nach der Verträglichkeitstabelle der FSF
-  als nicht vereinbar. Wholphin und die offizielle Android-TV-App tun genau das und stehen so in
-  den Stores. Für die private Nutzung spielt es keine Rolle.
+  als nicht vereinbar. Dasselbe sagt die FSF über die Apache-Lizenz 2.0, unter der die drei Dateien
+  oben und Googles Bibliotheken (AndroidX, Media3) stehen. Wholphin und die offizielle
+  Android-TV-App tun genau das und stehen so in den Stores. Für die private Nutzung spielt es
+  keine Rolle.

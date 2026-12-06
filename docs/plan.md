@@ -45,19 +45,43 @@ Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 
 | Nr. | Schritt | Abnahme |
 |---|---|---|
-| 1.1 | Wholphin `v1.1.2` mit Historie holen: `git remote add wholphin …`, nur diesen Tag holen, `git merge --allow-unrelated-histories v1.1.2`. Im selben Merge: Wholphins Workflows und `renovate.json` entfernen, `.gitignore` zusammenführen (ohne die Zeile `docs/`), unsere `README.md` behalten | Repo baut wie in Phase 0. `git status` zeigt eine neue Datei unter `docs/` als unverfolgt. Kein Workflow im Repo |
-| 1.2 | Der Import kommt als **echter Merge-Commit** nach `main` (kein Squash, kein Rebase). Danach pusht `repo-sync` ihn zu GitHub. **Braucht Henriks Freigabe**, weil es ein Push ist. Zur Sicherheit vorher GitHub Actions im Repo abschalten (chillfin hat keine eigenen Abläufe) | Auf GitHub ist Wholphins Historie Vorfahr von `main`, kein Actions-Lauf wurde gestartet |
-| 1.3 | Nach außen umbenennen: Paket-ID `app.chillfin`, App-Name in Normal- und Debug-Fassung, `DEFAULT_CLIENT`, vorläufiges Symbol und Banner, Adress-Schema, Aktion `PLAYBACK` | Installation neben Wholphin ohne Konflikt. Im Jellyfin-Dashboard als „chillfin“. Wholphins Einstellungen am Server bleiben unverändert (vorher und nachher lesen) |
-| 1.4 | Update-Prüfung und Versionshinweise aus, Schalter für die Launcher-Kacheln einbauen (Voreinstellung aus) | Im Protokoll der App kein Aufruf von `api.github.com/repos/damontecres`. chillfin legt keine Kacheln an |
-| 1.5 | Fassungsnummer aus der Zahl der Commits statt aus Tags | Bau in einem frischen Klon ohne Tags ergibt dieselbe Nummer wie auf der T3 Box, die App startet |
+| 1.1 | Wholphin `v1.1.2` mit Historie holen, **in einem T3-Worktree, nie im Hauptordner**: `git remote add wholphin …`, nur diesen Tag holen, `git merge --allow-unrelated-histories v1.1.2`. Im selben Merge: Wholphins Workflows und `renovate.json` entfernen, `.gitignore` zusammenführen (ohne die Zeile `docs/`), unsere `README.md` behalten | Repo baut wie in Phase 0, Wholphins Unit-Tests laufen wie vor dem Import (Ausgangswert in `entwicklung.md`). `git status` zeigt eine neue Datei unter `docs/` als unverfolgt. Kein Workflow im Repo |
+| 1.2 | Der Import kommt als **echter Merge-Commit** nach `main` (kein Squash, kein Rebase), und zwar **direkt aus dem Worktree** zu GitHub (Ablauf unter der Tabelle). Der Hauptordner holt ihn sich danach von selbst. **Braucht Henriks Freigabe**, weil es ein Push ist. Vorher GitHub Actions im Repo abschalten (chillfin hat keine eigenen Abläufe) | Auf GitHub ist Wholphins Historie Vorfahr von `main`, kein Actions-Lauf wurde gestartet, `repo-sync` läuft im Hauptordner ohne Meldung weiter |
+| 1.3 | Nach außen umbenennen: Paket-ID `app.chillfin`, App-Name in Normal- und Debug-Fassung, `DEFAULT_CLIENT`, vorläufiges Symbol und Banner, Adress-Schema, Aktion `PLAYBACK` | Installation neben Wholphin ohne Konflikt. Im Jellyfin-Dashboard als „chillfin“. Wholphins Einstellungen am Server bleiben unverändert: im Emulator mit **Henriks Konto** anmelden, nur stöbern, die Einstellungen des Clients „Wholphin“ vorher und nachher lesen. Unit-Tests grün |
+| 1.4 | Update-Prüfung und Versionshinweise aus. Launcher-Kacheln aus, über einen Schalter im Bau (wie `UPDATING_ENABLED`), nicht über eine neue Einstellung | Im Protokoll der App kein Aufruf von `api.github.com/repos/damontecres`. chillfin legt keine Kacheln an. Unit-Tests grün |
+| 1.5 | Fassungsnummer aus der Zahl der Commits statt aus Tags. Bis dahin baut nur ein Klon, der den Tag `v1.1.2` hat | Bau in einem frischen Klon ohne Tags ergibt dieselbe Nummer wie auf der T3 Box, die App startet. Unit-Tests grün |
 | 1.6 | Eigenen Signierschlüssel anlegen (außerhalb des Repos, Kopie auf den Haupt-PC) und eine Signierkonfiguration in die Build-Datei einbauen. Wholphins Build signiert nur in dessen CI | Release-Bau lässt sich über einen älteren Release-Bau installieren |
-| 1.7 | Native Zusatzbausteine: zuerst aus den Quellen bauen (braucht das NDK), sonst fertige Pakete (braucht ein Token von Henrik) | MPV-Player startet, Tonformate wie in Wholphin |
+| 1.7 | Native Zusatzbausteine (Fassung 0.2.4): zuerst aus den Quellen bauen, sonst fertige Pakete (braucht ein Token von Henrik). Der Bau aus den Quellen braucht mehr als das NDK, siehe `wholphin-grundlage.md` | MPV-Player startet, Tonformate wie in Wholphin |
 | 1.8 | Testkonto in Jellyfin (versteckt), damit Tests Henriks „Weiterschauen“ nicht verändern. **Braucht Henriks Ja**, weil es den Server ändert | Tests laufen unter dem Testkonto |
-| 1.9 | Im Emulator durchgehen (Debug-Fassung): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
+| 1.9 | Im Emulator durchgehen (Debug-Fassung, Testkonto): Anmelden, Startseite, Serie, Folgenseite, Abspielen | Bildschirmfotos ohne Fehler |
 | 1.10 | Release-Fassung bauen (mit Verkleinerung durch R8) und im Emulator dieselbe Runde gehen. Bisher ungeprüft | startet und spielt ab |
 | 1.11 | Messskript `tools/firetv-messen.sh` schreiben | liefert für Wholphin die Werte vom 2026-12-05 |
-| 1.12 | **Release-Fassung** auf dem Stick installieren (Standby oder Henriks Freigabe), vorkompilieren, messen. Die Debug-Fassung ist nicht vergleichbar | Bildabstand im Median 16,7 ms, Anteil langsamer Bilder nicht schlechter als Wholphin am selben Abend |
+| 1.12 | **Release-Fassung** auf dem Stick installieren (Standby oder Henriks Freigabe), vorkompilieren. Zuerst mit dem **Testkonto** anmelden und die Geräte-ID prüfen (unter der Tabelle). Dann mit **Henriks Konto** messen, ohne etwas abzuspielen: Nur so ist die Startseite dieselbe wie in Wholphin. Die Debug-Fassung ist nicht vergleichbar | Wholphin ist danach noch angemeldet. Bildabstand im Median 16,7 ms, Anteil langsamer Bilder nicht schlechter als Wholphin am selben Abend |
 | 1.13 | Henrik probiert es am Fernseher aus | Henriks Urteil |
+
+**Der Weg nach `main` (Schritt 1.2 und jedes spätere Wholphin-Update).** `repo-sync` baut Merges
+beim Abgleich neu auf (`rebase --rebase-merges`). Eine von Hand gelöste Konfliktstelle geht dabei
+verloren, der Abgleich bleibt mit einer Meldung stehen (geprüft mit einem Versuch am 2026-12-06).
+Im Hauptordner hält schon der offene Merge den Abgleich an. Deshalb:
+
+```bash
+# im Worktree, nach Henriks Freigabe
+git fetch origin main
+git merge-base --is-ancestor origin/main HEAD || git merge origin/main   # nie rebase
+git push origin HEAD:main        # abgelehnt? Die beiden Zeilen davor wiederholen. Nie --force
+```
+
+Der Hauptordner auf der T3 Box und der Haupt-PC bekommen den Stand beim nächsten Abgleich. Dort
+ist der Merge dann schon Teil von `origin/main` und wird nicht neu aufgebaut.
+
+**Konten und Geräte-ID.** Alles, was abspielt, läuft unter dem Testkonto. Henriks Konto nur dort,
+wo es auf seine Daten ankommt (Schritte 1.3 und 1.12), und dann ohne Wiedergabe. Die Geräte-ID
+bildet Android aus dem Signierschlüssel. chillfin hat einen eigenen Schlüssel und damit eine andere
+ID als Wholphin. Wäre sie doch gleich, würde Jellyfin bei der Anmeldung desselben Kontos die
+andere App abmelden (so kenne ich das Verhalten des Servers, **hier ungeprüft**). Deshalb am Stick
+zuerst das Testkonto: Danach zeigt der Server unter „Geräte“ beide IDs. Erst wenn sie verschieden
+sind, mit Henriks Konto anmelden. Zwei Debug-Bauten vom selben Rechner (etwa ein Wholphin-Probe-Bau
+neben chillfin im Emulator) teilen sich die ID.
 
 Danach entscheidet Henrik, ob chillfin Wholphin auf dem Startbildschirm ersetzt. Erst dann lohnt
 ein automatisches Update wie beim Wholphin-Updater.
@@ -82,7 +106,8 @@ Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
 - Vier Dienste setzen eine `AppCompatActivity` voraus. Die Handy-Oberfläche muss also in derselben
   Art von Activity laufen.
 - Der Bildschirmschoner wird nur durch Tastendrücke zurückgesetzt, Touch zählt bisher nicht.
-- 35 von 53 ViewModels hängen an TV-Klassen. Die Handy-Bildschirme brauchen zum Teil eigene.
+- 35 von 53 ViewModels importieren Klassen der TV- oder Compose-Oberfläche. Die Handy-Bildschirme
+  brauchen zum Teil eigene.
 - Ziel, aber unbelegt: Handy-Bildschirme so schreiben, dass sie später in die PC-Anwendung wandern
   können. Die Logik darunter hängt an Android, das löst erst Phase 3.
 

@@ -40,6 +40,9 @@ been accepted“ ab.
   in 3 min 22 s (Downloads schon vorhanden): 22 CPU-Minuten, Speicherspitze 6,7 GB, nichts
   ausgelagert, dieselben vier APKs. Die Grenzen waren am laufenden Bau wirksam (nachgesehen in
   dessen systemd-Gruppe). Nicht gemessen: wie stark andere Agents währenddessen gebremst werden.
+- **Tests (Ausgangswert):** Wholphin `v1.1.2` unverändert, `:app:testDefaultDebugUnitTest`:
+  470 Tests in 59 Klassen, alle grün, 2 min 57 s nach einem fertigen Bau.
+- **Bau ohne Git-Tags:** bricht ab, siehe „Bauen“.
 - **Emulator:** startet ohne Fenster in rund 20 Sekunden. Der Bau ließ sich installieren und zeigt
   die Serverauswahl.
 - **Einrichtungsskript:** frisch in einem leeren Ordner gelaufen (ohne `--emulator`) und mit
@@ -62,14 +65,27 @@ ausgebremst (über 10 GB RAM, 3,4 GB ausgelagert; Homelab-Repo, `services/t3-box
 - CPU nur, wenn sonst niemand sie braucht (`CPUWeight=idle`, `nice 19`)
 - höchstens 9 GB RAM und 1 GB Swap, darüber bricht der Bau ab, statt die Box mitzureißen
 - 4 Gradle-Worker, kein Daemon (nach dem Bau bleibt kein Speicher belegt)
+- immer nur ein Bau je Rechner: Ein zweiter Aufruf, auch aus einem anderen Worktree, wartet, bis
+  der erste fertig ist (geprüft)
 
 Auf dem Haupt-PC schadet das Skript nicht. Dort geht auch `./gradlew` direkt, dann vorher
 `export ANDROID_HOME=~/Android/Sdk`.
 
 Die Fassungsnummer bildet Wholphins Build-Skript aus den Git-Tags (`git describe`, Anzahl der Tags
 `v*` und `p*`). Tags überträgt `repo-sync` nicht. Deshalb stellt Phase 1 die Nummer auf die Zahl
-der Commits um (`wholphin-grundlage.md` → „Fassungsnummer“). Bis dahin gilt: Der Probe-Bau braucht
-einen Klon mit Wholphins Tags.
+der Commits um (`wholphin-grundlage.md` → „Fassungsnummer“). Bis dahin gilt: **Ohne den Tag
+`v1.1.2` im Klon bricht jeder Gradle-Aufruf ab** („Process 'command 'git'' finished with non-zero
+exit value 128“, geprüft). Den Tag holt man mit
+`git fetch --no-tags wholphin refs/tags/v1.1.2:refs/tags/v1.1.2`.
+
+## Tests
+
+```bash
+tools/gradle-gedrosselt.sh :app:testDefaultDebugUnitTest
+```
+
+Wholphin bringt 59 Testdateien mit. Sie laufen ohne Gerät und ohne Emulator. Nach jeder Änderung
+an übernommenem Code laufen lassen und mit dem Ausgangswert vergleichen (oben unter „Geprüft“).
 
 **Bau und Emulator nicht gleichzeitig.** Die T3 Box hat 15 GB RAM, der Bau braucht davon knapp
 7 GB. Lief der Emulator während des Baus an, brach er ab („hanging thread 'QEMU2 main loop'“).
@@ -153,6 +169,12 @@ Sonst muss man sie deinstallieren und neu anmelden.
 - Für Fassungen, die Henrik wirklich nutzt, kommt in Phase 1 ein eigener Schlüssel. Er liegt
   außerhalb des Repos (`~/.config/chillfin/`, Rechte 600) und wird auf den Haupt-PC kopiert.
   Keystores stehen in der `.gitignore`.
+- Das Passwort des Schlüssels liegt in einer eigenen Datei daneben (auch Rechte 600) und wird von
+  der Build-Datei gelesen. Es steht nie im Repo, in der Doku oder im Chat.
+- Geht der Schlüssel verloren, lässt sich chillfin nicht mehr aktualisieren: einmal deinstallieren,
+  neu installieren, neu anmelden. Für die private Nutzung ist das lästig, mehr nicht. Die beiden
+  Kopien (T3 Box, Haupt-PC) genügen dafür. Vor einer Veröffentlichung braucht der Schlüssel eine
+  richtige Sicherung.
 - Wholphins Build-Datei signiert Release-Fassungen nur in dessen eigener CI (Umgebungsvariablen
   `CI` und `KEY_ALIAS`). Für chillfin kommt eine eigene Signierkonfiguration dazu, die den
   Schlüssel von außerhalb des Repos liest.

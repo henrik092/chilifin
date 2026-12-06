@@ -29,5 +29,5 @@ genannt; sie stehen hier, damit sie nicht verloren gehen.
 | Beobachtung | Mögliche Änderung in chillfin |
 |---|---|
 | Hintergrundstil „Bild mit dynamischen Farben“ ruckelt auf dem Stick, Henrik hat auf „Nur Bild“ umgestellt | „Nur Bild“ als Voreinstellung |
-| Drei Apps schreiben „Weiterschauen“-Kacheln in dieselbe Reihe des Launchers | in chillfin abschaltbar oder aus, solange es neben Wholphin läuft |
+| Drei Apps schreiben „Weiterschauen“-Kacheln in dieselbe Reihe des Launchers | In Phase 1 sind die Kacheln in chillfin fest aus (Schalter im Bau). Möglich wäre später eine sichtbare Einstellung dafür |
 | Moonfin: laut Henrik „in Ordnung“, hat aber Schwächen. Was ihm daran gefiel, hat er nicht gesagt | nachfragen, wenn die Handy-Entwürfe anstehen |
