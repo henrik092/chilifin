@@ -1,13 +1,11 @@
 package com.github.damontecres.wholphin.ui.cards
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import coil3.request.ImageRequest
-import coil3.request.bitmapConfig
 import coil3.request.transformations
 import coil3.size.Size
 import com.github.damontecres.wholphin.data.model.Chapter
@@ -36,7 +34,7 @@ fun rememberChapterImageModel(
         val heightPx = with(density) { cardHeight.roundToPx() }
         val trickplay = chapter.trickplay
         val sheetUrl =
-            if (chapter.tag == null && trickplay != null) {
+            if (trickplay != null) {
                 imageUrlService.getTrickplaySheetUrl(
                     itemId = chapter.itemId,
                     width = trickplay.info.width,
@@ -54,8 +52,6 @@ fun rememberChapterImageModel(
                 .data(sheetUrl)
                 // Decode the whole sheet so the tile can be cut out at full resolution
                 .size(Size.ORIGINAL)
-                // Sheets are JPEGs without alpha; halves the memory of the decoded sheet
-                .bitmapConfig(Bitmap.Config.RGB_565)
                 .transformations(
                     CoilTrickplayTransformation(
                         targetWidth = widthPx,
