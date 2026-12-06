@@ -255,11 +255,12 @@ test builds only while the stick is in standby or with Henrik's approval.
   `adb shell cmd package compile -m speed -f app.chilifin`
 - Start via ADB: `am start -n app.chilifin/com.github.damontecres.wholphin.MainActivity`. The
   package ID is new, the class name stays Wholphin's.
-- **State on the stick (2026-12-06):** the old build `app.chillfin` `1.1.2-0-gc0449798` (1989) is installed, a
-  release build of the branch `t3/remote-control` (step 2.6, `plan.md`).
-  Henrik's account and the test account are signed in, Henrik's is active. Everything that plays
-  runs under the test account: switch in ChiliFin first (side bar at the very top → choose
-  account), check on the server which account is active, switch back afterwards.
+- **State on the stick (2026-12-06):** the old build `app.chillfin` `1.1.2-0-gc0449798` (1989)
+  with Henrik's account and the test account (Henrik's active), and the renamed `app.chilifin`
+  release `1.1.2-0-g71fbe738` (2028) with the test account only. Everything that plays runs
+  under the test account: in `app.chillfin` switch first (side bar at the very top → choose
+  account), check on the server which account is active, switch back afterwards. The move to
+  `app.chilifin` only is open (`plan.md` → "Rename to ChiliFin").
 - For the comparison set the same backdrop style in ChiliFin as in Wholphin ("Image only", set
   that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
   frames, measured 2026-11-29).

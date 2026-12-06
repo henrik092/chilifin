@@ -261,6 +261,9 @@ class HandyDownloadWorker
                         .mit(DownloadEreignis.Fertig)
                 } ?: throw Entfernt()
                 Timber.i("chillfin: download %s done (%s, %d bytes)", id, d.art, ziel.length())
+                // Take over the server's position now, so offline playback right after the
+                // download starts where the user stopped, not only after the next app start.
+                downloads.syncAnstossen()
                 return true
             } catch (ex: Entfernt) {
                 Timber.i("chillfin: download %s deleted while running", id)

@@ -11,7 +11,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.7 checked in the emulator, 2.6 also on the stick (start/stop); all open on the S25 |
+| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | built: 2.1 done, 2.2 to 2.7 and the review fixes checked in the emulator, remote control also on the stick (incl. pause/resume and user switch); all open on the S25 |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 to 3.3 checked on Linux (T3 Box, own agent display); Windows and a real desktop open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
@@ -30,7 +30,7 @@ ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, 
 | GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
 | Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
 | Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
-| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | open, after the merge, on the stick only in standby or with Henrik's yes |
+| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | stick: release 2028 of `app.chilifin` installed on 2026-12-06 with the test account only (`app.chillfin` with Henrik's account untouched). Open after the merge: Henrik's account, the removals, uninstalling `app.chillfin`; the phone |
 
 ## Phase 0: Preparation
 
@@ -585,6 +585,23 @@ only if that server is the current one; process kills of a "smaller" download do
 towards the limit of five interruptions; two retry chains of the SDK can run side by side after
 an own reconnect (bounded, no loop).
 
+### Real runs after the combined review, 2026-12-06
+
+| What | Where | Result |
+|---|---|---|
+| Progress of a download deleted while offline (watched 40 s offline, jumped to 6:16, left the player, deleted it, network back) | phone emulator on the main PC, test account, release state `811194a4` | the list was empty at once, only the remainder stayed in `downloads.json`; 2 s after the network came back the server had 376.9 s with the offline time as "last played", then the remainder was gone |
+| The same episode downloaded again, played offline | phone emulator | finished with all bytes, plays, no error |
+| Crashes (`logcat -b crash`) | phone emulator | none |
+| B1 on the stick: remote Play, Pause, Resume, Stop | Fire TV, release 2028 (`app.chilifin`), test account | all arrive; the server shows the playing state |
+| B1: app in the background for 8 s and for 90 s, then remote Play | Fire TV | plays both times (before the fixes, remote control was gone until a restart) |
+| B1: user switch in the app, then remote Play | Fire TV | plays |
+
+Found in the emulator run and fixed: a new download took over the server's position only at
+the next app start, so offline playback right after the download started at 0:00. The sync now
+runs as soon as a download is finished (`HandyDownloadWorker`, one line). Checked in the phone
+emulator: server position set to 6:16, download finished, 33 ms later the position was taken
+over without an app restart; offline playback started at about 6:16.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -774,10 +791,11 @@ error page with a wrong `--mpv-` option and Esc, player page closed and the wind
 
 Left open from the review (minor): a load that passes its last check just before the player
 closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
-added synchronously on the UI thread; settings are written on every volume change on the UI thread; a revoked token only shows error
-pages until signing out (`SessionManager.onUnauthorized` is not called yet); switching from a
-burned-in to an external subtitle while transcoding does not reload (transcoding never ran
-live); `unsigned long` is mapped as `Long` in an unused binding.
+added synchronously on the UI thread; settings are written on every volume change on the UI
+thread; a revoked token only shows error pages until signing out
+(`SessionManager.onUnauthorized` is not called yet); switching from a burned-in to an external
+subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
+mapped as `Long` in an unused binding.
 
 ## Phase 4: Browser
 
@@ -809,5 +827,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 |---|---|
 | Try it out on the TV and give a verdict | Step 1.13 |
 | Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
+| Try the phone app on the S25: browsing, player, remote control of the stick, downloads (Original and Smaller), also on mobile data over Tailscale (unchecked for Jellyfin so far) | Phase 2 |
+| Approve the merge of the work branch; after it the stick and the phone move to `app.chilifin` (table "Rename to ChiliFin") | now |
 | Try the PC application on Linux Mint and Windows (`development.md` → "PC application") | Phase 3 |
 | Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |
