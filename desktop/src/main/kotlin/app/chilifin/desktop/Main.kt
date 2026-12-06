@@ -57,6 +57,9 @@ CHILIFIN_CONFIG_DIR overrides the folder.
 """
 
 fun main(args: Array<String>) {
+    // mpv takes UTF-8 strings; JNA's default is the platform encoding (the ANSI code page on
+    // Windows). Set before the first JNA class loads.
+    if (System.getProperty("jna.encoding") == null) System.setProperty("jna.encoding", "UTF-8")
     val flags = args.filter { it.startsWith("--") }.associate {
         val kv = it.removePrefix("--").split("=", limit = 2)
         kv[0] to (kv.getOrNull(1) ?: "")
@@ -95,8 +98,9 @@ fun main(args: Array<String>) {
         flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
         Window(
             onCloseRequest = {
-                // Report the stop of a running playback before the process ends.
-                app.player?.let { p -> runBlocking { withTimeoutOrNull(3000) { p.finish() } } }
+                // Stop and free mpv (synchronously, so nothing native runs while the JVM exits),
+                // then report the stop of a running playback before the process ends.
+                app.player?.let { p -> runBlocking { withTimeoutOrNull(4000) { p.shutdown(reportTimeoutMs = 3000) } } }
                 // Compose ends the process after the window; in some runs the JVM's shutdown then
                 // hung for 20 s and more (cause not found). The watchdog ends it in any case.
                 Thread({ Thread.sleep(5000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()

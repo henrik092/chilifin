@@ -234,8 +234,13 @@ class AppState(
     fun closePlayer() {
         playRequest = null
         isFullscreen = false
-        refreshTick++
     }
+
+    /**
+     * After the stop report of a closed player: let the pages reload. Called from a background
+     * thread; Compose state is changed on the UI (AWT event) thread.
+     */
+    fun playbackReported() = javax.swing.SwingUtilities.invokeLater { refreshTick++ }
 
     /** Placement and size before fullscreen, restored when leaving it (maximized stays maximized). */
     private var beforeFullscreen: Pair<WindowPlacement, DpSize>? = null

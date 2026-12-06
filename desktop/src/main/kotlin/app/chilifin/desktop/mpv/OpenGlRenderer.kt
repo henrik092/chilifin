@@ -16,6 +16,24 @@ class MpvOpenGlInitParams(
     @JvmField var get_proc_address_ctx: Pointer? = null,
 ) : Structure()
 
+/**
+ * GLFW is process-wide: `glfwTerminate` would destroy every GLFW window, including the hidden one
+ * of a player that was opened while the previous one was still closing. So GLFW is initialised
+ * once and never terminated; each player only creates and destroys its own window. The lock keeps
+ * window creation and destruction from different render threads apart.
+ */
+private object GlfwRuntime {
+    val lock = Any()
+    private var initialised = false
+
+    fun ensureInit() = synchronized(lock) {
+        if (!initialised) {
+            check(GLFW.glfwInit()) { "glfwInit failed" }
+            initialised = true
+        }
+    }
+}
+
 /** Where the OpenGL context for mpv comes from. */
 enum class GlContextKind {
     /** Hidden GLFW window: GLX on Linux/X11, WGL on Windows. The portable choice. */
@@ -62,6 +80,8 @@ class OpenGlRenderer(
     private val initParams = MpvOpenGlInitParams(getProcAddress)
     private val fboParam = Memory(16)
     private val flipY = intPtr(0)
+    // Kept in a field: a temporary could be collected before mpv has read it.
+    private val apiType = cString("opengl")
 
     override fun createContext(): Pointer {
         when (contextKind) {
@@ -73,17 +93,19 @@ class OpenGlRenderer(
         initParams.write()
         return createRenderContext(
             RenderParams(
-                LibMpv.RENDER_PARAM_API_TYPE to cString("opengl"),
+                LibMpv.RENDER_PARAM_API_TYPE to apiType,
                 LibMpv.RENDER_PARAM_OPENGL_INIT_PARAMS to initParams.pointer,
             )
         )
     }
 
     private fun createGlfwContext() {
-        check(GLFW.glfwInit()) { "glfwInit failed" }
-        GLFW.glfwDefaultWindowHints()
-        GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE)
-        glfwWindow = GLFW.glfwCreateWindow(16, 16, "ChiliFin mpv", 0L, 0L)
+        GlfwRuntime.ensureInit()
+        synchronized(GlfwRuntime.lock) {
+            GLFW.glfwDefaultWindowHints()
+            GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE)
+            glfwWindow = GLFW.glfwCreateWindow(16, 16, "ChiliFin mpv", 0L, 0L)
+        }
         check(glfwWindow != 0L) { "glfwCreateWindow failed" }
         GLFW.glfwMakeContextCurrent(glfwWindow)
         procAddress = { GLFW.glfwGetProcAddress(it) }
@@ -155,8 +177,9 @@ class OpenGlRenderer(
         }
         GL.setCapabilities(null)
         if (glfwWindow != 0L) {
-            GLFW.glfwDestroyWindow(glfwWindow)
-            GLFW.glfwTerminate()
+            GLFW.glfwMakeContextCurrent(0L)
+            synchronized(GlfwRuntime.lock) { GLFW.glfwDestroyWindow(glfwWindow) }
+            glfwWindow = 0L
         }
         val display = eglDisplay
         val context = eglContext
@@ -164,7 +187,8 @@ class OpenGlRenderer(
             val egl = LibEgl.INSTANCE
             egl.eglMakeCurrent(display, null, null, null)
             egl.eglDestroyContext(display, context)
-            egl.eglTerminate(display)
+            // No eglTerminate: the surfaceless display is the same handle for the whole process,
+            // terminating it would break the context of a player opened in the meantime.
         }
     }
 }

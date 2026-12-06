@@ -17,15 +17,19 @@ import app.chilifin.shared.playback.ProgressReporter
 import app.chilifin.shared.playback.Segment
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.activeAt
+import app.chilifin.shared.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.MediaSegmentType
 
 /** How mpv's frames get into the window (docs/decisions.md, "PC player: mpv render API"). */
@@ -79,7 +83,12 @@ class PlayerController(
     val frames = MutableStateFlow(0L)
 
     val mpv = MpvPlayer(hwdec = options.hwdec, audio = options.audio, extraOptions = options.extraMpvOptions)
-    val renderer: VideoRenderer = createRenderer(options.renderer)
+    val renderer: VideoRenderer = try {
+        createRenderer(options.renderer)
+    } catch (t: Throwable) {
+        mpv.close()
+        throw t
+    }
 
     private val playback = session?.let { PlaybackService(it) }
     private val browse = session?.let { BrowseService(it) }
@@ -91,6 +100,9 @@ class PlayerController(
     private var lastPosition = 0.0
     private var lastVolume = initialVolume
     private var autoNextCancelled = false
+
+    /** Set once by [shutdown]; a load that finishes later must not start anything. */
+    @Volatile private var shutDown = false
 
     init {
         mpv.setVolume(initialVolume.toDouble())
@@ -141,18 +153,30 @@ class PlayerController(
             reporter?.stop(lastPosition)
             reporter = null
             val plan = try {
-                val first = service.prepare(item, startSeconds, audio, subtitle)
+                // Resume from the server's current position, not from the page's cached item:
+                // the title may have been watched further on another device in the meantime.
+                val current = if (startSeconds == null) {
+                    runCatchingCancellable { browse?.item(item.id) }.getOrNull() ?: item
+                } else {
+                    item
+                }
+                val first = service.prepare(current, startSeconds, audio, subtitle)
                 // The next episode keeps the languages chosen in the previous one.
                 val (a, sub) = tracks?.pick(first) ?: (first.audioIndex to first.subtitleIndex)
                 when {
                     a == first.audioIndex && sub == first.subtitleIndex -> first
-                    first.trackChangeNeedsReload -> service.prepare(item, startSeconds, a, sub ?: PlaybackService.SUBTITLES_OFF)
+                    first.trackChangeNeedsReload -> service.prepare(current, startSeconds, a, sub ?: PlaybackService.SUBTITLES_OFF)
                     else -> first.copy(audioIndex = a, subtitleIndex = sub)
                 }
+            } catch (e: CancellationException) {
+                // Replaced by a newer load or the player closed: not an error to show.
+                throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.message ?: e.toString()) }
                 return@launch
             }
+            ensureActive()
+            if (shutDown) return@launch
             addedExternal.clear()
             val audioTrack = plan.audioTracks.firstOrNull { it.index == plan.audioIndex }
             val subTrack = plan.subtitleTracks.firstOrNull { it.index == plan.subtitleIndex }
@@ -165,10 +189,13 @@ class PlayerController(
                 it.copy(plan = plan, audioIndex = plan.audioIndex, subtitleIndex = plan.subtitleIndex, error = null)
             }
             val r = ProgressReporter(api, plan, now = System::currentTimeMillis)
-            reporter = r
+            synchronized(this@PlayerController) {
+                if (shutDown) return@launch
+                reporter = r
+            }
             r.start(snapshot(plan.startSeconds))
             if (item.kind == ItemKind.EPISODE) {
-                val next = runCatching { browse?.nextEpisode(item) }.getOrNull()
+                val next = runCatchingCancellable { browse?.nextEpisode(item) }.getOrNull()
                 _ui.update { if (it.item?.id == item.id) it.copy(nextEpisode = next) else it }
             }
         }
@@ -281,19 +308,27 @@ class PlayerController(
         _ui.update { it.copy(nextCountdown = null) }
     }
 
-    /** Reports the stop to the server. Call before [close]. */
-    suspend fun finish() {
-        loadJob?.cancel()
-        reporter?.stop(lastPosition)
-        reporter = null
-    }
-
-    /** Frees the renderer and mpv. */
-    fun close() {
+    /**
+     * Ends the session. Pauses at once (nothing keeps playing while the server is slow), frees the
+     * renderer and mpv, and only then reports the stop, waiting at most [reportTimeoutMs] for it.
+     * Safe to call twice and from any thread (window close and page dispose both call it).
+     */
+    suspend fun shutdown(reportTimeoutMs: Long = 5000) {
+        val r: ProgressReporter?
+        synchronized(this) {
+            if (shutDown) return
+            shutDown = true
+            r = reporter
+            reporter = null
+        }
+        val s = mpv.state.value
+        val position = if (s.loaded) s.timePos else lastPosition
+        mpv.setPaused(true)
         ticker?.cancel()
         loadJob?.cancel()
         renderer.close()
         mpv.close()
+        withTimeoutOrNull(reportTimeoutMs) { r?.stop(position) }
     }
 
     companion object {

@@ -570,7 +570,7 @@ ran on the software renderer), mpv muted, only with the test account `chillfin-t
 | Skip intro | episode with an intro segment 0:00–1:30 on the server | button shown during the intro, click jumps to 1:30 |
 | Next episode | countdown at the end, and N | next episode starts playing with the same subtitle language; the previous one is marked played |
 | Languages | system locale and `--lang` | German at 800×600, English at 1280×800 |
-| Tests | `tools/gradle-gedrosselt.sh test` in `desktop/` | 36 green (33 in `shared/`, 3 in `desktop/`) |
+| Tests | `tools/gradle-gedrosselt.sh test` in `desktop/` | 36 green (33 in `shared/`, 3 in `desktop/`); 39 after the review fixes |
 | Build without Android SDK | `clean stage` with an empty `ANDROID_HOME` | builds |
 | Windows zip | `windowsZip` | builds (about 83 MB); not run on Windows |
 
@@ -589,10 +589,46 @@ Open:
   4K and windows larger than 1280×800 are only reachable there. Henrik tests it himself.
 - **Transcoding** was not exercised live; every file tried played directly.
 - **Closing the app** hung the JVM 4 times in 8 tries (20 s to more than a minute) before the
-  watchdog was added; cause not found. Since then the app ends after at most 5 s, but the
-  watchdog's effect was only seen in a few runs.
+  review fixes below; cause not proven. After them it ended in under a second in 6 of 6 tries
+  (see "Review of the PC application"); the 5 s watchdog stays as a safety net.
 - ASS subtitles with their own position can overlap the control bar (only plain lines move up).
 - The Android app does not use `shared/` yet (step 3.4).
+
+### Review of the PC application, 2026-12-06
+
+A read-only review (Claude Fable, grade 7/10) found three blockers, all in the teardown of mpv
+and the renderer, all checked against the code and fixed:
+
+- Closing the player while it was still loading could call mpv on a destroyed handle (the
+  segment request swallowed the cancellation, the load went on). Now `MpvPlayer` guards its
+  handle with a lock and a closed flag, and cancellation passes through
+  (`runCatchingCancellable` in `shared/`).
+- Every player called `glfwTerminate`, which can destroy the hidden window of the next player
+  (GPU path only, so never seen on the box). GLFW is now initialised once per process and never
+  terminated; the same for `eglTerminate`.
+- mpv kept playing until the stop report was answered. Now `PlayerController.shutdown()` pauses,
+  frees renderer and mpv, and only then reports (at most 5 s, 3 s when the window closes).
+
+Smaller fixes from the same review: the pages reload only after the stop report (they showed
+the old position), the player fetches the item fresh before resuming, a stale position of the
+previous file is ignored until the new one is loaded, a replaced load no longer flashes
+"Playback failed", mpv failing to start shows an error page instead of ending the app, mpv's
+callback threads are daemons, JNA uses UTF-8 (Windows), the `.bat` keeps its window open after
+an error, the token is also hidden in the header form of log lines.
+
+Real run on the T3 Box afterwards (agent display, test account, `--renderer=gl` so GLFW ran):
+five players opened and closed in quick succession, the last one showed video; the home page
+showed the new position after closing ("19 min left" → "13 min left"); the server listed no
+running playback afterwards; closing the window during playback ended the process in under a
+second, 6 of 6 times (1 with the server, 5 with `--play`). Desktop and shared tests: 39 green.
+Closing while the server is still answering the load could not be timed by hand; it is covered
+by the code path only.
+
+Left open from the review (minor): the subtitle file is added synchronously on the UI thread;
+settings are written on every volume change on the UI thread; a revoked token only shows error
+pages until signing out (`SessionManager.onUnauthorized` is not called yet); switching from a
+burned-in to an external subtitle while transcoding does not reload (transcoding never ran
+live); `unsigned long` is mapped as `Long` in an unused binding.
 
 ## Phase 4: Browser
 

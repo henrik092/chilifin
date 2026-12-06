@@ -387,7 +387,7 @@ build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<m
   is missing or itself runs on the CPU (llvmpipe and similar). `egl` is an OpenGL context without
   any window (Linux with Mesa only), for measuring.
 - `--mute` or `CHILIFIN_MUTE=1`: no audio output (`ao=null`). **Always on the T3 Box.**
-- `--stats` shows renderer, decoder, frames per second and position in the player.
+- `--stats` shows renderer, hardware decoder, video size and play method in the player.
 - `--play` plays a file or URL without a server (no progress reports), e.g. a generated test
   video.
 - Files: `settings.json` and `session.json` (the token, owner-only) in `~/.config/chilifin`,

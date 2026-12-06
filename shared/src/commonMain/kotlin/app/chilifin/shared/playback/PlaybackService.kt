@@ -1,6 +1,7 @@
 package app.chilifin.shared.playback
 
 import app.chilifin.shared.auth.Session
+import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.TICKS_PER_SECOND
 import app.chilifin.shared.model.secondsToTicks
@@ -50,7 +51,7 @@ class PlaybackService(private val session: Session) {
                 allowAudioStreamCopy = true,
             ),
         ).content
-        val segments = runCatching { segments(item.id) }.getOrDefault(emptyList())
+        val segments = runCatchingCancellable { segments(item.id) }.getOrDefault(emptyList())
         return planFrom(item, info, start, audioIndex, subtitleIndex, segments)
     }
 

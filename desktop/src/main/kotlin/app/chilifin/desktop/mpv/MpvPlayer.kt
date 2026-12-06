@@ -7,6 +7,7 @@ import com.sun.jna.ptr.DoubleByReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** What the UI shows about the running playback. */
 data class PlaybackState(
@@ -48,6 +49,14 @@ class MpvPlayer(
 
     @Volatile private var running = true
     private val eventThread: Thread
+
+    /**
+     * Guards [handle]: every mpv call runs under it and becomes a no-op once [close] has destroyed
+     * the handle. A late call from a cancelled job (e.g. a load that finished after the page was
+     * closed) must never reach freed native memory.
+     */
+    private val lock = Any()
+    private var closed = false
 
     init {
         if (Platform.isLinux()) LibC.INSTANCE.setlocale(LibC.LC_NUMERIC_GLIBC, "C")
@@ -109,7 +118,7 @@ class MpvPlayer(
         setProperty("sid", sid)
         // With keep-open mpv pauses at the end of a file, and the pause would carry over.
         setProperty("pause", "no")
-        _state.value = _state.value.copy(ended = false, loaded = false, error = null, timePos = startSeconds)
+        _state.update { it.copy(ended = false, loaded = false, error = null, timePos = startSeconds) }
         command("loadfile", url, "replace")
     }
 
@@ -125,7 +134,8 @@ class MpvPlayer(
 
     /** Adds a subtitle file (URL) and selects it. Returns mpv's track number or null. */
     fun addSubtitle(url: String, title: String?, language: String?): Int? {
-        val r = lib.mpv_command(handle, arrayOf("sub-add", url, "select", title ?: "", language ?: ""))
+        val r = withHandle(CLOSED) { lib.mpv_command(it, arrayOf("sub-add", url, "select", title ?: "", language ?: "")) }
+        if (r == CLOSED) return null
         if (r < 0) {
             System.err.println("mpv sub-add failed: ${lib.mpv_error_string(r)}")
             return null
@@ -134,24 +144,28 @@ class MpvPlayer(
     }
 
     fun setProperty(name: String, value: String) {
-        val r = lib.mpv_set_property_string(handle, name, value)
-        if (r < 0) System.err.println("mpv set $name failed: ${lib.mpv_error_string(r)}")
+        val r = withHandle(CLOSED) { lib.mpv_set_property_string(it, name, value) }
+        if (r < 0 && r != CLOSED) System.err.println("mpv set $name failed: ${lib.mpv_error_string(r)}")
     }
 
     fun command(vararg args: String) {
-        val r = lib.mpv_command(handle, arrayOf(*args))
-        if (r < 0) System.err.println("mpv command ${args.first()} failed: ${lib.mpv_error_string(r)}")
+        val r = withHandle(CLOSED) { lib.mpv_command(it, arrayOf(*args)) }
+        if (r < 0 && r != CLOSED) System.err.println("mpv command ${args.first()} failed: ${lib.mpv_error_string(r)}")
     }
 
     fun getDouble(name: String): Double? {
         val ref = DoubleByReference()
-        return if (lib.mpv_get_property(handle, name, LibMpv.FORMAT_DOUBLE, ref) >= 0) ref.value else null
+        return if (withHandle(CLOSED) { lib.mpv_get_property(it, name, LibMpv.FORMAT_DOUBLE, ref) } >= 0) ref.value else null
     }
 
-    fun getString(name: String): String? {
-        val p = lib.mpv_get_property_string(handle, name) ?: return null
-        return try { p.getString(0) } finally { lib.mpv_free(p) }
+    fun getString(name: String): String? = withHandle(null) { h ->
+        val p = lib.mpv_get_property_string(h, name) ?: return@withHandle null
+        try { p.getString(0) } finally { lib.mpv_free(p) }
     }
+
+    /** Runs [block] with the live handle, or returns [ifClosed] after [close]. */
+    private inline fun <T> withHandle(ifClosed: T, block: (Pointer) -> T): T =
+        synchronized(lock) { if (closed) ifClosed else block(handle) }
 
     private fun eventLoop() {
         while (running) {
@@ -164,11 +178,12 @@ class MpvPlayer(
                     System.err.print("mpv[${m.prefix}] ${m.level}: ${redact(m.text.orEmpty())}")
                 }
                 LibMpv.EVENT_PROPERTY_CHANGE -> ev.data?.let { onProperty(ev.reply_userdata, MpvEventProperty(it)) }
-                LibMpv.EVENT_FILE_LOADED -> _state.value = _state.value.copy(loaded = true, error = null)
+                LibMpv.EVENT_FILE_LOADED -> _state.update { it.copy(loaded = true, error = null) }
                 LibMpv.EVENT_END_FILE -> ev.data?.let {
                     val end = MpvEventEndFile(it)
                     if (end.reason == END_FILE_REASON_ERROR) {
-                        _state.value = _state.value.copy(error = lib.mpv_error_string(end.error), loaded = false)
+                        val message = lib.mpv_error_string(end.error)
+                        _state.update { s -> s.copy(error = message, loaded = false) }
                     }
                 }
             }
@@ -178,30 +193,43 @@ class MpvPlayer(
     private fun onProperty(id: Long, p: MpvEventProperty) {
         val data = p.data
         val none = p.format == LibMpv.FORMAT_NONE || data == null
-        val s = _state.value
-        _state.value = when (id) {
-            ID_TIME_POS -> if (none) s else s.copy(timePos = data!!.getDouble(0))
-            ID_DURATION -> s.copy(duration = if (none) 0.0 else data!!.getDouble(0))
-            ID_PAUSE -> s.copy(paused = !none && data!!.getInt(0) != 0)
-            ID_WIDTH -> s.copy(videoWidth = if (none) 0 else data!!.getLong(0))
-            ID_HEIGHT -> s.copy(videoHeight = if (none) 0 else data!!.getLong(0))
-            ID_HWDEC -> s.copy(hwdec = if (none) "" else data!!.getPointer(0)?.getString(0).orEmpty())
-            ID_EOF -> s.copy(ended = !none && data!!.getInt(0) != 0)
-            ID_VOLUME -> if (none) s else s.copy(volume = data!!.getDouble(0))
-            ID_MUTE -> s.copy(muted = !none && data!!.getInt(0) != 0)
-            ID_AID -> s.copy(aid = if (none) null else data!!.getLong(0))
-            ID_SID -> s.copy(sid = if (none) null else data!!.getLong(0))
-            ID_BUFFERING -> s.copy(buffering = !none && data!!.getInt(0) != 0)
-            else -> s
+        // Read the native value now, on the event thread; update{} may run its lambda again.
+        val double = if (!none && (id == ID_TIME_POS || id == ID_DURATION || id == ID_VOLUME)) data!!.getDouble(0) else 0.0
+        val flag = !none && (id == ID_PAUSE || id == ID_EOF || id == ID_MUTE || id == ID_BUFFERING) && data!!.getInt(0) != 0
+        val long = if (!none && (id == ID_WIDTH || id == ID_HEIGHT || id == ID_AID || id == ID_SID)) data!!.getLong(0) else null
+        val text = if (!none && id == ID_HWDEC) data!!.getPointer(0)?.getString(0).orEmpty() else ""
+        _state.update { s ->
+            when (id) {
+                // Until the new file is loaded, mpv may still report the old file's position.
+                ID_TIME_POS -> if (none || !s.loaded) s else s.copy(timePos = double)
+                ID_DURATION -> s.copy(duration = double)
+                ID_PAUSE -> s.copy(paused = flag)
+                ID_WIDTH -> s.copy(videoWidth = long ?: 0)
+                ID_HEIGHT -> s.copy(videoHeight = long ?: 0)
+                ID_HWDEC -> s.copy(hwdec = text)
+                ID_EOF -> s.copy(ended = flag)
+                ID_VOLUME -> if (none) s else s.copy(volume = double)
+                ID_MUTE -> s.copy(muted = flag)
+                ID_AID -> s.copy(aid = long)
+                ID_SID -> s.copy(sid = long)
+                ID_BUFFERING -> s.copy(buffering = flag)
+                else -> s
+            }
         }
     }
-
     private fun check(what: String, r: Int) {
         if (r < 0) error("mpv $what failed: ${lib.mpv_error_string(r)}")
     }
 
-    /** Call only after the render context of a [VideoRenderer] has been freed. */
+    /**
+     * Call only after the render context of a [VideoRenderer] has been freed. Safe to call twice
+     * and from any thread; waits for a running call on the handle to return.
+     */
     override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+        }
         running = false
         lib.mpv_wakeup(handle)
         eventThread.join(2000)
@@ -223,7 +251,10 @@ class MpvPlayer(
         private const val ID_BUFFERING = 12L
         private const val END_FILE_REASON_ERROR = 4
 
-        private val TOKEN_PATTERN = Regex("(?i)(api_key|apikey|token)=[^&\\s\"]+")
+        /** Result of a call after [close]; not one of mpv's error codes. */
+        private const val CLOSED = Int.MIN_VALUE
+
+        private val TOKEN_PATTERN = Regex("(?i)(api_key|apikey|token)=(\"[^\"]*\"|[^&\\s\",]+)")
 
         /** mpv may print URLs; access tokens must never end up in a log. */
         fun redact(text: String): String = text.replace(TOKEN_PATTERN, "$1=***")

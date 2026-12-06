@@ -2,6 +2,22 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – PC player: order of closing, GLFW once per process
+
+After the review of the PC application (`plan.md` → "Review of the PC application"):
+
+- **Closing pauses and frees mpv first, then reports the stop** (at most 5 s, 3 s when the
+  window closes). Reason: before, mpv kept playing until the server answered, and the native
+  teardown ran in parallel with the JVM's exit. Rejected: report first (sound continues with a
+  slow server), report on a background thread while the window is gone (the process may end
+  before the stop is sent).
+- **GLFW is initialised once and never terminated**, EGL displays are not terminated either.
+  Reason: both are process-wide; terminating them in one player's teardown can destroy the
+  context of the next player. The cost is one GLFW instance left open until the process ends.
+- **Every mpv call goes through a lock with a closed flag** instead of making sure no caller can
+  be late. Reason: loads run in coroutines that can finish after the page is gone; a no-op after
+  close is simpler to prove than an order of all callers.
+
 ## 2026-12-06 – Download for offline on the phone (step 2.7)
 
 Henrik set: per download "Original" (file as on the server) or "Smaller" (server transcode,

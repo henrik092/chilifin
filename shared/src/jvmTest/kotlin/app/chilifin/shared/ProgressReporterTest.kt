@@ -54,6 +54,15 @@ class ProgressReporterTest {
     }
 
     @Test
+    fun `stopped before it started sends nothing`() = runTest {
+        val (a, r) = setup()
+        r.stop(10.0)
+        r.start(PlayerSnapshot(0.0, paused = false))
+        assertEquals(0, a.callsTo("/Sessions/Playing").size)
+        assertEquals(0, a.callsTo("/Sessions/Playing/Stopped").size)
+    }
+
+    @Test
     fun `pause and jumps are reported right away`() = runTest {
         val (a, r) = setup()
         r.start(PlayerSnapshot(0.0, paused = false))

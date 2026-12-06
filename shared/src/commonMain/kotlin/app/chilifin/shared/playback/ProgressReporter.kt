@@ -1,6 +1,7 @@
 package app.chilifin.shared.playback
 
 import app.chilifin.shared.model.secondsToTicks
+import app.chilifin.shared.runCatchingCancellable
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.playStateApi
 import org.jellyfin.sdk.model.api.PlaybackOrder
@@ -9,6 +10,7 @@ import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.serializer.toUUID
+import kotlin.concurrent.Volatile
 
 /** What the player reports at a moment. */
 data class PlayerSnapshot(
@@ -32,17 +34,19 @@ class ProgressReporter(
     private val now: () -> Long,
     private val intervalMillis: Long = 10_000,
 ) {
-    private var started = false
-    private var stopped = false
+    // Written from the UI and from the closing thread.
+    @Volatile private var started = false
+    @Volatile private var stopped = false
     private var lastReportAt = Long.MIN_VALUE
     private var lastPaused: Boolean? = null
     private var lastPosition = 0.0
 
     suspend fun start(s: PlayerSnapshot) {
-        if (started) return
+        // Stopped before it started (the player closed while loading): send nothing at all.
+        if (started || stopped) return
         started = true
         remember(s)
-        runCatching {
+        runCatchingCancellable {
             api.playStateApi.reportPlaybackStart(
                 PlaybackStartInfo(
                     canSeek = true,
@@ -68,7 +72,7 @@ class ProgressReporter(
         if (!started || stopped) return false
         if (!isDue(s)) return false
         remember(s)
-        runCatching {
+        runCatchingCancellable {
             api.playStateApi.reportPlaybackProgress(
                 PlaybackProgressInfo(
                     canSeek = true,
@@ -107,9 +111,10 @@ class ProgressReporter(
     }
 
     suspend fun stop(positionSeconds: Double, failed: Boolean = false) {
-        if (!started || stopped) return
+        if (stopped) return
         stopped = true
-        runCatching {
+        if (!started) return
+        runCatchingCancellable {
             api.playStateApi.reportPlaybackStopped(
                 PlaybackStopInfo(
                     itemId = plan.item.id.toUUID(),

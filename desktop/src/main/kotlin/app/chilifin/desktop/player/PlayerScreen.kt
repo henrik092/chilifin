@@ -112,9 +112,39 @@ private fun Strings.episodeLine(item: MediaItem): String? {
 fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, initialVolume: Int, onVolumeChanged: (Int) -> Unit) {
     val s = LocalStrings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val controller = remember {
-        PlayerController(scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume, onVolumeChanged) { s.episodeLine(it) }
+    // mpv fails to start when libmpv is missing or an --mpv- option is wrong: show that as an
+    // error page instead of letting the exception end the app.
+    val created = remember {
+        runCatching {
+            PlayerController(scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume, onVolumeChanged) { s.episodeLine(it) }
+        }.onFailure { System.err.println("player failed to start: $it") }
     }
+    val controller = created.getOrNull()
+    if (controller == null) {
+        PlayerStartFailed(app, created.exceptionOrNull()?.message ?: "mpv")
+        return
+    }
+    PlayerContent(app, request, controller)
+}
+
+@Composable
+private fun PlayerStartFailed(app: AppState, message: String) {
+    val s = LocalStrings.current
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.Center).widthIn(max = 520.dp)) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(s.playbackFailed, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
+                Text(message, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { app.closePlayer() }) { Text(s.back) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, controller: PlayerController) {
+    val s = LocalStrings.current
     DisposableEffect(Unit) {
         app.player = controller
         val item = request.item
@@ -122,8 +152,12 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
         onDispose {
             app.player = null
             app.playerKeys = null
-            // Report the stop and free mpv outside the UI; the app scope outlives this page.
-            app.background { controller.finish(); controller.close() }
+            // Free mpv and report the stop outside the UI; the app scope outlives this page. The
+            // pages reload afterwards, so they show the position the server has just saved.
+            app.background {
+                controller.shutdown()
+                app.playbackReported()
+            }
         }
     }
     val ui by controller.ui.collectAsState()

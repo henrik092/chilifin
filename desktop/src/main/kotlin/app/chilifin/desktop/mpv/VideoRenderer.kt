@@ -1,5 +1,6 @@
 package app.chilifin.desktop.mpv
 
+import com.sun.jna.CallbackThreadInitializer
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -39,8 +40,12 @@ abstract class VideoRenderer(
     private var renderedWidth = 0
     private var renderedHeight = 0
 
-    // Kept in a field so the JVM does not collect the callback while mpv holds it.
-    private val updateCallback = LibMpv.UpdateCallback { signal() }
+    // Kept in a field so the JVM does not collect the callback while mpv holds it. mpv calls it
+    // from its own threads: attach them once as daemons instead of per call, so they never hold
+    // up the JVM's exit.
+    private val updateCallback = LibMpv.UpdateCallback { signal() }.also {
+        Native.setCallbackThreadInitializer(it, CallbackThreadInitializer(true, false, "mpv-update"))
+    }
     private val thread = Thread(::loop, "mpv-render").apply { isDaemon = true }
 
     private val contextReady = java.util.concurrent.CountDownLatch(1)
