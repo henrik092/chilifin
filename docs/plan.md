@@ -449,6 +449,44 @@ Open:
 - TV: not affected by design (no TV page changed, the TV never starts the download service);
   not run on the TV emulator or the stick in this step.
 
+#### Fixes after the review (2026-12-06)
+
+A read-only review (Claude Fable) found three blockers and ten smaller points; one agent (Claude
+Opus) fixed them on branch `t3/download-fixes`. Rules and reasons in `decisions.md` ("Downloads:
+fixes after the review of step 2.7"). Own files changed in `ui/handy/`; outside the download files
+only two small spots (`HandyApp.kt`: which downloads play locally; `HandyNavigation.kt`:
+`offlineAbspielen` streams when the local file is not usable). One Wholphin file: the
+`<application>` tag in `AndroidManifest.xml` references two new backup rule files (marked
+`chillfin:`).
+
+| Checked in the emulator (`chillfin-handy-2` on the main PC, test account, Season 1 of High School DxD) | Result |
+|---|---|
+| B1: season dialog opened before and again after three episodes finished | first 5, then "2 episodes not downloaded yet" with the new free space; starting it queued only E5 and E6 (in episode order); files of E1–E3 untouched (same time stamps) |
+| B2: E1 watched offline to 55 %, deleted in airplane mode, then landed | remainder kept in the list without files; after landing the server had position 135,850 ms, the remainder was gone |
+| B3: "Smaller" transcode stopped on the server after 4 s (`DELETE /Videos/ActiveEncodings`) | the stream ended normally (HTTP 200, curl exit 0, also seen with curl alone: 96 s of 288 s); the app logged "converted file 95762 ms, runtime 288288 ms", discarded it, retried 30 s later and finished (288,204 ms) |
+| "Smaller" durations of real Jellyfin output | 317,317 / 317,359 ms, 366,366 / 366,409 ms, 356,356 / 356,398 ms (file / runtime) |
+| "Original" interrupted with airplane mode, resumed | 206 from byte 126,537,040 with `If-Range`; md5 equals the server file |
+| K2: complete `.part` and entry back to "waiting" (simulated crash before the rename) | finished without loading again (416 path), md5 unchanged |
+| K6: "Download over mobile data" switched during an "Original" | the replacing worker continued 110 ms later with 206 from byte 180,517,552; one single "done" |
+| K8: a download marked as another account's (random user id in the list) | played from the Downloads tab as a server stream (session "DirectPlay" of the test account), not from the file |
+| K9: download whose video file was removed / replaced with random bytes | streamed instead of the error page / offline player shows "Couldn't play the downloaded file" instead of a black screen; stored position unchanged |
+| K4: orphaned folder; unreadable list; later a valid empty list | orphan removed at start; broken list kept as `.bad`, all video folders kept, also after the valid empty list |
+| Unit tests | 543 of 543 green (12 new in `HandyDownloadLogikTest`) |
+| Crashes | none (`FATAL EXCEPTION` not in logcat) |
+
+Observed on the way: the first "Smaller" of E2 hung after the server stopped its ffmpeg at 4:02 of
+5:17 (ffmpeg log: `[q] command received`, reason not in the server log); the app hit the 90 s read
+timeout, retried after 30 s and finished. curl got the same transcode complete in 28 s. Taken as a
+network hiccup of the emulator, not reproduced.
+
+Afterwards all test downloads were deleted in the app and E1–E3 of the test account reset on the
+server (unplayed, position 0, no last-played date).
+
+Not checked for real (unit tests or code only): the space floor of 200 MB (K5), five
+interruptions of a "smaller" download (K7), "Try again" replacing a worker in back-off (K1), the
+short look at a watched title (K10), the backup rules (no backup run), English/German texts of the
+two new error messages on screen.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
