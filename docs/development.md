@@ -255,12 +255,12 @@ test builds only while the stick is in standby or with Henrik's approval.
   `adb shell cmd package compile -m speed -f app.chilifin`
 - Start via ADB: `am start -n app.chilifin/com.github.damontecres.wholphin.MainActivity`. The
   package ID is new, the class name stays Wholphin's.
-- **State on the stick (2026-12-06):** the old build `app.chillfin` `1.1.2-0-gc0449798` (1989)
-  with Henrik's account and the test account (Henrik's active), and the renamed `app.chilifin`
-  release `1.1.2-0-g71fbe738` (2028) with the test account only. Everything that plays runs
-  under the test account: in `app.chillfin` switch first (side bar at the very top → choose
-  account), check on the server which account is active, switch back afterwards. The move to
-  `app.chilifin` only is open (`plan.md` → "Rename to ChiliFin").
+- **State on the stick (2026-12-06, after the merge):** `app.chilifin` release
+  `1.1.2-0-g783d0019` (2029) with Henrik's account and the test account, Henrik's active. The
+  old `app.chillfin` is uninstalled. Everything that plays runs under the test account: switch
+  in ChiliFin first (side bar at the very top → choose account), check on the server which
+  account is active, switch back afterwards. Signing in again in another build with the same
+  signing key (same device ID) ends the sign-in of that user in the other build.
 - For the comparison set the same backdrop style in ChiliFin as in Wholphin ("Image only", set
   that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
   frames, measured 2026-11-29).
@@ -407,6 +407,15 @@ build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<m
   mpv's software renderer. Measure the GPU path there with `egl`.
 - Test videos are generated, not in the repo, e.g.
   `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -c:a aac -shortest test.mp4`.
+
+**Main PC (Linux Mint 22.3):** installed on 2026-12-06 from `build/stage` into
+`~/.local/share/chilifin-desktop/` with a start menu entry
+(`~/.local/share/applications/chilifin.desktop`, icon `docs/images/logo/chilifin-icon.svg` as
+`~/.local/share/icons/hicolor/scalable/apps/chilifin.svg`); libmpv2 and OpenJDK 21 (full JRE)
+were already there. Update: run `stage` on the T3 Box and copy it again
+(`rsync -a --delete desktop/build/stage/ rik-pc:.local/share/chilifin-desktop/`). Checked
+without a window over SSH: `--help`, and the bench with `sw` and `egl` (AMD RX 6800 XT, VA-API:
+30 fps, 8 % of one core with `egl`). The window itself is checked by Henrik.
 
 **Windows** (built on Linux, not tried on Windows yet): unpack the zip, add Java 21 and
 `libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chilifin-desktop.bat`.
