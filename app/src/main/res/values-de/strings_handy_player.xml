@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: German strings of the phone player, lane "player". -->
+<resources>
+    <string name="handy_player_more">Weitere Optionen</string>
+    <string name="handy_player_close">Schließen</string>
+    <string name="handy_player_previous">Vorheriger Titel</string>
+    <string name="handy_player_next">Nächster Titel</string>
+    <string name="handy_player_queue">Warteschlange</string>
+    <string name="handy_player_now_playing">Läuft gerade</string>
+    <string name="handy_player_seek_back">%1$d Sekunden zurück</string>
+    <string name="handy_player_seek_forward">%1$d Sekunden vor</string>
+    <string name="handy_player_speed_unavailable">Mit dieser Tonspur nicht möglich</string>
+    <string name="handy_player_scale_hint">Tipp: Bild mit zwei Fingern aufziehen füllt den Bildschirm, zusammenziehen passt es wieder ein.</string>
+    <string name="handy_player_quality">Qualität</string>
+    <string name="handy_player_quality_hint">Gilt, bis der Player geschlossen wird. Das Limit pro Netz steht in den Einstellungen.</string>
+    <string name="handy_player_subtitle_search">Untertitel suchen</string>
+    <string name="handy_player_subtitle_search_no_permission">Dein Konto darf keine Untertitel verwalten</string>
+    <string name="handy_player_subtitle_search_error">Untertitel konnten nicht gesucht werden</string>
+    <string name="handy_player_subtitle_delay_value">Untertitelverzögerung: %1$s</string>
+    <string name="handy_player_chapters_none">Dieser Titel hat keine Kapitel</string>
+    <plurals name="handy_player_chapters_count">
+        <item quantity="one">%1$d Kapitel</item>
+        <item quantity="other">%1$d Kapitel</item>
+    </plurals>
+    <string name="handy_player_info">Wiedergabe-Info</string>
+    <string name="handy_player_info_player">Player</string>
+    <string name="handy_player_info_method">Wiedergabe</string>
+    <string name="handy_player_info_direct_play">Direkt</string>
+    <string name="handy_player_info_direct_stream">Direkt-Stream</string>
+    <string name="handy_player_info_transcode">Vom Server umgewandelt</string>
+    <string name="handy_player_info_reason">Grund</string>
+    <string name="handy_player_info_video">Video</string>
+    <string name="handy_player_info_audio">Ton</string>
+    <string name="handy_player_info_container">Container</string>
+    <string name="handy_player_info_stream">Stream</string>
+    <string name="handy_player_info_video_decoder">Video-Decoder</string>
+    <string name="handy_player_info_audio_decoder">Audio-Decoder</string>
+    <string name="handy_player_info_bitrate">Datenrate</string>
+    <string name="handy_player_info_bandwidth">Geschätzte Bandbreite</string>
+    <string name="handy_player_info_dropped">Verworfene Bilder</string>
+    <string name="handy_player_info_limit">Qualitätslimit</string>
+</resources>

@@ -20,6 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -425,6 +429,18 @@ private fun OfflineInhalt(
             utGewaehlt = spuren.untertitelGewaehlt,
             hatNaechste = false,
         )
+    // Speed, zoom and skip amounts as in the streaming player (no server features offline).
+    // The offline player is always ExoPlayer and decodes the audio itself, so the speed can change.
+    val wiedergabe = bereit.prefs.playbackPreferences
+    val spruenge =
+        remember(wiedergabe) {
+            spielerSpruenge(wiedergabe.skipForwardMs, wiedergabe.skipBackMs, wiedergabe.skipBackOnResumeSeconds)
+        }
+    val player = bereit.instanz.player
+    var geschwindigkeit by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(player, geschwindigkeit) { player.setPlaybackSpeed(geschwindigkeit) }
+    var skalierung by remember { mutableStateOf(startSkalierung(bereit.instanz.backend, wiedergabe.globalContentScale)) }
+    var mehrOffen by remember { mutableStateOf(false) }
     SpielerFlaeche(
         instanz = bereit.instanz,
         anzeige = anzeige,
@@ -444,7 +460,25 @@ private fun OfflineInhalt(
                 angehoben = angehoben,
             )
         },
+        spruenge = spruenge,
+        skalierung = skalierung,
+        onSkalierung = { skalierung = it },
+        onMehr = { mehrOffen = true },
+        festhalten = mehrOffen,
     )
+    if (mehrOffen) {
+        SpielerMehrBlatt(
+            eintraege =
+                MehrEintraege(
+                    geschwindigkeit = geschwindigkeit,
+                    geschwindigkeitMoeglich = true,
+                    onGeschwindigkeit = { geschwindigkeit = it },
+                    skalierung = skalierung,
+                    onSkalierung = { skalierung = it },
+                ),
+            onSchliessen = { mehrOffen = false },
+        )
+    }
 }
 
 /** Second line for episodes: "S1 · E3 · Name"; null for movies. */

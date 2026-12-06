@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: strings of the phone player (feature parity with the TV), lane "player". -->
+<resources>
+    <string name="handy_player_more">More options</string>
+    <string name="handy_player_close">Close</string>
+    <string name="handy_player_previous">Previous</string>
+    <string name="handy_player_next">Next</string>
+    <string name="handy_player_queue">Queue</string>
+    <string name="handy_player_now_playing">Now playing</string>
+    <string name="handy_player_seek_back">Back %1$d seconds</string>
+    <string name="handy_player_seek_forward">Forward %1$d seconds</string>
+    <string name="handy_player_speed_unavailable">Not possible with this audio track</string>
+    <string name="handy_player_scale_hint">Tip: pinch the picture to fill the screen or to fit it again.</string>
+    <string name="handy_player_quality">Quality</string>
+    <string name="handy_player_quality_hint">Applies until the player is closed. The limit per network is set in Settings.</string>
+    <string name="handy_player_subtitle_search">Search subtitles</string>
+    <string name="handy_player_subtitle_search_no_permission">Your account may not manage subtitles</string>
+    <string name="handy_player_subtitle_search_error">Couldn\'t search for subtitles</string>
+    <string name="handy_player_subtitle_delay_value">Subtitle delay: %1$s</string>
+    <string name="handy_player_chapters_none">This title has no chapters</string>
+    <plurals name="handy_player_chapters_count">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
+    <string name="handy_player_info">Playback info</string>
+    <string name="handy_player_info_player">Player</string>
+    <string name="handy_player_info_method">Playback</string>
+    <string name="handy_player_info_direct_play">Direct play</string>
+    <string name="handy_player_info_direct_stream">Direct stream</string>
+    <string name="handy_player_info_transcode">Converted by the server</string>
+    <string name="handy_player_info_reason">Reason</string>
+    <string name="handy_player_info_video">Video</string>
+    <string name="handy_player_info_audio">Audio</string>
+    <string name="handy_player_info_container">Container</string>
+    <string name="handy_player_info_stream">Stream</string>
+    <string name="handy_player_info_video_decoder">Video decoder</string>
+    <string name="handy_player_info_audio_decoder">Audio decoder</string>
+    <string name="handy_player_info_bitrate">Data rate</string>
+    <string name="handy_player_info_bandwidth">Estimated bandwidth</string>
+    <string name="handy_player_info_dropped">Dropped frames</string>
+    <string name="handy_player_info_limit">Quality limit</string>
+</resources>
