@@ -146,12 +146,192 @@ class HandyDownloadLogikTest {
         assertEquals(0L to false, fortschrittBewerten(4_000, laufzeit))
         assertEquals(50_000L to false, fortschrittBewerten(50_000, laufzeit))
         assertEquals(0L to true, fortschrittBewerten(90_000, laufzeit))
-        assertEquals(0L to true, fortschrittBewerten(10_000, laufzeit, amEnde = true))
+        assertEquals(0L to true, fortschrittBewerten(95_000, laufzeit, amEnde = true))
+    }
+
+    @Test
+    fun `end of a file that is too short does not count as watched`() {
+        // A converted file that stopped at minute 12 of 24: the player reaches its end at 50 %
+        assertEquals(720_000L to false, fortschrittBewerten(720_000, 1_440_000, amEnde = true))
+        // Without a runtime the end of the file is all there is
+        assertEquals(0L to true, fortschrittBewerten(720_000, null, amEnde = true))
+    }
+
+    @Test
+    fun `progress is only marked for the sync when it changes`() {
+        val d = download(zustand = DownloadZustand.FERTIG).copy(positionMs = 50_000, fortschrittAm = 1)
+        assertTrue(d === d.mitFortschritt(50_000, false, 5))
+        val neu = d.mitFortschritt(60_000, false, 5)
+        assertEquals(60_000L, neu.positionMs)
+        assertEquals(5L, neu.fortschrittAm)
+        assertTrue(neu.syncOffen)
+    }
+
+    @Test
+    fun `a short look at a watched title keeps it watched`() {
+        val gesehen = download(zustand = DownloadZustand.FERTIG).copy(gesehen = true, fortschrittAm = 1)
+        // under 5 %: fortschrittBewerten gives (0, false); Jellyfin keeps "played" then
+        assertTrue(gesehen === gesehen.mitFortschritt(0, false, 5))
+        // watching on to 50 % is a real resume point again
+        assertEquals(50_000L, gesehen.mitFortschritt(50_000, false, 5).positionMs)
     }
 
     @Test
     fun `progress without runtime keeps the position`() {
         assertEquals(12_345L to false, fortschrittBewerten(12_345, null))
+    }
+
+    // --- Queue and remainders (review of step 2.7) ---
+
+    @Test
+    fun `only missing or failed downloads may be replaced`() {
+        assertTrue(darfErsetzen(null))
+        assertTrue(darfErsetzen(download(zustand = DownloadZustand.FEHLER)))
+        assertFalse(darfErsetzen(download(zustand = DownloadZustand.WARTET)))
+        assertFalse(darfErsetzen(download(zustand = DownloadZustand.LAEUFT)))
+        assertFalse(darfErsetzen(download(zustand = DownloadZustand.FERTIG)))
+    }
+
+    @Test
+    fun `a deleted download keeps its unsent progress as a remainder`() {
+        val d =
+            download(zustand = DownloadZustand.FERTIG).copy(
+                datei = "video.mkv",
+                bild = "bild.jpg",
+                untertitel = listOf(OfflineUntertitel("untertitel-3.srt", MimeTypes.APPLICATION_SUBRIP)),
+                positionMs = 600_000,
+                fortschrittAm = 42,
+                syncOffen = true,
+            )
+        val rest = d.alsRest()
+        assertTrue(rest.rest)
+        assertNull(rest.datei)
+        assertNull(rest.bild)
+        assertTrue(rest.untertitel.isEmpty())
+        assertEquals(600_000L, rest.positionMs)
+        assertEquals(42L, rest.fortschrittAm)
+        assertTrue(rest.syncOffen)
+        // Downloading it again takes the progress over
+        val neu = download().copy(itemId = d.itemId).mitFortschrittVon(rest)
+        assertEquals(600_000L, neu.positionMs)
+        assertTrue(neu.syncOffen)
+        assertFalse(neu.rest)
+        assertEquals(DownloadZustand.WARTET, neu.zustand)
+    }
+
+    @Test
+    fun `remainder survives a JSON round trip`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val rest = download(zustand = DownloadZustand.FERTIG).copy(syncOffen = true, positionMs = 1).alsRest()
+        assertEquals(rest, json.decodeFromString<HandyDownload>(json.encodeToString(rest)))
+        // A list written before this field existed still reads
+        val alt = json.decodeFromString<HandyDownload>(json.encodeToString(download()).replace(",\"rest\":false", ""))
+        assertFalse(alt.rest)
+    }
+
+    @Test
+    fun `queued downloads count with what they still need`() {
+        val alle =
+            listOf(
+                download(zustand = DownloadZustand.WARTET).copy(erwartetBytes = 1_000),
+                download(zustand = DownloadZustand.LAEUFT).copy(erwartetBytes = 1_000, gesamtBytes = 2_000, geladenBytes = 500),
+                download(zustand = DownloadZustand.FERTIG).copy(gesamtBytes = 5_000, geladenBytes = 5_000),
+                download(zustand = DownloadZustand.FEHLER).copy(erwartetBytes = 7_000),
+            )
+        assertEquals(2_500L, ausstehendBytes(alle))
+    }
+
+    @Test
+    fun `interrupted smaller download counts the interruption, success and retry reset it`() {
+        val d = download(zustand = DownloadZustand.LAEUFT, art = DownloadArt.KLEINER).copy(abbrueche = 3)
+        assertEquals(0, d.mit(DownloadEreignis.Fertig).abbrueche)
+        assertEquals(0, d.copy(zustand = DownloadZustand.FEHLER).mit(DownloadEreignis.Wiederholen).abbrueche)
+    }
+
+    @Test
+    fun `content range total`() {
+        assertEquals(1_000L, contentRangeGesamt("bytes 100-999/1000"))
+        assertEquals(1_000L, contentRangeGesamt("bytes */1000"))
+        assertNull(contentRangeGesamt("bytes 100-999/*"))
+        assertNull(contentRangeGesamt(null))
+    }
+
+    // --- Completeness of "smaller" (MPEG-TS duration from the PCR) ---
+
+    /** One TS packet of [pid] with a PCR of [pcr] (90 kHz) in its adaptation field. */
+    private fun tsPaket(
+        pid: Int,
+        pcr: Long,
+    ): ByteArray {
+        val p = ByteArray(188) { 0xff.toByte() }
+        p[0] = 0x47
+        p[1] = ((pid shr 8) and 0x1f).toByte()
+        p[2] = (pid and 0xff).toByte()
+        p[3] = 0x30
+        p[4] = 7
+        p[5] = 0x10
+        p[6] = (pcr shr 25).toByte()
+        p[7] = (pcr shr 17).toByte()
+        p[8] = (pcr shr 9).toByte()
+        p[9] = (pcr shr 1).toByte()
+        p[10] = (((pcr and 1) shl 7) or 0x7e).toByte()
+        p[11] = 0
+        return p
+    }
+
+    /** A TS "file" from [vonS] to [bisS] seconds with a PCR packet every second plus a packet without PCR. */
+    private fun tsDatei(
+        vonS: Long,
+        bisS: Long,
+        pid: Int = 0x100,
+    ): ByteArray {
+        // A packet without adaptation field (payload only)
+        val ohne = ByteArray(188)
+        ohne[0] = 0x47
+        ohne[1] = 0x01
+        ohne[2] = 0x01
+        ohne[3] = 0x10
+        return (vonS..bisS).flatMap { s -> tsPaket(pid, s * 90_000).toList() + ohne.toList() }.toByteArray()
+    }
+
+    @Test
+    fun `duration of a TS file from the first and the last PCR`() {
+        val datei = tsDatei(1, 1_441)
+        assertEquals(1_440_000L, tsDauerMs(datei, datei))
+        // The end of the file read from the middle of a packet still finds its packets
+        val ende = datei.copyOfRange(datei.size - 188 * 10 - 77, datei.size)
+        assertEquals(1_440_000L, tsDauerMs(datei.copyOfRange(0, 188 * 10), ende))
+        // A cut-off last packet is ignored
+        assertEquals(1_439_000L, tsDauerMs(datei, datei.copyOfRange(0, datei.size - 300)))
+        // No PCR at all
+        assertNull(tsDauerMs(ByteArray(188 * 4), ByteArray(188 * 4)))
+    }
+
+    @Test
+    fun `PCR of another stream at the end is not used, one clock wrap is handled`() {
+        val datei = tsDatei(1, 100, pid = 0x100) + tsDatei(5_000, 5_001, pid = 0x101)
+        assertEquals(99_000L, tsDauerMs(datei, datei))
+        val umlauf = (1L shl 33) / 90_000 // the clock wraps after this many seconds
+        val vorher = tsPaket(0x100, (umlauf - 10) * 90_000)
+        val nachher = tsPaket(0x100, 20 * 90_000)
+        val dauer = tsDauerMs(vorher + vorher, nachher + nachher)!!
+        assertTrue(dauer in 29_000L..31_000L)
+    }
+
+    @Test
+    fun `a converted file must cover the runtime`() {
+        val laufzeit = 1_440_000L // 24 min
+        assertTrue(kleinerVollstaendig(1_440_000, laufzeit))
+        // up to 2 % (here 28.8 s) shorter is fine
+        assertTrue(kleinerVollstaendig(1_412_000, laufzeit))
+        assertFalse(kleinerVollstaendig(1_400_000, laufzeit))
+        // the conversion stopped at minute 12
+        assertFalse(kleinerVollstaendig(720_000, laufzeit))
+        // short titles: at least 10 s allowed
+        assertTrue(kleinerVollstaendig(52_000, 60_000))
+        // duration not readable: not complete; runtime unknown: nothing to compare
+        assertFalse(kleinerVollstaendig(null, laufzeit))
+        assertTrue(kleinerVollstaendig(null, null))
     }
 
     // --- Sync rule ---

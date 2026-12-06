@@ -10,10 +10,13 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
+import androidx.core.util.AtomicFile
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.services.KeyValueService
@@ -33,6 +36,7 @@ import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
 import timber.log.Timber
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -57,10 +61,33 @@ class HandyDownloads
             }
         private val mutex = Mutex()
         private val listenDatei = File(context.filesDir, "chilifin/downloads.json")
-        private val _alle = MutableStateFlow<Map<UUID, HandyDownload>>(laden())
 
-        /** All downloads by item id. */
+        /** Written with fsync and a rename; a write cut off by a crash leaves the old list. */
+        private val atomar = AtomicFile(listenDatei)
+
+        /** false if the list file exists but could not be read: then no folder counts as orphaned. */
+        private var geladen = true
+        private val _alle = MutableStateFlow<Map<UUID, HandyDownload>>(emptyMap())
+
+        /** Remainders of deleted downloads whose progress was not sent yet ([HandyDownload.rest]). */
+        private val _reste = MutableStateFlow<Map<UUID, HandyDownload>>(emptyMap())
+
+        /** All downloads by item id (without remainders). */
         val alle: StateFlow<Map<UUID, HandyDownload>> = _alle.asStateFlow()
+
+        /**
+         * Only one download worker at a time: a worker replaced by WorkManager (REPLACE) may still be
+         * cleaning up (its download back into the queue, a "smaller" part deleted) while the new one
+         * starts; the new one waits for that.
+         */
+        val arbeitsSperre = Mutex()
+
+        init {
+            val (sichtbar, reste) = laden().partition { !it.rest }
+            _alle.value = sichtbar.associateBy { it.itemId }
+            _reste.value = reste.associateBy { it.itemId }
+            scope.launch { verwaisteEntfernen() }
+        }
 
         /** Folder with all downloaded files (app's own storage, removed on uninstall). */
         val wurzel: File
@@ -69,41 +96,72 @@ class HandyDownloads
         /** "Download over mobile data" (phone settings page). Off by default: only on Wi-Fi. */
         val mobilErlaubt: Flow<Boolean> = keyValueService.get(SCHLUESSEL_MOBIL, false)
 
-        private fun laden(): Map<UUID, HandyDownload> =
-            try {
-                if (!listenDatei.exists()) {
-                    emptyMap()
-                } else {
-                    json
-                        .decodeFromString<List<HandyDownload>>(listenDatei.readText())
-                        // A download that was running when the app was killed goes back into the queue.
-                        .map { if (it.zustand == DownloadZustand.LAEUFT) it.mit(DownloadEreignis.Unterbrochen) else it }
-                        .associateBy { it.itemId }
+        private fun laden(): List<HandyDownload> {
+            // Left over by the first version of the store (temporary file + rename)
+            File(listenDatei.parentFile, listenDatei.name + ".tmp").delete()
+            val text =
+                try {
+                    atomar.readFully().decodeToString()
+                } catch (ex: FileNotFoundException) {
+                    return emptyList()
+                } catch (ex: Exception) {
+                    Timber.e(ex, "chillfin: download list not readable")
+                    geladen = false
+                    return emptyList()
                 }
+            return try {
+                json
+                    .decodeFromString<List<HandyDownload>>(text)
+                    // A download that was running when the app was killed goes back into the queue.
+                    .map { if (it.zustand == DownloadZustand.LAEUFT) it.mit(DownloadEreignis.Unterbrochen) else it }
             } catch (ex: Exception) {
-                Timber.e(ex, "chillfin: download list not readable, starting empty")
-                emptyMap()
+                // Keep the broken file for a look; the next write would otherwise overwrite it.
+                Timber.e(ex, "chillfin: download list broken, kept as .bad, starting empty")
+                geladen = false
+                listenDatei.copyTo(File(listenDatei.parentFile, listenDatei.name + ".bad"), overwrite = true)
+                emptyList()
             }
+        }
 
-        /** Writes the list (atomically: temporary file, then rename). Called under [mutex]. */
-        private fun schreiben(liste: Map<UUID, HandyDownload>) {
+        /** Writes the list with the remainders (atomically). Called under [mutex]. */
+        private fun schreiben() {
+            var aus: java.io.FileOutputStream? = null
             try {
                 listenDatei.parentFile?.mkdirs()
-                val tmp = File(listenDatei.parentFile, listenDatei.name + ".tmp")
-                tmp.writeText(json.encodeToString(liste.values.toList()))
-                if (!tmp.renameTo(listenDatei)) {
-                    listenDatei.delete()
-                    tmp.renameTo(listenDatei)
-                }
+                aus = atomar.startWrite()
+                aus.write(json.encodeToString(_alle.value.values.toList() + _reste.value.values).encodeToByteArray())
+                atomar.finishWrite(aus)
             } catch (ex: Exception) {
                 Timber.e(ex, "chillfin: download list not written")
+                aus?.let { atomar.failWrite(it) }
+            }
+        }
+
+        /**
+         * Removes folders without a download (left by a crash between the list update and the
+         * delete). Only after the list was read successfully and while no broken list is kept
+         * (`.bad`): the folders of a lost list stay, also after later downloads wrote a new list.
+         */
+        private suspend fun verwaisteEntfernen() {
+            if (!geladen || File(listenDatei.parentFile, listenDatei.name + ".bad").exists()) return
+            mutex.withLock {
+                wurzel.listFiles()?.forEach { ordner ->
+                    val id = runCatching { UUID.fromString(ordner.name) }.getOrNull()
+                    if (id == null || id !in _alle.value) {
+                        Timber.i("chillfin: removing orphaned download folder %s", ordner.name)
+                        ordner.deleteRecursively()
+                    }
+                }
             }
         }
 
         fun eintrag(itemId: UUID): HandyDownload? = _alle.value[itemId]
 
-        /** true if the item is downloaded completely and can be played offline. */
-        fun fertig(itemId: UUID): Boolean = _alle.value[itemId]?.zustand == DownloadZustand.FERTIG
+        /** true if the item is downloaded completely and its video file is there. */
+        fun fertig(itemId: UUID): Boolean {
+            val d = _alle.value[itemId] ?: return false
+            return d.zustand == DownloadZustand.FERTIG && d.datei != null && datei(itemId, d.datei).exists()
+        }
 
         /**
          * Changes one download. [sichern] = false only updates memory (progress many times a second);
@@ -117,36 +175,110 @@ class HandyDownloads
             mutex.withLock {
                 val alt = _alle.value[itemId] ?: return@withLock null
                 val neu = aenderung(alt)
-                val liste = _alle.value + (itemId to neu)
-                _alle.value = liste
-                if (sichern) schreiben(liste)
+                if (neu == alt) return@withLock alt
+                _alle.value += (itemId to neu)
+                if (sichern) schreiben()
                 neu
             }
 
-        /** Puts a new download into the queue (or replaces a failed one) and starts the worker. */
-        suspend fun hinzufuegen(download: HandyDownload) {
-            mutex.withLock {
-                val liste = _alle.value + (download.itemId to download)
-                _alle.value = liste
-                schreiben(liste)
-            }
-            ordner(download.itemId).mkdirs()
-            anstossen(ExistingWorkPolicy.APPEND_OR_REPLACE)
+        /**
+         * Puts new downloads into the queue and starts the worker; one write for all. Only where
+         * nothing is there yet or a download failed ([darfErsetzen]): queued, running and finished
+         * ones stay untouched. Unsent progress of a deleted download ([HandyDownload.rest]) is kept.
+         */
+        suspend fun hinzufuegen(neue: List<HandyDownload>) {
+            val anzahl =
+                mutex.withLock {
+                    val gueltig = neue.filter { darfErsetzen(_alle.value[it.itemId]) }
+                    if (gueltig.isEmpty()) return@withLock 0
+                    // A failed download of the other kind leaves a part file that would only take
+                    // space. Deleted under the lock, before a worker can start the new download.
+                    gueltig
+                        .filter { n -> _alle.value[n.itemId]?.let { it.art != n.art } == true }
+                        .forEach { ordner(it.itemId).deleteRecursively() }
+                    gueltig.forEach { ordner(it.itemId).mkdirs() }
+                    _alle.value += gueltig.associate { it.itemId to it.mitFortschrittVon(_reste.value[it.itemId]) }
+                    _reste.value -= gueltig.map { it.itemId }.toSet()
+                    schreiben()
+                    gueltig.size
+                }
+            if (anzahl < neue.size) Timber.i("chillfin: %d of %d downloads already there, not queued again", neue.size - anzahl, neue.size)
+            if (anzahl > 0) anstossen()
         }
 
-        /** Removes a download with all its files. A running download notices this and stops. */
+        /**
+         * Removes a download with all its files. A running download notices this and stops. If its
+         * progress was not sent yet, a remainder without files stays until the sync is done.
+         */
         suspend fun loeschen(itemId: UUID) {
             mutex.withLock {
-                val liste = _alle.value - itemId
-                _alle.value = liste
-                schreiben(liste)
+                val alt = _alle.value[itemId] ?: return@withLock
+                _alle.value -= itemId
+                if (alt.syncOffen) _reste.value += (itemId to alt.alsRest())
+                schreiben()
             }
             ordner(itemId).deleteRecursively()
+            if (_reste.value.containsKey(itemId)) syncAnstossen()
         }
 
         suspend fun wiederholen(itemId: UUID) {
             aendern(itemId) { it.mit(DownloadEreignis.Wiederholen) }
-            anstossen(ExistingWorkPolicy.APPEND_OR_REPLACE)
+            anstossen()
+        }
+
+        /** Downloads and remainders with progress to compare with the server (sync worker). */
+        fun zumAbgleich(): List<HandyDownload> = (_alle.value.values + _reste.value.values).filter { it.zustand == DownloadZustand.FERTIG || it.syncOffen }
+
+        /**
+         * Changes the progress of a download or a remainder after the sync. A remainder whose
+         * progress is on the server now is removed.
+         */
+        suspend fun nachAbgleich(
+            itemId: UUID,
+            aenderung: (HandyDownload) -> HandyDownload,
+        ) {
+            mutex.withLock {
+                val sichtbar = _alle.value[itemId]
+                val rest = _reste.value[itemId]
+                when {
+                    sichtbar != null -> {
+                        val neu = aenderung(sichtbar)
+                        if (neu == sichtbar) return@withLock
+                        _alle.value += (itemId to neu)
+                    }
+
+                    rest != null -> {
+                        val neu = aenderung(rest)
+                        if (neu == rest) return@withLock
+                        _reste.value = if (neu.syncOffen) _reste.value + (itemId to neu) else _reste.value - itemId
+                    }
+
+                    else -> return@withLock
+                }
+                schreiben()
+            }
+        }
+
+        /** Drops a remainder whose progress can never be sent (item gone on the server). */
+        suspend fun restVerwerfen(itemId: UUID) {
+            mutex.withLock {
+                if (!_reste.value.containsKey(itemId)) return@withLock
+                _reste.value -= itemId
+                schreiben()
+            }
+        }
+
+        /**
+         * At the start of a worker: a download still marked as running is left over from a worker
+         * that was stopped, back into the queue (the new worker picks it up).
+         */
+        suspend fun laufendeZuruecksetzen() {
+            mutex.withLock {
+                val laufend = _alle.value.values.filter { it.zustand == DownloadZustand.LAEUFT }
+                if (laufend.isEmpty()) return@withLock
+                _alle.value += laufend.associate { it.itemId to it.mit(DownloadEreignis.Unterbrochen) }
+                schreiben()
+            }
         }
 
         /**
@@ -161,14 +293,7 @@ class HandyDownloads
             senden: Boolean,
         ) {
             scope.launch {
-                val neu =
-                    aendern(itemId) {
-                        if (it.positionMs == positionMs && it.gesehen == gesehen) {
-                            it
-                        } else {
-                            it.copy(positionMs = positionMs, gesehen = gesehen, fortschrittAm = System.currentTimeMillis(), syncOffen = true)
-                        }
-                    }
+                val neu = aendern(itemId) { it.mitFortschritt(positionMs, gesehen, System.currentTimeMillis()) }
                 if (senden && neu?.syncOffen == true) syncAnstossen()
             }
         }
@@ -208,13 +333,22 @@ class HandyDownloads
         fun belegtBytes(): Long = wurzel.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
         /**
-         * Starts the download worker. [politik] APPEND_OR_REPLACE when something was added (a running
-         * worker finishes first, the next one picks up the rest), KEEP at app start, REPLACE when the
-         * network rule changed.
+         * Starts the download worker. Without [politik]: while a worker runs, the new work is
+         * appended (the running one usually picks the new download up itself); otherwise the
+         * waiting work is replaced, so a worker waiting in back-off after network errors starts
+         * fresh. REPLACE in any case when the network rule changed.
          */
-        fun anstossen(politik: ExistingWorkPolicy) {
+        fun anstossen(politik: ExistingWorkPolicy? = null) {
             scope.launch {
                 val mobil = mobilErlaubt.first()
+                val laeuft =
+                    try {
+                        workManager.getWorkInfosForUniqueWork(ARBEIT_DOWNLOAD).get().any { it.state == WorkInfo.State.RUNNING }
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: state of the download worker unknown")
+                        true
+                    }
+                val politik = politik ?: if (laeuft) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
                 val anfrage =
                     OneTimeWorkRequestBuilder<HandyDownloadWorker>()
                         .setConstraints(
@@ -222,7 +356,9 @@ class HandyDownloads
                                 .Builder()
                                 .setRequiredNetworkType(if (mobil) NetworkType.CONNECTED else NetworkType.UNMETERED)
                                 .build(),
-                        ).setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                        // Linear: 30 s, 60 s, 90 s … The attempt count belongs to the work, not to one
+                        // download, so exponential back-off grew to hours over several downloads.
+                        ).setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                         .addTag(ARBEIT_DOWNLOAD)
                         .build()
                 workManager.enqueueUniqueWork(ARBEIT_DOWNLOAD, politik, anfrage)
@@ -242,8 +378,8 @@ class HandyDownloads
 
         /** At the start of the phone UI: continue queued downloads and sync progress. */
         fun beimStart() {
-            if (_alle.value.values.any { it.zustand == DownloadZustand.WARTET }) anstossen(ExistingWorkPolicy.KEEP)
-            if (_alle.value.isNotEmpty()) syncAnstossen()
+            if (_alle.value.values.any { it.zustand == DownloadZustand.WARTET }) anstossen()
+            if (_alle.value.isNotEmpty() || _reste.value.isNotEmpty()) syncAnstossen()
         }
 
         /**

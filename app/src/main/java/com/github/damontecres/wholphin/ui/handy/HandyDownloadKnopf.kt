@@ -38,6 +38,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,7 +74,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
@@ -131,6 +131,20 @@ class HandyDownloadsViewModel
             d: HandyDownload,
             name: String?,
         ) = name?.let { downloads.datei(d.itemId, it) }?.takeIf { it.exists() }
+
+        /**
+         * true if [itemId] plays from the phone for the signed-in user: downloaded completely, the
+         * file is there, and it was downloaded by this user on this server. A download of another
+         * account streams like any other title, so its progress does not go to the wrong account.
+         */
+        fun lokalAbspielbar(
+            itemId: UUID,
+            serverId: UUID,
+            userId: UUID,
+        ): Boolean {
+            val d = downloads.eintrag(itemId) ?: return false
+            return d.serverId == serverId && d.userId == userId && downloads.fertig(itemId)
+        }
     }
 
 /** What the choice dialog shows for one item or a whole season. */
@@ -144,6 +158,8 @@ data class DownloadWahl(
     val tonStandard: Int?,
     val bildUntertitel: Boolean,
     val frei: Long,
+    /** Bytes that queued and running downloads still need ([ausstehendBytes]). */
+    val ausstehend: Long,
     val wartetAufWlan: Boolean,
 )
 
@@ -176,6 +192,12 @@ class HandyDownloadWahlViewModel
                 .filter { downloads.eintrag(it.id).let { d -> d == null || d.zustand == DownloadZustand.FEHLER } }
         }
 
+        /** The dialog was closed: the next opening loads again (downloads and free space change). */
+        fun zuruecksetzen() {
+            if (_wahl.value !is DataLoadingState.Loading) _wahl.value = DataLoadingState.Pending
+        }
+
+        /** Loads the choice; every opening of the dialog loads afresh, never shows an old list. */
         private fun laden(holen: suspend () -> List<BaseItemDto>) {
             if (_wahl.value is DataLoadingState.Loading) return
             _wahl.value = DataLoadingState.Loading
@@ -215,6 +237,7 @@ class HandyDownloadWahlViewModel
                                         q?.mediaStreams.orEmpty().any { it.type == MediaStreamType.SUBTITLE && !it.isTextSubtitleStream }
                                     },
                                 frei = downloads.freiBytes(),
+                                ausstehend = ausstehendBytes(downloads.alle.value.values),
                                 wartetAufWlan = !downloads.mobilErlaubt.first() && aktuellesNetz(context) == HandyNetz.MOBIL,
                             ),
                         )
@@ -234,17 +257,20 @@ class HandyDownloadWahlViewModel
         ) {
             val wahl = (_wahl.value as? DataLoadingState.Success)?.data ?: return
             val current = serverRepository.current.value ?: return
-            viewModelScope.launch {
-                wahl.items.forEach { item ->
-                    val quelle = item.mediaSources?.firstOrNull()
-                    val erwartet =
-                        if (art == DownloadArt.ORIGINAL) {
-                            groesseOriginal(quelle?.size)
-                        } else {
-                            groesseKleiner(item.runTimeTicks?.div(TICKS_PRO_MS), quelle?.bitrate?.toLong())
-                        }
-                    val episode = item.seriesId != null
-                    downloads.hinzufuegen(
+            // Off the main thread, one write of the list for a whole season. Downloads that are
+            // already there (also when this list is outdated) are not queued again (hinzufuegen).
+            viewModelScope.launchIO {
+                val jetzt = System.currentTimeMillis()
+                val neue =
+                    wahl.items.mapIndexed { nr, item ->
+                        val quelle = item.mediaSources?.firstOrNull()
+                        val erwartet =
+                            if (art == DownloadArt.ORIGINAL) {
+                                groesseOriginal(quelle?.size)
+                            } else {
+                                groesseKleiner(item.runTimeTicks?.div(TICKS_PRO_MS), quelle?.bitrate?.toLong())
+                            }
+                        val episode = item.seriesId != null
                         HandyDownload(
                             itemId = item.id,
                             serverId = current.server.id,
@@ -263,10 +289,11 @@ class HandyDownloadWahlViewModel
                             mediaSourceId = quelle?.id,
                             tonSpur = if (art == DownloadArt.KLEINER) tonSpur else null,
                             erwartetBytes = erwartet ?: 0,
-                            erstelltAm = System.currentTimeMillis(),
-                        ),
-                    )
-                }
+                            // The queue runs oldest first: keep the episode order of the season.
+                            erstelltAm = jetzt + nr,
+                        )
+                    }
+                downloads.hinzufuegen(neue)
             }
         }
 
@@ -289,6 +316,8 @@ fun fehlerText(schluessel: String?): String =
         schluessel == DownloadFehler.ABGEMELDET -> stringResource(R.string.handy_download_error_signed_out)
         schluessel == DownloadFehler.NICHT_ERLAUBT -> stringResource(R.string.handy_download_not_allowed)
         schluessel == DownloadFehler.NETZ -> stringResource(R.string.handy_download_error_network)
+        schluessel == DownloadFehler.UNVOLLSTAENDIG -> stringResource(R.string.handy_download_error_incomplete)
+        schluessel == DownloadFehler.ABGEBROCHEN -> stringResource(R.string.handy_download_error_interrupted)
         schluessel?.startsWith(DownloadFehler.HTTP) == true ->
             stringResource(R.string.handy_download_error_http, schluessel.removePrefix(DownloadFehler.HTTP))
         else -> stringResource(R.string.handy_download_failed)
@@ -464,7 +493,10 @@ fun HandyDownloadDialog(
     onSchliessen: () -> Unit,
 ) {
     val viewModel = hiltViewModel<HandyDownloadWahlViewModel>(key = "download-wahl-$schluessel")
-    LaunchedEffect(schluessel) { if (viewModel.wahl.value !is DataLoadingState.Success) laden(viewModel) }
+    // Load on every opening: the ViewModel lives as long as the page, and an old list would queue
+    // downloads that finished meanwhile again (finished ones are protected in hinzufuegen as well).
+    LaunchedEffect(schluessel) { laden(viewModel) }
+    DisposableEffect(viewModel) { onDispose { viewModel.zuruecksetzen() } }
     val zustand by viewModel.wahl.collectAsState()
     val context = LocalContext.current
     var art by rememberSaveable { mutableStateOf<DownloadArt?>(null) }
@@ -475,7 +507,8 @@ fun HandyDownloadDialog(
     val wahl = (zustand as? DataLoadingState.Success)?.data
     val gewaehlt = art ?: if (wahl?.darfOriginal == false) DownloadArt.KLEINER else DownloadArt.ORIGINAL
     val erwartet = if (gewaehlt == DownloadArt.ORIGINAL) wahl?.original else wahl?.kleiner
-    val zuWenig = wahl != null && !genugPlatz(wahl.frei, erwartet)
+    // Queued downloads will take their space too
+    val zuWenig = wahl != null && !genugPlatz(wahl.frei - wahl.ausstehend, erwartet)
 
     AlertDialog(
         onDismissRequest = onSchliessen,

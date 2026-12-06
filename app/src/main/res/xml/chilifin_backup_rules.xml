@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: own file (step 2.7). Android auto-backup (up to Android 11) without the phone's
+     downloads: videos of several GB exceed the 25 MB backup quota, and a restored download list
+     without its files would show downloads that are not there. -->
+<full-backup-content>
+    <exclude domain="external" path="downloads" />
+    <exclude domain="file" path="chilifin" />
+</full-backup-content>
