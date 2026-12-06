@@ -199,7 +199,7 @@ this no longer happens during sign-in. And the form stayed locked after an error
 and cancel. Minor items from the review are implemented as well. Still open: after "remove
 server", servers found on the network disappear until the page is opened again; if "Sign in
 automatically" is off, the phone does not hide the home page when leaving (Wholphin on the TV
-does).
+does). Both fixed after the review ("Fixes after the review" below).
 
 Not included yet (comes from 2.3 on): detail pages, playback, search, bottom bar, filter chips,
 PIN entry (PIN users sign in with their Jellyfin password for now). Own texts were in German in
@@ -245,7 +245,8 @@ after fast tab taps, Specials as "first episode", a possible crash with series w
 IDs, grey wide tiles without thumb, double tap opening a page twice. Left open (small): the
 refresh indicator shows briefly on every return to the home page; after a fast fling through a
 large grid the visible page probably loads only after the skipped ones (not measured); search and movie page load a few
-things the phone does not show.
+things the phone does not show. Fixed after the review except the fast fling (see "Fixes after
+the review" below).
 
 A second review round on the pull request (Claude Fable and the Codex review bot on GitHub)
 found no blocker. Fixed from it: German code comments translated; search no longer says "Nothing
@@ -306,8 +307,10 @@ Observations, not fixed in this step:
 - Jellyfin only stores a position after 5 % of the runtime (server setting); a film stopped at
   4:27 of 93 min is not "started" afterwards. Server behavior, not chillfin's.
 - The film page does not reload after the player closes, so its button still says "Play" from
-  the start. The series page reloads. Small, belongs to the leftovers of 2.3.
-- The episode list shows no progress bars (leftover of 2.3).
+  the start. The series page reloads. Small, belongs to the leftovers of 2.3. Fixed after the
+  review.
+- The episode list shows no progress bars (leftover of 2.3). Checked after the review: it shows
+  them (the test account had no started episodes before); it now also refreshes.
 - In the emulator the server transcodes the Frieren episodes anyway (emulator decoders:
   `AudioCodecNotSupported`, `VideoProfileNotSupported`); on the S25 that should be direct play.
 - Once, episode 2 stood still for a few seconds after the automatic start (transcode buffering in
@@ -380,7 +383,8 @@ Observations and open points:
   playback errors) the websocket dropped and did not come back for over 2 minutes (the SDK
   retries with growing pauses up to 5 minutes). A restart of chillfin fixed it both times. Not
   investigated whether this is Wholphin's behavior or comes from this step; the phone shows
-  "Not reachable" meanwhile.
+  "Not reachable" meanwhile. Cause found and fixed after the review (B1 in "Fixes after the
+  review" below).
 - **The phone panel shows "Not reachable" when a request times out** (seen in the phone emulator
   on the main PC, whose network to the server dropped several times); it recovers with the next
   answer.
@@ -449,6 +453,74 @@ Open:
 - TV: not affected by design (no TV page changed, the TV never starts the download service);
   not run on the TV emulator or the stick in this step.
 
+### Fixes after the review, as they went on 2026-12-06
+
+A read-only review of steps 2.2 to 2.6 found one blocker and nine small points. Fixed by one agent
+(Claude Opus) on the branch `t3/fixes`; reasons in `decisions.md` ("Fixes after the review of
+steps 2.2 to 2.6").
+
+- **B1, remote control dies after a user switch or a short pause/resume** (the stick in 2.6):
+  cause in the Jellyfin SDK 1.7.1 (connection closed at 0 subscriptions, not reopened by a new
+  subscription within 5 s). Fixed with one subscription for the whole app process
+  (`services/FernsteuerungsVerbindung.kt`), a wrapper that turns a clean close by the server into
+  a reconnect, and an immediate reconnect when the app comes back to the foreground. Errors while
+  starting a remote command no longer end remote control (K5).
+- **K1:** the phone player no longer starts in the background when the app is left while it
+  loads; the player page closes on leaving the app.
+- **K2:** `uiMode` in the activity's `configChanges` (Wholphin's manifest, one marked line).
+- **K3:** the phone starts "Resume" from the server's current position; movie and series pages
+  update after playback and after changes on another device (`UserDataChanged`).
+- **K4:** every remote start gets its own player page (running number instead of the 1 ms rule).
+- **K6:** "shuffle" from a remote command is passed on to the phone player as well. Note: Jellyfin
+  12.4 shuffles on the server and sends "play now", so the flag does not arrive in practice.
+- **K8:** after leaving full screen, auto-rotate works again.
+- Not done: K7 (as agreed), K9 (not cheap enough for this round).
+- **Leftovers of 2.2 and 2.3:** discovered servers stay listed after "remove server"; with "Sign
+  in automatically" off the phone hides its pages when leaving the app; the refresh indicator on
+  the home page only shows when pulled or after 800 ms of loading; the episode list shows
+  progress and watched marks and refreshes; own small ViewModels for the movie page and search.
+  Fast fling through a large grid: no change, not measured.
+
+Wholphin files changed (marked `chillfin:`): `services/hilt/AppModule.kt` (the SDK gets the
+wrapped websocket connections), `AndroidManifest.xml` (`uiMode`). The TV UI does not change.
+
+| Checked | Where | Result |
+|---|---|---|
+| Unit tests | T3 Box | 546 of 546 green (new: 11 for the connection, 4 for the phone player; page key tests rewritten); the SDK bug reproduced against the real `DefaultSocketApi` |
+| Remote "Play" | TV emulator (main PC), test account | starts, plays, stops; `SupportsRemoteControl` true throughout |
+| Same user selected again, then Play | TV emulator | plays |
+| Home and back after 2 s, after 12 s, then Play | TV emulator | plays both times (the 2 s case is the one the SDK bug hits; not reproduced with the old build) |
+| In the background | TV emulator | subscription count stays 1, a "Play" arrives and is ignored |
+| New sign-in (token change) via Quick Connect | TV emulator | count 3 → 2 → 1 → 2 → 3, never 0; a server close "code=1000, System Shutdown" during the change was followed by a reconnect; Play works afterwards |
+| Same title at the same position three times in a row | TV emulator | pages 30005, 30006, 30007 ms, each a new running player, no old page |
+| TV home page after the fixes | TV emulator | looks as before |
+| Play, then Home while it loads (K1) | phone emulator (main PC) | player never got past buffering, released on stop, stop reported at the old position (1:19:37); nothing plays on the server; back in the app the start page shows |
+| Resume, play, back, Resume again (K3) | phone emulator | first start at 1:19:37.5 (server position), second at 1:19:52.6 (the new one), not the old |
+| Position changed from outside while the movie page is open | phone emulator | "13 min left" → "1 h 3 min left" without touching the phone |
+| Episode marked watched from outside while the episode list is open | phone emulator | "Watched" appears within a second; reset afterwards |
+| Remote "shuffle" for a series to the phone (K6) | phone emulator | the server sends "play now" with a shuffled list; a random episode plays |
+| Full screen, then back (K8) | phone emulator | `SENSOR_LANDSCAPE` and rotation 90°, afterwards `UNSPECIFIED` and 0°; turning the emulator's sensor to 270° then rotates the app |
+| Search "gate" | phone emulator | "Shows (4)", "Episodes (9)" etc.; 5 requests, one per type, none twice |
+| Network lost in the background, back after about 8 minutes | phone emulator, new build | Android froze the app in the background (no more retries after 25 s pauses); on return the overdue retry ran at once, connected 0.5 s after the return |
+| Remote Play and Stop with the new build | phone emulator | plays, stops, position 0 |
+| Home page: return to the app, then pull down | phone emulator | no indicator on return, indicator while pulled (one screenshot each) |
+| Crashes (`logcat -b crash`) | phone emulator | none |
+
+Not checked:
+
+- The stick (not part of this round): whether B1 is gone there for good is shown only by use.
+- Hiding the pages with "Sign in automatically" off on the phone: the phone UI has no switch for
+  it (default on), so it was not reachable in the test; the code follows Wholphin's TV logic.
+- The immediate reconnect on resume when the process stayed awake (a download running, the Fire
+  TV): could not be triggered in the emulator (it freezes the app in the background, and an
+  open connection survives switching mobile data off), so it is checked by unit tests only.
+- Observation: after switching the emulator's mobile data off and on in the foreground, the old
+  connection stayed open on the phone's side for about 4 minutes while the server had dropped it
+  ("Connection reset", then reconnected in 1 s). Same as before the fixes; on a real phone
+  Android closes the sockets when the network goes away.
+- Fast fling through a large grid (leftover of 2.3).
+- Henrik on the S25.
+
 What already exists for this and what is missing:
 
 - **Getting it onto the phone:** for the T3 Code app there is already a way that can be reused:
@@ -460,7 +532,8 @@ What already exists for this and what is missing:
   Wholphin only knows one bitrate limit for all networks; the phone has one for Wi-Fi and one
   for mobile data since step 2.5.
 - **Remote control:** built in step 2.6 (above). It works only while ChiliFin is open on the
-  stick, because the connection to the server only exists then.
+  stick: since the fixes after the review the connection to the server stays open in the
+  background too, but a "Play" is only acted on in the foreground.
 - **Downloading:** built in step 2.7 (own code in `ui/handy/`, nothing taken over from other
   apps); Henrik's choices and the agent's decisions are in `decisions.md`.
 

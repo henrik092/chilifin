@@ -34,6 +34,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,6 +49,10 @@ private class FalscheVerbindung : SocketConnection {
     @Volatile
     var token: String? = null
 
+    /** No network: every connect fails. */
+    @Volatile
+    var offline = false
+
     override suspend fun connect(
         url: String,
         clientName: String,
@@ -57,6 +63,11 @@ private class FalscheVerbindung : SocketConnection {
     ): Boolean {
         token = accessToken
         verbindungen.incrementAndGet()
+        if (offline) {
+            zustand.value = SocketConnectionState.Connecting
+            zustand.value = SocketConnectionState.Disconnected(java.io.IOException("offline"))
+            return false
+        }
         zustand.value = SocketConnectionState.Message(nachricht("KeepAlive"))
         return true
     }
@@ -87,6 +98,7 @@ private fun nachricht(
 
 private class TestApiClient(
     fabrik: SocketConnectionFactory,
+    pause: Duration = 100.milliseconds,
 ) : ApiClient() {
     override var baseUrl: String? = "http://server"
     override var accessToken: String? = "token-1"
@@ -94,7 +106,7 @@ private class TestApiClient(
     override var deviceInfo = DeviceInfo("geraet", "Geraet")
     override val httpClientOptions = HttpClientOptions()
     override val webSocket: SocketApi =
-        DefaultSocketApi(this, SocketReconnectPolicy.DelayReconnect(100.milliseconds), fabrik)
+        DefaultSocketApi(this, SocketReconnectPolicy.DelayReconnect(pause), fabrik)
 
     override fun update(
         baseUrl: String?,
@@ -144,7 +156,7 @@ class FernsteuerungsVerbindungTest {
     fun `sdk without the anchor - a quick re-subscribe after the last one ended stays without connection`() =
         runBlocking {
             val verbindung = FalscheVerbindung()
-            val api = TestApiClient { _, _ -> verbindung }
+            val api = TestApiClient({ _, _ -> verbindung })
             val erster = zuhoerer(api)
             warten({ verbindung.verbunden }, "first connection")
             erster.cancel()
@@ -160,8 +172,9 @@ class FernsteuerungsVerbindungTest {
     fun `with the anchor a re-subscribe and a user switch keep the connection`() =
         runBlocking {
             val verbindung = FalscheVerbindung()
-            val api = TestApiClient { _, _ -> verbindung }
-            FernsteuerungsVerbindung(api, scope).starten()
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> verbindung }
+            val api = TestApiClient(fabrik)
+            FernsteuerungsVerbindung(api, scope, fabrik).starten()
             warten({ verbindung.verbunden }, "connection of the anchor")
 
             // Wholphin's listener renews its subscription (user switch, pause/resume).
@@ -182,8 +195,9 @@ class FernsteuerungsVerbindungTest {
     fun `the anchor passes play commands on`() =
         runBlocking {
             val verbindung = FalscheVerbindung()
-            val api = TestApiClient { _, _ -> verbindung }
-            val anker = FernsteuerungsVerbindung(api, scope)
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> verbindung }
+            val api = TestApiClient(fabrik)
+            val anker = FernsteuerungsVerbindung(api, scope, fabrik)
             anker.starten()
             anker.starten() // a second call must not subscribe twice
             warten({ verbindung.verbunden }, "connection of the anchor")
@@ -209,7 +223,7 @@ class FernsteuerungsVerbindungTest {
     fun `sdk alone does not reconnect after the server closed cleanly`() =
         runBlocking {
             val verbindung = FalscheVerbindung()
-            val api = TestApiClient { _, _ -> verbindung }
+            val api = TestApiClient({ _, _ -> verbindung })
             zuhoerer(api)
             warten({ verbindung.verbunden }, "first connection")
             verbindung.serverSchliesst()
@@ -238,6 +252,79 @@ class FernsteuerungsVerbindungTest {
             erster.cancel()
             warten({ verbindung.trennungen.get() == 1 }, "disconnect at count 0")
             delay(500)
+            assertEquals(1, verbindung.verbindungen.get())
+        }
+
+    @Test
+    fun `back in the foreground a lost connection comes back without the sdk's pause`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> verbindung }
+            // A pause as long as the SDK's 5 minutes after many failed attempts.
+            val api = TestApiClient(fabrik, pause = 1.hours)
+            val anker = FernsteuerungsVerbindung(api, scope, fabrik)
+            anker.starten()
+            warten({ verbindung.verbunden }, "connection of the anchor")
+            // Android cuts the network of the app in the background.
+            verbindung.zustand.value = SocketConnectionState.Disconnected(java.io.IOException("Software caused connection abort"))
+            delay(300)
+            assertEquals(1, verbindung.verbindungen.get())
+            anker.imVordergrund()
+            warten({ verbindung.verbunden && verbindung.verbindungen.get() == 2 }, "reconnect on resume")
+            assertEquals("token-1", verbindung.token)
+        }
+
+    @Test
+    fun `a delayed sdk reconnect with the same credentials does not open a second socket`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> verbindung }
+            val api = TestApiClient(fabrik, pause = 300.milliseconds)
+            zuhoerer(api)
+            warten({ verbindung.verbunden }, "first connection")
+            verbindung.zustand.value = SocketConnectionState.Disconnected(java.io.IOException("lost"))
+            assertTrue(fabrik.sofortNeuVerbinden())
+            assertEquals(2, verbindung.verbindungen.get())
+            // The SDK's own reconnect after 300 ms finds the connection up.
+            delay(700)
+            assertEquals(2, verbindung.verbindungen.get())
+            assertTrue(verbindung.verbunden)
+        }
+
+    @Test
+    fun `a failed reconnect on resume is not shown to the sdk, a successful one is`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val huelle = ServerTrennungMelden(verbindung, scope)
+            huelle.connect("http://server", "ChiliFin", "1", "geraet", "Geraet", "token-1")
+            warten({ huelle.state.value is SocketConnectionState.Message }, "first connection")
+            val verloren = SocketConnectionState.Disconnected(java.io.IOException("lost"))
+            verbindung.zustand.value = verloren
+            warten({ huelle.state.value === verloren }, "loss passed on")
+
+            verbindung.offline = true
+            assertTrue(huelle.sofortNeuVerbinden())
+            delay(100)
+            // The SDK still sees the old loss, so it does not start a second chain of retries.
+            assertTrue(huelle.state.value === verloren)
+
+            verbindung.offline = false
+            assertTrue(huelle.sofortNeuVerbinden())
+            warten({ huelle.state.value is SocketConnectionState.Message }, "success passed on")
+            assertEquals(3, verbindung.verbindungen.get())
+        }
+
+    @Test
+    fun `no reconnect on resume after a disconnect the sdk asked for`() =
+        runBlocking {
+            val verbindung = FalscheVerbindung()
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> verbindung }
+            val api = TestApiClient(fabrik)
+            val erster = zuhoerer(api)
+            warten({ verbindung.verbunden }, "first connection")
+            erster.cancel()
+            warten({ verbindung.trennungen.get() == 1 }, "disconnect at count 0")
+            assertTrue(!fabrik.sofortNeuVerbinden())
             assertEquals(1, verbindung.verbindungen.get())
         }
 

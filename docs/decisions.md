@@ -2,6 +2,71 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – Fixes after the review of steps 2.2 to 2.6
+
+A read-only review of steps 2.2 to 2.6 found one blocker (B1) and several small findings (K1 to
+K9). Decisions made while fixing them, reversible:
+
+- **B1, remote control dies after a user switch or a short pause/resume: one websocket
+  subscription for the whole app process** (`services/FernsteuerungsVerbindung.kt`). Cause, read
+  in the SDK 1.7.1 source and reproduced in a unit test against the SDK's real
+  `DefaultSocketApi`: the SDK closes the connection when its count of subscriptions drops to 0,
+  but connects only when its shared message flow starts, and that flow keeps running for 5 s
+  after the last subscriber left. Wholphin's `ServerEventListener` and the player renew their
+  subscriptions on every user switch and on pause/resume; if the count passed through 0 and a
+  new subscription came within those 5 s, the connection stayed closed until the app restarted
+  (what was seen on the stick in step 2.6). With an anchor subscription held by a singleton the
+  count never reaches 0; a new user or token reconnects through the SDK itself
+  (`ApiClient.update` → `notifyApiClientUpdate`). Rejected: an anchor per activity (an activity
+  recreation could still pass through 0), changing Wholphin's `ServerEventListener` (more lines
+  to merge, and the player has the same pattern), waiting 6 s before each re-subscribe (the gap
+  would remain).
+  - **Trade-off:** the connection stays open while the app is in the background and awake
+    (keep-alive every 30 s, a little battery), and the server lists the device as
+    remote-controllable then; a "Play" sent in that state is ignored, as before.
+  - **A clean close by the server is reported to the SDK as an error**
+    (`ServerTrennungMelden`, handed to the SDK in Wholphin's `AppModule`, marked). Jellyfin
+    closes the websocket with code 1000 when it shuts down; the SDK reconnects only after a
+    disconnect with an error. Before, an app pause/resume repaired that by chance; with the
+    anchor it would stay closed. Seen in the TV emulator: "code=1000, reason=System Shutdown".
+  - **Reconnect at once when the app comes back to the foreground.** Android cuts the network
+    of an app in the background (seen in the phone emulator, Android 16: "Software caused
+    connection abort"); the SDK then retries with pauses growing by 1.5× up to 5 minutes. If
+    Android also freezes the app, the overdue retry runs as soon as it comes back (seen). If the
+    process stays awake (a download running, the Fire TV), the next retry could be minutes away.
+    Before the anchor, a resume started a fresh connection; now the wrapper remembers the last
+    credentials and `FernsteuerungEmpfaenger` asks it to reconnect on every resume if the
+    connection is down. A failed attempt of its own is not shown to the SDK (it would start a
+    second chain of retries); the SDK's later retry with the same credentials is answered
+    without a second socket.
+- **K4, remote start of the same title twice: a running number in the page key** instead of
+  moving the position by 1 ms. The 1 ms rule only compared with the page just closed: a third
+  start of the same title at the same position got the key of the first page again, which could
+  still be fading out. The number makes every remote start a new page. The number is added to the position in
+  milliseconds (1 to 999, invisible), so Wholphin's `Destination.Playback` still needs no extra
+  key field.
+- **K3, stale resume position on the phone:** the phone player asks the server for the current
+  position just before it starts (at most 3 s, otherwise the position from the page), and the
+  movie and series pages reload quietly on return and when the server sends `UserDataChanged`
+  for the title, its season or its series (also for changes made on another device). The movie
+  page uses an own small ViewModel (`HandyFilmViewModel`, one request) instead of Wholphin's
+  `MovieViewModel`, which also loaded trailers, extras, people and similar titles the phone page
+  does not show. The search page got its own ViewModel too: one request per type the libraries
+  have, instead of Wholphin's search, which also asked for types the phone does not show.
+- **K1, player starting in the background:** the phone player page closes when the app is
+  stopped; a player still loading is cancelled. Coming back shows the page the user started
+  from, not a paused player. Rejected: pausing instead of closing (Wholphin's player would keep
+  the decoder and the transcode on the server busy).
+- **K2:** `uiMode` added to `configChanges` of the main activity (Wholphin's manifest, marked),
+  so switching dark mode during playback does not recreate the activity and restart the player.
+- **K8, leaving full screen kept the phone in portrait:** the forced orientation is released
+  again (back to what it was) as soon as the phone is held upright and auto-rotate is on, so the
+  button works when the phone is held sideways and auto-rotate keeps working afterwards.
+- **Hiding the phone pages on leaving the app when "Sign in automatically" is off** (leftover of
+  2.2), as Wholphin does on the TV. Downloads and the offline area are not affected. The phone
+  UI has no switch for this setting (default on), so the path only matters if it was turned off
+  in the TV UI of the same installation.
+
 ## 2026-12-06 – Download for offline on the phone (step 2.7)
 
 Henrik set: per download "Original" (file as on the server) or "Smaller" (server transcode,
@@ -119,7 +184,10 @@ Decisions of the agent in step 2.6, reversible:
 - **Only "play now" and "shuffle"** start something. "Play next", "play last" and "instant mix"
   need a queue that Wholphin's player does not have; they are ignored. With several items (the
   server adds the following episodes when an episode is started), the one at `StartIndex` plays
-  and Wholphin's next-up continues from there.
+  and Wholphin's next-up continues from there. Correction after the review: Jellyfin 12.4 never
+  sends "shuffle" to the client; it shuffles the list itself and sends "play now" (seen in the
+  phone emulator). So "shuffle" plays one random episode, and next-up continues in order from
+  there; the shuffle flag that ChiliFin passes on stays unused for now.
 - **Requested version, audio and subtitle track are ignored** (`MediaSourceId`,
   `AudioStreamIndex`, `SubtitleStreamIndex`): the TV chooses as always (remembered per item,
   otherwise by its settings). Passing them on would need new fields in Wholphin's
@@ -127,7 +195,8 @@ Decisions of the agent in step 2.6, reversible:
 - **No remote start on the setup pages** (server or user selection, PIN): a command from outside
   must never skip a sign-in. A running player is closed first (position reported), then the
   new title starts.
-- **Same title at the same position again gets a page moved by 1 ms.** The navigation keeps a
+- **Same title at the same position again gets a page moved by 1 ms.** (Replaced after the review
+  by a running number per remote start, see "Fixes after the review of steps 2.2 to 2.6".) The navigation keeps a
   page's ViewModel by its destination and only drops it once the old page has left the screen.
   On the stick, restarting a title after a playback error showed the old error page again,
   because the closing animation outlasted the 700 ms pause. A start 1 ms later is invisible, and

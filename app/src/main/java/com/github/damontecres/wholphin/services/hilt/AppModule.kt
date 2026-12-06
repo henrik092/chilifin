@@ -142,6 +142,8 @@ object AppModule {
         @ApplicationContext context: Context,
         clientInfo: ClientInfo,
         deviceInfo: DeviceInfo,
+        // chillfin: wrapped websocket connections, see FernsteuerungsVerbindung.kt (fix after step 2.6)
+        socketFabrik: ServerTrennungMeldenFabrik,
     ): Jellyfin =
         createJellyfin {
             this.context = context
@@ -149,7 +151,7 @@ object AppModule {
             this.deviceInfo = deviceInfo
             apiClientFactory = okHttpFactory
             // chillfin: report a clean close by the server as an error, so the SDK reconnects (fix after step 2.6)
-            socketConnectionFactory = ServerTrennungMeldenFabrik(okHttpFactory)
+            socketConnectionFactory = socketFabrik
             minimumServerVersion = Jellyfin.minimumVersion
         }
 

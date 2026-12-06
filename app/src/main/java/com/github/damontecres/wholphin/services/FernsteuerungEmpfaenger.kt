@@ -136,6 +136,8 @@ class FernsteuerungEmpfaenger
             verbindung.starten()
             activity.lifecycleScope.launch {
                 activity.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    // Back in the foreground: do not wait for the SDK's growing reconnect pause.
+                    verbindung.imVordergrund()
                     verbindung.anfragen.collect { anfrage ->
                         // A failing start must not end the collection (and with it remote control).
                         try {
