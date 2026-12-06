@@ -338,7 +338,8 @@ fun PreferencesContent(
                                     ClickPreference(
                                         title = stringResource(R.string.installed_version),
                                         onClick = {
-                                            showVersionDialog = true
+                                            // chillfin: Der Dialog lädt Wholphins Versionshinweise von GitHub
+                                            showVersionDialog = UpdateChecker.ACTIVE
                                         },
                                         onLongClick = {
                                             viewModel.navigationManager.navigateTo(Destination.Debug)

@@ -1,5 +1,12 @@
 # Intents
 
+> [!NOTE]
+> chillfin: Diese Beschreibung stammt von Wholphin. In chillfin heißt das Schema `chillfin://`, die
+> Aktion `app.chillfin.PLAYBACK` und das Paket `app.chillfin` (Debug-Fassung `app.chillfin.debug`).
+> Die Activity bleibt `com.github.damontecres.wholphin.MainActivity`, also z. B.
+> `-n 'app.chillfin/com.github.damontecres.wholphin.MainActivity'`. Die Beispiele unten zeigen noch
+> Wholphins Namen.
+
 > [!IMPORTANT]
 > This feature is experimental and the exact behaviors and/or parameters may change at any time
 

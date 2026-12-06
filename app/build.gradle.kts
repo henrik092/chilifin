@@ -42,17 +42,32 @@ val isBuildingBundle =
         gradle.startParameter.taskNames.any { it.lowercase().contains("bundle") }
     }
 
-val gitTags =
+// chillfin: Fassungsnummer ohne Git-Tags (repo-sync überträgt keine Tags).
+// wholphinBase bei jedem eingespielten Wholphin-Update anheben. Siehe docs/wholphin-grundlage.md.
+val wholphinBase = "1.1.2"
+
+val gitCommitCount =
     providers
-        .exec { commandLine("git", "tag", "--list", "v*", "p*") }
+        .exec { commandLine("git", "rev-list", "--count", "HEAD") }
         .standardOutput.asText
         .get()
+        .trim()
 
-val gitDescribe =
+val gitShortHash =
     providers
-        .exec { commandLine("git", "describe", "--tags", "--long", "--match=v*") }
+        .exec { commandLine("git", "rev-parse", "--short=8", "HEAD") }
         .standardOutput.asText
-        .getOrElse("v0.0.0")
+        .get()
+        .trim()
+
+// chillfin: eigener Signierschlüssel, liegt außerhalb des Repos (docs/entwicklung.md, „Signieren“).
+val chillfinKeystoreFile = File(System.getProperty("user.home"), ".config/chillfin/keystore.properties")
+val chillfinKeystore =
+    if (chillfinKeystoreFile.exists()) {
+        Properties().apply { chillfinKeystoreFile.inputStream().use { load(it) } }
+    } else {
+        null
+    }
 
 kotlin {
     compilerOptions {
@@ -72,14 +87,19 @@ configure<ApplicationExtension> {
     compileSdk = libs.versions.compileSdk.getInt()
 
     defaultConfig {
-        applicationId = "com.github.damontecres.wholphin"
+        applicationId = "app.chillfin"
         minSdk = libs.versions.minSdk.getInt()
         targetSdk = libs.versions.targetSdk.getInt()
-        versionCode = gitTags.trim().lines().size
-        versionName = gitDescribe.trim().removePrefix("v").ifBlank { "0.0.0" }
+        // chillfin: versionCode steigt mit jedem Commit. versionName bleibt im Muster von
+        // Wholphin (N.N.N-0-g<commit>), damit AppUpgradeHandler chillfin wie die
+        // Wholphin-Fassung behandelt, auf der es aufbaut.
+        versionCode = gitCommitCount.toInt()
+        versionName = "$wholphinBase-0-g$gitShortHash"
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
+        // chillfin: keine Kacheln im Launcher, solange chillfin neben Wholphin läuft
+        buildConfigField("boolean", "TV_PROVIDER_ENABLED", "false")
     }
 
     signingConfigs {
@@ -98,6 +118,17 @@ configure<ApplicationExtension> {
                 enableV4Signing = true
             }
         }
+        chillfinKeystore?.let { props ->
+            create("chillfin") {
+                storeFile = File(chillfinKeystoreFile.parentFile, props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -111,6 +142,8 @@ configure<ApplicationExtension> {
             isDebuggable = false
             if (shouldSign.get()) {
                 signingConfig = signingConfigs.getByName("ci")
+            } else if (chillfinKeystore != null) {
+                signingConfig = signingConfigs.getByName("chillfin")
             } else {
                 val localPropertiesFile = project.rootProject.file("local.properties")
                 if (localPropertiesFile.exists()) {
@@ -147,7 +180,8 @@ configure<ApplicationExtension> {
             dimension = "version"
             isDefault = true
             manifestPlaceholders += mapOf(featureLeanback to false)
-            setFeatureFlag(featureUpdate, true)
+            // chillfin: keine Update-Prüfung gegen Wholphins GitHub-Releases
+            setFeatureFlag(featureUpdate, false)
             setFeatureFlag(featureDiscover, true)
         }
         create("appstore") {

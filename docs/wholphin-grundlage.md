@@ -67,14 +67,14 @@ Im Code:
 | Paket-ID (`applicationId`) | `com.github.damontecres.wholphin` | `app.chillfin`, Debug-Fassung `app.chillfin.debug` |
 | App-Name (`app_name` in `src/main` **und** `src/debug`) | „Wholphin“, „Wholphin (Debug)“ | „chillfin“, „chillfin (Debug)“. Daraus bildet die App auch den Client-Namen gegenüber Jellyfin (`AppModule.clientInfo`) |
 | `DisplayPreferencesService.DEFAULT_CLIENT` | „Wholphin“, „Wholphin (Debug)“ | „chillfin“, „chillfin (Debug)“ |
-| Symbol und TV-Banner | Wholphin | eigenes, vorläufig schlicht |
+| Symbol und TV-Banner | Wholphin | eigenes, vorläufig schlicht: neue Dateien `ic_chillfin*` unter `res/mipmap-*`, das Manifest zeigt darauf. Wholphins Bilddateien bleiben unverändert liegen |
 | Adress-Schema im Manifest | `wholphin://` | `chillfin://`, damit beide Apps nebeneinander nicht um dieselben Links streiten |
 | Aktion `…wholphin.PLAYBACK` | fest im Manifest und in `IntentService` | auf die neue Paket-ID |
 | Bauvariante | `default` mit Update-Prüfung an | `default` behalten (verlangt keinen Fernseher, nötig für das Handy), `UPDATING_ENABLED` auf aus |
-| Versionshinweise | lädt Wholphins Hinweise von GitHub | aus |
+| Versionshinweise | lädt Wholphins Hinweise von GitHub | aus: Der Dialog hinter „Installierte Version“ öffnet nur, wenn die Update-Prüfung an ist |
 | Kacheln „Weiterschauen“ im Launcher (`TvProviderWorker`) | immer an, kein Schalter | aus, über einen Schalter im Bau wie `UPDATING_ENABLED`. Sonst schreiben Wholphin, die offizielle App und chillfin in dieselbe Reihe. Eine sichtbare Einstellung dafür wäre ein Eingriff in Wholphins Einstellungs-Dateien und steht als Kandidat in `wuensche.md` |
 | Fassungsnummer | `versionCode` = Anzahl der Git-Tags `v*`/`p*`, `versionName` aus `git describe` | aus der Zahl der Commits, ohne Tags (siehe unten) |
-| Signieren | nur für Wholphins CI vorgesehen | eigene Signierkonfiguration, Schlüssel außerhalb des Repos |
+| Signieren | nur für Wholphins CI vorgesehen | eigene Signierkonfiguration `chillfin` für Release-Bauten. Sie greift, wenn `~/.config/chillfin/keystore.properties` da ist |
 
 Beim Import selbst:
 
@@ -99,12 +99,20 @@ keine Tags. Das hat zwei Folgen, solange Schritt 1.5 nicht gemacht ist:
 - Mit nur dem einen geholten Tag `v1.1.2` ist `versionCode` 1. Wholphins eigene Fassung hat 63.
   Das stört nicht, weil chillfin eine andere Paket-ID hat.
 
-Geplant: `versionCode` = Zahl der Commits (`git rev-list --count HEAD`, auf allen Rechnern gleich
-und immer steigend), `versionName` = Wholphin-Stand plus Zähler und Commit, z. B.
-`1.1.2-1975-gabc1234`. Das Muster muss bleiben: `Version.fromString` verlangt
-`N.N.N` oder `N.N.N-n-ghash`, und `AppUpgradeHandler` richtet seine Anpassungen beim Update nach
-Wholphins Fassungsnummern. Eigene Git-Tags dürfen nicht mit `v` oder `p` beginnen.
-**Ungeprüft**, bis es in Phase 1 gebaut ist.
+Umgesetzt am 2026-12-06 in `app/build.gradle.kts` (Schritt 1.5):
+
+- `versionCode` = Zahl der Commits (`git rev-list --count HEAD`). Auf allen Rechnern gleich und
+  immer steigend. Android lässt damit jede neuere Fassung über eine ältere installieren.
+- `versionName` = `<Wholphin-Stand>-0-g<Commit>`, z. B. `1.1.2-0-gc53e4911`. Der Wholphin-Stand
+  steht als `wholphinBase` in der Build-Datei und wird bei jedem eingespielten Update angehoben.
+- Die mittlere Zahl bleibt **0**. Grund: `AppUpgradeHandler` entscheidet anhand dieser Zahl, welche
+  Anpassungen nach einem Update laufen (Schwellen wie `1.0.2-8-g0`). Mit 0 verhält sich chillfin
+  genau wie die Wholphin-Fassung, auf der es aufbaut. Eine große Zahl ließe Anpassungen aus, die
+  Wholphin nach dem Tag eingebaut hat.
+- Das Muster muss bleiben: `Version.fromString` verlangt `N.N.N` oder `N.N.N-n-ghash`.
+
+Korrektur zum ersten Plan: Dort stand als Beispiel `1.1.2-1975-gabc1234`, also die Zahl der
+Commits in der Mitte. Das hätte beim Einspielen von Wholphin 1.2.0 Anpassungen übersprungen.
 
 **Geräte-ID.** Sie kommt aus dem Jellyfin-SDK (`androidDevice`, liest `android_id`). Android
 vergibt diese ID ab Version 8 je Signierschlüssel, nicht je App. chillfin hat einen eigenen
