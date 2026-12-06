@@ -1,0 +1,309 @@
+package app.chillfin.desktop.ui
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import java.util.Locale
+
+/**
+ * All UI texts of the PC app. English is the default, German is used when the system language
+ * is German (or with `--lang=de`). The wording follows the phone UI (strings_handy.xml).
+ */
+interface Strings {
+    val home: String
+    val search: String
+    val library: String
+    val account: String
+    val back: String
+    val tryAgain: String
+    val cancel: String
+    val play: String
+    val resume: String
+    val playFromStart: String
+    val all: String
+    val nothingHere: String
+    val continueWatching: String
+    val nextUp: String
+    fun latestIn(library: String): String
+    fun minutesLeft(min: Int): String
+    fun durationMinutes(min: Int): String
+    fun durationHoursMinutes(h: Int, min: Int): String
+    fun seasonEpisode(season: Int, episode: Int): String
+    fun episodeShort(episode: Int): String
+    fun seasons(n: Int): String
+    fun items(n: Int): String
+    val watched: String
+
+    // Sign-in
+    val welcome: String
+    val whichServer: String
+    val serverAddress: String
+    val serverAddressHint: String
+    val connect: String
+    val connecting: String
+    val serverUnreachable: String
+    val signIn: String
+    fun signInTo(server: String): String
+    val username: String
+    val password: String
+    val wrongCredentials: String
+    val signInWithQuickConnect: String
+    val quickConnectHint: String
+    val quickConnectDisabled: String
+    val waitingForConfirmation: String
+    val otherServer: String
+    val signInFailed: String
+
+    // Account
+    val signedInAs: String
+    val server: String
+    val signOut: String
+    val version: String
+    val player: String
+
+    // Errors
+    val errorHome: String
+    val errorRow: String
+    val errorLibraries: String
+    val errorLibrary: String
+    val errorMovie: String
+    val errorShow: String
+    val errorEpisodes: String
+    val errorSearch: String
+
+    // Search
+    val searchPlaceholder: String
+    val searchPrompt: String
+    fun nothingFound(term: String): String
+    val groupMovies: String
+    val groupShows: String
+    val groupEpisodes: String
+    val groupCollections: String
+    val groupVideos: String
+    val groupMusicVideos: String
+
+    // Series
+    fun playEpisode(season: Int, episode: Int): String
+    fun resumeEpisode(season: Int, episode: Int): String
+    val noEpisodes: String
+    val noDescription: String
+    val specials: String
+
+    // Player
+    val audio: String
+    val subtitles: String
+    val subtitlesOff: String
+    val forced: String
+    val external: String
+    /** UI language as an ISO 639-1 code, used for language names of tracks. */
+    val code: String
+    val skipIntro: String
+    val skipRecap: String
+    val nextEpisode: String
+    fun nextEpisodeIn(seconds: Int): String
+    val fullscreen: String
+    val exitFullscreen: String
+    val mute: String
+    val unmute: String
+    val pause: String
+    val rewind10: String
+    val forward10: String
+    val playbackFailed: String
+    val keyboardHelp: String
+}
+
+object EnglishStrings : Strings {
+    override val home = "Home"
+    override val search = "Search"
+    override val library = "Library"
+    override val account = "Account"
+    override val back = "Back"
+    override val tryAgain = "Try again"
+    override val cancel = "Cancel"
+    override val play = "Play"
+    override val resume = "Resume"
+    override val playFromStart = "Play from start"
+    override val all = "All"
+    override val nothingHere = "Nothing here."
+    override val continueWatching = "Continue watching"
+    override val nextUp = "Next up"
+    override fun latestIn(library: String) = "New in $library"
+    override fun minutesLeft(min: Int) = "$min min left"
+    override fun durationMinutes(min: Int) = "$min min"
+    override fun durationHoursMinutes(h: Int, min: Int) = if (min == 0) "$h h" else "$h h $min min"
+    override fun seasonEpisode(season: Int, episode: Int) = "S$season · E$episode"
+    override fun episodeShort(episode: Int) = "E$episode"
+    override fun seasons(n: Int) = if (n == 1) "1 season" else "$n seasons"
+    override fun items(n: Int) = if (n == 1) "1 item" else "$n items"
+    override val watched = "Watched"
+
+    override val welcome = "Welcome to ChiliFin"
+    override val whichServer = "Which Jellyfin server do you want to connect to?"
+    override val serverAddress = "Server address"
+    override val serverAddressHint = "e.g. 192.168.1.10:8096 or https://jellyfin.example.org"
+    override val connect = "Connect"
+    override val connecting = "Connecting …"
+    override val serverUnreachable = "No Jellyfin server found at this address"
+    override val signIn = "Sign in"
+    override fun signInTo(server: String) = "Sign in to $server"
+    override val username = "Username"
+    override val password = "Password"
+    override val wrongCredentials = "Wrong username or password"
+    override val signInWithQuickConnect = "Sign in with Quick Connect"
+    override val quickConnectHint = "Enter this code in a signed-in Jellyfin app or in the browser under User → Quick Connect."
+    override val quickConnectDisabled = "Quick Connect is turned off on this server"
+    override val waitingForConfirmation = "Waiting for confirmation …"
+    override val otherServer = "Other server"
+    override val signInFailed = "Sign-in failed"
+
+    override val signedInAs = "Signed in as"
+    override val server = "Server"
+    override val signOut = "Sign out"
+    override val version = "Version"
+    override val player = "Player"
+
+    override val errorHome = "Couldn't load the home page"
+    override val errorRow = "Couldn't load this row"
+    override val errorLibraries = "Couldn't load your libraries"
+    override val errorLibrary = "Couldn't load this library"
+    override val errorMovie = "Couldn't load the movie"
+    override val errorShow = "Couldn't load the show"
+    override val errorEpisodes = "Couldn't load episodes"
+    override val errorSearch = "Search failed"
+
+    override val searchPlaceholder = "Movies, shows, episodes …"
+    override val searchPrompt = "What do you want to watch?"
+    override fun nothingFound(term: String) = "Nothing found for “$term”"
+    override val groupMovies = "Movies"
+    override val groupShows = "Shows"
+    override val groupEpisodes = "Episodes"
+    override val groupCollections = "Collections"
+    override val groupVideos = "Videos"
+    override val groupMusicVideos = "Music videos"
+
+    override fun playEpisode(season: Int, episode: Int) = "Play S$season · E$episode"
+    override fun resumeEpisode(season: Int, episode: Int) = "Resume S$season · E$episode"
+    override val noEpisodes = "No episodes"
+    override val noDescription = "No description available."
+    override val specials = "Specials"
+
+    override val audio = "Audio"
+    override val subtitles = "Subtitles"
+    override val subtitlesOff = "Off"
+    override val forced = "forced"
+    override val external = "external"
+    override val code = "en"
+    override val skipIntro = "Skip intro"
+    override val skipRecap = "Skip recap"
+    override val nextEpisode = "Next episode"
+    override fun nextEpisodeIn(seconds: Int) = "Next episode in $seconds s"
+    override val fullscreen = "Fullscreen (F)"
+    override val exitFullscreen = "Exit fullscreen (Esc)"
+    override val mute = "Mute (M)"
+    override val unmute = "Unmute (M)"
+    override val pause = "Pause"
+    override val rewind10 = "Back 10 s (←)"
+    override val forward10 = "Forward 10 s (→)"
+    override val playbackFailed = "Playback failed"
+    override val keyboardHelp = "Space play/pause · ←/→ 10 s · ↑/↓ volume · M mute · F fullscreen · Esc back"
+}
+
+object GermanStrings : Strings {
+    override val home = "Start"
+    override val search = "Suche"
+    override val library = "Bibliothek"
+    override val account = "Konto"
+    override val back = "Zurück"
+    override val tryAgain = "Nochmal versuchen"
+    override val cancel = "Abbrechen"
+    override val play = "Abspielen"
+    override val resume = "Fortsetzen"
+    override val playFromStart = "Von vorn"
+    override val all = "Alle"
+    override val nothingHere = "Hier ist nichts."
+    override val continueWatching = "Weiterschauen"
+    override val nextUp = "Als Nächstes"
+    override fun latestIn(library: String) = "Neu in $library"
+    override fun minutesLeft(min: Int) = "noch $min min"
+    override fun durationMinutes(min: Int) = "$min min"
+    override fun durationHoursMinutes(h: Int, min: Int) = if (min == 0) "$h h" else "$h h $min min"
+    override fun seasonEpisode(season: Int, episode: Int) = "S$season · F$episode"
+    override fun episodeShort(episode: Int) = "F$episode"
+    override fun seasons(n: Int) = if (n == 1) "1 Staffel" else "$n Staffeln"
+    override fun items(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
+    override val watched = "Gesehen"
+
+    override val welcome = "Willkommen bei ChiliFin"
+    override val whichServer = "Mit welchem Jellyfin-Server möchtest du dich verbinden?"
+    override val serverAddress = "Serveradresse"
+    override val serverAddressHint = "z. B. 192.168.1.10:8096 oder https://jellyfin.example.org"
+    override val connect = "Verbinden"
+    override val connecting = "Verbinde …"
+    override val serverUnreachable = "Unter dieser Adresse antwortet kein Jellyfin-Server"
+    override val signIn = "Anmelden"
+    override fun signInTo(server: String) = "Bei $server anmelden"
+    override val username = "Benutzername"
+    override val password = "Passwort"
+    override val wrongCredentials = "Benutzername oder Passwort falsch"
+    override val signInWithQuickConnect = "Mit Quick Connect anmelden"
+    override val quickConnectHint = "Gib diesen Code in einer angemeldeten Jellyfin-App oder im Browser unter Benutzer → Quick Connect ein."
+    override val quickConnectDisabled = "Quick Connect ist auf diesem Server ausgeschaltet"
+    override val waitingForConfirmation = "Warte auf Bestätigung …"
+    override val otherServer = "Anderer Server"
+    override val signInFailed = "Anmeldung fehlgeschlagen"
+
+    override val signedInAs = "Angemeldet als"
+    override val server = "Server"
+    override val signOut = "Abmelden"
+    override val version = "Version"
+    override val player = "Player"
+
+    override val errorHome = "Startseite konnte nicht geladen werden"
+    override val errorRow = "Diese Reihe konnte nicht geladen werden"
+    override val errorLibraries = "Deine Bibliotheken konnten nicht geladen werden"
+    override val errorLibrary = "Diese Bibliothek konnte nicht geladen werden"
+    override val errorMovie = "Film konnte nicht geladen werden"
+    override val errorShow = "Serie konnte nicht geladen werden"
+    override val errorEpisodes = "Folgen konnten nicht geladen werden"
+    override val errorSearch = "Suche fehlgeschlagen"
+
+    override val searchPlaceholder = "Filme, Serien, Folgen …"
+    override val searchPrompt = "Was möchtest du schauen?"
+    override fun nothingFound(term: String) = "Nichts gefunden für „$term“"
+    override val groupMovies = "Filme"
+    override val groupShows = "Serien"
+    override val groupEpisodes = "Folgen"
+    override val groupCollections = "Sammlungen"
+    override val groupVideos = "Videos"
+    override val groupMusicVideos = "Musikvideos"
+
+    override fun playEpisode(season: Int, episode: Int) = "S$season · F$episode abspielen"
+    override fun resumeEpisode(season: Int, episode: Int) = "S$season · F$episode fortsetzen"
+    override val noEpisodes = "Keine Folgen"
+    override val noDescription = "Keine Beschreibung vorhanden."
+    override val specials = "Specials"
+
+    override val audio = "Audio"
+    override val subtitles = "Untertitel"
+    override val subtitlesOff = "Aus"
+    override val forced = "erzwungen"
+    override val external = "extern"
+    override val code = "de"
+    override val skipIntro = "Intro überspringen"
+    override val skipRecap = "Rückblick überspringen"
+    override val nextEpisode = "Nächste Folge"
+    override fun nextEpisodeIn(seconds: Int) = "Nächste Folge in $seconds s"
+    override val fullscreen = "Vollbild (F)"
+    override val exitFullscreen = "Vollbild verlassen (Esc)"
+    override val mute = "Ton aus (M)"
+    override val unmute = "Ton an (M)"
+    override val pause = "Pause"
+    override val rewind10 = "10 s zurück (←)"
+    override val forward10 = "10 s vor (→)"
+    override val playbackFailed = "Wiedergabe fehlgeschlagen"
+    override val keyboardHelp = "Leertaste Pause · ←/→ 10 s · ↑/↓ Lautstärke · M Ton · F Vollbild · Esc zurück"
+}
+
+/** German if the language is German, otherwise English. */
+fun stringsFor(language: String = Locale.getDefault().language): Strings =
+    if (language.lowercase().startsWith("de")) GermanStrings else EnglishStrings
+
+val LocalStrings = staticCompositionLocalOf<Strings> { EnglishStrings }

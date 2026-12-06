@@ -2,6 +2,71 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – PC application: own choices of the agent (step 3.3)
+
+Reversible choices made while building the PC application. Checks and numbers: `plan.md`,
+"Steps 3.2 and 3.3, as they went".
+
+- **Texts as Kotlin tables (`desktop/.../ui/Strings.kt`), English and German, the system
+  language decides (`--lang` overrides).** Rejected: Compose Multiplatform resources. They would
+  bring a second resource system next to Android's `values-de`, with generated accessors and a
+  build step, for about 150 strings. When the Android app moves to the shared module, the
+  texts can move to resources together.
+- **Own icons (`ui/Icons.kt`, Material paths) instead of `material-icons-extended`.** That
+  package is about 35 MB of jars for 25 icons; the zip would grow by half.
+- **Navigation rail when the window is at least as wide as it is high, bottom bar otherwise.**
+  On a PC the window is almost always wider; a narrow window gets the phone layout. Rejected:
+  a fixed width threshold, which gave a bar on short but wide windows.
+- **Renderer `auto`:** OpenGL in a hidden GLFW window, and the software renderer when OpenGL is
+  missing or itself runs on the CPU (llvmpipe, softpipe, swrast). Mesa's software OpenGL needed
+  9 cores in step 3.1; mpv's software renderer is cheaper there.
+- **The access token goes to mpv as an HTTP header** (`http-header-fields`), never as `api_key`
+  in the URL. URLs end up in mpv's log and in process lists; the log is filtered for
+  `api_key`/`token` as well.
+- **One signed-in account at a time.** Henrik uses one account per device; switching is sign
+  out, sign in. Several stored accounts can come later without changing the store format much.
+- **Settings in `settings.json`, the token alone in `session.json`, both owner-only** (POSIX
+  600/700, on Windows an ACL for the owner only), in `~/.config/chillfin` or
+  `%APPDATA%\chillfin`. Sign-out deletes `session.json`. Rejected: the system keyring (Secret
+  Service, Windows Credential Manager): another native dependency per OS for a LAN token that
+  the server can revoke.
+- **The embedded mpv window (`wid`, way b of step 3.1) is removed.** It could not show Compose
+  controls over the video and was only kept for comparison.
+- **Track labels are built in the app** from the stream's title, language and codec in the UI
+  language. Jellyfin's `DisplayTitle` is written in the server's language and mixed German into
+  the English UI ("Portuguese - Standard - ASS").
+- **The next episode keeps the audio and subtitle language** of the one before (matched by
+  language and title, not by stream number, which differs between files).
+- **Subtitles move up while the controls are shown** (`sub-pos`). libass moves only lines without
+  an explicit position, so typeset signs stay. `sub-margin-y` had no effect with mpv 0.37.
+- **Visible name ChiliFin** (lead's message 2026-12-06: the project was renamed). Window title,
+  texts and the client name the server shows. Package `app.chillfin.desktop`, file names and the
+  config folder stay `chillfin` until the lead moves the rest.
+
+## 2026-12-06 – PC application: shared module next to Wholphin, no move (steps 3.2/3.3)
+
+Decision of the lead agent for steps 3.2/3.3.
+
+- **Wholphin's files are not moved now.** Wholphin 1.2.0 (switch to Jellyfin 12) is announced
+  for December 2026 and has to merge cleanly into `app/`. Moving or splitting Wholphin's
+  packages before that would turn every file of the merge into a conflict.
+- **Instead a new Kotlin Multiplatform module `shared/`** (commonMain, jvm target, android
+  target) holds the Jellyfin logic, written new for both platforms: sign-in with password and
+  Quick Connect, home rows, libraries with paging, series, seasons and all episodes of a
+  season, search, playback info (direct play or transcoding, audio and subtitle streams),
+  progress reports, media segments, next episode. Access through the official Jellyfin SDK
+  (`jellyfin-core` 1.7.1, multiplatform), no own HTTP calls where the SDK has one.
+- **Plain constructor injection, no Hilt.** Hilt is Android only; the PC app has a handful of
+  objects that `Main.kt` creates.
+- **Settings as a JSON file** in the user's config folder, the token file only readable by its
+  owner where the system allows it.
+- **The Android app stays unchanged for now.** The `shared/` module is built from `desktop/`;
+  the root `settings.gradle.kts` does not include it. The android target compiles with the
+  Android SDK, so the Android app can use it later. Switching the Android app to the module is
+  the next step after the Wholphin 1.2.0 merge (`plan.md`, step 3.4).
+- Rejected: moving Wholphin's data layer into `shared/` now (the plan's original 3.2). It
+  would block the 1.2.0 merge and needs a replacement for Hilt, Room and DataStore first.
+
 ## 2026-12-06 – Phone player and quality per network (steps 2.4 and 2.5)
 
 Decisions of the agent in steps 2.4 and 2.5, reversible:

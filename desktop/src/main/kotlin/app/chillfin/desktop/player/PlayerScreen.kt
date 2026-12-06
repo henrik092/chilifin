@@ -1,0 +1,434 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package app.chillfin.desktop.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.chillfin.desktop.mpv.PlaybackState
+import app.chillfin.desktop.ui.AppState
+import app.chillfin.desktop.ui.ChillColors
+import app.chillfin.desktop.ui.ChillIcons
+import app.chillfin.desktop.ui.LocalStrings
+import app.chillfin.desktop.ui.Strings
+import app.chillfin.desktop.ui.components.NetImage
+import app.chillfin.shared.model.ItemKind
+import app.chillfin.shared.model.MediaItem
+import app.chillfin.shared.playback.StreamTrack
+import kotlinx.coroutines.delay
+import org.jellyfin.sdk.model.api.MediaSegmentType
+import org.jetbrains.skia.Rect
+import java.awt.Point
+import java.awt.Toolkit
+import java.awt.image.BufferedImage
+
+private val hiddenCursor: PointerIcon by lazy {
+    PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "hidden"))
+}
+
+private const val HIDE_AFTER_MS = 3000L
+
+private val CONTROLS_BOTTOM_HEIGHT = 110.dp
+
+fun formatTime(seconds: Double): String {
+    val s = seconds.toLong().coerceAtLeast(0)
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+private fun Strings.episodeLine(item: MediaItem): String? {
+    if (item.kind != ItemKind.EPISODE) return item.productionYear?.toString()
+    val se = if (item.parentIndexNumber != null && item.indexNumber != null) seasonEpisode(item.parentIndexNumber!!, item.indexNumber!!) else null
+    return listOfNotNull(se, item.name).joinToString(" · ")
+}
+
+/**
+ * The player page: the video (drawn by Compose from mpv's frames) with controls on top. Controls
+ * appear on mouse movement or a key and hide after 3 s while playing; the cursor hides with them.
+ */
+@Composable
+fun PlayerScreen(app: AppState, request: app.chillfin.desktop.ui.PlayRequest, initialVolume: Int, onVolumeChanged: (Int) -> Unit) {
+    val s = LocalStrings.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val controller = remember {
+        PlayerController(scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume, onVolumeChanged) { s.episodeLine(it) }
+    }
+    DisposableEffect(Unit) {
+        app.player = controller
+        val item = request.item
+        if (item != null) controller.play(item, request.startSeconds) else request.localUrl?.let { controller.playLocal(it) }
+        onDispose {
+            app.player = null
+            app.playerKeys = null
+            // Report the stop and free mpv outside the UI; the app scope outlives this page.
+            app.background { controller.finish(); controller.close() }
+        }
+    }
+    val ui by controller.ui.collectAsState()
+    val state by controller.mpv.state.collectAsState()
+    val frame by controller.frames.collectAsState()
+
+    var lastActivity by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250)
+            now = System.currentTimeMillis()
+        }
+    }
+    val busy = ui.loading || state.buffering
+    val controlsVisible = state.paused || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS
+    fun activity() { lastActivity = System.currentTimeMillis(); now = lastActivity }
+    // Compose also sends move events when the layout under a resting pointer changes (the time
+    // text every second); only a real change of position counts as activity.
+    var lastPointer by remember { mutableStateOf(Offset.Unspecified) }
+
+    // Subtitles move up while the controls are shown, so the seek bar does not cover them.
+    // sub-pos is the line position in percent of the height; libass moves only lines without an
+    // explicit position, so typeset signs in ASS subtitles stay where they are. (sub-margin-y had
+    // no visible effect with mpv 0.37.)
+    var videoHeightPx by remember { mutableStateOf(0) }
+    val barPx = with(LocalDensity.current) { CONTROLS_BOTTOM_HEIGHT.toPx() }
+    LaunchedEffect(controlsVisible, videoHeightPx) {
+        val pos = if (controlsVisible && videoHeightPx > 0) (100 - barPx / videoHeightPx * 100).toInt().coerceIn(50, 100) else 100
+        controller.mpv.setProperty("sub-pos", pos.toString())
+    }
+
+    app.playerKeys = { e: KeyEvent ->
+        if (e.type != KeyEventType.KeyDown) false else {
+            activity()
+            val st = controller.mpv.state.value
+            when (e.key) {
+                Key.Spacebar, Key.K, Key.MediaPlayPause -> { controller.mpv.togglePause(); true }
+                Key.DirectionLeft, Key.J -> { controller.mpv.seekBy(-10.0); true }
+                Key.DirectionRight, Key.L -> { controller.mpv.seekBy(10.0); true }
+                Key.DirectionUp -> { controller.mpv.setVolume(st.volume + 5); true }
+                Key.DirectionDown -> { controller.mpv.setVolume(st.volume - 5); true }
+                Key.M -> { controller.mpv.setMuted(!st.muted); true }
+                Key.F -> { app.isFullscreen = !app.isFullscreen; true }
+                Key.N -> { controller.playNext(); true }
+                Key.S -> { controller.skipSegment(); true }
+                Key.Escape, Key.Backspace -> {
+                    if (app.isFullscreen) app.isFullscreen = false else app.closePlayer()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .onPointerEvent(PointerEventType.Move) { e ->
+                val p = e.changes.firstOrNull()?.position ?: return@onPointerEvent
+                if (p != lastPointer) {
+                    lastPointer = p
+                    activity()
+                }
+            }
+            .pointerHoverIcon(if (controlsVisible) PointerIcon.Default else hiddenCursor),
+    ) {
+        // Video
+        Canvas(
+            Modifier.fillMaxSize()
+                .onSizeChanged {
+                    controller.renderer.setTargetSize(it.width, it.height)
+                    videoHeightPx = it.height
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { activity(); controller.mpv.togglePause() },
+                        onDoubleTap = { app.isFullscreen = !app.isFullscreen },
+                    )
+                },
+        ) {
+            @Suppress("UNUSED_EXPRESSION") frame // redraw on every new frame
+            val f = controller.renderer.frames.current() ?: return@Canvas
+            drawIntoCanvas { canvas ->
+                val (data, image) = f.makeImage()
+                canvas.nativeCanvas.drawImageRect(image, Rect.makeWH(size.width, size.height))
+                image.close()
+                data.close()
+            }
+        }
+
+        if (busy && ui.error == null) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = ChillColors.accent)
+        }
+
+        AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                // Top: back, title, tracks
+                Row(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { app.closePlayer() }) { Icon(ChillIcons.Back, s.back, tint = Color.White) }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(ui.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ui.subtitle?.let { Text(it, color = Color(0xFFCFD5DB), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    val plan = ui.plan
+                    if (plan != null && plan.audioTracks.size > 1) {
+                        TrackMenu(ChillIcons.Audiotrack, s.audio, plan.audioTracks, ui.audioIndex, allowOff = false, s, onOpen = { menuOpen = it }) { t ->
+                            t?.let(controller::selectAudio)
+                        }
+                    }
+                    if (plan != null && plan.subtitleTracks.isNotEmpty()) {
+                        TrackMenu(ChillIcons.Subtitles, s.subtitles, plan.subtitleTracks, ui.subtitleIndex, allowOff = true, s, onOpen = { menuOpen = it }) { t ->
+                            controller.selectSubtitle(t)
+                        }
+                    }
+                }
+                // Middle: -10, play/pause, +10
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundButton(ChillIcons.Replay, s.rewind10, 56.dp, "10") { controller.mpv.seekBy(-10.0) }
+                    FilledIconButton(
+                        onClick = { activity(); controller.mpv.togglePause() },
+                        modifier = Modifier.size(80.dp).pointerHoverIcon(PointerIcon.Hand),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0x99000000), contentColor = Color.White),
+                    ) { Icon(if (state.paused) ChillIcons.Play else ChillIcons.Pause, if (state.paused) s.play else s.pause, Modifier.size(48.dp)) }
+                    RoundButton(ChillIcons.Forward, s.forward10, 56.dp, "10") { controller.mpv.seekBy(10.0) }
+                }
+                // Bottom: time bar and volume / fullscreen
+                BottomBar(app, controller, state, s, onDrag = { dragging = it; activity() })
+                if (app.playerOptions.showStats) {
+                    Text(
+                        "renderer=${controller.renderer.name} hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} " +
+                            "method=${ui.plan?.playMethod?.serialName ?: "local"}",
+                        color = Color.White, fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color(0x99000000)).padding(6.dp),
+                    )
+                }
+            }
+        }
+
+        // Skip intro and next episode stay visible without the controls. Their place does not
+        // change with the controls: moving the mouse to the button shows the controls, and a
+        // button that moved away then would leave the click to the seek bar.
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ui.skippable?.let { seg ->
+                Button(onClick = { controller.skipSegment() }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                    Text(if (seg.type == MediaSegmentType.RECAP) s.skipRecap else s.skipIntro, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            val next = ui.nextEpisode
+            if (ui.showNext && next != null) NextEpisodeCard(app, next, ui.nextCountdown, s, onPlay = controller::playNext, onCancel = controller::cancelAutoNext)
+        }
+
+        ui.error?.let { err ->
+            Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.Center).widthIn(max = 520.dp)) {
+                Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s.playbackFailed, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
+                    Text(err, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { app.closePlayer() }) { Text(s.back) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp, overlay: String?, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(size).pointerHoverIcon(PointerIcon.Hand),
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0x80000000), contentColor = Color.White),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(size * 0.62f))
+            if (overlay != null) Text(overlay, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
+    app: AppState,
+    controller: PlayerController,
+    state: PlaybackState,
+    s: Strings,
+    onDrag: (Boolean) -> Unit,
+) {
+    var dragValue by remember { mutableStateOf<Float?>(null) }
+    val duration = state.duration
+    val position = state.timePos
+    val fraction = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
+    Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
+            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 12.dp),
+    ) {
+        Slider(
+            value = dragValue ?: fraction,
+            onValueChange = { dragValue = it; onDrag(true) },
+            onValueChangeFinished = {
+                dragValue?.let { if (duration > 0) controller.mpv.seekTo(it * duration) }
+                dragValue = null
+                onDrag(false)
+            },
+            colors = SliderDefaults.colors(thumbColor = ChillColors.accent, activeTrackColor = ChillColors.accent, inactiveTrackColor = Color(0x55FFFFFF)),
+            modifier = Modifier.fillMaxWidth().height(28.dp).pointerHoverIcon(PointerIcon.Hand),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val shown = dragValue?.let { it * duration } ?: position
+            Text("${formatTime(shown)} / ${formatTime(duration)}", color = Color.White, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { controller.mpv.setMuted(!state.muted) }) {
+                Icon(if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp, if (state.muted) s.unmute else s.mute, tint = Color.White)
+            }
+            Slider(
+                value = (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
+                onValueChange = { controller.mpv.setVolume(it * 100.0); if (state.muted) controller.mpv.setMuted(false) },
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
+                modifier = Modifier.width(110.dp).pointerHoverIcon(PointerIcon.Hand),
+            )
+            Spacer(Modifier.width(12.dp))
+            IconButton(onClick = { app.isFullscreen = !app.isFullscreen }) {
+                Icon(
+                    if (app.isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
+                    if (app.isFullscreen) s.exitFullscreen else s.fullscreen,
+                    tint = Color.White,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackMenu(
+    icon: ImageVector,
+    label: String,
+    tracks: List<StreamTrack>,
+    selected: Int?,
+    allowOff: Boolean,
+    s: Strings,
+    onOpen: (Boolean) -> Unit,
+    onSelect: (StreamTrack?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true; onOpen(true) }, modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Color.White)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false; onOpen(false) }) {
+            if (allowOff) {
+                DropdownMenuItem(
+                    text = { Text(s.subtitlesOff) },
+                    leadingIcon = { CheckMark(selected == null) },
+                    onClick = { open = false; onOpen(false); onSelect(null) },
+                )
+            }
+            tracks.forEach { t ->
+                DropdownMenuItem(
+                    text = { Text(trackLabel(t, s)) },
+                    leadingIcon = { CheckMark(selected == t.index) },
+                    onClick = { open = false; onOpen(false); onSelect(t) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckMark(on: Boolean) {
+    Box(Modifier.size(20.dp)) { if (on) Icon(ChillIcons.Check, null, tint = ChillColors.accent) }
+}
+
+@Composable
+private fun NextEpisodeCard(app: AppState, next: MediaItem, countdown: Int?, s: Strings, onPlay: () -> Unit, onCancel: () -> Unit) {
+    Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(14.dp), modifier = Modifier.width(360.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            NetImage(
+                app.images?.landscape(next, 320),
+                Modifier.width(120.dp).height(68.dp).background(ChillColors.surface2, RoundedCornerShape(8.dp)),
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(if (countdown != null) s.nextEpisodeIn(countdown) else s.nextEpisode, color = ChillColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(s.episodeLine(next).orEmpty(), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FilledIconButton(
+                    onClick = onPlay, modifier = Modifier.size(44.dp).pointerHoverIcon(PointerIcon.Hand),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = ChillColors.accent, contentColor = ChillColors.onAccent),
+                ) { Icon(ChillIcons.SkipNext, s.nextEpisode) }
+                if (countdown != null) {
+                    IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) { Icon(ChillIcons.Close, s.cancel, tint = ChillColors.text2, modifier = Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+}

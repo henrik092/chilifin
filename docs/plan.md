@@ -12,7 +12,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 to 2.5 checked in the emulator |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 to 3.3 checked on Linux (T3 Box, own agent display); Windows and a real desktop open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
@@ -347,15 +347,16 @@ Wishes for the TV run alongside as soon as Henrik names any
 | No. | Step | Status |
 |---|---|---|
 | 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); Windows zip built, test on Henrik's PC open |
-| 3.2 | Extract the logic into a shared part for Android and PC (Kotlin Multiplatform). Only here are Wholphin files moved; Hilt, Room and DataStore need a solution that also runs on the PC | open |
-| 3.3 | Phone UI as the base, plus mouse, keyboard and window sizes | open |
+| 3.2 | Shared part for Android and PC (Kotlin Multiplatform). Done differently than first planned: no Wholphin file is moved; a new module `shared/` holds the Jellyfin logic, written new on the official SDK (`decisions.md`, 2026-12-06 "shared module next to Wholphin") | done 2026-12-06 for the PC; the Android app does not use it yet |
+| 3.3 | PC application on the shared module: sign-in, home, libraries, series and movie pages, search, account, mpv player with tracks, skip intro, next episode and progress | checked on Linux on 2026-12-06 (below); Windows and a real desktop open |
+| 3.4 | Switch the Android app (phone first) to `shared/` | after the Wholphin 1.2.0 merge, so the merge is not blocked |
 
 ### Step 3.1, as it went on 2026-12-06
 
 Result: **mpv video in a Compose Desktop window with Compose UI on top works on Linux.** The
 way: mpv's render API delivers every frame into memory, and Compose draws it in an ordinary
 `Canvas`; the controls are normal Compose code above it. The prototype is in `desktop/`, a
-separate Gradle build next to the Android app (`development.md` → "PC prototype"). Decision and
+separate Gradle build next to the Android app (`development.md` → "PC application"). Decision and
 rejected ways: `decisions.md`, 2026-12-06 "PC player: mpv render API".
 
 Three ways were built and tried on the T3 Box (Ubuntu 24.04, AMD Radeon 680M, libmpv 0.37,
@@ -415,6 +416,59 @@ Open:
   hardware decoding without the copy (VA-API/D3D11 interop needs mpv to know the display);
   audio (muted in the prototype), subtitles, track selection, progress reporting to Jellyfin.
 
+### Steps 3.2 and 3.3, as they went on 2026-12-06
+
+Result: **a PC application that signs in, browses and plays with progress on the server, on
+Linux.** Code in `shared/` (Jellyfin logic, Kotlin Multiplatform, about 2,000 lines) and
+`desktop/` (Compose Desktop UI and mpv player, about 4,200 lines). Building and running:
+`development.md` → "PC application". Decisions: `decisions.md`, the two entries of 2026-12-06
+"PC application".
+
+Checked on the T3 Box in an own invisible agent display (1280×800, no GPU, so Compose and mpv
+ran on the software renderer), mpv muted, only with the test account `chillfin-test`:
+
+| What | How checked | Result |
+|---|---|---|
+| Sign-in with password | wrong and right password | error text, then home |
+| Quick Connect | code shown in the app, authorized through the server's admin API | signed in |
+| Session after restart | app closed and started | home without sign-in |
+| Sign-out | button on the account page | `session.json` deleted; the server lists no session and no device for the app |
+| Home | 1280 px wide | large continue-watching card with side list, rows below |
+| Series page | 1280 and 800 px | season tabs, all episodes of the season as a list |
+| Movie page, library grid, search, account | screenshots | as intended; paging past 60 items in the grid only in the tests, not live |
+| Playback | HEVC 10-bit 1080p with ASS subtitles (direct play) | plays, controls over the video, hide after 3 s |
+| Progress | server read during and after playback | 633 s while playing, 646 s at stop; resume at 10:46 and 12:01 |
+| Audio and subtitle choice, external SRT | menu, then server's session info | server reports the chosen audio and subtitle stream; SRT shown (Apollo 11) |
+| Keys | Space, →, ↓, F, Esc, M, S, N, double-click (← and ↑ not tried) | each did what it should; leaving fullscreen restores the window size |
+| Skip intro | episode with an intro segment 0:00–1:30 on the server | button shown during the intro, click jumps to 1:30 |
+| Next episode | countdown at the end, and N | next episode starts playing with the same subtitle language; the previous one is marked played |
+| Languages | system locale and `--lang` | German at 800×600, English at 1280×800 |
+| Tests | `tools/gradle-gedrosselt.sh test` in `desktop/` | 36 green (33 in `shared/`, 3 in `desktop/`) |
+| Build without Android SDK | `clean stage` with an empty `ANDROID_HOME` | builds |
+| Windows zip | `windowsZip` | builds (about 83 MB); not run on Windows |
+
+Screenshots with neutral content: [movie page](images/pc-movie.jpg),
+[player](images/pc-player.jpg), [search](images/pc-search.jpg).
+
+Found and fixed on the way: controls that never hid (Compose sends move events without a real
+mouse move), the skip button jumping under the pointer onto the seek bar, German words from the
+server in the English track menu, the next episode starting paused and without the chosen
+subtitles, leaving fullscreen with a wrong window size, subtitles hidden under the bar, rating
+texts like "DE:FSK 0 / DE:FSK-0", library names shown twice.
+
+Open:
+
+- **Windows and Linux Mint on a real desktop:** nothing of it has run there; GPU path, audio,
+  4K and windows larger than 1280×800 are only reachable there. Henrik tests it himself.
+- **Transcoding** was not exercised live; every file tried played directly.
+- **Closing the app** hung the JVM 4 times in 8 tries (20 s to more than a minute) before the
+  watchdog was added; cause not found. Since then the app ends after at most 5 s, but the
+  watchdog's effect was only seen in a few runs.
+- ASS subtitles with their own position can overlap the control bar (only plain lines move up).
+- Names: package `app.chillfin.desktop`, the files and the config folder `chillfin` are not
+  renamed to ChiliFin yet.
+- The Android app does not use `shared/` yet (step 3.4).
+
 ## Phase 4: Browser
 
 Open. Until then Jellyfin Web (reasons in `decisions.md`).
@@ -430,7 +484,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 
 | Risk | Consequence | Handling |
 |---|---|---|
-| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | Experiment 3.1 done 2026-12-06: works on Linux with Compose UI over the video. Still open: Windows, and the GPU path on a real desktop |
+| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | 3.1 to 3.3 done 2026-12-06: the PC application plays on Linux with Compose UI over the video. Still open: Windows, and the GPU path on a real desktop |
 | Distance to Wholphin grows | Merging updates gets tedious | Move Wholphin files as little as possible, own code in own files |
 | Download for offline | large effort without a template in Wholphin | last in Phase 2, define scope beforehand |
 | Google's TV components are partly pre-releases (`tv-material` 1.1.0-alpha01) | Behavior can change with updates | Only raise versions together with Wholphin |
@@ -445,4 +499,5 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 |---|---|
 | Try it out on the TV and give a verdict | Step 1.13 |
 | Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
+| Try the PC application on Linux Mint and Windows (`development.md` → "PC application") | Phase 3 |
 | Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |

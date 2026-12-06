@@ -1,15 +1,19 @@
-// chillfin PC prototype (plan step 3.1): mpv video inside a Compose Desktop window.
-// Build and run instructions: docs/development.md -> "PC prototype (step 3.1)".
+// chillfin for the PC (plan phase 3): Compose Desktop UI, mpv player, Jellyfin logic from ../shared.
+// Build and run instructions: docs/development.md -> "PC application".
 import org.gradle.api.attributes.Attribute
 
 plugins {
     kotlin("jvm") version "2.4.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("org.jetbrains.compose") version "1.13.0"
+    kotlin("plugin.serialization") version "2.4.21" apply false
+    // The three below are only for ../shared; declared here so all plugins share one class loader.
+    kotlin("multiplatform") version "2.4.21" apply false
+    id("com.android.kotlin.multiplatform.library") version "9.5.0" apply false
 }
 
 group = "app.chillfin"
-version = "0.1.0"
+version = "0.2.0"
 
 kotlin {
     jvmToolchain(21)
@@ -25,7 +29,10 @@ val windowsNatives: Configuration = configurations.create("windowsNatives")
 
 dependencies {
     implementation("org.jetbrains.compose.desktop:desktop:$composeVersion")
+    implementation(project(":shared"))
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("net.java.dev.jna:jna:5.19.1")
     listOf("lwjgl", "lwjgl-glfw", "lwjgl-opengl").forEach {
         implementation("org.lwjgl:$it:$lwjglVersion")
@@ -33,6 +40,7 @@ dependencies {
         windowsNatives("org.lwjgl:$it:$lwjglVersion:natives-windows")
     }
     runtimeOnly("org.jetbrains.compose.desktop:desktop-jvm-$currentOs-x64:$composeVersion")
+    testImplementation(kotlin("test"))
     windowsNatives("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:$composeVersion")
 }
 
@@ -54,7 +62,7 @@ fun CopySpec.libraries(classpath: Any) = from(classpath) {
 // the prototype runs without Gradle and without holding the build lock of the box.
 tasks.register<Sync>("stage") {
     group = "distribution"
-    description = "Copies the prototype and its runtime libraries for the current OS to build/stage."
+    description = "Copies the PC app and its runtime libraries for the current OS to build/stage."
     into(layout.buildDirectory.dir("stage"))
     from(tasks.jar) { into("lib") }
     libraries(configurations.runtimeClasspath)
@@ -79,10 +87,10 @@ val windowsRuntimeClasspath: Configuration = configurations.create("windowsRunti
 // libmpv-2.dll on the target PC (see dist/windows/README.txt).
 tasks.register<Zip>("windowsZip") {
     group = "distribution"
-    description = "Builds a runnable Windows x64 zip of the prototype (without Java and libmpv)."
-    archiveFileName.set("chillfin-desktop-prototype-windows-x64.zip")
+    description = "Builds a runnable Windows x64 zip of the PC app (without Java and libmpv)."
+    archiveFileName.set("chillfin-desktop-windows-x64.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    into("chillfin-desktop-prototype") {
+    into("chillfin-desktop") {
         from(tasks.jar) { into("lib") }
         libraries(windowsRuntimeClasspath)
         from("dist/windows")

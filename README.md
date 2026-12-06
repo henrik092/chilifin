@@ -11,6 +11,8 @@ sign in, browse, play. Measured on the stick, ChiliFin is as smooth as Wholphin 
 second). Phase 2 has started: the same build shows its own touch UI on phones (sign in, home
 page, libraries, movie and series pages, search; English and German). Playback on the phone comes
 next (`docs/plan.md`, step 2.4). Builds run on the T3 Box and on the main PC.
+Phase 3: a PC application (Compose Desktop, mpv) signs in, browses and plays with progress
+on Linux; Windows and a real desktop are not tried yet (`docs/plan.md`, steps 3.2 and 3.3).
 
 ## Screenshots
 

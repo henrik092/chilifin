@@ -20,7 +20,7 @@ fun main(args: Array<String>) {
     }
     val (w, h) = args[2].split("x").map { it.toInt() }
     val seconds = args[3].toDouble()
-    val player = MpvPlayer(hwdec = args.getOrElse(4) { "auto-copy" }, extraOptions = mapOf("loop-file" to "inf"))
+    val player = MpvPlayer(hwdec = args.getOrElse(4) { "auto-copy" }, audio = false, extraOptions = mapOf("loop-file" to "inf"))
     val renderer = when (args[1]) {
         "sw" -> SoftwareRenderer(player) {}
         "gl" -> OpenGlRenderer(player, {}, GlContextKind.GLFW)

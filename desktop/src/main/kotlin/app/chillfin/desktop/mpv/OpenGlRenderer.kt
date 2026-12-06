@@ -49,6 +49,10 @@ class OpenGlRenderer(
     var glRenderer: String = ""
         private set
 
+    /** Mesa's CPU rasterizers: OpenGL works, but costs more CPU than the software path. */
+    val isSoftwareGl: Boolean
+        get() = listOf("llvmpipe", "softpipe", "swrast", "software rasterizer").any { glRenderer.lowercase().contains(it) }
+
     private lateinit var procAddress: (String) -> Long
     // Kept in fields: mpv holds the function pointer for the lifetime of the render context.
     private val getProcAddress = LibMpv.GetProcAddress { _, name ->
@@ -79,7 +83,7 @@ class OpenGlRenderer(
         check(GLFW.glfwInit()) { "glfwInit failed" }
         GLFW.glfwDefaultWindowHints()
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE)
-        glfwWindow = GLFW.glfwCreateWindow(16, 16, "chillfin mpv", 0L, 0L)
+        glfwWindow = GLFW.glfwCreateWindow(16, 16, "ChiliFin mpv", 0L, 0L)
         check(glfwWindow != 0L) { "glfwCreateWindow failed" }
         GLFW.glfwMakeContextCurrent(glfwWindow)
         procAddress = { GLFW.glfwGetProcAddress(it) }
