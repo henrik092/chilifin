@@ -26,8 +26,10 @@ import app.chilifin.shared.store.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Result of loading something for a page. */
 sealed interface Load<out T> {
@@ -126,8 +128,15 @@ class AppState(
     /** Work that must finish even when the page that started it is gone (e.g. the stop report). */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun background(block: suspend () -> Unit) {
+    fun background(block: suspend () -> Unit): Job =
         appScope.launch { runCatching { block() }.onFailure { System.err.println("background task failed: $it") } }
+
+    /** Teardown of the last closed player page, still running or done. */
+    @Volatile var playerShutdown: Job? = null
+
+    /** Waits for a closed player to finish its teardown and stop report, at most [millis]. */
+    suspend fun awaitPlayerShutdown(millis: Long) {
+        withTimeoutOrNull(millis) { playerShutdown?.join() }
     }
 
     var session by mutableStateOf<Session?>(sessions.session.value)

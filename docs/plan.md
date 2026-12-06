@@ -624,8 +624,20 @@ second, 6 of 6 times (1 with the server, 5 with `--play`). Desktop and shared te
 Closing while the server is still answering the load could not be timed by hand; it is covered
 by the code path only.
 
-Left open from the review (minor): the subtitle file is added synchronously on the UI thread;
-settings are written on every volume change on the UI thread; a revoked token only shows error
+A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
+watchdog started only after the now synchronous native teardown, so a hanging teardown would
+have hung the process for good. The watchdog now starts first (10 s). Also fixed from it: the
+window close waits for the teardown of a player page closed just before (otherwise its stop
+report could be cut off), the stop of a replaced playback (next episode, reload for a track
+change) is no longer cancelled by closing the player, start and stop of the progress reporter
+are atomic and the stop waits for a start still being sent, Esc works on the "player failed to
+start" page, and a failed mpv start no longer leaks the mpv instance. Checked again on the box:
+error page with a wrong `--mpv-` option and Esc, player page closed and the window right after
+(the server got the stop 0.35 s before the process ended).
+
+Left open from the review (minor): a load that passes its last check just before the player
+closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
+added synchronously on the UI thread; settings are written on every volume change on the UI thread; a revoked token only shows error
 pages until signing out (`SessionManager.onUnauthorized` is not called yet); switching from a
 burned-in to an external subtitle while transcoding does not reload (transcoding never ran
 live); `unsigned long` is mapped as `Long` in an unused binding.

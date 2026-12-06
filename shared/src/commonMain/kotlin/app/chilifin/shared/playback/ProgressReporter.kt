@@ -10,7 +10,8 @@ import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.serializer.toUUID
-import kotlin.concurrent.Volatile
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the player reports at a moment. */
 data class PlayerSnapshot(
@@ -34,17 +35,21 @@ class ProgressReporter(
     private val now: () -> Long,
     private val intervalMillis: Long = 10_000,
 ) {
-    // Written from the UI and from the closing thread.
-    @Volatile private var started = false
-    @Volatile private var stopped = false
+    // start() and stop() run on different threads (UI and the closing thread). [state] makes
+    // their check-and-set atomic; [order] lets a stop wait for a start that is still being sent,
+    // so the server never gets the stop before the start.
+    private val state = Mutex()
+    private val order = Mutex()
+    private var started = false
+    private var stopped = false
     private var lastReportAt = Long.MIN_VALUE
     private var lastPaused: Boolean? = null
     private var lastPosition = 0.0
 
-    suspend fun start(s: PlayerSnapshot) {
+    suspend fun start(s: PlayerSnapshot): Unit = order.withLock {
         // Stopped before it started (the player closed while loading): send nothing at all.
-        if (started || stopped) return
-        started = true
+        val go = state.withLock { if (started || stopped) false else { started = true; true } }
+        if (!go) return@withLock
         remember(s)
         runCatchingCancellable {
             api.playStateApi.reportPlaybackStart(
@@ -111,9 +116,12 @@ class ProgressReporter(
     }
 
     suspend fun stop(positionSeconds: Double, failed: Boolean = false) {
-        if (stopped) return
-        stopped = true
-        if (!started) return
+        val send = state.withLock { if (stopped) false else { stopped = true; started } }
+        if (!send) return
+        order.withLock { sendStop(positionSeconds, failed) }
+    }
+
+    private suspend fun sendStop(positionSeconds: Double, failed: Boolean) {
         runCatchingCancellable {
             api.playStateApi.reportPlaybackStopped(
                 PlaybackStopInfo(

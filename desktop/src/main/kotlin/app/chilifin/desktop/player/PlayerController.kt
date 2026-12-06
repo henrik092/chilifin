@@ -21,6 +21,7 @@ import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.MediaSegmentType
 
@@ -150,8 +152,7 @@ class PlayerController(
         val api = session!!.api
         loadJob?.cancel()
         loadJob = scope.launch {
-            reporter?.stop(lastPosition)
-            reporter = null
+            stopReplaced(lastPosition)
             val plan = try {
                 // Resume from the server's current position, not from the page's cached item:
                 // the title may have been watched further on another device in the meantime.
@@ -199,6 +200,16 @@ class PlayerController(
                 _ui.update { if (it.item?.id == item.id) it.copy(nextEpisode = next) else it }
             }
         }
+    }
+
+    /**
+     * Stops the reporter of the playback being replaced (next episode, reload for a track change).
+     * Not cancellable and bounded: closing the player right now cancels the load job, and the old
+     * play session would never get its stop.
+     */
+    private suspend fun stopReplaced(position: Double) {
+        val old = synchronized(this) { reporter.also { reporter = null } } ?: return
+        withContext(NonCancellable) { withTimeoutOrNull(5000) { old.stop(position) } }
     }
 
     private fun snapshot(position: Double = lastPosition): PlayerSnapshot {
@@ -299,7 +310,7 @@ class PlayerController(
         val u = _ui.value
         val next = u.nextEpisode ?: return
         val tracks = u.plan?.let { TrackPreference.of(it, u.audioIndex, u.subtitleIndex) }
-        scope.launch { reporter?.stop(lastPosition) }
+        // start() stops the current reporter first.
         play(next, startSeconds = null, tracks = tracks)
     }
 

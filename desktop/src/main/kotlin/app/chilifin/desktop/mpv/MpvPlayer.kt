@@ -79,8 +79,14 @@ class MpvPlayer(
         )
         if (!audio) options["ao"] = "null"
         options.putAll(extraOptions)
-        for ((k, v) in options) check("set option $k", lib.mpv_set_option_string(handle, k, v))
-        check("initialize", lib.mpv_initialize(handle))
+        try {
+            for ((k, v) in options) check("set option $k", lib.mpv_set_option_string(handle, k, v))
+            check("initialize", lib.mpv_initialize(handle))
+        } catch (e: IllegalStateException) {
+            // A wrong option (e.g. from --mpv-...) must not leak the instance.
+            lib.mpv_terminate_destroy(handle)
+            throw e
+        }
         lib.mpv_request_log_messages(handle, "warn")
         observe(ID_TIME_POS, "time-pos", LibMpv.FORMAT_DOUBLE)
         observe(ID_DURATION, "duration", LibMpv.FORMAT_DOUBLE)

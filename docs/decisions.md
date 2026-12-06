@@ -7,7 +7,7 @@ Newest at the top. Every decision with date, reason and rejected alternatives.
 After the review of the PC application (`plan.md` → "Review of the PC application"):
 
 - **Closing pauses and frees mpv first, then reports the stop** (at most 5 s, 3 s when the
-  window closes). Reason: before, mpv kept playing until the server answered, and the native
+  window closes; an exit watchdog started before the teardown ends the process after 10 s). Reason: before, mpv kept playing until the server answered, and the native
   teardown ran in parallel with the JVM's exit. Rejected: report first (sound continues with a
   slow server), report on a background thread while the window is gone (the process may end
   before the stop is sent).

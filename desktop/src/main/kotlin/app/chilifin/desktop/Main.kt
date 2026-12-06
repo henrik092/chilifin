@@ -29,7 +29,6 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.imageio.ImageIO
 import okio.Path.Companion.toOkioPath
 import java.awt.Dimension
@@ -98,12 +97,16 @@ fun main(args: Array<String>) {
         flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
         Window(
             onCloseRequest = {
-                // Stop and free mpv (synchronously, so nothing native runs while the JVM exits),
-                // then report the stop of a running playback before the process ends.
-                app.player?.let { p -> runBlocking { withTimeoutOrNull(4000) { p.shutdown(reportTimeoutMs = 3000) } } }
-                // Compose ends the process after the window; in some runs the JVM's shutdown then
-                // hung for 20 s and more (cause not found). The watchdog ends it in any case.
-                Thread({ Thread.sleep(5000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()
+                // Ends the process in any case, also if the native teardown below hangs. Before the
+                // teardown was reordered the JVM's exit hung in 4 of 8 runs (docs/plan.md).
+                Thread({ Thread.sleep(10_000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()
+                runBlocking {
+                    // A running player: stop and free mpv here (nothing native may run while the
+                    // JVM exits), then report the stop (bounded inside shutdown).
+                    app.player?.shutdown(reportTimeoutMs = 3000)
+                    // A player page closed just before: its teardown runs on a daemon thread.
+                    app.awaitPlayerShutdown(5000)
+                }
                 exitApplication()
             },
             state = windowState,

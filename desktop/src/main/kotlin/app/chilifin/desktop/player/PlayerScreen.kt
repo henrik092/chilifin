@@ -130,6 +130,18 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
 @Composable
 private fun PlayerStartFailed(app: AppState, message: String) {
     val s = LocalStrings.current
+    // Esc closes this page like the player itself.
+    DisposableEffect(Unit) {
+        app.playerKeys = { e ->
+            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) {
+                app.closePlayer()
+                true
+            } else {
+                false
+            }
+        }
+        onDispose { app.playerKeys = null }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.Center).widthIn(max = 520.dp)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -154,7 +166,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             app.playerKeys = null
             // Free mpv and report the stop outside the UI; the app scope outlives this page. The
             // pages reload afterwards, so they show the position the server has just saved.
-            app.background {
+            app.playerShutdown = app.background {
                 controller.shutdown()
                 app.playbackReported()
             }
