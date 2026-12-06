@@ -170,6 +170,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
 | 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there. Checked 2026-12-06 in emulators; on the stick start and stop checked, pause not proven there (TV in standby, below); open on the S25 |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later. Checked in the emulator 2026-12-06 (below), open on the S25 |
+| 2.8 | Feature parity with the TV: everything Wholphin offers on the TV, arranged for touch | running since 2026-12-06 (below) |
 
 ### Step 2.2, as it went on 2026-12-06
 
@@ -620,6 +621,30 @@ What already exists for this and what is missing:
 
 Wishes for the TV run alongside as soon as Henrik names any
 ([`wishes.md`](wishes.md)).
+
+### Step 2.8, feature parity with the TV (started 2026-12-06)
+
+Henrik on 2026-12-06 while testing the phone app: it works, but it is rudimentary; he wants the
+same functions as Wholphin on the Fire TV, arranged sensibly for a phone.
+
+A code read (Claude Opus) listed what the TV has and the phone lacks. Built in five parallel
+lanes (Claude Opus each, own worktree and branch `t3/mfp-<lane>`) on a shared frame (commit
+`420b8d77`: pages in own files via `HandyZiel.EigeneSeite`, queue player
+`HandyZiel.AbspielenListe`, "play with", item menu frame `HandyAktionen` opened by a long press
+on any tile, Discover tab only while Seerr is set up, playlists library shown):
+
+| Lane | Content |
+|---|---|
+| details | item menu (watched, favorite, playlist, play from start, shuffle, play with, media info, delete, remove from continue watching, version/audio/subtitle choice), movie and series pages with cast, trailers, extras, chapters, similar items, person page |
+| browse | sort, filter, letter jump, tabs (recommended, collections, genres, studios), favorites, collection, playlist, genre and studio pages, "view all" per home row, watched marks on tiles |
+| player | speed, zoom, subtitle delay, quality in the player, subtitle search, trickplay, chapters, queue with previous/next, skip amounts and next up from the settings, playback info |
+| settings | grouped settings (playback, segments, subtitles and audio, player, home rows, account and PIN, Quick Connect for another device, media management, Seerr, cache, about), PIN entry and removing a user on sign-in |
+| discover | Seerr setup, Discover tab (rows, details, requests), search with people, playlists and Seerr results |
+
+Left out on purpose: music, live TV, photos and books. Henrik's server has no such library
+(checked 2026-12-06: libraries Twitch VODs, Filme, Sammlungen, Serien; no live TV channels), so
+they would be untestable and unused. TV-only features stay TV-only (screensaver, launcher
+tiles, refresh-rate switching, D-pad options).
 
 ## Phase 3: PC application
 
