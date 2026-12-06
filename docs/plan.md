@@ -12,7 +12,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 chillfin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | running: 2.1 done, 2.2 and 2.3 checked in the emulator |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | open |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 checked on Linux (T3 Box), Windows open |
 | 4 Browser | open, until then Jellyfin Web | open |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
@@ -270,11 +270,76 @@ Wishes for the TV run alongside as soon as Henrik names any
 
 **Goal:** a window application for Linux Mint and Windows.
 
-| No. | Step |
-|---|---|
-| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan |
-| 3.2 | Extract the logic into a shared part for Android and PC (Kotlin Multiplatform). Only here are Wholphin files moved; Hilt, Room and DataStore need a solution that also runs on the PC |
-| 3.3 | Phone UI as the base, plus mouse, keyboard and window sizes |
+| No. | Step | Status |
+|---|---|---|
+| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); Windows zip built, test on Henrik's PC open |
+| 3.2 | Extract the logic into a shared part for Android and PC (Kotlin Multiplatform). Only here are Wholphin files moved; Hilt, Room and DataStore need a solution that also runs on the PC | open |
+| 3.3 | Phone UI as the base, plus mouse, keyboard and window sizes | open |
+
+### Step 3.1, as it went on 2026-12-06
+
+Result: **mpv video in a Compose Desktop window with Compose UI on top works on Linux.** The
+way: mpv's render API delivers every frame into memory, and Compose draws it in an ordinary
+`Canvas`; the controls are normal Compose code above it. The prototype is in `desktop/`, a
+separate Gradle build next to the Android app (`development.md` → "PC prototype"). Decision and
+rejected ways: `decisions.md`, 2026-12-06 "PC player: mpv render API".
+
+Three ways were built and tried on the T3 Box (Ubuntu 24.04, AMD Radeon 680M, libmpv 0.37,
+Compose Multiplatform 1.13, Java 21), in an own invisible agent display, audio muted:
+
+| Way | Video | Compose UI over the video | CPU (one core = 100 %) |
+|---|---|---|---|
+| (a) OpenGL render API: mpv renders on the GPU into an own offscreen framebuffer, read back with `glReadPixels`, Compose draws the frame | plays | yes, translucent bar shows the video through it | 1080p30: 25–28 %, 1080p60: 40–50 % |
+| (c) Software render API: mpv scales and converts on the CPU into the frame memory, Compose draws it | plays | yes | 1080p30: 66–78 %, 1080p60: 135–141 % |
+| (b) `wid`: mpv draws into a heavyweight AWT `Canvas` (`SwingPanel`) | plays | **no**: the controls are completely hidden, also with `compose.interop.blending=true` | not measured |
+
+Numbers without UI (`BenchKt`, 10 s each, frame scaled to 1920×1080, whole process incl. mpv;
+the box was shared with other agents, load 4 to 14, so ±10 % is noise):
+
+| Video | (c) sw, decode CPU | (c) sw, decode GPU (`vaapi-copy`) | (a) GPU, decode CPU | (a) GPU, decode GPU |
+|---|---|---|---|---|
+| H.264 1080p 30 fps | 30 fps, 66 % | 30 fps, 78 % | 30 fps, 28 % | 30 fps, 25 % |
+| H.264 1080p 60 fps | 59 fps, 135 % | 60 fps, 141 % | 60 fps, 50 % | 60 fps, 40 % |
+| HEVC 10-bit 4K 30 fps | 30 fps, 199 % | 30 fps, 233 % | 30 fps, 148 % | **9 to 15 fps**, 70 % |
+
+With the window (1270×690, Compose on Skia's software renderer, see below), H.264 1080p30:
+(c) 132 %, (a) 75 % for the whole process. Real stream from Jellyfin (test account, "8 Mile",
+VC-1 1080p 24 fps, decoded on the CPU because the GPU cannot do VC-1 profile 3): 24 fps,
+(c) 128 %, (a) 92 %. Start until the first video frame: 2.2 s (local file), 2.3 to 2.8 s
+(Jellyfin stream), counted from the start of the JVM.
+
+Checked with screenshots: play, pause (button and video stop), seek by clicking the time bar
+while paused and while playing (local file to 0:22, stream to 55:26), the translucent controls
+over the moving video, for (a) and (c). Way (b) shows the video without any controls.
+
+Found on the way:
+
+- The first try let mpv render directly into the memory of a Skia bitmap; libmpv then corrupted
+  the heap and the JVM crashed. With own memory aligned to 64 bytes (as mpv's documentation asks)
+  it runs. Cause not proven.
+- `vo=libmpv` needs the render context before `loadfile`, otherwise mpv gives up on the video.
+- The agent display has no GPU access for windows (Xwayland without DRI3): Skia falls back to
+  its software renderer, and the GLFW variant of (a) only gets Mesa's software OpenGL (9 cores
+  busy, 9 to 30 fps). Way (a) was therefore measured with an EGL context without any window
+  ("surfaceless"), which gets the real GPU. On a normal desktop (Linux Mint, Windows) GLFW gets
+  the GPU; **unchecked**.
+- 4K HEVC 10-bit with GPU decoding (`vaapi-copy`) plus the OpenGL path only reached 9 to 15 fps,
+  with software decoding 30 fps. Not investigated; the better fix is real hardware interop
+  without copying (open, below).
+- Ubuntu's Java on the box is "headless" (no AWT windows). For running, a Temurin 21 JRE was
+  unpacked to `~/.local/share/chillfin/jdk-21.0.13.1+2-jre` (checksum compared) instead of
+  installing a package. Installed as a system package: only `libmpv2` (`development.md`).
+
+Open:
+
+- **Windows:** `tools/gradle-gedrosselt.sh windowsZip` builds a zip (76 MB) with start script
+  and instructions (`desktop/dist/windows/README.txt`); Java 21 and `libmpv-2.dll` have to be
+  added on the PC. Nothing of it has run on Windows yet. Henrik tests it himself.
+- **Linux Mint with a monitor:** (a) with GLFW on a real GPU, and Compose with Skia on OpenGL
+  instead of software. Expected to be cheaper than measured here; unchecked.
+- For the real player: read back asynchronously (PBO) instead of waiting in `glReadPixels`;
+  hardware decoding without the copy (VA-API/D3D11 interop needs mpv to know the display);
+  audio (muted in the prototype), subtitles, track selection, progress reporting to Jellyfin.
 
 ## Phase 4: Browser
 
@@ -291,7 +356,7 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 
 | Risk | Consequence | Handling |
 |---|---|---|
-| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | Experiment before anything else (3.1) |
+| mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | Experiment 3.1 done 2026-12-06: works on Linux with Compose UI over the video. Still open: Windows, and the GPU path on a real desktop |
 | Distance to Wholphin grows | Merging updates gets tedious | Move Wholphin files as little as possible, own code in own files |
 | Download for offline | large effort without a template in Wholphin | last in Phase 2, define scope beforehand |
 | Google's TV components are partly pre-releases (`tv-material` 1.1.0-alpha01) | Behavior can change with updates | Only raise versions together with Wholphin |

@@ -2,6 +2,39 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-06 – PC player: mpv render API, Compose draws the frame (step 3.1)
+
+Decision of the agent from the experiment in step 3.1 (numbers: `plan.md`,
+"Step 3.1, as it went"). Reversible, the real player comes with steps 3.2/3.3.
+
+- **mpv's render API hands every frame over as pixels in memory; Compose draws it in a normal
+  `Canvas`.** Controls, menus and dialogs are ordinary Compose UI on top. Checked on Linux:
+  translucent controls over the running video, play/pause and seeking work, also with a
+  Jellyfin stream.
+- **Main path: OpenGL render API (a)** in an own offscreen OpenGL context (hidden GLFW window on
+  Windows and Linux/X11; EGL without a window as a Linux option), read back with
+  `glReadPixels`. Reason: about a third of the CPU of the software path (1080p30: 25–28 % instead
+  of 66–78 % of one core, 1080p60: 40–50 % instead of 135–141 %).
+- **Fallback: software render API (c).** No OpenGL at all, so it runs wherever libmpv runs
+  (driver trouble, remote desktop, VMs). Both paths share the same hand-over to Compose, so the
+  switch is one setting.
+- **Skia's own context is not used** (true zero copy). Compose has no public API for it, and on
+  Windows Skia draws with Direct3D, not OpenGL. The copy costs one read-back per frame; an
+  asynchronous read-back (PBO) is the next optimization if needed.
+- **Bindings with JNA** (LGPL-2.1/Apache-2.0), written from mpv's client API headers (ISC).
+  OpenGL calls through LWJGL (BSD-3). No code from other players taken over. Rejected for now: Java's
+  FFM API (Panama); in Java 21 it is still a preview (`--enable-preview`), final only from
+  Java 22. Can replace JNA later without changing the design.
+- **libmpv licenses:** Ubuntu's build and, as far as known, the usual Windows builds (shinchiro
+  on SourceForge) are built with GPL parts (GPLv2 or later). That fits chillfin's GPL-2.0. An LGPL libmpv (`-Dgpl=false`)
+  is only needed if chillfin should ever not be GPL.
+- **Rejected: mpv draws into its own native window (`wid`, b).** Easiest to build, but Compose
+  UI cannot be drawn over a heavyweight window: the controls were completely hidden, also with
+  `compose.interop.blending`. Workarounds (a second transparent window for the controls) cost
+  more than (a).
+- **Separate Gradle build in `desktop/`** for the prototype, so the Android build stays
+  untouched until step 3.2 decides on the shared module.
+
 ## 2026-12-06 – Repository public, scope of the remaining work
 
 Henrik's choices at the start of the run "work through all open items":

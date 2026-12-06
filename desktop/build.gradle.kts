@@ -1,0 +1,90 @@
+// chillfin PC prototype (plan step 3.1): mpv video inside a Compose Desktop window.
+// Build and run instructions: docs/development.md -> "PC prototype (step 3.1)".
+import org.gradle.api.attributes.Attribute
+
+plugins {
+    kotlin("jvm") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+    id("org.jetbrains.compose") version "1.13.0"
+}
+
+group = "app.chillfin"
+version = "0.1.0"
+
+kotlin {
+    jvmToolchain(21)
+}
+
+val composeVersion = "1.13.0"
+val lwjglVersion = "3.4.3"
+val currentOs = if (System.getProperty("os.name").lowercase().contains("windows")) "windows" else "linux"
+
+// Native parts that differ per operating system. `stage` uses the current OS, `windowsZip`
+// collects the Windows ones, so the Windows build can be produced on Linux.
+val windowsNatives: Configuration = configurations.create("windowsNatives")
+
+dependencies {
+    implementation("org.jetbrains.compose.desktop:desktop:$composeVersion")
+    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("net.java.dev.jna:jna:5.19.1")
+    listOf("lwjgl", "lwjgl-glfw", "lwjgl-opengl").forEach {
+        implementation("org.lwjgl:$it:$lwjglVersion")
+        runtimeOnly("org.lwjgl:$it:$lwjglVersion:natives-$currentOs")
+        windowsNatives("org.lwjgl:$it:$lwjglVersion:natives-windows")
+    }
+    runtimeOnly("org.jetbrains.compose.desktop:desktop-jvm-$currentOs-x64:$composeVersion")
+    windowsNatives("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:$composeVersion")
+}
+
+compose.desktop {
+    application {
+        mainClass = "app.chillfin.desktop.MainKt"
+    }
+}
+
+// Jars from Maven can share a file name (e.g. runtime-saveable-desktop from JetBrains and from
+// androidx), so every library jar gets its group as prefix. The Gradle cache path is
+// <group>/<name>/<version>/<hash>/<file>.
+fun CopySpec.libraries(classpath: Any) = from(classpath) {
+    into("lib")
+    eachFile { name = "${file.parentFile.parentFile.parentFile.parentFile.name}-$name" }
+}
+
+// Plain folder with all jars for the current OS (build/stage/lib) plus the start script. This way
+// the prototype runs without Gradle and without holding the build lock of the box.
+tasks.register<Sync>("stage") {
+    group = "distribution"
+    description = "Copies the prototype and its runtime libraries for the current OS to build/stage."
+    into(layout.buildDirectory.dir("stage"))
+    from(tasks.jar) { into("lib") }
+    libraries(configurations.runtimeClasspath)
+    from("dist/linux") { filePermissions { unix("rwxr-xr-x") } }
+}
+
+// Resolvable classpath with the Windows natives instead of the ones of the current OS.
+val windowsRuntimeClasspath: Configuration = configurations.create("windowsRuntimeClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(configurations.implementation.get(), windowsNatives)
+    val source = configurations.runtimeClasspath.get().attributes
+    attributes {
+        source.keySet().forEach { key ->
+            @Suppress("UNCHECKED_CAST")
+            attribute(key as Attribute<Any>, source.getAttribute(key)!!)
+        }
+    }
+}
+
+// Zip for Windows x64: jars, start script and instructions. Needs a Java 21 runtime and
+// libmpv-2.dll on the target PC (see dist/windows/README.txt).
+tasks.register<Zip>("windowsZip") {
+    group = "distribution"
+    description = "Builds a runnable Windows x64 zip of the prototype (without Java and libmpv)."
+    archiveFileName.set("chillfin-desktop-prototype-windows-x64.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    into("chillfin-desktop-prototype") {
+        from(tasks.jar) { into("lib") }
+        libraries(windowsRuntimeClasspath)
+        from("dist/windows")
+    }
+}

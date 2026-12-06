@@ -322,3 +322,53 @@ uninstall it and sign in again.
 - Wholphin's build file only signs release versions in its own CI (environment variables
   `CI` and `KEY_ALIAS`). For chillfin there is the signing configuration `chillfin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.
+
+## PC prototype (step 3.1)
+
+`desktop/` is a separate Gradle build (own `settings.gradle.kts` and wrapper), not part of the
+Android build. It is the experiment from plan step 3.1: mpv plays, Compose draws the frame and
+its controls on top. What came out of it: `plan.md` → "Step 3.1, as it went".
+
+Requirements on Linux (T3 Box since 2026-12-06):
+
+- libmpv: `sudo apt-get install --no-install-recommends libmpv2` (installed on the T3 Box,
+  together with `liblua5.2-0`, `libmujs3`, `libsixel1`, `libxpresent1`). `libmpv-dev` is not
+  needed; the binding loads `libmpv.so.2` directly.
+- A full Java 21 for running (with AWT windows). The T3 Box only has Ubuntu's "headless" Java,
+  therefore a Temurin 21 JRE lies in `~/.local/share/chillfin/jdk-21.0.13.1+2-jre`
+  (from api.adoptium.net, SHA-256 compared). Building works with the system JDK.
+
+```bash
+cd desktop
+../tools/gradle-gedrosselt.sh stage        # build/stage: all jars + chillfin-desktop.sh
+../tools/gradle-gedrosselt.sh windowsZip   # build/distributions/chillfin-desktop-prototype-windows-x64.zip
+
+export CHILLFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # only on the T3 Box
+build/stage/chillfin-desktop.sh <file or URL> [--renderer=sw|gl|egl|wid] [--hwdec=no] [--loop] \
+    [--mpv-<option>=<value>]
+```
+
+- `--renderer=gl` (OpenGL in a hidden GLFW window) is meant to be the normal way, `sw` the
+  fallback without OpenGL, `egl` an OpenGL context without any window (Linux with Mesa only),
+  `wid` only shows the rejected way for comparison.
+- The line at the top left shows renderer, decoder, frames per second (rendered and drawn) and
+  the position; the same line goes to stdout once a second. `renderCallMs` includes mpv's wait
+  for the frame's display time, so it is about one frame interval and not a cost.
+- Audio is always off (`ao=null`), so tests on the box stay silent.
+- Measuring without a window (frames per second and CPU of the whole process):
+  `java -cp 'build/stage/lib/*' app.chillfin.desktop.BenchKt <file> <sw|gl|egl> 1920x1080 10 [hwdec]`.
+- **On the T3 Box** the app only runs in an own agent display (`agent-desktop` MCP server,
+  `agent_launch`). That display has no GPU for windows: Skia draws in software, `gl` gets Mesa's
+  software OpenGL (9 cores busy) and `wid` needs `--mpv-gpu-sw=yes`. Measure the GPU path
+  there with `egl`.
+- A Jellyfin stream works as the argument:
+  `http://192.168.178.108:8096/Videos/<itemId>/stream?static=true&api_key=<token>` with a token
+  of the **test account**. Get the token at runtime (`/Users/AuthenticateByName`), pass it only
+  as a process argument, sign out afterwards (`POST /Sessions/Logout`), never write it to a
+  file. Such a direct stream reports no progress, so the watched state stays unchanged.
+- Test videos are generated, not in the repo, e.g.
+  `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -c:a aac -shortest test.mp4`.
+
+**Windows** (built on Linux, not tried on Windows yet): unpack the zip, add Java 21 and
+`libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chillfin-desktop.bat <file>`.
+Details in `desktop/dist/windows/README.txt`, which is part of the zip.
