@@ -1,61 +1,120 @@
 package app.chillfin.desktop
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import app.chillfin.desktop.ui.EmbeddedPlayer
-import app.chillfin.desktop.ui.Options
-import app.chillfin.desktop.ui.RenderApiPlayer
-import app.chillfin.desktop.ui.RendererKind
+import app.chillfin.desktop.player.PlayerOptions
+import app.chillfin.desktop.player.RendererChoice
+import app.chillfin.desktop.ui.App
+import app.chillfin.desktop.ui.AppState
+import app.chillfin.desktop.ui.stringsFor
+import app.chillfin.shared.auth.SessionManager
+import app.chillfin.shared.desktop.JsonFileSettingsStore
+import app.chillfin.shared.desktop.createDesktopJellyfin
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import okio.Path.Companion.toOkioPath
+import java.awt.Dimension
+import java.nio.file.Path
 import kotlin.system.exitProcess
 
-private const val USAGE = """chillfin desktop prototype (plan step 3.1)
+const val APP_VERSION = "0.2.0"
 
-usage: chillfin-desktop <file or URL> [--renderer=sw|gl|egl|wid] [--hwdec=<mpv hwdec>] [--no-stats] [--loop] [--mpv-<option>=<value>]
-                        [--size=<width>x<height>]
+private const val USAGE = """chillfin for the PC
 
-  --renderer=sw   mpv software render API, Compose draws the frame (default)
-  --renderer=gl   mpv OpenGL render API in a hidden GLFW window, read back, Compose draws it
-  --renderer=egl  like gl, but EGL without a window (Linux, Mesa only)
-  --renderer=wid  mpv draws into an AWT Canvas by itself (overlay does not work, for comparison)
+usage: chillfin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=en|de] [--size=<w>x<h>]
+                [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
+
+  --mute          no audio output at all (mpv ao=null), for tests on shared machines
+  --renderer      auto (default): OpenGL in a hidden window, software if OpenGL is missing or runs on the CPU
   --hwdec         passed to mpv, default auto-copy
-  --loop          repeat the file endlessly (for measurements)
-  --mpv-<o>=<v>   any further mpv option, e.g. --mpv-gpu-sw=yes
+  --lang          UI language; default: the system language (German or English)
+  --size          initial window size in dp, default 1280x800
+  --stats         renderer and decoder line in the player
+  --play          play a local file or URL without a server (no progress reports)
+  --mpv-<o>=<v>   any further mpv option
+
+Settings and the sign-in are kept in ~/.config/chillfin (Windows: %APPDATA%\chillfin);
+CHILLFIN_CONFIG_DIR overrides the folder.
 """
 
 fun main(args: Array<String>) {
-    val positional = args.filterNot { it.startsWith("--") }
     val flags = args.filter { it.startsWith("--") }.associate {
         val kv = it.removePrefix("--").split("=", limit = 2)
         kv[0] to (kv.getOrNull(1) ?: "")
     }
-    if (positional.size != 1 || "help" in flags) {
+    if ("help" in flags || args.any { !it.startsWith("--") }) {
         System.err.println(USAGE)
-        exitProcess(2)
+        exitProcess(if ("help" in flags) 0 else 2)
     }
-    val options = Options(
-        source = positional.single(),
-        renderer = RendererKind.valueOf((flags["renderer"] ?: "sw").uppercase()),
-        hwdec = flags["hwdec"] ?: "auto-copy",
-        showStats = "no-stats" !in flags,
-        loop = "loop" in flags,
+    val options = PlayerOptions(
+        renderer = RendererChoice.valueOf((flags["renderer"]?.ifBlank { null } ?: "auto").uppercase()),
+        hwdec = flags["hwdec"]?.ifBlank { null } ?: "auto-copy",
+        audio = "mute" !in flags && System.getenv("CHILLFIN_MUTE") != "1",
+        showStats = "stats" in flags,
         extraMpvOptions = flags.filterKeys { it.startsWith("mpv-") }.mapKeys { it.key.removePrefix("mpv-") },
     )
-    val (w, h) = (flags["size"] ?: "1280x720").split("x").map { it.toInt() }
+    val strings = stringsFor(flags["lang"]?.ifBlank { null } ?: java.util.Locale.getDefault().language)
+    val (w, h) = (flags["size"] ?: "1280x800").split("x").map { it.toInt() }
+
+    val store = JsonFileSettingsStore(JsonFileSettingsStore.defaultDir())
+    val settings = store.loadOrCreateSettings()
+    val jellyfin = createDesktopJellyfin(settings.deviceId, APP_VERSION)
+    val sessions = SessionManager(jellyfin, store)
+    sessions.restore()
 
     application {
-        val state = rememberWindowState(size = DpSize(w.dp, h.dp))
-        Window(
-            onCloseRequest = ::exitApplication,
-            state = state,
-            title = "chillfin desktop prototype (${options.renderer.name.lowercase()})",
-        ) {
-            when (options.renderer) {
-                RendererKind.WID -> EmbeddedPlayer(options)
-                else -> RenderApiPlayer(options) { window.renderApi.name }
-            }
+        setSingletonImageLoaderFactory { context ->
+            ImageLoader.Builder(context)
+                .components { add(OkHttpNetworkFetcherFactory()) }
+                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
+                .diskCache { DiskCache.Builder().directory(cacheDir().resolve("images").toOkioPath()).maxSizeBytes(300L * 1024 * 1024).build() }
+                .crossfade(true)
+                .build()
         }
+        val windowState = rememberWindowState(size = DpSize(w.dp, h.dp), position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center))
+        val app = remember { AppState(sessions, store, options, windowState, APP_VERSION) }
+        flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
+        Window(
+            onCloseRequest = {
+                // Report the stop of a running playback before the process ends.
+                app.player?.let { p -> runBlocking { withTimeoutOrNull(3000) { p.finish() } } }
+                exitApplication()
+            },
+            state = windowState,
+            title = "chillfin",
+            onPreviewKeyEvent = { e ->
+                app.playerKeys?.invoke(e)
+                    ?: if (e.type == KeyEventType.KeyDown && ((e.key == Key.DirectionLeft && e.isAltPressed) || e.key == Key.Escape)) app.back() else false
+            },
+        ) {
+            window.minimumSize = Dimension(800, 600)
+            App(app, strings)
+        }
+    }
+}
+
+/** Cache folder: %LOCALAPPDATA%\chillfin\cache on Windows, $XDG_CACHE_HOME/chillfin or ~/.cache/chillfin elsewhere. */
+private fun cacheDir(): Path {
+    val home = Path.of(System.getProperty("user.home"))
+    val os = System.getProperty("os.name").lowercase()
+    return when {
+        os.contains("windows") -> Path.of(System.getenv("LOCALAPPDATA") ?: home.resolve("AppData/Local").toString(), "chillfin", "cache")
+        else -> Path.of(System.getenv("XDG_CACHE_HOME")?.ifBlank { null } ?: home.resolve(".cache").toString(), "chillfin")
     }
 }

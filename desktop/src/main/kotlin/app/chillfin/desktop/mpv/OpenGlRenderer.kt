@@ -49,6 +49,10 @@ class OpenGlRenderer(
     var glRenderer: String = ""
         private set
 
+    /** Mesa's CPU rasterizers: OpenGL works, but costs more CPU than the software path. */
+    val isSoftwareGl: Boolean
+        get() = listOf("llvmpipe", "softpipe", "swrast", "software rasterizer").any { glRenderer.lowercase().contains(it) }
+
     private lateinit var procAddress: (String) -> Long
     // Kept in fields: mpv holds the function pointer for the lifetime of the render context.
     private val getProcAddress = LibMpv.GetProcAddress { _, name ->

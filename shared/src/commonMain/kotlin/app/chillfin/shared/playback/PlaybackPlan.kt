@@ -13,9 +13,13 @@ import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
 data class StreamTrack(
     /** Jellyfin's stream index (used for progress reports and transcoding requests). */
     val index: Int,
-    val title: String,
+    /** The stream's own title from the file, e.g. "Commentary"; not localized, often missing. */
+    val title: String?,
+    /** ISO 639-2 code as Jellyfin reports it, e.g. "ger". */
     val language: String?,
     val codec: String?,
+    /** Audio channel layout, e.g. "5.1"; null for subtitles. */
+    val channelLayout: String?,
     val isDefault: Boolean,
     val isForced: Boolean,
     /** Number of the track in mpv (`aid`/`sid`) for streams inside the played file. */
@@ -55,10 +59,12 @@ data class PlaybackPlan(
     val trackChangeNeedsReload: Boolean get() = playMethod == PlayMethod.TRANSCODE
 }
 
-/** Display name of a stream: Jellyfin's display title, else language and codec. */
-fun MediaStream.trackTitle(): String =
-    displayTitle?.takeIf { it.isNotBlank() }
-        ?: listOfNotNull(title, language, codec?.uppercase()).joinToString(" · ").ifBlank { "#$index" }
+/**
+ * The stream's own title. Jellyfin's `DisplayTitle` is not used: the server builds it in its own
+ * language (e.g. German "Standard" for default), which mixes languages in an English UI. The
+ * player builds the label from title, language and codec in the UI language instead.
+ */
+private fun MediaStream.ownTitle(): String? = title?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * Maps the streams of [source] to player tracks. For direct play, embedded streams of one type
@@ -79,9 +85,10 @@ fun mapTracks(
     val audio = streams.filter { it.type == MediaStreamType.AUDIO }.sortedBy { it.index }.map { s ->
         StreamTrack(
             index = s.index,
-            title = s.trackTitle(),
+            title = s.ownTitle(),
             language = s.language,
             codec = s.codec,
+            channelLayout = s.channelLayout,
             isDefault = s.isDefault,
             isForced = s.isForced,
             mpvId = if (direct && !s.isExternal) embeddedAudio.indexOf(s) + 1 else null,
@@ -92,9 +99,10 @@ fun mapTracks(
         val external = s.isExternal || s.deliveryMethod == SubtitleDeliveryMethod.EXTERNAL
         StreamTrack(
             index = s.index,
-            title = s.trackTitle(),
+            title = s.ownTitle(),
             language = s.language,
             codec = s.codec,
+            channelLayout = null,
             isDefault = s.isDefault,
             isForced = s.isForced,
             mpvId = if (direct && !s.isExternal) embeddedSubs.indexOf(s) + 1 else null,

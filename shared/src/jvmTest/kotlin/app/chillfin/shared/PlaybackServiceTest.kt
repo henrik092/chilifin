@@ -59,7 +59,10 @@ class PlaybackServiceTest {
         val plan = PlaybackService(testSession(api(Fixtures.playbackInfoDirect))).prepare(movie)
         assertEquals(listOf(1, 2), plan.audioTracks.map { it.index })
         assertEquals(listOf(1, 2), plan.audioTracks.map { it.mpvId })
-        assertEquals("Deutsch - Dolby Digital 5.1", plan.audioTracks[1].title)
+        // The server's localized DisplayTitle is ignored; the UI builds the label.
+        assertEquals("ger", plan.audioTracks[1].language)
+        assertNull(plan.audioTracks[1].title)
+        assertEquals("Director's commentary", plan.audioTracks[0].title)
         assertEquals(listOf(3, 4, 5), plan.subtitleTracks.map { it.index })
         assertEquals(listOf(1, 2, null), plan.subtitleTracks.map { it.mpvId })
         assertEquals(

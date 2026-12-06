@@ -68,7 +68,7 @@ object Fixtures {
          ${transcodingUrl?.let { "\"TranscodingUrl\":\"$it\"," } ?: ""}
          "MediaStreams":[
            ${stream("Video", 0, "\"Codec\":\"h264\"")},
-           ${stream("Audio", 1, "\"Codec\":\"dts\",\"Language\":\"eng\",\"DisplayTitle\":\"English - DTS-HD MA 5.1\"")},
+           ${stream("Audio", 1, "\"Codec\":\"dts\",\"Language\":\"eng\",\"Title\":\"Director's commentary\",\"DisplayTitle\":\"English - DTS-HD MA 5.1\"")},
            ${stream("Audio", 2, "\"Codec\":\"ac3\",\"Language\":\"ger\",\"DisplayTitle\":\"Deutsch - Dolby Digital 5.1\"")},
            ${stream("Subtitle", 3, "\"Codec\":\"subrip\",\"Language\":\"eng\",\"DisplayTitle\":\"English - SUBRIP\"")},
            ${stream("Subtitle", 4, "\"Codec\":\"PGSSUB\",\"Language\":\"ger\",\"DisplayTitle\":\"Deutsch - PGSSUB\"")},
