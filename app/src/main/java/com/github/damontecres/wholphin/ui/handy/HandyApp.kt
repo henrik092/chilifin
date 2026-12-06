@@ -63,10 +63,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
 import javax.inject.Inject
@@ -97,15 +94,6 @@ class HandyBibliothekenViewModel
     ) : ViewModel() {
         private val _bibliotheken = MutableStateFlow<DataLoadingState<List<Library>>>(DataLoadingState.Pending)
         val bibliotheken: StateFlow<DataLoadingState<List<Library>>> = _bibliotheken
-
-        /**
-         * true as soon as Wholphin's NavDrawerService knows the libraries. Wholphin's SearchViewModel
-         * reads them only once when it is created; created earlier, it searches only for people.
-         */
-        val sucheBereit: StateFlow<Boolean> =
-            navDrawerService.state
-                .map { it.allLibraries.isNotEmpty() }
-                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         init {
             laden()
@@ -156,10 +144,9 @@ fun HandyApp(
     var fernAuswahlOffen by rememberSaveable { mutableStateOf(false) }
     val fern = remember(fernViewModel) { HandyFern(fernViewModel) { fernAuswahlOffen = true } }
     LaunchedEffect(navigator) {
-        fernViewModel.eingehendeStarts.collect { navigator.vonFernAbspielen(it.itemId, it.positionMs) }
+        fernViewModel.eingehendeStarts.collect { navigator.vonFernAbspielen(it.itemId, it.positionMs, it.zufall) }
     }
     val bibliotheken by bibliothekenViewModel.bibliotheken.collectAsState()
-    val sucheBereit by bibliothekenViewModel.sucheBereit.collectAsState()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
     CompositionLocalProvider(LocalHandyNavigator provides navigator, LocalHandyFern provides fern) {
@@ -226,7 +213,7 @@ fun HandyApp(
                             ),
                         entryProvider = { key ->
                             NavEntry(key) {
-                                Seite(key, current, bibliotheken, sucheBereit, onBenutzerWechseln, onServerWechseln) {
+                                Seite(key, current, bibliotheken, onBenutzerWechseln, onServerWechseln) {
                                     bibliothekenViewModel.laden()
                                 }
                             }
@@ -248,7 +235,6 @@ private fun Seite(
     key: NavKey,
     current: CurrentUser,
     bibliotheken: DataLoadingState<List<Library>>,
-    sucheBereit: Boolean,
     onBenutzerWechseln: () -> Unit,
     onServerWechseln: () -> Unit,
     onBibliothekenNochmal: () -> Unit,
@@ -265,7 +251,6 @@ private fun Seite(
 
         HandyZiel.Suche -> {
             HandySuchSeite(
-                sucheBereit = sucheBereit,
                 bibliotheken = bibliotheken,
                 onBibliothekenNochmal = onBibliothekenNochmal,
             )

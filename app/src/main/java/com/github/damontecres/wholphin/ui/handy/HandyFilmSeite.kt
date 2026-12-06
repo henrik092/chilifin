@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
-// Movie page. Data from Wholphin's MovieViewModel (the same as on the TV).
+// Movie page. Own small ViewModel (HandyFilmViewModel), only the item itself.
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,11 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,79 +40,125 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.ui.detail.movie.MovieViewModel
+import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
-import kotlinx.coroutines.launch
+import com.github.damontecres.wholphin.util.successValue
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import timber.log.Timber
+import java.util.UUID
 import kotlin.time.Duration
+
+/**
+ * Movie page data. Only the item itself: Wholphin's MovieViewModel also loads trailers, people,
+ * extras, similar items and Seerr suggestions, which the phone does not show (leftover of step
+ * 2.3).
+ */
+@HiltViewModel(assistedFactory = HandyFilmViewModel.Factory::class)
+class HandyFilmViewModel
+    @AssistedInject
+    constructor(
+        private val api: ApiClient,
+        @Assisted private val id: UUID,
+    ) : ViewModel() {
+        @AssistedFactory
+        interface Factory {
+            fun create(id: UUID): HandyFilmViewModel
+        }
+
+        private val _film = MutableStateFlow<DataLoadingState<BaseItem>>(DataLoadingState.Loading)
+        val film: StateFlow<DataLoadingState<BaseItem>> = _film
+        private var laufend: Job? = null
+
+        init {
+            laden()
+        }
+
+        /** Loads the movie; with [still] the page keeps showing the old data until the answer is there. */
+        fun laden(still: Boolean = false): Job {
+            laufend?.cancel()
+            if (!still) _film.value = DataLoadingState.Loading
+            return viewModelScope.launchIO {
+                try {
+                    _film.value = DataLoadingState.Success(BaseItem(api.userLibraryApi.getItem(id).content))
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "chillfin: loading movie %s failed", id)
+                    // A failed quiet refresh keeps the movie on screen.
+                    if (!still || _film.value !is DataLoadingState.Success) _film.value = DataLoadingState.Error(ex)
+                }
+            }.also { laufend = it }
+        }
+    }
 
 @Composable
 fun HandyFilmSeite(
     ziel: HandyZiel.Film,
-    viewModel: MovieViewModel =
-        hiltViewModel<MovieViewModel, MovieViewModel.Factory>(
+    viewModel: HandyFilmViewModel =
+        hiltViewModel<HandyFilmViewModel, HandyFilmViewModel.Factory>(
             creationCallback = { it.create(ziel.id) },
         ),
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
+    nutzerdaten: HandyNutzerdatenViewModel = hiltViewModel(),
 ) {
     val navigator = handyNavigator()
-    val state by viewModel.state.collectAsState()
+    val laden by viewModel.film.collectAsState()
     val downloads by downloadsViewModel.alle.collectAsState()
-    // Reload on return (later: after playback) so the progress is up to date.
-    // The first time, the ViewModel loads by itself.
+    // Reload on return to the page (e.g. after playback), the first time the ViewModel loads by
+    // itself. The stop report of the player may still be on its way then; the server's
+    // "user data changed" message reloads the page once more when it has arrived (review K3).
     var ersterStart by rememberSaveable { mutableStateOf(true) }
     LifecycleResumeEffect(ziel.id) {
-        if (ersterStart) ersterStart = false else viewModel.init()
+        if (ersterStart) ersterStart = false else viewModel.laden(still = true)
         onPauseOrDispose { }
     }
-    // MovieViewModel.init() does not set Loading itself; without this flag "Try again" would keep
-    // showing the old error until the new answer arrives.
-    var neuLaden by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    LaunchedEffect(ziel.id) {
+        nutzerdaten.aenderungen.filter { ziel.id in it }.collect { viewModel.laden(still = true) }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            HandyKopf(state.movie?.name ?: "", onZurueck = { navigator.zurueck() }) {
+            HandyKopf(laden.successValue?.name ?: "", onZurueck = { navigator.zurueck() }) {
                 FernZielKnopf(Modifier.padding(end = 8.dp))
             }
         },
     ) { innen ->
-        when (val laden = state.loading) {
+        when (val wert = laden) {
             DataLoadingState.Pending, DataLoadingState.Loading -> {
                 HandyLaden(Modifier.padding(innen))
             }
 
             is DataLoadingState.Error -> {
-                if (neuLaden) {
-                    HandyLaden(Modifier.padding(innen))
-                } else {
-                    HandyFehler(
-                        stringResource(R.string.handy_error_movie),
-                        onNochmal = {
-                            neuLaden = true
-                            scope.launch {
-                                try {
-                                    viewModel.init().join()
-                                } finally {
-                                    neuLaden = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.padding(innen),
-                        detail = laden.localizedMessage,
-                    )
-                }
+                HandyFehler(
+                    stringResource(R.string.handy_error_movie),
+                    onNochmal = { viewModel.laden() },
+                    modifier = Modifier.padding(innen),
+                    detail = wert.localizedMessage,
+                )
             }
 
             is DataLoadingState.Success -> {
                 FilmInhalt(
-                    laden.data,
+                    wert.data,
                     onAbspielen = { navigator.abspielen(it) },
                     Modifier.padding(innen),
-                    download = { HandyDownloadKnopf(laden.data, downloads[laden.data.id], downloadsViewModel) },
+                    download = { HandyDownloadKnopf(wert.data, downloads[wert.data.id], downloadsViewModel) },
                 )
             }
         }

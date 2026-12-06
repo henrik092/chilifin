@@ -5,8 +5,11 @@ package com.github.damontecres.wholphin.ui.handy
 // the same as on the TV (player creation, stream choice, audio/subtitle change, intro segments,
 // next up, progress reports to the server). Only the page around it is new.
 
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.provider.Settings
 import android.view.Gravity
+import android.view.OrientationEventListener
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -86,7 +90,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -123,14 +129,20 @@ import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.Media3SubtitleOverride
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaSegmentType
 import timber.log.Timber
 import java.util.Locale
+import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -141,31 +153,65 @@ private val SPRUNG = 10.seconds
 /** Controls hide after this long without a touch while playing. */
 private val AUSBLENDEN_NACH = 4.seconds
 
+/** What the player starts with: quality limit for the current network and start position. */
+data class SpielerStart(
+    val limit: Long,
+    val positionMs: Long,
+)
+
 /**
- * Reads the quality limit for the current network once, before the player is created
- * (step 2.5). Kept in a ViewModel so a rotation does not ask again.
+ * Prepares the start once, before the player is created: reads the quality limit for the current
+ * network (step 2.5) and, for a resume, the current position from the server. The page that
+ * opened the player may have loaded the item before the last stop report arrived (review finding
+ * K3); asking right before the start gives the position the server has now. Kept in a ViewModel
+ * so a rotation does not ask again.
  */
 @HiltViewModel
 class HandySpielerStartViewModel
     @Inject
     constructor(
         private val qualitaet: HandyQualitaet,
+        private val api: ApiClient,
     ) : ViewModel() {
-        private val _limit = MutableStateFlow<Long?>(null)
-        val limit: StateFlow<Long?> = _limit
+        private val _start = MutableStateFlow<SpielerStart?>(null)
+        val start: StateFlow<SpielerStart?> = _start
+        private var begonnen = false
 
-        init {
+        fun vorbereiten(ziel: HandyZiel.Abspielen) {
+            if (begonnen) return
+            begonnen = true
             viewModelScope.launchIO {
-                _limit.value =
+                val limit =
                     try {
                         qualitaet.limitJetzt().second
+                    } catch (ex: CancellationException) {
+                        throw ex
                     } catch (ex: Exception) {
                         Timber.w(ex, "chillfin: reading the quality limit failed, using the mobile default")
                         HANDY_STANDARD_MOBIL
                     }
+                val position = if (ziel.fortsetzen) aktuellePosition(ziel.id) ?: ziel.positionMs else ziel.positionMs
+                _start.value = SpielerStart(limit, position)
             }
         }
+
+        /** Resume position the server has now, null if it cannot be asked in time. */
+        private suspend fun aktuellePosition(id: UUID): Long? =
+            try {
+                withTimeout(3.seconds) {
+                    val daten = api.itemsApi.getItemUserData(itemId = id).content
+                    fortsetzPosition(daten.playbackPositionTicks)
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "chillfin: current position not available, using the page's")
+                null
+            }
     }
+
+/** Resume position in ms from the server's ticks, like [BaseItem.resumeMs]. */
+internal fun fortsetzPosition(ticks: Long): Long = (ticks / 10_000L).coerceAtLeast(0L)
 
 /** Player page of the phone. Full screen, black, controls on top. */
 @Composable
@@ -173,9 +219,14 @@ fun HandySpieler(
     ziel: HandyZiel.Abspielen,
     startViewModel: HandySpielerStartViewModel = hiltViewModel(),
 ) {
-    val limit by startViewModel.limit.collectAsState()
+    LaunchedEffect(ziel) { startViewModel.vorbereiten(ziel) }
+    val start by startViewModel.start.collectAsState()
+    val navigator = handyNavigator()
+    // Leaving the app closes the player page, also while it is still loading (review finding K1).
+    // Without this, a start that was still loading went on in the background, with sound.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val wert = limit
+        val wert = start
         if (wert == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else {
@@ -188,12 +239,17 @@ fun HandySpieler(
 @Composable
 private fun SpielerMitLimit(
     ziel: HandyZiel.Abspielen,
-    limit: Long,
+    start: SpielerStart,
 ) {
     val navigator = handyNavigator()
     val destination =
-        remember(ziel, limit) {
-            Destination.Playback(itemId = ziel.id, positionMs = ziel.positionMs, maxBitrate = limit)
+        remember(ziel, start) {
+            Destination.Playback(
+                itemId = ziel.id,
+                positionMs = start.positionMs,
+                shuffle = ziel.zufall,
+                maxBitrate = start.limit,
+            )
         }
     val viewModel =
         hiltViewModel<PlaybackViewModel, PlaybackViewModel.Factory>(
@@ -220,9 +276,17 @@ private fun SpielerMitLimit(
             }
         }
     }
-    // As on the TV: leaving the app stops playback and reports the position.
+    // As on the TV: leaving the app stops playback and reports the position. While the player is
+    // still being created, release() alone does nothing (Wholphin's ViewModel has no player yet)
+    // and the start would continue in the background; so the ViewModel's running work is
+    // cancelled first. The page is closed anyway (HandySpieler), so the ViewModel is not used again.
     LifecycleStartEffect(destination) {
-        onStopOrDispose { viewModel.release() }
+        onStopOrDispose {
+            if (viewModel.state.value.loading != LoadingState.Success) {
+                viewModel.viewModelScope.coroutineContext.cancelChildren()
+            }
+            viewModel.release()
+        }
     }
 
     val state by viewModel.state.collectAsState()
@@ -395,7 +459,7 @@ internal fun SpielerFlaeche(
 ) {
     val player = instanz.player
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    VollbildImQuerformat(quer)
+    val vollbild = vollbildImQuerformat(quer)
 
     val presentationState = rememberPresentationState(player, false)
     // MPV scales the picture itself (as in Wholphin's PlaybackPage)
@@ -493,6 +557,7 @@ internal fun SpielerFlaeche(
                 position = ziehen?.let { (it * dauer).toLong() } ?: position,
                 dauer = dauer,
                 quer = quer,
+                onVollbild = vollbild,
                 menue = menue,
                 onMenue = {
                     menue = it
@@ -534,9 +599,12 @@ internal fun SpielerFlaeche(
     }
 }
 
-/** Landscape: hide status and navigation bar (swipe brings them back for a moment). */
+/**
+ * Landscape: hide status and navigation bar (swipe brings them back for a moment). Returns what
+ * the full-screen button does: it turns the screen to landscape (true) or portrait (false).
+ */
 @Composable
-private fun VollbildImQuerformat(quer: Boolean) {
+private fun vollbildImQuerformat(quer: Boolean): (Boolean) -> Unit {
     val activity = LocalActivity.current
     val view = LocalView.current
     DisposableEffect(quer, activity) {
@@ -551,11 +619,61 @@ private fun VollbildImQuerformat(quer: Boolean) {
         onDispose { steuerung?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     // The full-screen button fixes the orientation; leaving the player gives it back.
+    val vorher = remember(activity) { activity?.requestedOrientation }
     DisposableEffect(activity) {
-        val vorher = activity?.requestedOrientation
         onDispose {
-            if (vorher != null) activity.requestedOrientation = vorher
+            if (vorher != null) activity?.requestedOrientation = vorher
         }
+    }
+    // Fixed orientation after the button (true = landscape), null = the sensor decides. Once the
+    // phone is actually held that way, rotation is given back to the sensor, so turning the phone
+    // works again (review finding K8; before, "leave full screen" locked portrait until the
+    // player closed). With auto-rotate off in the system the fixed orientation stays.
+    var erzwungen by remember { mutableStateOf<Boolean?>(null) }
+    val context = LocalContext.current
+    DisposableEffect(erzwungen, activity) {
+        val ziel = erzwungen
+        val lauscher =
+            object : OrientationEventListener(context) {
+                override fun onOrientationChanged(grad: Int) {
+                    if (ziel == null || !gehaltenWie(grad, ziel) || !autoDrehenAn(context)) return
+                    activity?.requestedOrientation = vorher ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    erzwungen = null
+                }
+            }
+        if (ziel != null && lauscher.canDetectOrientation()) lauscher.enable()
+        onDispose { lauscher.disable() }
+    }
+    return { querGewuenscht ->
+        activity?.requestedOrientation =
+            if (querGewuenscht) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
+        erzwungen = querGewuenscht
+    }
+}
+
+/** true if the system's auto-rotate is on. */
+private fun autoDrehenAn(context: Context): Boolean =
+    Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+
+/**
+ * true if the phone is held in landscape ([quer]) or portrait, from the angle of
+ * [OrientationEventListener] (0 = upright, 90/270 = on its side). Angles near the diagonal count
+ * as neither, so a phone held at a slant does not flip back and forth.
+ */
+internal fun gehaltenWie(
+    grad: Int,
+    quer: Boolean,
+): Boolean {
+    if (grad < 0) return false
+    val g = grad % 360
+    return if (quer) {
+        g in 60..120 || g in 240..300
+    } else {
+        g <= 30 || g >= 330 || g in 150..210
     }
 }
 
@@ -578,8 +696,8 @@ private fun Steuerung(
     onUntertitel: (Int) -> Unit,
     onNaechste: () -> Unit,
     onZurueck: () -> Unit,
+    onVollbild: (Boolean) -> Unit,
 ) {
-    val activity = LocalActivity.current
     Box(
         Modifier
             .fillMaxSize()
@@ -698,14 +816,7 @@ private fun Steuerung(
                     }
                 }
                 IconButton(
-                    onClick = {
-                        activity?.requestedOrientation =
-                            if (quer) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            }
-                    },
+                    onClick = { onVollbild(!quer) },
                 ) {
                     Icon(
                         painterResource(if (quer) R.drawable.handy_fullscreen_exit else R.drawable.handy_fullscreen),

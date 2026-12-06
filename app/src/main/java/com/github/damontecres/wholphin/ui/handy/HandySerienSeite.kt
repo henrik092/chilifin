@@ -79,6 +79,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
@@ -236,6 +237,7 @@ fun HandySerienSeite(
     ziel: HandyZiel.Serie,
     naechsteViewModel: HandyNaechsteFolgeViewModel = hiltViewModel(),
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
+    nutzerdaten: HandyNutzerdatenViewModel = hiltViewModel(),
 ) {
     // SeriesViewModel loads the series only in its init block and has no public way to repeat
     // that. If that fails, "Try again" creates a fresh ViewModel under a new key (as in HandyRaster).
@@ -256,10 +258,33 @@ fun HandySerienSeite(
     val downloads by downloadsViewModel.alle.collectAsState()
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
 
-    // Fetch the next episode again on every return (later: after playback) and on "Try again".
+    // Episodes of the season on screen again (same season: the old list stays until the new one is
+    // there), so progress bars and watched marks are current after playback (leftover of 2.3/2.4).
+    fun folgenAuffrischen() {
+        val episoden = viewModel.state.value.episodes as? EpisodeList.Success ?: return
+        val nummer = viewModel.state.value.seasons.getOrNull(viewModel.position.value.seasonTabIndex)
+        viewModel.loadEpisodes(episoden.seasonId, nummer?.indexNumber)
+    }
+
+    // Fetch the next episode again on every return (e.g. after playback) and on "Try again".
+    var ersterStart by rememberSaveable(ziel.id) { mutableStateOf(true) }
     LifecycleResumeEffect(ziel.id, neuerVersuch) {
         naechsteViewModel.laden(ziel.id)
+        if (ersterStart) ersterStart = false else folgenAuffrischen()
         onPauseOrDispose { }
+    }
+    // The stop report of the player can arrive after the return; the server's "user data
+    // changed" message (episode and its season) refreshes the page once it is through (review K3).
+    LaunchedEffect(ziel.id, neuerVersuch) {
+        nutzerdaten.aenderungen
+            .filter { ids ->
+                val staffel = (viewModel.state.value.episodes as? EpisodeList.Success)?.seasonId
+                val naechsteFolge = naechsteViewModel.folge.value
+                ziel.id in ids || staffel in ids || naechsteFolge?.id in ids || naechsteFolge?.data?.seasonId in ids
+            }.collect {
+                naechsteViewModel.laden(ziel.id)
+                folgenAuffrischen()
+            }
     }
 
     val seasons = state.seasons

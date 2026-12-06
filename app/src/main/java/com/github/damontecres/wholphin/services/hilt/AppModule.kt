@@ -8,6 +8,7 @@ import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.MostRecentServerSharedPreferences
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.services.SeerrApi
+import com.github.damontecres.wholphin.services.ServerTrennungMeldenFabrik
 import com.github.damontecres.wholphin.util.CoroutineContextApiClientFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.Module
@@ -147,7 +148,8 @@ object AppModule {
             this.clientInfo = clientInfo
             this.deviceInfo = deviceInfo
             apiClientFactory = okHttpFactory
-            socketConnectionFactory = okHttpFactory
+            // chillfin: report a clean close by the server as an error, so the SDK reconnects (fix after step 2.6)
+            socketConnectionFactory = ServerTrennungMeldenFabrik(okHttpFactory)
             minimumServerVersion = Jellyfin.minimumVersion
         }
 

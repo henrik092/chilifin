@@ -6,6 +6,7 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import org.jellyfin.sdk.model.api.PlayCommand
 import org.jellyfin.sdk.model.api.PlayRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.UUID
@@ -75,24 +76,27 @@ class FernsteuerungEmpfaengerTest {
     }
 
     @Test
-    fun `remote start opens the player at the requested position`() {
+    fun `remote start opens the player at the requested position, moved by its number`() {
         assertEquals(
-            Destination.Playback(a, 754_000L, shuffle = true),
-            fernZiel(FernStart(a, 754_000L, zufall = true), geschlossen = null),
+            Destination.Playback(a, 754_001L, shuffle = true),
+            fernZiel(FernStart(a, 754_000L, zufall = true), nr = 1),
         )
     }
 
     @Test
-    fun `restarting the same title at the same position gets its own page`() {
-        val alt = Destination.Playback(a, 0L)
-        val neu = fernZiel(FernStart(a, 0L, zufall = false), geschlossen = alt)
-        assertEquals(Destination.Playback(a, 1L), neu)
+    fun `two remote starts of the same title at the same position get different pages`() {
+        val start = FernStart(a, 0L, zufall = false)
+        val erste = fernZiel(start, nr = 1)
+        val zweite = fernZiel(start, nr = 2)
+        assertNotEquals(erste, zweite)
+        // Also different from the page the TV itself opens for the title (no offset).
+        assertNotEquals(Destination.Playback(a, 0L), erste)
     }
 
     @Test
-    fun `a different title or position keeps the requested position`() {
-        val alt = Destination.Playback(a, 0L)
-        assertEquals(Destination.Playback(b, 0L), fernZiel(FernStart(b, 0L, zufall = false), alt))
-        assertEquals(Destination.Playback(a, 5_000L), fernZiel(FernStart(a, 5_000L, zufall = false), alt))
+    fun `the number stays below one second`() {
+        val start = FernStart(a, 0L, zufall = false)
+        assertEquals(999L, fernZiel(start, nr = 5_000).positionMs)
+        assertEquals(1L, fernZiel(start, nr = 0).positionMs)
     }
 }
