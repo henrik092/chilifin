@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: Texte der Handy-Einstellungen (Bereich "settings"), nicht von Wholphin. -->
+<resources>
+    <string name="handy_settings_playback">Wiedergabe</string>
+    <string name="handy_settings_playback_text">Springen, nächste Folge, Intros und Abspann</string>
+    <string name="handy_settings_quality_text">Grenzen für WLAN und mobile Daten, Downloads</string>
+    <string name="handy_settings_subtitles_audio">Untertitel &amp; Ton</string>
+    <string name="handy_settings_subtitles_audio_text">Sprachen, Untertitelmodus und -stil</string>
+    <string name="handy_settings_player">Player</string>
+    <string name="handy_settings_player_text">ExoPlayer oder MPV und ihre Optionen</string>
+    <string name="handy_settings_home">Startseite</string>
+    <string name="handy_settings_home_text">Reihen, Reihenfolge und Darstellung</string>
+    <string name="handy_settings_account">Konto &amp; Sicherheit</string>
+    <string name="handy_settings_account_text">Quick Connect, PIN, Anmeldung</string>
+    <string name="handy_settings_seerr">Seerr-Server</string>
+    <string name="handy_settings_seerr_text">Anfragen im Tab Entdecken</string>
+    <string name="handy_settings_storage">Speicher</string>
+    <string name="handy_settings_storage_text">Bild-Cache</string>
+    <string name="handy_settings_about">Über</string>
+    <string name="handy_settings_about_text">Version, Lizenzen, App-Protokoll</string>
+
+    <string name="handy_settings_experimental_tag">Experimentell</string>
+    <string name="handy_settings_filter">Filtern</string>
+    <string name="handy_settings_move_up">Nach oben</string>
+    <string name="handy_settings_move_down">Nach unten</string>
+
+    <string name="handy_settings_skipping">Springen</string>
+    <string name="handy_settings_segments_hint">Braucht Mediensegmente auf dem Server (zum Beispiel vom Plugin Intro Skipper).</string>
+
+    <string name="handy_settings_player_hint">Gilt für die Wiedergabe auf diesem Handy. „Abspielen mit“ im Titelmenü wählt für einen Titel einen anderen Player.</string>
+    <string name="handy_settings_mpv_missing">MPV ist in diesem Build nicht enthalten, ExoPlayer bleibt eingestellt</string>
+    <string name="handy_settings_mpv_conf_text">Eigene MPV-Optionen, eine pro Zeile</string>
+    <string name="handy_settings_experimental_enable">Experimentelle Optionen zeigen</string>
+    <string name="handy_settings_experimental_hint">Optionen, die noch erprobt werden und die Wiedergabe stören können</string>
+
+    <string name="handy_settings_languages">Sprachen</string>
+    <string name="handy_settings_languages_hint">„Nutze deine Profileinstellungen“ übernimmt die Einstellung aus deinem Jellyfin-Profil. Was du hier wählst, gilt nur auf diesem Gerät.</string>
+    <string name="handy_settings_subtitles_sample">So sehen Untertitel aus</string>
+    <string name="handy_settings_subtitles_reset">Untertitelstil zurücksetzen</string>
+
+    <string name="handy_settings_home_source">Aktuelle Reihen: %1$s</string>
+    <string name="handy_settings_home_rows">Reihen</string>
+    <string name="handy_settings_home_display">Darstellung</string>
+    <string name="handy_settings_home_sync">Mit dem Server abgleichen</string>
+    <string name="handy_settings_home_reset">Auf Standard zurücksetzen</string>
+    <string name="handy_settings_home_unsaved">Änderungen speichern?</string>
+    <string name="handy_settings_home_discard">Änderungen verwerfen</string>
+    <string name="handy_settings_row_options">Optionen der Reihe</string>
+    <string name="handy_settings_home_wide">Breite Bilder</string>
+    <string name="handy_settings_home_wide_episodes">Breite Bilder für Folgen</string>
+    <string name="handy_settings_home_use_series_text">Folgen zeigen das Poster ihrer Serie</string>
+    <string name="handy_settings_home_remove_row">Reihe entfernen</string>
+
+    <string name="handy_settings_signed_in_as">Angemeldet als %1$s</string>
+    <string name="handy_settings_other_devices">Andere Geräte</string>
+    <string name="handy_settings_this_device">Dieses Gerät</string>
+    <string name="handy_settings_quick_connect_hint">Wähle auf dem anderen Gerät Quick Connect und gib den angezeigten Code ein.</string>
+    <string name="handy_settings_quick_connect_failed">Der Code wurde nicht angenommen</string>
+    <string name="handy_settings_authorize">Erlauben</string>
+    <string name="handy_settings_manage_media_hint">Zeigt „Löschen“ im Titelmenü. Braucht das Recht zum Löschen auf dem Server.</string>
+
+    <string name="handy_settings_pin_for">PIN für %1$s</string>
+    <string name="handy_settings_pin_wrong">Falsche PIN</string>
+    <string name="handy_settings_pin_mismatch">Die PINs stimmen nicht überein, bitte neu beginnen</string>
+    <string name="handy_settings_pin_use_password">Stattdessen mit Passwort anmelden</string>
+    <string name="handy_settings_pin_delete">Letzte Ziffer löschen</string>
+    <string name="handy_settings_user_options">Optionen für den Benutzer</string>
+    <string name="handy_settings_remove_user">Von diesem Gerät entfernen</string>
+    <string name="handy_settings_remove_user_title">%1$s entfernen?</string>
+    <string name="handy_settings_remove_user_text">Der Benutzer wird auf diesem Gerät abgemeldet und muss sich beim nächsten Mal neu anmelden.</string>
+
+    <string name="handy_settings_cache_restart">Eine neue Größe gilt nach einem Neustart der App.</string>
+    <string name="handy_settings_cache_used">%1$d MB belegt</string>
+
+    <string name="handy_settings_server">Server</string>
+    <string name="handy_settings_licenses_text">Open-Source-Bibliotheken, die die App nutzt</string>
+    <string name="handy_settings_troubleshooting">Fehlersuche</string>
+    <string name="handy_settings_send_logs_text">Das App-Protokoll dieses Handys wird auf deinen Jellyfin-Server hochgeladen, wo ein Admin es lesen kann.</string>
+    <string name="handy_settings_send">Senden</string>
+</resources>
