@@ -14,6 +14,7 @@ SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # Kommandozeilenwerkzeuge 24.0, Name und SHA-1 aus https://dl.google.com/android/repository/repository2-3.xml
 ZIP_NAME="commandlinetools-linux-17093898_latest.zip"
 ZIP_SHA1="004febf4fc1c08a429c3a8bb9811ce5b48c69652"
+ZIP_FASSUNG="24.0"
 # Passend zum übernommenen Wholphin-Stand (v1.1.2: AGP 9.5.0, compileSdk 37).
 PAKETE=("platforms/android-37.0" "build-tools/36.0.0" "platform-tools")
 TV_ABBILD="system-images/android-36/android-tv/x86_64"
@@ -33,29 +34,36 @@ if [ -z "$JAVA_HAUPT" ] || [ "$JAVA_HAUPT" -lt 17 ]; then
     exit 1
 fi
 
-if [ ! -x "$SDK/cmdline-tools/latest/bin/android" ]; then
-    if [ -e "$SDK/cmdline-tools/latest" ]; then
-        echo "$SDK/cmdline-tools/latest gibt es schon, aber ohne das Werkzeug 'android' (ältere Fassung)." >&2
-        echo "Den Ordner bitte zuerst umbenennen oder entfernen." >&2
+# Die Werkzeuge gehören nach cmdline-tools/latest. Liegt dort schon eine ältere Fassung ohne das
+# Werkzeug `android` (von einem anderen Projekt, so auf dem Haupt-PC), bleibt sie unberührt und
+# unsere kommt unter ihrer Fassungsnummer daneben.
+WERKZEUGE="$SDK/cmdline-tools/latest"
+if [ -e "$WERKZEUGE" ] && [ ! -x "$WERKZEUGE/bin/android" ]; then
+    echo "$WERKZEUGE ist eine ältere Fassung und bleibt, wie sie ist."
+    WERKZEUGE="$SDK/cmdline-tools/$ZIP_FASSUNG"
+fi
+if [ ! -x "$WERKZEUGE/bin/android" ]; then
+    if [ -e "$WERKZEUGE" ]; then
+        echo "$WERKZEUGE gibt es schon, aber ohne das Werkzeug 'android'. Bitte ansehen." >&2
         exit 1
     fi
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
-    echo "Lade Kommandozeilenwerkzeuge nach $SDK ..."
+    echo "Lade Kommandozeilenwerkzeuge nach $WERKZEUGE ..."
     curl -fsSL -o "$TMP/$ZIP_NAME" "https://dl.google.com/android/repository/$ZIP_NAME"
     echo "$ZIP_SHA1  $TMP/$ZIP_NAME" | sha1sum -c - >/dev/null
     unzip -q "$TMP/$ZIP_NAME" -d "$TMP/unzip"
     mkdir -p "$SDK/cmdline-tools"
-    mv "$TMP/unzip/cmdline-tools" "$SDK/cmdline-tools/latest"
+    mv "$TMP/unzip/cmdline-tools" "$WERKZEUGE"
 fi
 
-ANDROID="$SDK/cmdline-tools/latest/bin/android"
+ANDROID="$WERKZEUGE/bin/android"
 [ "$MIT_EMULATOR" -eq 1 ] && PAKETE+=("emulator" "$TV_ABBILD")
 "$ANDROID" --sdk="$SDK" sdk install "${PAKETE[@]}"
 
 if [ "$MIT_EMULATOR" -eq 1 ] && [ ! -d "$HOME/.android/avd/$AVD_NAME.avd" ]; then
     # `android emulator create` kennt (Stand 24.0) keine TV-Profile, deshalb avdmanager.
-    echo no | ANDROID_HOME="$SDK" "$SDK/cmdline-tools/latest/bin/avdmanager" create avd \
+    echo no | ANDROID_HOME="$SDK" "$WERKZEUGE/bin/avdmanager" create avd \
         -n "$AVD_NAME" -k "${TV_ABBILD//\//;}" -d tv_1080p
 fi
 

@@ -9,8 +9,8 @@ stehen in [`entscheidungen.md`](entscheidungen.md). Die Analyse der Grundlage st
 
 | Phase | Ergebnis | Stand |
 |---|---|---|
-| 0 Vorbereitung | Plan, Doku, Bauumgebung | auf der T3 Box erledigt, Haupt-PC offen |
-| 1 chillfin am Fernseher | Wholphin-Stand unter eigenem Namen, läuft neben Wholphin, gleich flüssig | offen |
+| 0 Vorbereitung | Plan, Doku, Bauumgebung | erledigt (T3 Box und Haupt-PC) |
+| 1 chillfin am Fernseher | Wholphin-Stand unter eigenem Namen, läuft neben Wholphin, gleich flüssig | erledigt bis auf Henriks Urteil (1.13) |
 | 2 Handy-App | Touch-Oberfläche: zu Hause und unterwegs schauen, Fernseher fernsteuern, herunterladen | offen |
 | 3 PC-Anwendung | Fenster-Anwendung für Linux Mint und Windows mit mpv | offen |
 | 4 Browser | offen, bis dahin Jellyfin Web | offen |
@@ -31,11 +31,10 @@ Erledigt und geprüft (2026-12-06):
 - Henrik hat am 2026-12-06 freigegeben: die Vorbereitung nach `main`, das Testkonto in Jellyfin,
   den Start von Phase 1 samt Push des Wholphin-Imports ins private GitHub-Repo. GitHub Actions ist
   im Repo seitdem abgeschaltet.
-
-Offen:
-
-- Haupt-PC: Repo und Bauumgebung. Hängt daran, dass der PC an ist. Das Repo kommt dann von selbst
-  (`repo-sync-remote@chillfin`), die Bauumgebung mit dem Skript.
+- Haupt-PC (2026-12-06, sobald er an war): Das Repo kam von selbst (`repo-sync-remote@chillfin`),
+  die Bauwerkzeuge mit dem Skript, dazu die fertigen Zusatzbausteine und die Kopie des
+  Signierschlüssels. In T3 Code ist `~/git/chillfin` dort als Projekt „chillfin“ eingetragen.
+  Einzelheiten: `entwicklung.md` → „Rechner“.
 
 ## Phase 1: chillfin am Fernseher
 
@@ -51,12 +50,12 @@ Die Einzelheiten zu jedem Schritt (welche Stelle, welcher Wert) stehen in
 | Schritt | Stand |
 |---|---|
 | 1.1 bis 1.5 | erledigt und geprüft |
-| 1.6 | Schlüssel angelegt, Signieren und Update geprüft. **Offen:** Kopie des Schlüssels auf den Haupt-PC (PC war aus) |
+| 1.6 | erledigt und geprüft: Schlüssel angelegt, Signieren und Update geprüft, Kopie liegt auf dem Haupt-PC (gleiche Prüfsumme, lässt sich dort öffnen) |
 | 1.7 | erledigt und geprüft, im Emulator und am Stick: Ton in TrueHD und DTS läuft direkt statt über Umwandlung am Server, der MPV-Player spielt |
 | 1.8 bis 1.10 | erledigt und geprüft |
 | 1.11 | erledigt und geprüft: Am Stick liefert das Skript für Wholphin dieselben Werte wie am 2026-12-05 |
 | 1.12 | erledigt und geprüft am 2026-12-06 mit Henriks Freigabe: installiert, vorkompiliert, gemessen. chillfin ist so flüssig wie Wholphin (Median 16,7 ms, 1 bis 2 % langsame Bilder, bei beiden gleich). Wholphin ist danach noch angemeldet und unverändert |
-| 1.13 | offen, bei Henrik. chillfin liegt auf dem Stick im Startbildschirm, angemeldet mit seinem Konto |
+| 1.13 | läuft, bei Henrik: Er probiert seit dem 2026-12-06 mittags aus. Erster Eindruck: „sieht gut aus“. Das Urteil steht noch aus |
 
 | Nr. | Schritt | Abnahme |
 |---|---|---|
@@ -212,7 +211,6 @@ Offen. Bis dahin Jellyfin Web (Gründe in `entscheidungen.md`).
 
 | Was | Wann nötig |
 |---|---|
-| Haupt-PC einschalten, dort `~/git/chillfin` in T3 Code als Projekt hinzufügen. Dann kann auch die Kopie des Signierschlüssels dorthin (Schritt 1.6) | für Arbeit am PC |
 | Am Fernseher ausprobieren und urteilen | Schritt 1.13 |
 | App aufs Handy holen: über eine Download-Seite im Tailnet, wie bei „T3 Code Dev“. ADB-Kopplung (Code vom Handy) nur für die Fehlersuche | Phase 2 |
 | Domains `chillfin.app` und `chillfin.de` sichern, Markenregister prüfen | nur falls veröffentlicht werden soll |

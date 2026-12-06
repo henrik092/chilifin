@@ -78,7 +78,7 @@ Messen und für die Wiedergabe gebraucht wird.
 | Rechner | Pfad | Stand |
 |---|---|---|
 | T3 Box | `~/git/chillfin` | angelegt 2026-12-06, T3-Projekt „chillfin“ |
-| Haupt-PC `rik-MS-7C35` | `~/git/chillfin` | richtet die T3 Box automatisch ein, sobald der PC an ist (`repo-sync-remote@chillfin`) |
+| Haupt-PC `rik-MS-7C35` | `~/git/chillfin` | eingerichtet 2026-12-06 (Abgleich, Bauwerkzeuge, Signierschlüssel), T3-Projekt „chillfin“ |
 
 Von Hand (falls die Automatik nicht greift), auf dem jeweiligen Rechner:
 

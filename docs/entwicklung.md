@@ -4,12 +4,12 @@
 
 | | T3 Box | Haupt-PC `rik-MS-7C35` |
 |---|---|---|
-| Java | OpenJDK 21 | offen |
-| Android SDK | `~/Android/Sdk`, eingerichtet 2026-12-06 | offen, sobald der PC an ist: `tools/android-sdk-einrichten.sh` |
-| TV-Emulator | Gerät `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080) | nach Bedarf |
-| ADB zum Fire TV | `adb` aus dem System, Stick `192.168.178.240:5555` | offen |
-| Für die nativen Zusatzbausteine | NDK `29.0.14206865`, dazu `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (seit 2026-12-06) | offen, nur nötig, wenn dort gebaut wird |
-| Signierschlüssel | `~/.config/chillfin/` (seit 2026-12-06) | **Kopie fehlt noch** |
+| Java | OpenJDK 21 | OpenJDK 21 |
+| Android SDK | `~/Android/Sdk`, eingerichtet 2026-12-06 | `~/Android/Sdk`. Das gab es schon von einem anderen Projekt (ältere Werkzeuge, Platform 34). Am 2026-12-06 kamen mit `tools/android-sdk-einrichten.sh` Platform 37.0, Build-Tools 36.0.0 und Platform-Tools dazu; das Alte blieb unberührt |
+| TV-Emulator | Gerät `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080) | nach Bedarf (`--emulator`) |
+| ADB zum Fire TV | `adb` aus dem System, Stick `192.168.178.240:5555` | `~/Android/Sdk/platform-tools/adb` (nicht im Suchpfad). **Noch nie verbunden:** Beim ersten Mal fragt der Stick am Fernseher, ob er dem Rechner trauen soll |
+| Für die nativen Zusatzbausteine | NDK `29.0.14206865`, dazu `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (seit 2026-12-06) | Die fertigen Dateien sind kopiert (`~/.local/share/chillfin/zusatzbausteine/0.2.4/`, gleiche Prüfsummen), `tools/zusatzbausteine-bauen.sh` spielt sie ein. Die Werkzeuge zum Neubauen fehlen dort und sind nur nötig, wenn dort aus den Quellen gebaut wird |
+| Signierschlüssel | `~/.config/chillfin/` (seit 2026-12-06) | `~/.config/chillfin/`, Kopie vom 2026-12-06 (gleiche Prüfsummen, gleicher Fingerabdruck) |
 
 Auf der T3 Box liegt ein zweites Android SDK unter `~/t3-android/sdk`. Es gehört zum Nachtbau der
 T3-Code-App und wird mit ihm irgendwann gelöscht (Homelab-Repo `prox-controll`,
@@ -25,7 +25,9 @@ tools/android-sdk-einrichten.sh --emulator   # zusätzlich Emulator und TV-Abbil
 
 Das Skript lädt Googles Kommandozeilenwerkzeuge (Prüfsumme wird verglichen), installiert die
 Plattform und die Build-Tools, die der übernommene Wholphin-Stand braucht, und legt mit
-`--emulator` das Gerät `chillfin-tv` an. Es braucht kein root. Bei der Installation nimmt Googles
+`--emulator` das Gerät `chillfin-tv` an. Es braucht kein root. Liegt im SDK schon eine ältere
+Fassung der Werkzeuge von einem anderen Projekt (so auf dem Haupt-PC), bleibt sie unter
+`cmdline-tools/latest`, wie sie ist, und die neue kommt als `cmdline-tools/24.0` daneben. Bei der Installation nimmt Googles
 Werkzeug `android` die Lizenzbedingungen des Android SDK an (`$ANDROID_HOME/licenses`).
 
 Googles altes `sdkmanager` ist abgelöst: `sdkmanager --licenses` tut nichts mehr. Pakete installiert
@@ -105,9 +107,16 @@ Am Fire TV Stick, mit Henriks Freigabe, Release-Fassung `1.1.2-0-gf1a6fa57` (197
   Konto gewechselt.
 - **Wholphins Einstellungen am Server:** vorher und nachher gleich (Prüfsummen).
 
+Auf dem Haupt-PC, im vom Abgleich angelegten Klon `~/git/chillfin` (ohne Tags):
+
+- **Release-Bau:** läuft durch, beim ersten Mal mit allen Downloads in 4 min 52 s. Heraus kommt
+  `1.1.2-0-g2f7ff61d` (1976), also dieselbe Zählung wie auf der T3 Box. Das APK trägt den
+  Fingerabdruck des chillfin-Schlüssels und enthält die nativen Zusatzbausteine (`libmpv`,
+  `libffmpegJNI`, `libdav1dJNI`). Der Arbeitsordner bleibt dabei sauber.
+- **Nicht ausprobiert:** das dort gebaute APK auf einem Gerät, die Tests, ADB zum Stick.
+
 **Ungeprüft:** der AV1-Decoder aus den Zusatzbausteinen (in den Einstellungen abgeschaltet, der
-Stick nimmt seinen eigenen), ob Aufwecken per ADB den Fernseher einschaltet, alles auf dem
-Haupt-PC.
+Stick nimmt seinen eigenen), ob Aufwecken per ADB den Fernseher einschaltet.
 
 ## Bauen
 
@@ -294,8 +303,9 @@ Sonst muss man sie deinstallieren und neu anmelden.
   RSA 4096, gültig bis 2056). Fingerabdruck des Zertifikats (SHA-256), zum Vergleichen mit
   `apksigner verify --print-certs <apk>`:
   `50:03:4D:AA:3F:BB:E2:0A:55:2E:16:1D:AB:44:84:1E:1C:5D:6C:8D:56:D1:6E:EA:B4:BA:9E:D4:AD:D2:67:E2`
-- **Offen:** die Kopie auf den Haupt-PC (der PC war am 2026-12-06 durchgehend aus). Bis dahin
-  gibt es den Schlüssel nur einmal. Keystores stehen in der `.gitignore`.
+- Eine zweite Kopie beider Dateien liegt seit dem 2026-12-06 auf dem Haupt-PC am selben Ort
+  (`~/.config/chillfin/`, Rechte 600). Geprüft: gleiche Prüfsummen, der Schlüssel lässt sich dort
+  mit dem Passwort öffnen und zeigt denselben Fingerabdruck. Keystores stehen in der `.gitignore`.
 - Das Passwort des Schlüssels liegt in `keystore.properties` daneben (auch Rechte 600) und wird
   von der Build-Datei gelesen. Es steht nie im Repo, in der Doku oder im Chat. Fehlt die Datei,
   bleibt die Release-Fassung nach der Build-Datei unsigniert und lässt sich dann nicht

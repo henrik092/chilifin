@@ -97,6 +97,8 @@ keine Tags. Das hat zwei Folgen, solange Schritt 1.5 nicht gemacht ist:
 
 - Ein Klon **ohne** Tags baut gar nicht. Gradle bricht schon beim Einlesen ab, weil
   `git describe` scheitert (geprüft 2026-12-06 in einem Klon ohne Tags). Das träfe den Haupt-PC.
+  Mit Schritt 1.5 ist es erledigt: Der Klon auf dem Haupt-PC hat keine Tags und baut (geprüft
+  2026-12-06).
 - Mit nur dem einen geholten Tag `v1.1.2` ist `versionCode` 1. Wholphins eigene Fassung hat 63.
   Das stört nicht, weil chillfin eine andere Paket-ID hat.
 

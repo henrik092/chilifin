@@ -8,7 +8,7 @@ und Gesehen-Stand bleiben auf dem eigenen Jellyfin-Server; die App ist nur Oberf
 chillfin (Paket `app.chillfin`) im Emulator und auf dem Fire TV Stick neben Wholphin: anmelden,
 stöbern, abspielen. Am Stick gemessen ist chillfin so flüssig wie Wholphin (60 Bilder pro
 Sekunde). Als Nächstes: Henriks Urteil am Fernseher (`docs/plan.md`, Schritt 1.13), danach
-Phase 2. Gebaut wird bisher nur auf der T3 Box.
+Phase 2. Gebaut wird auf der T3 Box und auf dem Haupt-PC.
 
 ## Doku
 
@@ -41,5 +41,5 @@ Die Herkunft bleibt über die mitübernommene Git-Historie nachvollziehbar.
 
 - GitHub: `henrik092/chillfin` (privat)
 - T3 Box: `~/git/chillfin`, T3-Projekt „chillfin“
-- Haupt-PC: `~/git/chillfin`, wird automatisch eingerichtet, sobald der PC an ist
+- Haupt-PC: `~/git/chillfin`, T3-Projekt „chillfin“ (eingerichtet 2026-12-06)
 - Abgleich: alle 5 Minuten automatisch über GitHub (`repo-sync`), siehe `AGENTS.md` → „Git“
