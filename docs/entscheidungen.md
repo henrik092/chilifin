@@ -2,6 +2,21 @@
 
 Neueste oben. Jede Entscheidung mit Datum, Grund und verworfenen Wegen.
 
+## 2026-12-06 – Handy-Oberfläche: Entwurf „Übersicht“
+
+Henrik hat aus drei Entwürfen „B · Übersicht“ gewählt (Bild: [`bilder/handy-entwurf-b.jpg`](bilder/handy-entwurf-b.jpg)):
+
+- Oben Suchfeld und Knopf „Auf Fernseher abspielen“, darunter Filter-Chips (Alles, Serien, Filme, Anime).
+- Startseite: oben eine große Karte für das zuletzt Angefangene, darunter „Weiterschauen“ als Liste
+  mit Fortschrittsbalken, danach Raster mit Neuem.
+- Serienseite: Poster und Titel nebeneinander, ein Knopf zum Abspielen, Staffeln als Reiter, alle
+  Folgen der Staffel als Liste mit Vorschaubild und Download-Knopf an jeder Folge.
+- Unten die Leiste Start, Suche, Bibliothek, Downloads. Dunkel, Akzent Türkis wie das Symbol.
+
+Verworfen: „A · Kino“ (großes Bild oben, wie am Fernseher; meine Empfehlung) und „C · Ruhig“
+(große Schrift, Folgen ohne Bild). Grund: Henriks Wahl. Ein Vorbild aus Moonfin oder anderen Apps
+gibt es nicht („nichts Bestimmtes“).
+
 ## 2026-12-06 – Phase 1: wie chillfin sich von Wholphin unterscheidet
 
 Entscheidungen des Agents beim Umsetzen von Phase 1, alle umkehrbar. Einzelheiten und Stellen im

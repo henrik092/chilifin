@@ -150,7 +150,7 @@ Was dafür spricht und wo es hakt (am Code geprüft, nichts davon gebaut):
 
 | Nr. | Schritt | Abnahme |
 |---|---|---|
-| 2.1 | Entwürfe für die Handy-Oberfläche (schlicht, dunkel). Henrik wählt aus | Henriks Wahl |
+| 2.1 | Entwürfe für die Handy-Oberfläche (schlicht, dunkel). Henrik wählt aus | erledigt 2026-12-06: Entwurf „Übersicht“ (`entscheidungen.md`) |
 | 2.2 | Versuch: ein Handy-Bildschirm auf der vorhandenen Logik, Weiche Fernseher/Handy | läuft auf Handy und Stick aus demselben Bau |
 | 2.3 | Stöbern: Startseite, Bibliotheken, Film- und Serienseite, Folgenseite mit allen Folgen der Staffel, Suche | im Handy-Emulator und auf dem S25 |
 | 2.4 | Abspielen mit Touch: Spulen, Ton- und Untertitelwahl, Intro überspringen, nächste Folge, Hoch- und Querformat | Fortschritt kommt am Server an |
