@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,7 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -47,6 +50,7 @@ import com.github.damontecres.wholphin.services.SetupNavigationManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +60,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Start of the phone UI regarding downloads (step 2.7): continues queued downloads, syncs offline
@@ -206,7 +211,8 @@ private fun SetupSeiten(setupNavigationManager: SetupNavigationManager) {
                     }
 
                     is SetupDestination.AppContent -> {
-                        HandyApp(
+                        AppVerbergen(key) {
+                            HandyApp(
                             current = key.current,
                             onBenutzerWechseln = {
                                 setupNavigationManager.navigateTo(
@@ -216,13 +222,56 @@ private fun SetupSeiten(setupNavigationManager: SetupNavigationManager) {
                             onServerWechseln = {
                                 setupNavigationManager.navigateTo(SetupDestination.ServerList)
                             },
-                        )
+                            )
+                        }
                     }
                 }
             }
         },
     )
 }
+
+/**
+ * As Wholphin does on the TV (MainContent): with "Sign in automatically" off, leaving the app hides
+ * the signed-in pages; on return MainActivity goes to the user selection. So the app switcher and
+ * the return do not show the last user's pages. Downloads keep running (WorkManager), and the
+ * offline area is not affected (it runs outside the signed-in app).
+ */
+@Composable
+private fun AppVerbergen(
+    key: SetupDestination.AppContent,
+    viewModel: HandyAnmeldungVerbergenViewModel = hiltViewModel(),
+    inhalt: @Composable () -> Unit,
+) {
+    var zeigen by remember(key) { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (!viewModel.automatischAnmelden()) zeigen = false
+    }
+    // Normally the user selection replaces this page right after the return. If that does not
+    // happen, show the pages again instead of a spinner forever.
+    if (!zeigen) {
+        LaunchedEffect(Unit) {
+            delay(5.seconds)
+            zeigen = true
+        }
+    }
+    if (zeigen) inhalt() else HandyLaden()
+}
+
+/** Reads Wholphin's "Sign in automatically" setting for [AppVerbergen]. */
+@HiltViewModel
+class HandyAnmeldungVerbergenViewModel
+    @Inject
+    constructor(
+        prefsStore: DataStore<AppPreferences>,
+    ) : ViewModel() {
+        private val automatisch: StateFlow<Boolean> =
+            prefsStore.data
+                .map { it.signInAutomatically }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+        fun automatischAnmelden(): Boolean = automatisch.value
+    }
 
 @Composable
 fun HandyLaden(modifier: Modifier = Modifier) {

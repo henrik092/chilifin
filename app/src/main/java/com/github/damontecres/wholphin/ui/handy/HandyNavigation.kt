@@ -62,12 +62,19 @@ sealed interface HandyZiel : NavKey {
         val nr: Long,
     ) : HandyZiel
 
-    /** Player for a movie or an episode, starting at [positionMs] (0 = from the start). */
+    /**
+     * Player for a movie or an episode, starting at [positionMs] (0 = from the start).
+     * [fortsetzen]: the position is the item's resume position as the page knew it; the player
+     * asks the server for the current one right before it starts (the page may be older than the
+     * last stop report). [zufall]: shuffle, from a remote "Play" command.
+     */
     @Serializable
     data class Abspielen(
         val id: UUID,
         val positionMs: Long,
         val nr: Long,
+        val fortsetzen: Boolean = false,
+        val zufall: Boolean = false,
     ) : HandyZiel
 
     /** Settings of the phone (quality per network). */
@@ -246,7 +253,7 @@ class HandyNavigator(
                     ?.let { sdkZeitInMs(it) }
             hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
         } else {
-            hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr()))
+            hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr(), fortsetzen = true))
         }
     }
 
@@ -269,9 +276,10 @@ class HandyNavigator(
     fun vonFernAbspielen(
         id: UUID,
         positionMs: Long,
+        zufall: Boolean = false,
     ) {
         stapel.removeAll { it is HandyZiel.Abspielen || it is HandyZiel.OfflineAbspielen }
-        stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr()))
+        stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr(), zufall = zufall))
     }
 
     /** Closes the player [ziel] (back button, end of playback, stop from outside). */

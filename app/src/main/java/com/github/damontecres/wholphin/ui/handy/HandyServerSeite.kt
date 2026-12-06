@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,8 +106,17 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
                     .lowercase()
                     .trimEnd('/')
             }.toSet()
+    // Wholphin's ViewModel empties the found servers when it reloads the list (e.g. after "remove
+    // server"); the page keeps every server it has seen, so they do not disappear until the page
+    // is opened again (leftover of step 2.2).
+    val bisherGefunden = remember { mutableStateMapOf<String, JellyfinServer>() }
+    LaunchedEffect(state.discoveredServers) {
+        state.discoveredServers.forEach { bisherGefunden.putIfAbsent(it.url.lowercase().trimEnd('/'), it) }
+    }
     val gefunden =
-        state.discoveredServers.filter { it.url.lowercase().trimEnd('/') !in gespeicherteUrls }
+        bisherGefunden.entries
+            .filter { (url, _) -> url !in gespeicherteUrls }
+            .map { it.value }
 
     fun hinzufuegen() {
         if (adresse.isNotBlank() && !hinzufuegenLaeuft) {

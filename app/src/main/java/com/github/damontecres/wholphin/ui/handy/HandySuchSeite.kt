@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
-// Search with the on-screen keyboard. Searching uses Wholphin's SearchViewModel (one request per type).
+// Search with the on-screen keyboard. Own small ViewModel (HandySucheViewModel), one request per type.
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,14 +49,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.SlimItemFields
+import com.github.damontecres.wholphin.ui.components.baseItemKinds
+import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.search.SearchResult
-import com.github.damontecres.wholphin.ui.search.SearchViewModel
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.SearchRelevance
+import com.github.damontecres.wholphin.util.successValue
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import timber.log.Timber
+import javax.inject.Inject
 
 /** Result groups in this order; the phone cannot open other types (people, music …) yet. */
 private val gruppen: List<Pair<BaseItemKind, Int>> =
@@ -70,44 +87,88 @@ private val gruppen: List<Pair<BaseItemKind, Int>> =
         BaseItemKind.MUSIC_VIDEO to R.string.handy_group_music_videos,
     )
 
+/** Most results per group (as in Wholphin's search). */
+private const val SUCH_LIMIT = 50
+
 /**
- * "Search" tab. Wholphin's SearchViewModel reads the libraries only when it is created; therefore
- * it is created once they are known ([sucheBereit]), at the latest after three seconds. If they
- * arrive later, a new ViewModel is created under a new key, because the first one would search
- * only for people forever.
+ * Searches the item types the phone shows, one request per type, in its own ViewModel. Wholphin's
+ * SearchViewModel also searches people, live TV, music and Seerr, which the phone does not show
+ * (leftover of step 2.3).
  */
+@HiltViewModel
+class HandySucheViewModel
+    @Inject
+    constructor(
+        private val api: ApiClient,
+    ) : ViewModel() {
+        private val _ergebnisse = MutableStateFlow<Map<BaseItemKind, SearchResult>>(emptyMap())
+        val ergebnisse: StateFlow<Map<BaseItemKind, SearchResult>> = _ergebnisse
+        private var letzteAnfrage: String? = null
+        private var letzteArten: List<BaseItemKind> = emptyList()
+        private var laufend: Job? = null
+
+        fun suchen(
+            anfrage: String,
+            arten: List<BaseItemKind>,
+            erzwingen: Boolean = false,
+        ) {
+            if (anfrage == letzteAnfrage && arten == letzteArten && !erzwingen) return
+            letzteAnfrage = anfrage
+            letzteArten = arten
+            laufend?.cancel()
+            if (anfrage.isBlank()) {
+                _ergebnisse.value = arten.associateWith { SearchResult.NoQuery }
+                return
+            }
+            _ergebnisse.value = arten.associateWith { SearchResult.Searching }
+            laufend =
+                viewModelScope.launchIO {
+                    arten.forEach { art ->
+                        launch {
+                            val ergebnis =
+                                try {
+                                    val items =
+                                        api.itemsApi
+                                            .getItems(
+                                                GetItemsRequest(
+                                                    searchTerm = anfrage,
+                                                    recursive = true,
+                                                    includeItemTypes = listOf(art),
+                                                    fields = SlimItemFields,
+                                                    limit = SUCH_LIMIT,
+                                                    enableTotalRecordCount = false,
+                                                ),
+                                            ).content.items
+                                            .map { BaseItem(it, false) }
+                                    SearchResult.Success(items.sortedWith(compareBy { SearchRelevance.score(it, anfrage) }))
+                                } catch (ex: CancellationException) {
+                                    throw ex
+                                } catch (ex: Exception) {
+                                    Timber.e(ex, "chillfin: search for %s failed", art)
+                                    SearchResult.Error(ex)
+                                }
+                            _ergebnisse.update { it + (art to ergebnis) }
+                        }
+                    }
+                }
+        }
+    }
+
+/** "Search" tab. Searches the groups for which the user has a library shown on the phone. */
 @Composable
 fun HandySuchSeite(
-    sucheBereit: Boolean,
     bibliotheken: DataLoadingState<List<Library>>,
     onBibliothekenNochmal: () -> Unit,
-) {
-    var abgewartet by remember { mutableStateOf(sucheBereit) }
-    LaunchedEffect(sucheBereit) {
-        if (!sucheBereit) delay(3000)
-        abgewartet = true
-    }
-    if (abgewartet) {
-        SuchInhalt(
-            viewModel = hiltViewModel(key = "handy-suche-$sucheBereit"),
-            sucheBereit = sucheBereit,
-            bibliotheken = bibliotheken,
-            onBibliothekenNochmal = onBibliothekenNochmal,
-        )
-    } else {
-        HandyLaden()
-    }
-}
-
-@Composable
-private fun SuchInhalt(
-    viewModel: SearchViewModel,
-    sucheBereit: Boolean,
-    bibliotheken: DataLoadingState<List<Library>>,
-    onBibliothekenNochmal: () -> Unit,
+    viewModel: HandySucheViewModel = hiltViewModel(),
 ) {
     val navigator = handyNavigator()
-    val state by viewModel.state.collectAsState()
+    val ergebnisseJetzt by viewModel.ergebnisse.collectAsState()
+    // Groups with a library; empty while the libraries are not known.
+    val arten =
+        remember(bibliotheken) {
+            val vorhanden = bibliotheken.successValue.orEmpty().flatMap { it.collectionType.baseItemKinds }.toSet()
+            gruppen.map { it.first }.filter { it in vorhanden }
+        }
     var suche by rememberSaveable { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val fokusManager = LocalFocusManager.current
@@ -119,18 +180,13 @@ private fun SuchInhalt(
             fokus.requestFocus()
         }
     }
-    // Search only after typing has paused for a while.
-    // If the search types arrive only after typing, repeat the same search with force.
-    val bereiche = state.includedSearchableTypes.size
-    var gesuchtMitBereichen by remember { mutableIntStateOf(-1) }
+    // Search only after typing has paused for a while; again when the libraries arrive later.
     // The query last handed to the ViewModel. Until the debounce has run, the results on screen
     // belong to an older query (or to none).
     var gesendet by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(viewModel, suche, bereiche) {
+    LaunchedEffect(suche, arten) {
         delay(400)
-        val erzwingen = gesuchtMitBereichen != -1 && gesuchtMitBereichen != bereiche
-        viewModel.search(suche.trim(), force = erzwingen)
-        gesuchtMitBereichen = bereiche
+        viewModel.suchen(suche.trim(), arten)
         gesendet = suche.trim()
     }
 
@@ -170,8 +226,8 @@ private fun SuchInhalt(
         },
     ) { innen ->
         val anfrage = suche.trim()
-        val sichtbar = gruppen.filter { (art, _) -> art in state.includedSearchableTypes }
-        val ergebnisse = sichtbar.map { (art, name) -> Triple(art, name, state.results[art]) }
+        val sichtbar = gruppen.filter { (art, _) -> art in arten }
+        val ergebnisse = sichtbar.map { (art, name) -> Triple(art, name, ergebnisseJetzt[art]) }
         val wartet = anfrage != gesendet
         val sucht = ergebnisse.any { it.third == SearchResult.Searching }
         val hatTreffer = ergebnisse.any { (it.third as? SearchResult.Success)?.items?.any { i -> i != null } == true }
@@ -186,12 +242,11 @@ private fun SuchInhalt(
                 Hinweis(stringResource(R.string.handy_search_prompt), Modifier.padding(innen))
             }
 
-            // No group to show: the libraries (or the ViewModel's search types) are not known yet.
+            // No group to show: the libraries are not known yet, failed, or none can be searched.
             // "Nothing found" would be wrong here.
             sichtbar.isEmpty() -> {
-                val initFertig = state.possibleSearchableTypes.isNotEmpty()
-                when {
-                    !sucheBereit && bibliotheken is DataLoadingState.Error -> {
+                when (bibliotheken) {
+                    is DataLoadingState.Error -> {
                         HandyFehler(
                             stringResource(R.string.handy_error_libraries),
                             onNochmal = onBibliothekenNochmal,
@@ -200,9 +255,7 @@ private fun SuchInhalt(
                         )
                     }
 
-                    // Known and still nothing to search: no movie or show library at all.
-                    (sucheBereit && initFertig) ||
-                        (bibliotheken is DataLoadingState.Success && bibliotheken.data.isEmpty()) -> {
+                    is DataLoadingState.Success -> {
                         Hinweis(stringResource(R.string.handy_search_no_libraries), Modifier.padding(innen))
                     }
 
@@ -229,7 +282,7 @@ private fun SuchInhalt(
                 // No hits and at least one group failed: "nothing found" would be misleading.
                 HandyFehler(
                     stringResource(R.string.handy_search_error),
-                    onNochmal = { viewModel.search(anfrage, force = true) },
+                    onNochmal = { viewModel.suchen(anfrage, arten, erzwingen = true) },
                     modifier = Modifier.padding(innen),
                     detail = fehler.first().ex.localizedMessage,
                 )
