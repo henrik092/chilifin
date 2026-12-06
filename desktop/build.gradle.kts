@@ -62,7 +62,7 @@ fun CopySpec.libraries(classpath: Any) = from(classpath) {
 // the prototype runs without Gradle and without holding the build lock of the box.
 tasks.register<Sync>("stage") {
     group = "distribution"
-    description = "Copies the prototype and its runtime libraries for the current OS to build/stage."
+    description = "Copies the PC app and its runtime libraries for the current OS to build/stage."
     into(layout.buildDirectory.dir("stage"))
     from(tasks.jar) { into("lib") }
     libraries(configurations.runtimeClasspath)
