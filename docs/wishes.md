@@ -14,6 +14,10 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-06 | Phone | Download for offline | Plan, step 2.7 |
 | 2026-12-06 | Phone | Remote-control the TV | Plan, step 2.6 |
 | 2026-12-06 | Phone | "The same functions as on the Fire TV, only organized, arranged and usable for the phone"; the phone app works but is rudimentary | Plan, step 2.8 |
+| 2026-12-06 | Phone and TV | Pop-out playback: "Pop-out-Wiedergabe, wenn ich die App raustappe" (picture-in-picture when leaving the app) | New. Neither the phone nor the TV app has picture-in-picture yet |
+| 2026-12-06 | Phone and TV | "Ich würde ganz gerne sehen, welche Folgen gesehen wurden und welche noch nicht" | Per the code already there: on the phone a check mark on watched episodes since step 2.3, on the TV Wholphin's watched icon on the cards. Unclear what Henrik is missing; ask him with a screenshot of the place |
+| 2026-12-06 | Phone and TV | "Wenn ich in einem Serien-Submenü bin und auf Zurück gehe, dass ich erstmal zu der Hauptseite komme" (back from a series sub-page goes to the home page first) | New. Today back goes one page back (season or episode → series page → where it was opened from) |
+| 2026-12-06 | Phone and TV | "Sortieren, wie die einzelnen Verzeichnisse angezeigt werden auf der Hauptseite" (order of the home rows) | TV: exists in Wholphin (Settings → Home). Phone: exists since build 2058 ("Customize home" with up/down); the recording was made before that. Henrik checks whether it is enough |
 
 ## What Henrik likes about Wholphin (must stay)
 
