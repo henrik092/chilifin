@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: history page on the phone and the TV (Henrik 2026-12-07). -->
+<resources>
+    <string name="chilifin_history">History</string>
+    <string name="chilifin_history_empty">Nothing watched yet.</string>
+    <string name="chilifin_history_error">Could not load the history</string>
+    <string name="chilifin_history_today">Today</string>
+    <string name="chilifin_history_yesterday">Yesterday</string>
+    <string name="chilifin_history_watched">Watched</string>
+    <!-- Time of day after an entry, e.g. "17:37" -->
+    <string name="chilifin_history_at_time">%1$s</string>
+</resources>

@@ -180,6 +180,35 @@ class BrowseService(private val session: Session) {
         return pickNextEpisode(episode, r)
     }
 
+    /**
+     * The history: movies, episodes and videos the user has played, also finished ones, the
+     * last played first. Jellyfin sorts items that were never played behind all others, so the
+     * pages are read until the first of those, at most [max] items.
+     */
+    suspend fun history(max: Int = 200, pageSize: Int = 50): List<MediaItem> {
+        val result = mutableListOf<MediaItem>()
+        var start = 0
+        while (result.size < max) {
+            val page = api.itemsApi.getItems(
+                userId = userId,
+                recursive = true,
+                includeItemTypes = HISTORY_TYPES,
+                sortBy = listOf(ItemSortBy.DATE_PLAYED),
+                sortOrder = listOf(SortOrder.DESCENDING),
+                startIndex = start,
+                limit = pageSize,
+                fields = LIST_FIELDS,
+                enableUserData = true,
+                enableTotalRecordCount = false,
+            ).content.items.map { it.toMediaItem() }
+            val played = page.takeWhile { it.lastPlayed != null }
+            result += played
+            if (played.size < page.size || page.size < pageSize) break
+            start += pageSize
+        }
+        return result.take(max)
+    }
+
     /** Movies, shows, episodes, collections and videos whose name matches [term]. */
     suspend fun search(term: String, limit: Int = 80): List<MediaItem> {
         if (term.isBlank()) return emptyList()
@@ -198,6 +227,7 @@ class BrowseService(private val session: Session) {
     companion object {
         val LIST_FIELDS = listOf(ItemFields.PRIMARY_IMAGE_ASPECT_RATIO, ItemFields.CHILD_COUNT, ItemFields.OVERVIEW)
         val EPISODE_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO)
+        val HISTORY_TYPES = listOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO)
         val SEARCH_TYPES = listOf(
             BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE,
             BaseItemKind.BOX_SET, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO,

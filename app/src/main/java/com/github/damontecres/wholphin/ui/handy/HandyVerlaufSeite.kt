@@ -1,0 +1,159 @@
+package com.github.damontecres.wholphin.ui.handy
+
+// ChiliFin: own file for the phone UI, not from Wholphin.
+// History page (Henrik 2026-12-07): everything played, also finished titles, grouped by day,
+// the last played first. Opened from the library tab below "Favorites". The TV has the same page
+// in its nav drawer (HistoryPage), the PC app in its side bar.
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.VerlaufService
+import com.github.damontecres.wholphin.services.nachTagGruppieren
+import com.github.damontecres.wholphin.services.zuletztGespielt
+import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.verlaufTagText
+import com.github.damontecres.wholphin.ui.verlaufZeitText
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import org.jellyfin.sdk.model.api.BaseItemKind
+import timber.log.Timber
+import javax.inject.Inject
+
+@Serializable
+data object HandyVerlaufZiel : HandyZiel.EigeneSeite {
+    @Composable
+    override fun Inhalt() {
+        HandyVerlaufSeite()
+    }
+}
+
+sealed interface VerlaufZustand {
+    data object Laedt : VerlaufZustand
+
+    data class Fertig(
+        val eintraege: List<BaseItem>,
+    ) : VerlaufZustand
+
+    data class Fehler(
+        val meldung: String?,
+    ) : VerlaufZustand
+}
+
+@HiltViewModel
+class HandyVerlaufViewModel
+    @Inject
+    constructor(
+        private val serverRepository: ServerRepository,
+        private val verlaufService: VerlaufService,
+    ) : ViewModel() {
+        private val _zustand = MutableStateFlow<VerlaufZustand>(VerlaufZustand.Laedt)
+        val zustand: StateFlow<VerlaufZustand> = _zustand
+
+        /** Loads the history; with [still] the old list stays on screen while loading and on errors. */
+        fun laden(still: Boolean = false) {
+            val alt = _zustand.value as? VerlaufZustand.Fertig
+            if (!still || alt == null) _zustand.value = VerlaufZustand.Laedt
+            viewModelScope.launchIO {
+                try {
+                    val nutzer = serverRepository.currentUser?.id ?: error("no user")
+                    _zustand.value = VerlaufZustand.Fertig(verlaufService.laden(nutzer, serieAlsBild = false))
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "chilifin: history not loaded")
+                    if (!still || alt == null) _zustand.value = VerlaufZustand.Fehler(ex.localizedMessage)
+                }
+            }
+        }
+    }
+
+@Composable
+private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()) {
+    val navigator = handyNavigator()
+    val zustand by viewModel.zustand.collectAsState()
+    // Loads on every visit (e.g. back from the player) and keeps the list meanwhile.
+    LaunchedEffect(Unit) { viewModel.laden(still = true) }
+    BeiAenderung { viewModel.laden(still = true) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { HandyKopf(stringResource(R.string.chilifin_history), onZurueck = { navigator.zurueck() }) },
+    ) { innen ->
+        when (val z = zustand) {
+            VerlaufZustand.Laedt -> {
+                HandyLaden(Modifier.padding(innen))
+            }
+
+            is VerlaufZustand.Fehler -> {
+                HandyFehler(
+                    stringResource(R.string.chilifin_history_error),
+                    { viewModel.laden() },
+                    Modifier.padding(innen),
+                    detail = z.meldung,
+                )
+            }
+
+            is VerlaufZustand.Fertig -> {
+                val tage = remember(z.eintraege) { nachTagGruppieren(z.eintraege, ::zuletztGespielt) }
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxSize().padding(innen),
+                ) {
+                    if (tage.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.chilifin_history_empty),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 24.dp),
+                            )
+                        }
+                    }
+                    tage.forEach { tag ->
+                        item(key = "t" + tag.tag) {
+                            Text(
+                                verlaufTagText(tag.tag),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                            )
+                        }
+                        items(tag.eintraege, key = { "e" + tag.tag + it.id }) { item ->
+                            val folge = if (item.type == BaseItemKind.EPISODE) folgenTitelText(item) else null
+                            val zeit = zuletztGespielt(item)?.let { verlaufZeitText(it) }
+                            HandyListenZeile(
+                                item = item,
+                                onClick = { navigator.oeffnen(it) },
+                                // The time first: long episode titles are cut at the end.
+                                untertitel = listOfNotNull(zeit, folge ?: item.data.productionYear?.toString()).joinToString(" · "),
+                                breit = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

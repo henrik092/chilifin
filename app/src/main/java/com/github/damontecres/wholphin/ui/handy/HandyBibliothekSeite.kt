@@ -110,6 +110,13 @@ fun HandyBibliothekenSeite(
                             rememberVectorPainter(Icons.Default.Favorite),
                         ) { navigator.hinzufuegen(HandyFavoritenZiel) }
                     }
+                    // ChiliFin: history (Henrik 2026-12-07)
+                    item(key = "verlauf") {
+                        BibliothekEintrag(
+                            stringResource(R.string.chilifin_history),
+                            painterResource(R.drawable.chilifin_history),
+                        ) { navigator.hinzufuegen(HandyVerlaufZiel) }
+                    }
                     items(bibliotheken.data, key = { it.itemId }) { bib ->
                         BibliothekEintrag(bib.name, bib.collectionType.symbol()) {
                             navigator.rasterOeffnen(bib.itemId, bib.name, bib.collectionType)

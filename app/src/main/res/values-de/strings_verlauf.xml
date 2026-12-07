@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chilifin_history">Verlauf</string>
+    <string name="chilifin_history_empty">Noch nichts geschaut.</string>
+    <string name="chilifin_history_error">Der Verlauf konnte nicht geladen werden</string>
+    <string name="chilifin_history_today">Heute</string>
+    <string name="chilifin_history_yesterday">Gestern</string>
+    <string name="chilifin_history_watched">Gesehen</string>
+    <string name="chilifin_history_at_time">%1$s Uhr</string>
+</resources>

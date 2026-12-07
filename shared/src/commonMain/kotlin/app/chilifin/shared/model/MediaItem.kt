@@ -45,6 +45,11 @@ data class MediaItem(
     val images: ItemImages = ItemImages(),
     val primaryAspectRatio: Double? = null,
     val isFolder: Boolean = false,
+    /**
+     * When the user last played it, as ISO local date-time of the device ("2026-12-07T17:37:09.590"):
+     * the SDK converts Jellyfin's UTC time to the local zone. null if never played.
+     */
+    val lastPlayed: String? = null,
 ) {
     /**
      * Has a saved position. Also true for items marked as watched that are being watched again:
@@ -148,6 +153,7 @@ fun BaseItemDto.toMediaItem(): MediaItem = MediaItem(
     ),
     primaryAspectRatio = primaryImageAspectRatio,
     isFolder = isFolder ?: false,
+    lastPlayed = userData?.lastPlayedDate?.toString(),
 )
 
 fun BaseItemDto.toLibrary(): Library = Library(

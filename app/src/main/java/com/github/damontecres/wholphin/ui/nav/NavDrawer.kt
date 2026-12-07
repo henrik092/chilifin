@@ -128,6 +128,12 @@ class NavDrawerViewModel
                     )
                 }
 
+                // ChiliFin: history page
+                NavDrawerItem.History -> {
+                    setIndex(index)
+                    navigationManager.navigateToFromDrawer(Destination.History)
+                }
+
                 NavDrawerItem.More -> {
                     setShowMore(!state.value.moreExpanded)
                 }
@@ -169,6 +175,7 @@ class NavDrawerViewModel
                         when (it) {
                             is ServerNavDrawerItem -> it.destination
                             is NavDrawerItem.Favorites -> Destination.Favorites
+                            is NavDrawerItem.History -> Destination.History // ChiliFin
                             is NavDrawerItem.Discover -> Destination.Discover
                             else -> null
                         }
@@ -229,6 +236,14 @@ sealed interface NavDrawerItem {
             get() = "a_favorites"
 
         override fun name(context: Context): String = context.getString(R.string.favorites)
+    }
+
+    /** ChiliFin: history page (ui/main/HistoryPage.kt). */
+    object History : NavDrawerItem {
+        override val id: String
+            get() = "a_history"
+
+        override fun name(context: Context): String = context.getString(R.string.chilifin_history)
     }
 
     object More : NavDrawerItem {
@@ -666,6 +681,10 @@ fun NavigationDrawerScope.NavItem(
             when (library) {
                 NavDrawerItem.Favorites -> {
                     R.string.fa_heart
+                }
+
+                NavDrawerItem.History -> {
+                    R.string.fa_clock_rotate_left // ChiliFin
                 }
 
                 NavDrawerItem.More -> {

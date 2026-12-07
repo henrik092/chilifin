@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -65,8 +66,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -496,7 +496,7 @@ private fun SpielerInhalt(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(end = 16.dp, bottom = if (sichtbar) 112.dp else 24.dp),
+                        .padding(end = 16.dp, bottom = if (sichtbar) 136.dp else 24.dp),
             )
         }
 
@@ -950,10 +950,25 @@ private fun Steuerung(
     onZurueck: () -> Unit,
     onVollbild: (Boolean) -> Unit,
 ) {
+    Box(Modifier.fillMaxSize()) {
+        // Dark only behind the bars at the top and bottom, so the picture stays clear.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(160.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))),
+        )
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         // Top: back, title, audio track, subtitles, more. Rarely used things are in "more".
@@ -1012,63 +1027,34 @@ private fun Steuerung(
             }
         }
 
-        // Middle: previous, back, play/pause, forward, next. Narrower in portrait when the queue
-        // buttons are there, so five buttons fit on a small phone.
+        // Bottom (ChiliFin, Henrik 2026-12-07): times, a thin time bar, below it on the left
+        // previous, back, play/pause, forward, next, on the right queue and full screen. Nothing
+        // sits in the middle of the picture, as on the PC and the TV.
         val mitListe = anzeige.hatVorherige || anzeige.hatNaechste
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement =
-                Arrangement.spacedBy(
-                    when {
-                        quer -> 48.dp
-                        mitListe -> 8.dp
-                        else -> 32.dp
-                    },
-                ),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            if (mitListe) {
-                ListenKnopf(
-                    symbol = R.drawable.baseline_skip_previous_24,
-                    beschreibung = stringResource(R.string.handy_player_previous),
-                    aktiv = anzeige.hatVorherige,
-                    onClick = onVorherige,
-                )
-            }
-            SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
-            Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                if (puffert) {
-                    CircularProgressIndicator(Modifier.size(56.dp), color = Color.White)
-                } else {
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
-                        Icon(
-                            painterResource(if (zeigePlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
-                            contentDescription = stringResource(R.string.handy_play_pause),
-                            tint = Color.White,
-                            modifier = Modifier.size(56.dp),
-                        )
-                    }
-                }
-            }
-            SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
-            if (mitListe) {
-                ListenKnopf(
-                    symbol = R.drawable.baseline_skip_next_24,
-                    beschreibung = stringResource(R.string.handy_player_next),
-                    aktiv = anzeige.hatNaechste,
-                    onClick = onNaechste,
-                )
-            }
-        }
-
-        // Bottom: preview while dragging, time bar with chapter marks, times, queue, full screen
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
         ) {
             if (ziehenAnteil != null) {
                 Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                     Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(zeitText(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    " / ${zeitText(dauer)}",
+                    color = Color.White.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Box(Modifier.weight(1f))
+                Text(
+                    "-" + zeitText((dauer - position).coerceAtLeast(0)),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
             Zeitleiste(
                 anteil = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
@@ -1078,18 +1064,39 @@ private fun Steuerung(
                 onZiehenFertig = onZiehenFertig,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(zeitText(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                Text(
-                    " / ${zeitText(dauer)}",
-                    color = Color.White.copy(alpha = 0.6f),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                if (mitListe) {
+                    ListenKnopf(
+                        symbol = R.drawable.baseline_skip_previous_24,
+                        beschreibung = stringResource(R.string.handy_player_previous),
+                        aktiv = anzeige.hatVorherige,
+                        onClick = onVorherige,
+                    )
+                }
+                SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (puffert) {
+                        CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
+                    } else {
+                        IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                painterResource(if (zeigePlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
+                                contentDescription = stringResource(R.string.handy_play_pause),
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                    }
+                }
+                SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
+                if (mitListe) {
+                    ListenKnopf(
+                        symbol = R.drawable.baseline_skip_next_24,
+                        beschreibung = stringResource(R.string.handy_player_next),
+                        aktiv = anzeige.hatNaechste,
+                        onClick = onNaechste,
+                    )
+                }
                 Box(Modifier.weight(1f))
-                Text(
-                    "-" + zeitText((dauer - position).coerceAtLeast(0)),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                )
                 onWarteschlange?.let { liste ->
                     IconButton(onClick = liste) {
                         Icon(
@@ -1111,10 +1118,10 @@ private fun Steuerung(
             }
         }
     }
+    }
 }
 
-/** Time bar: Material slider with small marks where chapters start. */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+/** Time bar: thin slider (HandySchmalerRegler) with small gaps where chapters start. */
 @Composable
 private fun Zeitleiste(
     anteil: Float,
@@ -1123,30 +1130,13 @@ private fun Zeitleiste(
     onZiehen: (Float) -> Unit,
     onZiehenFertig: () -> Unit,
 ) {
-    val farben = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.3f))
-    Slider(
-        value = anteil,
-        onValueChange = onZiehen,
-        onValueChangeFinished = onZiehenFertig,
-        enabled = aktiv,
-        colors = farben,
-        track = { zustand ->
-            Box {
-                SliderDefaults.Track(sliderState = zustand, colors = farben, enabled = aktiv)
-                if (marken.isNotEmpty()) {
-                    Canvas(Modifier.matchParentSize()) {
-                        val breite = 2.dp.toPx()
-                        marken.forEach { m ->
-                            drawRect(
-                                color = Color.Black.copy(alpha = 0.7f),
-                                topLeft = Offset(size.width * m - breite / 2, 0f),
-                                size = Size(breite, size.height),
-                            )
-                        }
-                    }
-                }
-            }
-        },
+    HandySchmalerRegler(
+        anteil = anteil,
+        onZiehen = onZiehen,
+        onZiehenFertig = onZiehenFertig,
+        farbe = MaterialTheme.colorScheme.primary,
+        aktiv = aktiv,
+        marken = marken,
     )
 }
 
@@ -1158,12 +1148,12 @@ private fun ListenKnopf(
     aktiv: Boolean,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = aktiv, modifier = Modifier.size(48.dp)) {
+    IconButton(onClick = onClick, enabled = aktiv, modifier = Modifier.size(44.dp)) {
         Icon(
             painterResource(symbol),
             contentDescription = beschreibung,
             tint = Color.White.copy(alpha = if (aktiv) 1f else 0.35f),
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(26.dp),
         )
     }
 }
@@ -1176,21 +1166,21 @@ private fun SprungKnopf(
     onClick: () -> Unit,
 ) {
     val zahl = sprungZahl(sprung)
-    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painterResource(R.drawable.handy_replay),
                 contentDescription =
                     stringResource(if (vor) R.string.handy_player_seek_forward else R.string.handy_player_seek_back, zahl),
                 tint = Color.White,
-                modifier = Modifier.size(44.dp).scale(scaleX = if (vor) -1f else 1f, scaleY = 1f),
+                modifier = Modifier.size(32.dp).scale(scaleX = if (vor) -1f else 1f, scaleY = 1f),
             )
             Text(
                 zahl.toString(),
                 color = Color.White,
-                fontSize = if (zahl >= 100) 9.sp else 11.sp,
+                fontSize = if (zahl >= 100) 7.sp else 8.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 5.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
@@ -1400,7 +1390,7 @@ internal fun Untertitel(
     angehoben: Boolean,
 ) {
     val density = LocalDensity.current
-    val abstandUnten by animateDpAsState(if (angehoben) 96.dp else 0.dp)
+    val abstandUnten by animateDpAsState(if (angehoben) 128.dp else 0.dp)
     val einstellungen =
         remember(prefs, hdr) {
             val oberflaeche = prefs.interfacePreferences

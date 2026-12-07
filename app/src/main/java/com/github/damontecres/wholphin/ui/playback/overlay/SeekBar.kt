@@ -206,8 +206,11 @@ private fun SeekBarDisplay(
     val isFocused by interactionSource.collectIsFocusedAsState()
     var leftHandledByRepeat by remember { mutableStateOf(false) }
     var rightHandledByRepeat by remember { mutableStateOf(false) }
+    // ChiliFin: thinner bar and smaller dot, the same proportions as on the phone and the PC
+    // (Henrik 2026-12-07): 4 dp line with a 10 dp dot, focused 6 dp with a 14 dp dot.
+    // Wholphin: 6 dp, focused 12 dp, dot radius height + 2 px.
     val animatedIndicatorHeight by animateDpAsState(
-        targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
+        targetValue = if (isFocused) 6.dp else 4.dp,
     )
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -315,7 +318,7 @@ private fun SeekBarDisplay(
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = size.height + 2,
+                    radius = size.height * 1.2f,
                     center =
                         Offset(
                             x = size.width.times(progress),
