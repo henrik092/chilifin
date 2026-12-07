@@ -29,10 +29,8 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
-import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.roundSeconds
-import org.jellyfin.sdk.model.api.ImageType
 
 /**
  * Card for a [com.github.damontecres.wholphin.data.model.Chapter]
@@ -47,17 +45,8 @@ fun ChapterCard(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val density = LocalDensity.current
-    val imageUrlService = LocalImageUrlService.current
-    val imageUrl =
-        remember(chapter, cardHeight, density) {
-            imageUrlService.getItemImageUrl(
-                itemId = chapter.itemId,
-                imageType = ImageType.CHAPTER,
-                tag = chapter.tag,
-                imageIndex = chapter.index,
-                fillHeight = with(density) { cardHeight.roundToPx() },
-            )
-        }
+    // ChiliFin: falls back to the trickplay tile if the server has no chapter image
+    val imageUrl = rememberChapterImageModel(chapter, cardHeight)
     var width by remember { mutableStateOf(AspectRatios.WIDE * cardHeight) }
     Card(
         modifier = modifier.height(cardHeight),

@@ -14,6 +14,8 @@ data class Chapter(
     val position: Duration,
     val tag: String?,
     val index: Int,
+    /** ChiliFin: trickplay tile to show when the server has no chapter image */
+    val trickplay: ChapterTrickplay? = null,
 ) {
     companion object {
         fun fromDto(dto: BaseItemDto): List<Chapter> =
@@ -25,6 +27,12 @@ data class Chapter(
                         position = chapter.startPositionTicks.ticks,
                         tag = chapter.imageTag,
                         index = index,
+                        trickplay =
+                            if (chapter.imageTag == null) {
+                                ChapterTrickplay.forPosition(dto, chapter.startPositionTicks.ticks)
+                            } else {
+                                null
+                            },
                     )
                 }?.sortedBy { it.position }
                 .orEmpty()
