@@ -871,7 +871,11 @@ private fun UnterAnsicht(
     }
 }
 
-/** "Play with": each player of the settings except "prefer MPV", then "Transcoding" (as the TV's buildPlayWith). */
+/**
+ * "Play with": each player of the settings except "prefer MPV" and the external player (the phone's
+ * player cannot hand off; PlaybackViewModel throws for it, see handyBackendErlaubt), then
+ * "Transcoding" (as the TV's buildPlayWith).
+ */
 @Composable
 fun SpielenMitListe(onWahl: (Boolean, PlayerBackend?) -> Unit) {
     val resources = LocalResources.current
@@ -880,7 +884,7 @@ fun SpielenMitListe(onWahl: (Boolean, PlayerBackend?) -> Unit) {
             PlayerBackend.entries
                 .filterNot { it == PlayerBackend.UNRECOGNIZED }
                 .zip(resources.getStringArray(R.array.player_backend_options))
-                .filterNot { it.first == PlayerBackend.PREFER_MPV }
+                .filterNot { it.first == PlayerBackend.PREFER_MPV || it.first == PlayerBackend.EXTERNAL_PLAYER }
         }
     eintraege.forEach { (backend, titel) ->
         EinfacheZeile(titel) { onWahl(false, backend) }
