@@ -228,11 +228,18 @@ class HandySeerrEinrichtenViewModel
                             }
                         }
                         // The Jellyfin account changed while this ran (page left, other account picked):
-                        // the connection just set belongs to the earlier account. Drop it from memory so
-                        // the new account can neither see nor remove it; its own login loads at the next
-                        // switch or start. The database rows stay with the account they were made for.
+                        // if the connection in memory is still the earlier account's, drop it, so the new
+                        // account can neither see nor remove it. The new account's own connection (already
+                        // set by the account switch) stays. The database rows stay with the account they
+                        // were made for.
                         if (serverRepository.currentUser?.rowId != jellyfinRowId) {
-                            seerrServerRepository.clear()
+                            val angezeigt =
+                                when (val c = verbindung.value.connection) {
+                                    is SeerrConnectionStatus.Success -> c.current.user
+                                    is SeerrConnectionStatus.Error -> c.user
+                                    SeerrConnectionStatus.NotConfigured -> null
+                                }
+                            if (angezeigt?.jellyfinUserRowId == jellyfinRowId) seerrServerRepository.clear()
                         }
                         fehler
                     }
