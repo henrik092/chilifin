@@ -195,35 +195,46 @@ class HandySeerrEinrichtenViewModel
                 // change would leave a mixed state for the next start.
                 val speicherFehler =
                     withContext(NonCancellable) {
-                        try {
-                            when (methode) {
-                                SeerrAuthMethod.API_KEY -> {
-                                    seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
-                                }
-
-                                SeerrAuthMethod.LOCAL, SeerrAuthMethod.JELLYFIN -> {
-                                    seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
-                                }
-                            }
-                        } catch (ex: Exception) {
-                            Timber.e(ex, "chillfin: saving the Seerr server failed")
-                            datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
-                            wiederherstellen(alt.connection)
-                            return@withContext ex
-                        }
-                        // Remove the earlier server's login, unless the server plugin manages it or the new
-                        // one is the same server (then its entry was just replaced).
-                        val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
-                        if (!alt.pluginProvided && alterNutzerVorher != null && neuerNutzer != null &&
-                            alterNutzerVorher.serverId != neuerNutzer.serverId
-                        ) {
+                        val fehler: Exception? =
                             try {
-                                seerrServerDao.deleteUser(alterNutzerVorher)
+                                when (methode) {
+                                    SeerrAuthMethod.API_KEY -> {
+                                        seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
+                                    }
+
+                                    SeerrAuthMethod.LOCAL, SeerrAuthMethod.JELLYFIN -> {
+                                        seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
+                                    }
+                                }
+                                null
                             } catch (ex: Exception) {
-                                Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
+                                Timber.e(ex, "chillfin: saving the Seerr server failed")
+                                datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
+                                wiederherstellen(alt.connection)
+                                ex
+                            }
+                        if (fehler == null) {
+                            // Remove the earlier server's login, unless the server plugin manages it or the
+                            // new one is the same server (then its entry was just replaced).
+                            val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
+                            if (!alt.pluginProvided && alterNutzerVorher != null && neuerNutzer != null &&
+                                alterNutzerVorher.serverId != neuerNutzer.serverId
+                            ) {
+                                try {
+                                    seerrServerDao.deleteUser(alterNutzerVorher)
+                                } catch (ex: Exception) {
+                                    Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
+                                }
                             }
                         }
-                        null
+                        // The Jellyfin account changed while this ran (page left, other account picked):
+                        // the connection just set belongs to the earlier account. Drop it from memory so
+                        // the new account can neither see nor remove it; its own login loads at the next
+                        // switch or start. The database rows stay with the account they were made for.
+                        if (serverRepository.currentUser?.rowId != jellyfinRowId) {
+                            seerrServerRepository.clear()
+                        }
+                        fehler
                     }
                 if (speicherFehler != null) {
                     _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(speicherFehler)), speicherFehler.localizedMessage)
