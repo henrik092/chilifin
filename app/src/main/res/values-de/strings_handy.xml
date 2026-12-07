@@ -115,6 +115,7 @@
     <string name="handy_play_pause">Abspielen oder Pause</string>
     <string name="handy_seek_back_10">10 Sekunden zurück</string>
     <string name="handy_seek_forward_10">10 Sekunden vor</string>
+    <string name="handy_seek_bar">Wiedergabeposition</string>
     <string name="handy_audio_track">Tonspur</string>
     <string name="handy_subtitles">Untertitel</string>
     <string name="handy_subtitles_off">Aus</string>

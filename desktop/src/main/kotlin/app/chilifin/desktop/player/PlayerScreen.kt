@@ -372,6 +372,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
                 onDrag(false)
             },
             color = ChillColors.accent,
+            label = s.position,
             modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -390,6 +391,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
                 value = if (state.muted) 0f else (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
                 onValueChange = { controller.mpv.setVolume(it * 100.0); if (state.muted) controller.mpv.setMuted(false) },
                 color = Color.White,
+                label = s.volume,
                 modifier = Modifier.width(96.dp).pointerHoverIcon(PointerIcon.Hand),
             )
             Spacer(Modifier.width(8.dp))

@@ -27,8 +27,9 @@ class VerlaufService
     ) {
         /**
          * Movies, episodes and videos [userId] has played, the last played first. Jellyfin sorts
-         * items that were never played behind all others, so pages are read until the first of
-         * those, at most [max] items.
+         * items that were never played behind all others, so pages are read until one has no
+         * played item, at most [max] items. A single item without a date in between (Jellyfin can
+         * sort a movie by an alternate version's date) is skipped, not taken as the end.
          */
         suspend fun laden(
             userId: UUID,
@@ -56,9 +57,9 @@ class VerlaufService
                                 enableTotalRecordCount = false,
                             ),
                         ).content.items
-                val gespielt = dtos.takeWhile { it.userData?.lastPlayedDate != null }
+                val gespielt = dtos.filter { it.userData?.lastPlayedDate != null }
                 ergebnis += gespielt.map { BaseItem(it, serieAlsBild) }
-                if (gespielt.size < dtos.size || dtos.size < seite) break
+                if (gespielt.isEmpty() || dtos.size < seite) break
                 start += seite
             }
             return ergebnis.take(max)

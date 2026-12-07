@@ -183,7 +183,9 @@ class BrowseService(private val session: Session) {
     /**
      * The history: movies, episodes and videos the user has played, also finished ones, the
      * last played first. Jellyfin sorts items that were never played behind all others, so the
-     * pages are read until the first of those, at most [max] items.
+     * pages are read until one has no played item, at most [max] items. A single item without a
+     * date in between (Jellyfin can sort a movie by an alternate version's date) is skipped, not
+     * taken as the end.
      */
     suspend fun history(max: Int = 200, pageSize: Int = 50): List<MediaItem> {
         val result = mutableListOf<MediaItem>()
@@ -201,9 +203,9 @@ class BrowseService(private val session: Session) {
                 enableUserData = true,
                 enableTotalRecordCount = false,
             ).content.items.map { it.toMediaItem() }
-            val played = page.takeWhile { it.lastPlayed != null }
+            val played = page.filter { it.lastPlayed != null }
             result += played
-            if (played.size < page.size || page.size < pageSize) break
+            if (played.isEmpty() || page.size < pageSize) break
             start += pageSize
         }
         return result.take(max)

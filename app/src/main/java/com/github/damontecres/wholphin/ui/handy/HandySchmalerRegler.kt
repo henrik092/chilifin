@@ -23,11 +23,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 
 /**
  * Thin slider: tap or drag anywhere on it. [marken] are chapter starts (0..1), drawn as small
- * gaps in the line. The touch area is 32 dp high although the line is only 4 dp.
+ * gaps in the line. The touch area is 32 dp high although the line is only 4 dp. [beschriftung]
+ * and the value (0..1) are exposed to TalkBack, which can also set it.
  */
 @Composable
 fun HandySchmalerRegler(
@@ -39,6 +45,7 @@ fun HandySchmalerRegler(
     aktiv: Boolean = true,
     marken: List<Float> = emptyList(),
     spurFarbe: Color = Color.White.copy(alpha = 0.3f),
+    beschriftung: String? = null,
 ) {
     var zieht by remember { mutableStateOf(false) }
     val linie by animateDpAsState(if (zieht) 6.dp else 4.dp)
@@ -49,7 +56,11 @@ fun HandySchmalerRegler(
         modifier
             .fillMaxWidth()
             .height(32.dp)
-            .pointerInput(aktiv) {
+            .semantics {
+                beschriftung?.let { contentDescription = it }
+                progressBarRangeInfo = ProgressBarRangeInfo(anteil.coerceIn(0f, 1f), 0f..1f)
+                if (aktiv) setProgress { v -> ziehen(v.coerceIn(0f, 1f)); fertig(); true }
+            }.pointerInput(aktiv) {
                 if (!aktiv) return@pointerInput
                 // Room for the largest thumb at both ends.
                 val rand = 9.dp.toPx()

@@ -129,18 +129,24 @@ class BrowseServiceTest {
     """.trimIndent()
 
     @Test
-    fun `history reads pages sorted by last played until the first item never played`() = runTest {
+    fun `history reads pages sorted by last played until a page without played items`() = runTest {
         val page1 = Fixtures.result(
             played("66666666-6666-6666-6666-666666666601", "A", "2026-12-07T16:37:09.59Z"),
             played("66666666-6666-6666-6666-666666666602", "B", "2026-12-06T10:00:00Z"),
         )
+        // An item without a date before a played one (Jellyfin can sort a movie by an alternate
+        // version's date) is skipped, not taken as the end of the history.
         val page2 = Fixtures.result(
+            played("66666666-6666-6666-6666-666666666605", "no date", null),
             played("66666666-6666-6666-6666-666666666603", "C", "2026-12-01T08:00:00Z"),
+        )
+        val page3 = Fixtures.result(
             played("66666666-6666-6666-6666-666666666604", "never", null),
+            played("66666666-6666-6666-6666-666666666606", "never 2", null),
         )
         val a = FakeApiClient()
         var n = 0
-        a.routes["GET /Items"] = { if (n++ == 0) page1 else page2 }
+        a.routes["GET /Items"] = { listOf(page1, page2, page3)[minOf(n++, 2)] }
         val history = BrowseService(testSession(a)).history(pageSize = 2)
         assertEquals(listOf("A", "B", "C"), history.map { it.name })
         // The SDK turns Jellyfin's UTC time into the device's local time.
@@ -148,8 +154,8 @@ class BrowseServiceTest {
             .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime()
         assertEquals(local, java.time.LocalDateTime.parse(history[0].lastPlayed))
         val calls = a.callsTo("/Items")
-        assertEquals(2, calls.size, "stops at the item that was never played")
-        assertEquals(listOf(0, 2), calls.map { it.query["startIndex"] })
+        assertEquals(3, calls.size, "stops at the page without played items")
+        assertEquals(listOf(0, 2, 4), calls.map { it.query["startIndex"] })
         assertEquals("[DatePlayed]", calls[0].query["sortBy"].toString())
     }
 

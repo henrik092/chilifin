@@ -1137,6 +1137,7 @@ private fun Zeitleiste(
         farbe = MaterialTheme.colorScheme.primary,
         aktiv = aktiv,
         marken = marken,
+        beschriftung = stringResource(R.string.handy_seek_bar),
     )
 }
 

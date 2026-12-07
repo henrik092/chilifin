@@ -20,6 +20,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -27,7 +32,8 @@ import androidx.compose.ui.unit.dp
  * A thin slider for the player (time bar and volume): a 4 dp line with a small round thumb. Both
  * grow a little while the pointer is over it or drags it, so it is easy to hit without covering
  * the picture. The same proportions are used on the phone (HandySchmalerRegler) and, as far as the
- * D-pad allows, on the TV (SeekBar.kt). Click or drag anywhere on it sets the value.
+ * D-pad allows, on the TV (SeekBar.kt). Click or drag anywhere on it sets the value. [label] and
+ * the value (0..1) are exposed to screen readers, which can also set it.
  */
 @Composable
 fun SlimSlider(
@@ -39,6 +45,7 @@ fun SlimSlider(
     trackColor: Color = Color(0x47FFFFFF),
     thumbColor: Color = color,
     height: Dp = 20.dp,
+    label: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -49,7 +56,11 @@ fun SlimSlider(
     val change by rememberUpdatedState(onValueChange)
     val finished by rememberUpdatedState(onValueChangeFinished)
     Canvas(
-        modifier.height(height).hoverable(interaction).pointerInput(Unit) {
+        modifier.height(height).hoverable(interaction).semantics {
+            label?.let { contentDescription = it }
+            progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
+            setProgress { v -> change(v.coerceIn(0f, 1f)); finished(); true }
+        }.pointerInput(Unit) {
             // Room for the largest thumb at both ends, so it is never cut off.
             val pad = 7.dp.toPx()
             fun fraction(x: Float) = ((x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f)
