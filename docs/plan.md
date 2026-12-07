@@ -30,7 +30,8 @@ ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, 
 | GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
 | Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
 | Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
-| Stick and phone: install `app.chilifin`, sign in (test account first, then Henrik's), copy the "Continue watching" removals from client "chillfin" to "ChiliFin", uninstall `app.chillfin` | stick: release 2028 of `app.chilifin` installed on 2026-12-06 with the test account only (`app.chillfin` with Henrik's account untouched). Open after the merge: Henrik's account, the removals, uninstalling `app.chillfin`; the phone |
+| Stick: install `app.chilifin`, sign in, copy the "Continue watching" removals, uninstall `app.chillfin` | done on 2026-12-06 after the merge: release 2029 installed, test account and Henrik's account signed in (Henrik's active), backdrop style "Image only" as before; the removal list was empty under "Wholphin", "chillfin" and "ChiliFin", so nothing to copy; `app.chillfin` uninstalled, Wholphin untouched. The settings of the old app could not be compared: signing Henrik in to `app.chilifin` ended his sign-in in `app.chillfin` (both apps send the same device ID, the server keeps one sign-in per user and device) |
+| Phone: install `app.chilifin`, sign in with Henrik's account | Henrik, from the download page |
 
 ## Phase 0: Preparation
 
@@ -873,6 +874,5 @@ Open. Until then Jellyfin Web (reasons in `decisions.md`).
 | Try it out on the TV and give a verdict | Step 1.13 |
 | Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
 | Try the phone app on the S25: browsing, player, remote control of the stick, downloads (Original and Smaller), also on mobile data over Tailscale (unchecked for Jellyfin so far) | Phase 2 |
-| Approve the merge of the work branch; after it the stick and the phone move to `app.chilifin` (table "Rename to ChiliFin") | now |
-| Try the PC application on Linux Mint and Windows (`development.md` → "PC application") | Phase 3 |
+| Try the PC application on Linux Mint (installed on the main PC on 2026-12-06: start menu → "ChiliFin") and on Windows (`development.md` → "PC application") | Phase 3 |
 | Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |

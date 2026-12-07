@@ -53,10 +53,10 @@ needed for measuring and playback.
 
 - On the Fire TV, Wholphin is the main app and is updated automatically. Do not uninstall it
   and do not touch it. ChiliFin gets its own package ID and runs next to it.
-- ChiliFin has been installed on the stick since 2026-12-06 (still as the earlier build
-  `app.chillfin`; the renamed `app.chilifin` is a new app there, `docs/plan.md` → "Rename to ChiliFin"). Henrik's account and the test
-  account are signed in, Henrik's stays active. For playback tests switch to the test account
-  in the app and switch back afterwards.
+- ChiliFin (`app.chilifin`) has been installed on the stick since 2026-12-06; the old build
+  `app.chillfin` is uninstalled. Henrik's account and the test account are signed in, Henrik's
+  stays active. For playback tests switch to the test account in the app and switch back
+  afterwards.
 - Before sending input via ADB, check whether another thread is currently working on the Fire TV.
 - Install test builds on the stick only when Henrik is not watching
   (`dumpsys power` → `mWakefulness` not `Awake`, as in the Wholphin updater) or he has approved it.
