@@ -171,7 +171,17 @@ def build_svgs():
                  f'<rect width="320" height="180" fill="{INK}"/>' + b +
                  '<text x="154" y="105" font-family="Ubuntu Sans, Ubuntu, sans-serif" font-weight="700" '
                  f'font-size="40" letter-spacing="-0.5" fill="#F5F1EA">Chili<tspan fill="{RED_TEXT}">Fin</tspan></text>')
-    files = {"chilifin-icon.svg": icon, "chilifin-foreground.svg": fg, "chilifin-banner.svg": banner}
+    # overview for the docs: icon and banner side by side in one image, so that Markdown viewers
+    # without size control (T3 Code) show both at a sensible size
+    di, bi = chili(90, 90, size=116, prefix="i")
+    db, bb = chili(290, 90, size=108, prefix="b")
+    overview = svg(524, 180, di + db,
+                   f'<rect width="180" height="180" rx="39" fill="{INK}"/>' + bi +
+                   f'<rect x="204" width="320" height="180" rx="12" fill="{INK}"/>' + bb +
+                   '<text x="358" y="105" font-family="Ubuntu Sans, Ubuntu, sans-serif" font-weight="700" '
+                   f'font-size="40" letter-spacing="-0.5" fill="#F5F1EA">Chili<tspan fill="{RED_TEXT}">Fin</tspan></text>')
+    files = {"chilifin-icon.svg": icon, "chilifin-foreground.svg": fg, "chilifin-banner.svg": banner,
+             "chilifin-overview.svg": overview}
     for name, content in files.items():
         (SVG_DIR / name).write_text(content)
     return files

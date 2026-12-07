@@ -155,10 +155,13 @@ Only the full history is needed: a shallow clone (`--depth`) counts too few comm
 ### Logo
 
 `python3 tools/logo-bauen.py` (repo root) generates the chili logo: SVG sources in
-`docs/images/logo/`, launcher icon, adaptive icon foreground and TV banner in
+`docs/images/logo/` (including `chilifin-overview.svg`, icon and banner side by side for the
+docs), launcher icon, adaptive icon foreground and TV banner in
 `app/src/main/res/mipmap-*/ic_chilifin*`. It needs Chromium (renders the SVGs, the snap version
 reads only below `~/snap/chromium/common/`, the script copes with that) and Pillow. The banner
 lettering uses the font Ubuntu Sans, installed on the T3 Box.
+
+![ChiliFin app icon and TV banner](images/logo/chilifin-overview.svg)
 
 ### Native extensions
 

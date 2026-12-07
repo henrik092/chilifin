@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-07 – Images in the docs as Markdown, visible in T3 Code
+
+Henrik's wish: logo, designs and screenshots should be visible where he reads the docs, in
+T3 Code's file viewer. Its Markdown preview does not render HTML; the README screenshots
+(`<img>` tags) stayed invisible there and the logo was not shown anywhere.
+
+- Images are embedded with `![…](relative path)`, never with HTML tags. Rule in `AGENTS.md`.
+- The four portrait phone screenshots are combined into one image
+  (`images/phone-overview.jpg`), because Markdown cannot set a width; four full-size portrait
+  images in a row would fill several screens. Rejected: keeping `<img width=…>`, which only
+  GitHub shows.
+- The logo (icon and banner) is shown in the README and next to the logo decision.
+
 ## 2026-12-07 – Pop-out playback and back to "All" on the phone home page
 
 From Henrik's voice notes of 2026-12-06 (`wishes.md`), for phone and TV.
@@ -621,6 +634,8 @@ Henrik's choices at the start of the run "work through all open items":
   `docs/images/logo/` and the launcher assets (`ic_chilifin*`, banner) to `app/src/main/res/`.
   Changes to the shape go there, then run the script again.
 
+![ChiliFin app icon and TV banner](images/logo/chilifin-overview.svg)
+
 ## 2026-12-06 – Phone UI: browsing (step 2.3)
 
 Decisions of the agents in step 2.3, reversible:
@@ -674,7 +689,9 @@ Decision of the agent in step 2.2, reversible:
 
 ## 2026-12-06 – Phone UI: design "Overview"
 
-Henrik chose "B · Overview" out of three designs (image: [`images/handy-entwurf-b.jpg`](images/handy-entwurf-b.jpg)):
+Henrik chose "B · Overview" out of three designs:
+
+![Design B "Overview" for the phone UI](images/handy-entwurf-b.jpg)
 
 - At the top a search field and a "Play on TV" button, below that filter chips (All, Series, Movies, Anime).
 - Home page: at the top a large card for the most recently started item, below that "Continue

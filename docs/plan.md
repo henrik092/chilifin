@@ -785,8 +785,13 @@ ran on the software renderer), mpv muted, only with the test account `chillfin-t
 | Build without Android SDK | `clean stage` with an empty `ANDROID_HOME` | builds |
 | Windows zip | `windowsZip` | builds (about 83 MB); not run on Windows |
 
-Screenshots with neutral content: [movie page](images/pc-movie.jpg),
-[player](images/pc-player.jpg), [search](images/pc-search.jpg).
+Screenshots with neutral content (movie page, player, search):
+
+![PC application: movie page](images/pc-movie.jpg)
+
+![PC application: player](images/pc-player.jpg)
+
+![PC application: search](images/pc-search.jpg)
 
 Found and fixed on the way: controls that never hid (Compose sends move events without a real
 mouse move), the skip button jumping under the pointer onto the seek bar, German words from the
