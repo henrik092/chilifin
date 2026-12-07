@@ -92,6 +92,16 @@ private fun HandyFavoritenSeite() {
             fehler = ex.localizedMessage ?: ""
         }
     }
+    // A favorite of a new type added elsewhere (or the last of a type removed) changes the tabs.
+    BeiAenderung {
+        try {
+            typen = browse.favoritenVorhanden()
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            Timber.w(ex, "ChiliFin: favorite types refresh failed")
+        }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { HandyKopf(stringResource(R.string.favorites), onZurueck = { navigator.zurueck() }) },

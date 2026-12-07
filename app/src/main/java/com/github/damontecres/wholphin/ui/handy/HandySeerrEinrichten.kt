@@ -210,7 +210,11 @@ class HandySeerrEinrichtenViewModel
                             } catch (ex: Exception) {
                                 Timber.e(ex, "chillfin: saving the Seerr server failed")
                                 datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
-                                wiederherstellen(alt.connection)
+                                // Only while the same Jellyfin account is active: after a switch the
+                                // account switch has already set the new account's connection.
+                                if (serverRepository.currentUser?.rowId == jellyfinRowId) {
+                                    wiederherstellen(alt.connection)
+                                }
                                 ex
                             }
                         if (fehler == null) {
