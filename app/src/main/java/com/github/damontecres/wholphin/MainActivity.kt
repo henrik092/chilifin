@@ -65,6 +65,7 @@ import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.PlayExternalViewModel
+import com.github.damontecres.wholphin.ui.playback.PopOut
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.colors.PurpleThemeColors
@@ -347,6 +348,21 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Timber.d("onPause")
+    }
+
+    // ChiliFin: pop-out playback (PopOut.kt)
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        PopOut.beimVerlassen(this)
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Timber.d("onPictureInPictureModeChanged: %s", isInPictureInPictureMode)
+        PopOut.fensterGeaendert(isInPictureInPictureMode)
     }
 
     override fun onStart() {

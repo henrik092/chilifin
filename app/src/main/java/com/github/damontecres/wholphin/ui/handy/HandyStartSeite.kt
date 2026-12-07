@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.handy
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
 // Data comes unchanged from Wholphin's HomeViewModel (the same rows as on the TV).
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -112,6 +113,9 @@ fun HandyStartSeite(
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
     val liste = bibliotheken.successValue.orEmpty()
     val gewaehlteBibliothek = liste.firstOrNull { it.itemId.toString() == gewaehlt }
+    // Henrik's wish (2026-12-06): back on a library chip first returns to "All" instead of
+    // leaving the app. Only while the home page is the only open page.
+    BackHandler(enabled = gewaehlteBibliothek != null && navigator.nurStart) { gewaehlt = null }
     // Each chip keeps its own scroll position.
     val chipZustand = rememberSaveableStateHolder()
 
