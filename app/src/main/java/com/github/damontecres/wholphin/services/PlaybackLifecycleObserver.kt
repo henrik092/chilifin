@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.services
 
+import android.app.Activity
+import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import dagger.hilt.android.scopes.ActivityRetainedScoped
@@ -31,6 +33,12 @@ class PlaybackLifecycleObserver
         }
 
         override fun onPause(owner: LifecycleOwner) {
+            // ChiliFin: the video keeps playing in the pop-out window (PopOut.kt)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (owner as? Activity)?.isInPictureInPictureMode == true) {
+                themeSongPlayer.stop()
+                wasPlaying = null
+                return
+            }
             playerFactory.currentPlayer?.let {
                 wasPlaying = it.isPlaying
                 it.pause()

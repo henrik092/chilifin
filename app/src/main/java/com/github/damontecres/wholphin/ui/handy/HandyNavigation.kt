@@ -193,6 +193,9 @@ class HandyNavigator(
     /** true if the topmost page is the series page of [serienId] (the item menu then hides "Go to series/season"). */
     fun serieOben(serienId: UUID): Boolean = (stapel.lastOrNull() as? HandyZiel.Serie)?.id == serienId
 
+    /** true while only the home page is open (the next back would leave the app). */
+    val nurStart: Boolean get() = stapel.size == 1
+
     fun zurueck() {
         if (stapel.size > 1) stapel.removeAt(stapel.lastIndex)
     }

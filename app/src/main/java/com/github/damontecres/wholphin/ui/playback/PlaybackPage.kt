@@ -162,6 +162,9 @@ fun PlaybackPageContent(
     val subtitleSearchState by viewModel.subtitleSearchState.collectAsState()
     val player = playerInstance.player
     val playerBackend = playerInstance.backend
+    // ChiliFin: pop-out window (PopOut.kt); only the picture and subtitles are shown in it
+    PopOutMoeglich(player)
+    val popOut = PopOut.imFenster
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
@@ -213,6 +216,7 @@ fun PlaybackPageContent(
         focusRequester.tryRequestFocus()
     }
     val controllerViewState = remember { viewModel.controllerViewState }
+    LaunchedEffect(popOut) { if (popOut) controllerViewState.hideControls() }
 
     var skipIndicatorDuration by remember { mutableLongStateOf(0L) }
     LaunchedEffect(controllerViewState.controlsVisible) {
@@ -340,7 +344,7 @@ fun PlaybackPageContent(
         modifier
             .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
     ) {
-        val playerSize by animateFloatAsState(if (state.nextUp == null) 1f else .6f)
+        val playerSize by animateFloatAsState(if (state.nextUp == null || popOut) 1f else .6f)
         Box(
             modifier =
                 Modifier
@@ -459,7 +463,7 @@ fun PlaybackPageContent(
                         playbackDialog != null ||
                         subtitleSearchState.status != SubtitleSearchStatus.Inactive
                 }
-            if (!controlsVisible && skipIndicatorDuration == 0L) {
+            if (!controlsVisible && skipIndicatorDuration == 0L && !popOut) {
                 PauseIndicator(
                     player = player,
                     modifier =
@@ -470,7 +474,7 @@ fun PlaybackPageContent(
 
             // The playback controls
 
-            PlaybackOverlay(
+            if (!popOut) PlaybackOverlay(
                 modifier =
                     Modifier
                         .padding(WindowInsets.systemBars.asPaddingValues())
@@ -608,7 +612,8 @@ fun PlaybackPageContent(
             modifier =
                 Modifier
                     .padding(40.dp)
-                    .align(Alignment.BottomEnd),
+                    .align(Alignment.BottomEnd)
+                    .graphicsLayer { alpha = if (popOut) 0f else 1f },
         ) {
             state.currentSegment?.let { segment ->
                 val focusRequester = remember { FocusRequester() }
@@ -641,7 +646,8 @@ fun PlaybackPageContent(
             state.nextUp != null,
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter),
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = if (popOut) 0f else 1f },
         ) {
             state.nextUp?.let {
                 var autoPlayEnabled by remember { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }

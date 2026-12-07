@@ -2,6 +2,29 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-07 – Pop-out playback and back to "All" on the phone home page
+
+From Henrik's voice notes of 2026-12-06 (`wishes.md`), for phone and TV.
+
+- **Pop-out (picture-in-picture):** leaving the app while a video plays moves it into the
+  system's small window, with only picture and subtitles. Only while it plays: a paused video
+  does not pop out, because a still picture in a window over everything else is in the way.
+  Android 12 and later enter the window by themselves (auto enter, smooth with the home
+  gesture); Android 8 to 11 (the Fire TV Stick has Android 11) enter it from `onUserLeaveHint`.
+  Closing the window ends playback exactly like leaving the app did before; expanding it brings
+  back the full player. Devices without the system feature (e.g. the Android TV emulator) keep
+  the old behavior. Own file `ui/playback/PopOut.kt`; Wholphin's `PlaybackLifecycleObserver`
+  no longer pauses while the activity is in the window.
+- **Fire TV Stick (checked 2026-12-07 with a debug build and the test account):** the stick
+  reports the picture-in-picture feature, but pressing Home during playback ends the app
+  immediately: Fire OS logs `am_kill … mem pressure detected - checkKillAppGoingIntoBg` (1.7 GB
+  RAM). No window appears; the app closes as before. Not pursued further: the stick's memory is
+  the limit, not the code.
+- **Back on the phone home page:** Henrik's words: in "Serien" back closed the app, he wants
+  "All" first. While a library chip is selected and the home page is the only open page, back
+  returns to "All"; the next back leaves the app as before. Other pages are unchanged (back goes
+  one page back).
+
 ## 2026-12-06 – Faster remote skips, skip back on resume only after a longer pause
 
 Henrik found skipping with the remote laggy and resuming jumpy. The jump came from his setting

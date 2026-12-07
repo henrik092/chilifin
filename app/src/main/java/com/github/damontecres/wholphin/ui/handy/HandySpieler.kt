@@ -135,6 +135,8 @@ import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
 import com.github.damontecres.wholphin.ui.playback.PlayerInstance
 import com.github.damontecres.wholphin.ui.playback.PlayerState
+import com.github.damontecres.wholphin.ui.playback.PopOut
+import com.github.damontecres.wholphin.ui.playback.PopOutMoeglich
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import com.github.damontecres.wholphin.ui.playback.rememberPlayerState
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.applyTo
@@ -647,6 +649,9 @@ internal fun SpielerFlaeche(
     ueberlagerung: @Composable BoxScope.(steuerungSichtbar: Boolean) -> Unit = {},
 ) {
     val player = instanz.player
+    // Pop-out window (PopOut.kt): only the picture and subtitles are shown in it
+    PopOutMoeglich(player)
+    val popOut = PopOut.imFenster
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val vollbild = vollbildImQuerformat(quer)
 
@@ -745,7 +750,7 @@ internal fun SpielerFlaeche(
             }
             // In landscape the picture fills the height; lift the subtitles above the time bar
             // while the controls are shown.
-            untertitel(!presentationState.coverSurface, quer && sichtbar && !verbergen)
+            untertitel(!presentationState.coverSurface, quer && sichtbar && !verbergen && !popOut)
         }
 
         if (presentationState.coverSurface || (puffert && (!sichtbar || verbergen))) {
@@ -753,7 +758,7 @@ internal fun SpielerFlaeche(
         }
 
         AnimatedVisibility(
-            visible = sichtbar && !verbergen,
+            visible = sichtbar && !verbergen && !popOut,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -831,7 +836,11 @@ internal fun SpielerFlaeche(
             )
         }
 
-        ueberlagerung(sichtbar && !verbergen)
+        // In the pop-out window the overlay stays composed (next-up countdown, segment timer) but
+        // is not drawn.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {
+            ueberlagerung(sichtbar && !verbergen && !popOut)
+        }
     }
 }
 
