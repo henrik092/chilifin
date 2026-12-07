@@ -94,6 +94,10 @@ message PlaybackPreferences {
   string external_player = 24;
   bool cinema_mode = 25;
   DpadSeekMode dpad_seek_mode = 26;
+
+  // ChiliFin (high field numbers so Wholphin's future fields don't collide):
+  // skip back on resume only after the player was paused at least this long, 0 = always
+  int64 skip_back_on_resume_min_pause_ms = 1001;
 }
 
 enum DpadSeekMode {

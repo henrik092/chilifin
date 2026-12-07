@@ -1188,6 +1188,8 @@ val basicPreferences =
                     AppPreference.SkipForward,
                     AppPreference.SkipBack,
                     AppPreference.SkipBackOnResume,
+                    // ChiliFin
+                    com.github.damontecres.wholphin.ui.playback.ResumeSkipBack.MinPausePreference,
                 ),
         ),
         PreferenceGroup(

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skip_back_on_resume_min_pause">Mindestdauer der Pause fürs Zurückspringen</string>
+    <string-array name="skip_back_on_resume_min_pause_options">
+        <item>Keine (immer)</item>
+        <item>5 Sekunden</item>
+        <item>10 Sekunden</item>
+        <item>30 Sekunden</item>
+        <item>1 Minute</item>
+        <item>5 Minuten</item>
+    </string-array>
+</resources>

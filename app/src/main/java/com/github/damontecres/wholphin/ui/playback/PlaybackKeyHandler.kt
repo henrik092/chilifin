@@ -9,7 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.ui.seekBack
-import com.github.damontecres.wholphin.ui.seekForward
 import kotlin.time.Duration
 
 /**
@@ -36,15 +35,14 @@ class PlaybackKeyHandler(
     private val onSeekToNext: () -> Unit,
     private val onPSeekToPrevious: () -> Unit,
 ) {
-    private var leftHandledByRepeat = false
-    private var rightHandledByRepeat = false
-
     fun onKeyEvent(it: KeyEvent): Boolean {
         if (it.type == KeyEventType.KeyUp) onInteraction.invoke()
 
         if (!controlsEnabled) {
             return false
         } else if (handleHoldSkip(it)) {
+            return true
+        } else if (handleMediaSkip(it)) {
             return true
         } else if (it.type != KeyEventType.KeyUp) {
             return false
@@ -62,11 +60,11 @@ class PlaybackKeyHandler(
                     clearSkipIndicator.invoke()
                 } else if (oneClickPause && isEnterKey(it)) {
                     val wasPlaying = player.isPlaying
+                    // ChiliFin: decide before resuming, only after a long enough pause
+                    val skipBack = if (!wasPlaying) ResumeSkipBack.amountNow(skipBackOnResume) else null
                     Util.handlePlayPauseButtonAction(player)
-                    if (!wasPlaying) {
-                        skipBackOnResume?.let {
-                            player.seekBack(it)
-                        }
+                    skipBack?.let {
+                        player.seekBack(it)
                     }
                 } else {
                     controllerViewState.showControls()
@@ -78,16 +76,6 @@ class PlaybackKeyHandler(
             when (it.key) {
                 Key.MediaPlay, Key.MediaPause, Key.MediaPlayPause -> {
                     // no-op, MediaSession will handle
-                }
-
-                Key.MediaFastForward, Key.MediaSkipForward -> {
-                    player.seekForward(seekForward)
-                    updateSkipIndicator(seekForward.inWholeMilliseconds)
-                }
-
-                Key.MediaRewind, Key.MediaSkipBackward -> {
-                    player.seekBack(seekBack)
-                    updateSkipIndicator(-seekBack.inWholeMilliseconds)
                 }
 
                 Key.MediaNext -> {
@@ -141,7 +129,6 @@ class PlaybackKeyHandler(
                 val repeatCount = event.nativeKeyEvent.repeatCount
                 if (repeatCount > 0) {
                     if (repeatCount < HOLD_TO_SEEK_REPEAT_START_COUNT) {
-                        setHandledByRepeat(isBack = isBack, handled = false)
                         return true
                     }
                     val multiplier =
@@ -149,19 +136,16 @@ class PlaybackKeyHandler(
                             repeatCount = repeatCount - HOLD_TO_SEEK_REPEAT_START_COUNT,
                             durationMs = normalizedDurationMs(),
                         )
-                    setHandledByRepeat(isBack = isBack, handled = true)
                     seekWithMultiplier(isBack = isBack, multiplier = multiplier)
                 } else {
-                    setHandledByRepeat(isBack = isBack, handled = false)
+                    // ChiliFin: seek as soon as the key goes down instead of when it is released,
+                    // so a press feels instant. Holding still accelerates from the 8th repeat on.
+                    seekWithMultiplier(isBack = isBack, multiplier = 1)
                 }
                 true
             }
 
             KeyEventType.KeyUp -> {
-                if (!handledByRepeat(isBack = isBack)) {
-                    seekWithMultiplier(isBack = isBack, multiplier = 1)
-                }
-                setHandledByRepeat(isBack = isBack, handled = false)
                 true
             }
 
@@ -169,6 +153,23 @@ class PlaybackKeyHandler(
                 false
             }
         }
+    }
+
+    /**
+     * ChiliFin: fast forward / rewind keys skip once when the key goes down, and both events are
+     * consumed. Wholphin skipped on key up and let the key down through, so Android also handed
+     * it to the MediaSession, which skipped a second time.
+     */
+    private fun handleMediaSkip(event: KeyEvent): Boolean {
+        val forward = event.key == Key.MediaFastForward || event.key == Key.MediaSkipForward
+        val back = event.key == Key.MediaRewind || event.key == Key.MediaSkipBackward
+        if (!forward && !back) return false
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+            val amount = if (forward) seekForward else -seekBack
+            player.quickSkip(amount)
+            updateSkipIndicator(amount.inWholeMilliseconds)
+        }
+        return true
     }
 
     private fun seekWithMultiplier(
@@ -189,32 +190,10 @@ class PlaybackKeyHandler(
         if (dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY) {
             onDpadSeek.invoke(durationMs)
         } else {
-            if (duration < Duration.ZERO) {
-                player.seekBack(-duration)
-            } else {
-                player.seekForward(duration)
-            }
+            player.quickSkip(duration) // ChiliFin: nearest keyframe in skip direction
             updateSkipIndicator(durationMs)
         }
     }
-
-    private fun setHandledByRepeat(
-        isBack: Boolean,
-        handled: Boolean,
-    ) {
-        if (isBack) {
-            leftHandledByRepeat = handled
-        } else {
-            rightHandledByRepeat = handled
-        }
-    }
-
-    private fun handledByRepeat(isBack: Boolean): Boolean =
-        if (isBack) {
-            leftHandledByRepeat
-        } else {
-            rightHandledByRepeat
-        }
 
     private fun normalizedDurationMs(): Long = getDurationMs().coerceAtLeast(0L)
 }

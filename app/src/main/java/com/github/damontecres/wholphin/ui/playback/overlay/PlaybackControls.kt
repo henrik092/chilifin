@@ -77,6 +77,7 @@ import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
+import com.github.damontecres.wholphin.ui.playback.ResumeSkipBack
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.skipStringRes
@@ -434,10 +435,8 @@ fun PlaybackButtons(
                 onClick = {
                     onControllerInteraction.invoke()
                     if (showPlay) {
-                        player.play()
-                        skipBackOnResume?.let {
-                            player.seekBack(it)
-                        }
+                        // ChiliFin: only after a long enough pause
+                        ResumeSkipBack.resume(player, skipBackOnResume) { player.play() }
                     } else {
                         player.pause()
                     }

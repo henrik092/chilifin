@@ -18,7 +18,8 @@ class MediaSessionPlayer(
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         Timber.v("handleSetPlayWhenReady: playWhenReady=$playWhenReady")
         if (playWhenReady) {
-            playbackPreferences.skipBackOnResume?.let {
+            // ChiliFin: only after a long enough pause
+            ResumeSkipBack.amountNow(playbackPreferences.skipBackOnResume)?.let {
                 player.seekBack(it)
             }
         }
