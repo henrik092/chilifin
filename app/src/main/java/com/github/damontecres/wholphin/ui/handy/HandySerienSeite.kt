@@ -937,7 +937,7 @@ private fun FolgenBlatt(
 
 /** Yes/no question before a change that affects many items (whole series or season watched). */
 @Composable
-private fun WirklichDialog(
+internal fun WirklichDialog(
     titel: String,
     text: String,
     onJa: () -> Unit,

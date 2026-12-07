@@ -69,8 +69,10 @@ import com.github.damontecres.wholphin.ui.setup.seerr.createUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -185,23 +187,30 @@ class HandySeerrEinrichtenViewModel
                         is SeerrConnectionStatus.Error -> c.user
                         SeerrConnectionStatus.NotConfigured -> null
                     }
-                try {
-                    when (methode) {
-                        SeerrAuthMethod.API_KEY -> {
-                            seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
-                        }
+                // Once writing has begun, the change runs to its end even if the page is left
+                // meanwhile; a cancelled half-written change would skip the restore below.
+                val speicherFehler =
+                    withContext(NonCancellable) {
+                        try {
+                            when (methode) {
+                                SeerrAuthMethod.API_KEY -> {
+                                    seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
+                                }
 
-                        SeerrAuthMethod.LOCAL, SeerrAuthMethod.JELLYFIN -> {
-                            seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
+                                SeerrAuthMethod.LOCAL, SeerrAuthMethod.JELLYFIN -> {
+                                    seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
+                                }
+                            }
+                            null
+                        } catch (ex: Exception) {
+                            Timber.e(ex, "chillfin: saving the Seerr server failed")
+                            datenbankZuruecksetzen(erfolg, alterNutzerVorher)
+                            wiederherstellen(alt.connection)
+                            ex
                         }
                     }
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: saving the Seerr server failed")
-                    datenbankZuruecksetzen(erfolg, alterNutzerVorher)
-                    wiederherstellen(alt.connection)
-                    _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(ex)), ex.localizedMessage)
+                if (speicherFehler != null) {
+                    _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(speicherFehler)), speicherFehler.localizedMessage)
                     return@launchIO
                 }
                 // Remove the earlier server's login, unless the server plugin manages it or the new one

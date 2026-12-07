@@ -108,8 +108,8 @@ fun serienVerfuegbarkeit(
 }
 
 /**
- * The request "Cancel request" deletes: the user's own request that is not approved yet, otherwise
- * (users who manage requests) the first one. null = nothing the user may cancel. Wholphin always
+ * The request "Cancel request" deletes: only the user's own request that is not approved yet, also
+ * for users who manage requests (docs/decisions.md). null = nothing to cancel. Wholphin always
  * deletes the first request (a TODO there); with several requests that may be someone else's.
  */
 fun abzubrechendeAnfrage(
@@ -122,10 +122,8 @@ fun abzubrechendeAnfrage(
         liste.firstOrNull {
             it.requestedBy?.id == nutzer.id && RequestStatus.from(it.status) < RequestStatus.APPROVED
         }
-    return when {
-        eigene != null && nutzer.hasPermission(SeerrPermission.REQUEST) -> eigene
-        nutzer.hasPermission(SeerrPermission.MANAGE_REQUESTS) -> liste.first()
-        else -> null
+    return eigene?.takeIf {
+        nutzer.hasPermission(SeerrPermission.REQUEST) || nutzer.hasPermission(SeerrPermission.MANAGE_REQUESTS)
     }
 }
 

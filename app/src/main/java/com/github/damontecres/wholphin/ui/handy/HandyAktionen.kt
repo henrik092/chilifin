@@ -397,6 +397,8 @@ fun HandyAktionenBlatt(
     val voll = zustand.voll && zustand.item?.id == anfrage.item.id
     var ansicht by rememberSaveable(anfrage.item.id) { mutableStateOf(Ansicht.HAUPT) }
     var loeschenFragen by remember { mutableStateOf(false) }
+    // Target state of "watched" for a whole series or season, asked first as on the detail pages.
+    var gesehenFrage by remember { mutableStateOf<Boolean?>(null) }
     var download by remember { mutableStateOf(false) }
 
     val quelle =
@@ -467,8 +469,12 @@ fun HandyAktionenBlatt(
                                 }
 
                                 HandyAktion.GESEHEN -> {
-                                    viewModel.gesehen(item, !item.played, ::fertig)
-                                    onSchliessen()
+                                    if (item.type == BaseItemKind.SERIES || item.type == BaseItemKind.SEASON) {
+                                        gesehenFrage = !item.played
+                                    } else {
+                                        viewModel.gesehen(item, !item.played, ::fertig)
+                                        onSchliessen()
+                                    }
                                 }
 
                                 HandyAktion.FAVORIT -> {
@@ -609,6 +615,27 @@ fun HandyAktionenBlatt(
         }
     }
 
+    gesehenFrage?.let { ziel ->
+        val serie = item.type == BaseItemKind.SERIES
+        WirklichDialog(
+            titel = item.name ?: "",
+            text =
+                stringResource(
+                    when {
+                        serie && ziel -> R.string.mark_entire_series_as_played
+                        serie -> R.string.mark_entire_series_as_unplayed
+                        ziel -> R.string.handy_details_season_confirm_watched
+                        else -> R.string.handy_details_season_confirm_unwatched
+                    },
+                ),
+            onJa = {
+                gesehenFrage = null
+                viewModel.gesehen(item, ziel, ::fertig)
+                onSchliessen()
+            },
+            onNein = { gesehenFrage = null },
+        )
+    }
     if (loeschenFragen) {
         HandyLoeschenDialog(
             titel = item.title ?: item.name ?: "",

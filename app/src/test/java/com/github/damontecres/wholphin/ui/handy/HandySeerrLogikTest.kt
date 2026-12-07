@@ -130,8 +130,8 @@ class HandySeerrLogikTest {
         assertEquals(2, abzubrechendeAnfrage(ich, listOf(fremd, eigen))?.id)
         assertNull(abzubrechendeAnfrage(ich, listOf(fremd)))
         assertNull(abzubrechendeAnfrage(ich, listOf(anfrage(3, RequestStatus.APPROVED, ich))))
-        // Admins (manage requests) may cancel any.
-        assertEquals(1, abzubrechendeAnfrage(admin, listOf(fremd))?.id)
+        // Also admins (manage requests) only get their own unapproved request, never someone else's.
+        assertNull(abzubrechendeAnfrage(admin, listOf(fremd)))
         assertNull(abzubrechendeAnfrage(admin, emptyList()))
     }
 

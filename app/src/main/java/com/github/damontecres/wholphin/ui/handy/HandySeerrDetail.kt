@@ -345,7 +345,7 @@ class HandySeerrDetailViewModel
         fun anfrageOeffnen() {
             _blatt.value = AnfrageBlatt.Laedt
             viewModelScope.launchIO {
-                _blatt.value =
+                val geladen =
                     try {
                         AnfrageBlatt.Bereit(
                             seerrService.getProfilesAndFolders(if (istSerie) SeerrItemType.TV else SeerrItemType.MOVIE),
@@ -357,6 +357,8 @@ class HandySeerrDetailViewModel
                         Timber.e(ex, "chillfin: Seerr profiles and folders failed")
                         AnfrageBlatt.Bereit(SeerrRequestData(), ohneOptionen = true)
                     }
+                // Only if the sheet is still open and waiting: a sheet closed meanwhile stays closed.
+                _blatt.compareAndSet(AnfrageBlatt.Laedt, geladen)
             }
         }
 
