@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: phone UI, lane "browse" (libraries, collections, playlists, genres, favorites). -->
+<resources>
+    <string name="handy_browse_sort_title">Sort by</string>
+    <string name="handy_browse_ascending">Ascending</string>
+    <string name="handy_browse_descending">Descending</string>
+    <string name="handy_browse_apply">Show results</string>
+    <string name="handy_browse_yes">Yes</string>
+    <string name="handy_browse_no">No</string>
+    <string name="handy_browse_no_values">No values</string>
+    <string name="handy_browse_no_match">No items match the filters</string>
+    <string name="handy_browse_reset_filters">Reset filters</string>
+    <string name="handy_browse_grid">Show as grid</string>
+    <string name="handy_browse_list">Show as list</string>
+    <string name="handy_browse_random">Random item</string>
+    <string name="handy_browse_play_all">Play all</string>
+    <string name="handy_browse_view_all">View all</string>
+    <string name="handy_browse_more">More</string>
+    <string name="handy_browse_move_up">Move up</string>
+    <string name="handy_browse_move_down">Move down</string>
+    <string name="handy_browse_remove_title">Remove from playlist?</string>
+    <string name="handy_browse_remove_text">\"%1$s\" will be removed from this playlist.</string>
+    <string name="handy_browse_error_playlist">The playlist could not be changed</string>
+    <string name="handy_browse_error_favorites">Favorites could not be loaded</string>
+    <string name="handy_browse_error_genres">Genres could not be loaded</string>
+    <string name="handy_browse_error_studios">Studios could not be loaded</string>
+    <string name="handy_browse_no_favorites">No favorites yet</string>
+    <plurals name="handy_browse_unwatched">
+        <item quantity="one">%d unwatched</item>
+        <item quantity="other">%d unwatched</item>
+    </plurals>
+</resources>

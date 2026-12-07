@@ -171,6 +171,7 @@ What speaks for it and where it gets stuck (checked against the code, none of it
 | 2.5 | Watch on the go: quality per network (Wi-Fi, mobile data) | episode plays over mobile data with Tailscale. Limit per network checked in the emulator 2026-12-06 (below); the real test over mobile data is open (Henrik, S25) |
 | 2.6 | Remote-control the TV: on the phone "Play on …", on the TV starting playback from outside | start and pause an episode on the stick from the phone while ChiliFin is open there. Checked 2026-12-06 in emulators; on the stick start and stop checked, pause not proven there (TV in standby, below); open on the S25 |
 | 2.7 | Download for offline | watch an episode in airplane mode, progress is synced later. Checked in the emulator 2026-12-06 (below), open on the S25 |
+| 2.8 | Feature parity with the TV: everything Wholphin offers on the TV, arranged for touch | built 2026-12-07, checked in the emulator; S25 test by Henrik open (below) |
 
 ### Step 2.2, as it went on 2026-12-06
 
@@ -621,6 +622,61 @@ What already exists for this and what is missing:
 
 Wishes for the TV run alongside as soon as Henrik names any
 ([`wishes.md`](wishes.md)).
+
+### Step 2.8, feature parity with the TV (started 2026-12-06)
+
+Henrik on 2026-12-06 while testing the phone app: it works, but it is rudimentary; he wants the
+same functions as Wholphin on the Fire TV, arranged sensibly for a phone.
+
+A code read (Claude Opus) listed what the TV has and the phone lacks. Built in five parallel
+lanes (Claude Opus each, own worktree and branch `t3/mfp-<lane>`) on a shared frame (commit
+`420b8d77`: pages in own files via `HandyZiel.EigeneSeite`, queue player
+`HandyZiel.AbspielenListe`, "play with", item menu frame `HandyAktionen` opened by a long press
+on any tile, Discover tab only while Seerr is set up, playlists library shown):
+
+| Lane | Content |
+|---|---|
+| details | item menu (watched, favorite, playlist, play from start, shuffle, play with, media info, delete, remove from continue watching, version/audio/subtitle choice), movie and series pages with cast, trailers, extras, chapters, similar items, person page |
+| browse | sort, filter, letter jump, tabs (recommended, collections, genres, studios), favorites, collection, playlist, genre and studio pages, "view all" per home row, watched marks on tiles |
+| player | speed, zoom, subtitle delay, quality in the player, subtitle search, trickplay, chapters, queue with previous/next, skip amounts and next up from the settings, playback info |
+| settings | grouped settings (playback, segments, subtitles and audio, player, home rows, account and PIN, Quick Connect for another device, media management, Seerr, cache, about), PIN entry and removing a user on sign-in |
+| discover | Seerr setup, Discover tab (rows, details, requests), search with people, playlists and Seerr results |
+
+Left out on purpose: music, live TV, photos and books. Henrik's server has no such library
+(checked 2026-12-06: libraries Twitch VODs, Filme, Sammlungen, Serien; no live TV channels), so
+they would be untestable and unused. TV-only features stay TV-only (screensaver, launcher
+tiles, refresh-rate switching, D-pad options).
+
+State on 2026-12-07:
+
+- **Review:** two rounds by Claude Fable (high effort) on the merged branch. Round 1 found 19
+  points (7/10), fixed in `1972a0b5`; round 2 (8/10) found that a season's watched state still
+  came from the season item, which the series view loads without user data, and that a failed
+  Seerr server change was only undone in memory. Both fixed in `6e27e83f` (watched state from the
+  season's episodes, database rows restored).
+- **Checked in the phone emulator** (`chillfin-handy`, test account): sign-in, home, item menu by
+  long press, media info, library tabs, sort and filter, play all and shuffle keeping filter and
+  sort, queue sheet, player menus (speed, zoom, quality, playback info), movie, series and person
+  pages, marking a season watched with confirmation and undoing it, the settings hub, Seerr setup
+  with the agent's Seerr user, Discover rows and details (request sheet opened and cancelled, no
+  request sent), search with people and Seerr results, landscape with the side rail.
+- **Small fixes after that check:** the library toolbar wraps onto a second line instead of
+  scrolling (the grid/list toggle was off-screen on a phone in portrait); the age rating shows
+  "FSK 12" instead of the server's whole field "DE:FSK 12 / DE:FSK-12 / …"; download and "play
+  from start" on the detail pages have the same round look as their neighbours.
+- **Review by GPT Sol (sol-loop, 2026-12-07)** on the whole PR 7: fixed were "cancel request"
+  offering admins someone else's request, the item menu marking a whole series or season watched
+  without asking, `RequestPager.refresh` refetching only the first cached page (Wholphin file,
+  marked `chillfin:`), a Seerr server change that leaving the page could cut in half, and a
+  request sheet reopening by itself. Not a bug: playlist move/remove with the media id (on
+  Jellyfin 12.4.0 `PlaylistItemId` equals the item id; tried on a test playlist, deleted again).
+- **Open:** Henrik's test on the Galaxy S25; a real Seerr request (not sent on purpose, it starts
+  real downloads); chapter tiles and Discover genre cards have no images yet. Small follow-ups
+  from the review: two quick sort/filter changes within one load can show the older result
+  (Wholphin's `CollectionFolderViewModel.loadResults`, also on the TV); a tab tap leaves "customize
+  home" without asking about unsaved changes; the same title twice in a queue jumps to the first
+  one; a Jellyfin account switch during a failing Seerr save is not coordinated with the shared
+  Seerr client.
 
 ## Phase 3: PC application
 

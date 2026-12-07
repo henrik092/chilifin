@@ -105,6 +105,8 @@ sealed class Destination(
         val shuffle: Boolean = false,
         val recursive: Boolean = false,
         val sortAndDirection: SortAndDirection? = null,
+        // chillfin: limit for the current network from the phone's queue player; null = setting
+        val maxBitrate: Long? = null,
     ) : Destination(true) {
         override fun toString(): String = "PlaybackList(itemId=$itemId)"
     }

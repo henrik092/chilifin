@@ -1,26 +1,34 @@
 package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (phase 2), not from Wholphin.
-// Movie page. Own small ViewModel (HandyFilmViewModel), only the item itself.
+// Movie page: header with poster, play, download, watched, favorite and the item menu; choice of
+// version/audio/subtitles; description, ratings, tagline, director and writers; genres and studios;
+// trailers, cast and crew, chapters, extras and similar movies (as Wholphin's MovieDetails).
+// Data: HandyDetailViewModel (HandyDetailDaten.kt).
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,87 +46,31 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
-import com.github.damontecres.wholphin.util.successValue
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedFactory
-import dagger.assisted.AssistedInject
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
-import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.userLibraryApi
-import timber.log.Timber
-import java.util.UUID
+import org.jellyfin.sdk.model.api.CollectionType
 import kotlin.time.Duration
-
-/**
- * Movie page data. Only the item itself: Wholphin's MovieViewModel also loads trailers, people,
- * extras, similar items and Seerr suggestions, which the phone does not show (leftover of step
- * 2.3).
- */
-@HiltViewModel(assistedFactory = HandyFilmViewModel.Factory::class)
-class HandyFilmViewModel
-    @AssistedInject
-    constructor(
-        private val api: ApiClient,
-        @Assisted private val id: UUID,
-    ) : ViewModel() {
-        @AssistedFactory
-        interface Factory {
-            fun create(id: UUID): HandyFilmViewModel
-        }
-
-        private val _film = MutableStateFlow<DataLoadingState<BaseItem>>(DataLoadingState.Loading)
-        val film: StateFlow<DataLoadingState<BaseItem>> = _film
-        private var laufend: Job? = null
-
-        init {
-            laden()
-        }
-
-        /** Loads the movie; with [still] the page keeps showing the old data until the answer is there. */
-        fun laden(still: Boolean = false): Job {
-            laufend?.cancel()
-            if (!still) _film.value = DataLoadingState.Loading
-            return viewModelScope.launchIO {
-                try {
-                    _film.value = DataLoadingState.Success(BaseItem(api.userLibraryApi.getItem(id).content))
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: loading movie %s failed", id)
-                    // A failed quiet refresh keeps the movie on screen.
-                    if (!still || _film.value !is DataLoadingState.Success) _film.value = DataLoadingState.Error(ex)
-                }
-            }.also { laufend = it }
-        }
-    }
 
 @Composable
 fun HandyFilmSeite(
     ziel: HandyZiel.Film,
-    viewModel: HandyFilmViewModel =
-        hiltViewModel<HandyFilmViewModel, HandyFilmViewModel.Factory>(
-            creationCallback = { it.create(ziel.id) },
+    viewModel: HandyDetailViewModel =
+        hiltViewModel<HandyDetailViewModel, HandyDetailViewModel.Factory>(
+            creationCallback = { it.create(ziel.id, HandyDetailUmfang.VOLL) },
         ),
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
     nutzerdaten: HandyNutzerdatenViewModel = hiltViewModel(),
 ) {
     val navigator = handyNavigator()
-    val laden by viewModel.film.collectAsState()
+    val aktionen = handyAktionen()
+    val zustand by viewModel.zustand.collectAsState()
     val downloads by downloadsViewModel.alle.collectAsState()
     // Reload on return to the page (e.g. after playback), the first time the ViewModel loads by
     // itself. The stop report of the player may still be on its way then; the server's
@@ -131,15 +83,21 @@ fun HandyFilmSeite(
     LaunchedEffect(ziel.id) {
         nutzerdaten.aenderungen.filter { ziel.id in it }.collect { viewModel.laden(still = true) }
     }
+    // Changes from the item menu or the buttons below (watched, favorite, tracks ...).
+    BeiAenderung(ziel.id) { viewModel.laden(still = true) }
+    // Deleted (here or from the item menu): the page has nothing left to show.
+    LaunchedEffect(ziel.id) {
+        viewModel.geloescht.filter { it.item.id == ziel.id }.collect { navigator.zurueck() }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            HandyKopf(laden.successValue?.name ?: "", onZurueck = { navigator.zurueck() }) {
+            HandyKopf(zustand.item?.name ?: "", onZurueck = { navigator.zurueck() }) {
                 FernZielKnopf(Modifier.padding(end = 8.dp))
             }
         },
     ) { innen ->
-        when (val wert = laden) {
+        when (val wert = zustand.laden) {
             DataLoadingState.Pending, DataLoadingState.Loading -> {
                 HandyLaden(Modifier.padding(innen))
             }
@@ -154,11 +112,15 @@ fun HandyFilmSeite(
             }
 
             is DataLoadingState.Success -> {
+                val film = wert.data
                 FilmInhalt(
-                    wert.data,
-                    onAbspielen = { navigator.abspielen(it) },
-                    Modifier.padding(innen),
-                    download = { HandyDownloadKnopf(wert.data, downloads[wert.data.id], downloadsViewModel) },
+                    film = film,
+                    zustand = zustand,
+                    viewModel = viewModel,
+                    modifier = Modifier.padding(innen),
+                    download = { HandyDownloadKnopf(film, downloads[film.id], downloadsViewModel, rund = true) },
+                    onMehr = { aktionen.oeffnen(film) },
+                    onGeaendert = { aktionen.geaendert() },
                 )
             }
         }
@@ -175,63 +137,130 @@ fun filmDetails(film: BaseItem): String =
             ?.takeIf { it.isNotEmpty() }
             ?.let { add(it.joinToString(", ")) }
         dauerText(laufzeit(film))?.let { add(it) }
-        film.data.officialRating?.let { add(it) }
+        freigabeKurz(film.data.officialRating)?.let { add(it) }
     }.joinToString(" · ")
 
 @Composable
 private fun FilmInhalt(
     film: BaseItem,
-    onAbspielen: (BaseItem) -> Unit,
-    modifier: Modifier = Modifier,
-    download: @Composable () -> Unit = {},
+    zustand: HandyDetailZustand,
+    viewModel: HandyDetailViewModel,
+    modifier: Modifier,
+    download: @Composable () -> Unit,
+    onMehr: () -> Unit,
+    onGeaendert: () -> Unit,
 ) {
+    val navigator = handyNavigator()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    Column(
-        modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AsyncImage(
-                model = posterBild(film, 400),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier =
-                    Modifier
-                        .width(if (quer) 150.dp else 120.dp)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
-            )
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        item(key = "kopf") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text(
-                    film.name ?: "",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                AsyncImage(
+                    model = posterBild(film, 400),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .width(if (quer) 150.dp else 120.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
-                filmDetails(film).takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AbspielenKnopf(film, text = null, onAbspielen = onAbspielen)
-                    // Download button (step 2.7)
-                    download()
-                }
-                if (quer) {
-                    film.data.overview?.let { Beschreibung(it) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(film.name ?: "", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    filmDetails(film).takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    bewertungText(film.data.communityRating, film.data.criticRating, null)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    AbspielenKnopf(film, text = null, onAbspielen = { navigator.abspielen(it) })
+                    if (quer) film.data.overview?.let { AufklappText(it) }
                 }
             }
         }
-        if (!quer) {
-            film.data.overview?.let { Beschreibung(it) }
+        item(key = "knoepfe") {
+            // Full width below the header: next to the poster there is not enough room on a phone.
+            DetailKnoepfe(
+                film,
+                onGesehen = { viewModel.gesehen(film.id, !film.played, onGeaendert) },
+                onFavorit = { viewModel.favorit(film.id, !film.favorite, onGeaendert) },
+                onMehr = onMehr,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                VonAnfangKnopf(film)
+                download()
+            }
         }
+        item(key = "spuren") {
+            SpurWahlKnoepfe(
+                film,
+                zustand.gewaehlt,
+                onVersion = viewModel::versionWaehlen,
+                onSpur = viewModel::spurWaehlen,
+                onZuruecksetzen = viewModel::wahlLoeschen,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (!quer) {
+            item(key = "beschreibung") {
+                film.data.overview?.let { AufklappText(it, Modifier.padding(horizontal = 16.dp)) }
+            }
+        }
+        item(key = "fakten") {
+            DetailFakten(film, zustand.personen, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
+        item(key = "chips") {
+            GenreStudioChips(film.data.genreItems.orEmpty(), film.data.studios.orEmpty(), CollectionType.MOVIES)
+        }
+        item(key = "trailer") { TrailerZeile(zustand.trailer) }
+        item(key = "personen") { PersonenZeile(zustand.personen) }
+        item(key = "kapitel") { KapitelZeile(film, zustand.kapitel) }
+        item(key = "extras") { ExtrasZeile(zustand.extras) }
+        item(key = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), zustand.aehnliche) }
     }
+}
+
+/** For a started item: small "play from the start" button next to "Resume". */
+@Composable
+fun VonAnfangKnopf(item: BaseItem) {
+    if (item.playbackPosition <= Duration.ZERO) return
+    val navigator = handyNavigator()
+    FilledTonalIconButton(
+        onClick = { navigator.abspielenMit(item, 0L) },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.handy_details_play_from_start))
+    }
+}
+
+/** A few lines; tapping expands the full text. */
+@Composable
+fun AufklappText(
+    text: String,
+    modifier: Modifier = Modifier,
+    zeilen: Int = 4,
+) {
+    var offen by rememberSaveable { mutableStateOf(false) }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = if (offen) Int.MAX_VALUE else zeilen,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable { offen = !offen }
+                .padding(vertical = 6.dp),
+    )
 }
 
 @Composable

@@ -91,10 +91,11 @@ abstract class RequestPager<T>(
     protected suspend fun fetchPageBlocking(
         position: Int,
         setTotalCount: Boolean,
+        force: Boolean = false,
     ) {
         mutex.withLock {
             val pageNumber = position / pageSize
-            if (cachedPages.getIfPresent(pageNumber) == null || setTotalCount) {
+            if (cachedPages.getIfPresent(pageNumber) == null || setTotalCount || force) {
                 if (DEBUG) Timber.v("fetchPage: $pageNumber")
                 val result = fetchPage(pageNumber, setTotalCount)
                 if (setTotalCount && result.totalCount != null) {
@@ -107,9 +108,11 @@ abstract class RequestPager<T>(
     }
 
     suspend fun refresh() {
-        cachedPages.asMap().keys.forEachIndexed { index, pageNum ->
+        // chillfin: force, otherwise every cached page except the first was skipped (still cached),
+        // so a refresh left stale items there. toList: the loop writes into the same cache.
+        cachedPages.asMap().keys.toList().forEachIndexed { index, pageNum ->
             if (DEBUG) Timber.v("refresh: pageNum=%s", pageNum)
-            fetchPageBlocking(pageNum * pageSize, index == 0)
+            fetchPageBlocking(pageNum * pageSize, index == 0, force = true)
         }
     }
 

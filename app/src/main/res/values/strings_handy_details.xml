@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chillfin: strings of the phone detail pages and the item menu (lane "details"). German in values-de. -->
+<resources>
+    <string name="handy_details_action_failed">Did not work: %1$s</string>
+    <string name="handy_details_favorite_added">Added to favorites</string>
+    <string name="handy_details_favorite_removed">Removed from favorites</string>
+    <string name="handy_details_marked_watched">Marked as watched</string>
+    <string name="handy_details_marked_unwatched">Marked as unwatched</string>
+    <string name="handy_details_removed_continue">Removed from continue watching</string>
+    <string name="handy_details_removed_next_up">Series removed from next up</string>
+    <string name="handy_details_deleted">Deleted</string>
+    <string name="handy_details_added_to_playlist">Added to “%1$s”</string>
+    <string name="handy_details_playlist_created">Playlist “%1$s” created</string>
+    <string name="handy_details_choice_saved">Saved for playback</string>
+    <string name="handy_details_choice_cleared">Track choices cleared</string>
+    <string name="handy_details_play_from_start">Play from the start</string>
+    <string name="handy_details_go_to_season">Go to season</string>
+    <string name="handy_details_playlists_error">Could not load the playlists</string>
+    <string name="handy_details_no_playlists">No playlists yet. Enter a name above to create one.</string>
+    <plurals name="handy_details_playlist_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="handy_details_delete_title">Delete from the server?</string>
+    <string name="handy_details_delete_text">“%1$s” will be deleted on the server, including its files. This cannot be undone.</string>
+    <string name="handy_details_more">More</string>
+    <string name="handy_details_no_app">No app found to open this</string>
+    <string name="handy_details_extras">Extras</string>
+    <string name="handy_details_season_watched">Mark season as watched</string>
+    <string name="handy_details_season_unwatched">Mark season as unwatched</string>
+    <string name="handy_details_error_person">Could not load this person</string>
+    <string name="handy_details_born">Born %1$s</string>
+    <string name="handy_details_born_in">Born %1$s in %2$s</string>
+    <string name="handy_details_died">Died %1$s</string>
+    <string name="handy_details_age">%1$d years</string>
+    <string name="handy_details_nothing_found">Nothing in the library</string>
+    <string name="handy_details_guest_stars">Guest stars</string>
+    <string name="handy_details_season_confirm_watched">Mark entire season as played?</string>
+    <string name="handy_details_season_confirm_unwatched">Mark entire season as unplayed?</string>
+</resources>

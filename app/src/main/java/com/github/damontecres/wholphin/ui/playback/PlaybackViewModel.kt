@@ -294,8 +294,9 @@ class PlaybackViewModel
             musicService.stop()
             this.preferences = userPreferencesService.getCurrent()
             val maxBitrate =
-                // chillfin: limit chosen by the phone UI for the current network (step 2.5), TV unchanged
+                // chillfin: limit chosen by the phone UI for the current network (step 2.5, also for queues), TV unchanged
                 (destination as? Destination.Playback)?.maxBitrate?.takeIf { it > 0 }
+                    ?: (destination as? Destination.PlaybackList)?.maxBitrate?.takeIf { it > 0 }
                     ?: preferences.appPreferences.playbackPreferences.maxBitrate
                         .takeIf { it > 0 } ?: AppPreference.DEFAULT_BITRATE
             _state.update {

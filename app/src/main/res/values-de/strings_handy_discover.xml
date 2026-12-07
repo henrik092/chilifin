@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: German strings of the phone UI, lane "discover" (Seerr and search). -->
+<resources>
+    <!-- Discover tab -->
+    <string name="handy_discover_trending">Im Trend</string>
+    <string name="handy_discover_popular_movies">Beliebte Filme</string>
+    <string name="handy_discover_upcoming_movies">Demnächst im Kino</string>
+    <string name="handy_discover_popular_shows">Beliebte Serien</string>
+    <string name="handy_discover_upcoming_shows">Demnächst: Serien</string>
+    <string name="handy_discover_movies">Filme</string>
+    <string name="handy_discover_shows">Serien</string>
+    <string name="handy_discover_genres_in">Genres: %1$s</string>
+    <string name="handy_discover_show_all">Alle anzeigen</string>
+    <string name="handy_discover_empty">Hier ist nichts.</string>
+    <string name="handy_discover_error_row">Diese Reihe konnte nicht geladen werden.</string>
+    <string name="handy_discover_error_page">Seerr ist nicht erreichbar.</string>
+    <string name="handy_discover_not_connected">Kein Seerr-Server eingerichtet. Richte einen ein, um Filme und Serien zu entdecken und anzufragen.</string>
+    <string name="handy_discover_not_connected_error">Die Verbindung zum Seerr-Server ist fehlgeschlagen.</string>
+    <string name="handy_discover_type_movie">Film</string>
+    <string name="handy_discover_type_show">Serie</string>
+    <string name="handy_discover_unknown_title">Unbekannter Titel</string>
+
+    <!-- Status -->
+    <string name="handy_discover_status_pending">Angefragt</string>
+    <string name="handy_discover_status_processing">Wird geladen</string>
+    <string name="handy_discover_status_partial">Teilweise verfügbar</string>
+    <string name="handy_discover_status_available">Verfügbar</string>
+    <string name="handy_discover_status_blocklisted">Gesperrt</string>
+    <string name="handy_discover_status_deleted">Gelöscht</string>
+
+    <!-- Detail page -->
+    <string name="handy_discover_error_details">Die Details konnten nicht geladen werden.</string>
+    <string name="handy_discover_request">Anfragen</string>
+    <string name="handy_discover_request_4k">In 4K anfragen</string>
+    <string name="handy_discover_request_more">Mehr anfragen</string>
+    <string name="handy_discover_request_not_allowed">Anfragen nicht erlaubt</string>
+    <string name="handy_discover_change_request">Angefragt – ändern</string>
+    <string name="handy_discover_open_in_library">In der Mediathek öffnen</string>
+    <string name="handy_discover_not_in_library">Jellyfin kennt diesen Titel (noch) nicht.</string>
+    <string name="handy_discover_cancel_request">Anfrage zurückziehen</string>
+    <string name="handy_discover_cancel_title">Anfrage zurückziehen?</string>
+    <string name="handy_discover_cancel_text">Die Anfrage wird auf dem Seerr-Server gelöscht.</string>
+    <string name="handy_discover_cancelled">Anfrage zurückgezogen</string>
+    <string name="handy_discover_cancel_error">Die Anfrage konnte nicht zurückgezogen werden. %1$s</string>
+    <string name="handy_discover_trailer">Trailer</string>
+    <string name="handy_discover_no_trailer_app">Keine App kann den Trailer öffnen.</string>
+    <string name="handy_discover_seasons">Staffeln</string>
+    <string name="handy_discover_season_n">Staffel %1$d</string>
+    <plurals name="handy_discover_episode_count">
+        <item quantity="one">%1$d Folge</item>
+        <item quantity="other">%1$d Folgen</item>
+    </plurals>
+    <string name="handy_discover_cast">Besetzung &amp; Team</string>
+    <string name="handy_discover_similar">Ähnlich</string>
+    <string name="handy_discover_recommended">Empfohlen</string>
+
+    <!-- Request sheet -->
+    <string name="handy_discover_request_title">„%1$s“ anfragen</string>
+    <string name="handy_discover_quality_profile">Qualitätsprofil</string>
+    <string name="handy_discover_root_folder">Zielordner</string>
+    <string name="handy_discover_select_all">Alle Staffeln</string>
+    <string name="handy_discover_no_seasons">Seerr kennt keine Staffeln dieser Serie.</string>
+    <string name="handy_discover_options_error">Qualitätsprofile und Ordner konnten nicht geladen werden; Seerr nimmt seine Standardwerte.</string>
+    <string name="handy_discover_request_sent">Anfrage gesendet</string>
+    <string name="handy_discover_request_error">Die Anfrage ist fehlgeschlagen. %1$s</string>
+
+    <!-- Requests page -->
+    <string name="handy_discover_requests">Anfragen</string>
+    <string name="handy_discover_requests_mine">Meine</string>
+    <string name="handy_discover_requests_all">Alle Nutzer</string>
+    <string name="handy_discover_requests_empty">Noch keine Anfragen.</string>
+    <string name="handy_discover_error_requests">Die Anfragen konnten nicht geladen werden.</string>
+    <string name="handy_discover_request_waiting">Wartet auf Freigabe</string>
+    <string name="handy_discover_request_approved">Freigegeben</string>
+    <string name="handy_discover_request_declined">Abgelehnt</string>
+    <string name="handy_discover_request_failed">Fehlgeschlagen</string>
+    <string name="handy_discover_request_seasons">Staffeln %1$s</string>
+
+    <!-- Setup -->
+    <string name="handy_discover_setup_title">Seerr-Server</string>
+    <string name="handy_discover_setup_intro">Mit einem Seerr-Server (Jellyseerr / Overseerr) kannst du neue Filme und Serien entdecken und anfragen. Der Server wird nur auf diesem Handy und nur für den angemeldeten Nutzer gespeichert.</string>
+    <string name="handy_discover_setup_url">Seerr-Adresse</string>
+    <string name="handy_discover_setup_method">Anmelden mit</string>
+    <string name="handy_discover_auth_jellyfin">Jellyfin-Nutzer</string>
+    <string name="handy_discover_auth_local">Seerr-Nutzer</string>
+    <string name="handy_discover_auth_api_key">API-Schlüssel</string>
+    <string name="handy_discover_setup_email">E-Mail</string>
+    <string name="handy_discover_setup_api_key_hint">Den API-Schlüssel findest du in Seerr unter Einstellungen → Allgemein. Anfragen damit zählen für den Besitzer des Schlüssels.</string>
+    <string name="handy_discover_setup_connected">Verbunden</string>
+    <string name="handy_discover_setup_failed">Verbindung fehlgeschlagen</string>
+    <string name="handy_discover_setup_managed">Vom Plugin des Jellyfin-Servers verwaltet</string>
+    <string name="handy_discover_setup_change">Ändern</string>
+    <string name="handy_discover_setup_error_url">Diese Adresse ist ungültig.</string>
+    <string name="handy_discover_setup_error_login">Anmeldung fehlgeschlagen: Nutzername, Passwort oder API-Schlüssel falsch.</string>
+    <string name="handy_discover_setup_error_unreachable">Unter dieser Adresse ist kein Seerr-Server erreichbar.</string>
+    <string name="handy_discover_remove_title">Seerr-Server entfernen?</string>
+    <string name="handy_discover_remove_text">Der Tab „Entdecken“ verschwindet. Deine Anfragen bleiben auf dem Seerr-Server.</string>
+
+    <!-- Search -->
+    <string name="handy_discover_group_people">Personen</string>
+    <string name="handy_discover_group_playlists">Wiedergabelisten</string>
+    <string name="handy_discover_search_group">Nicht in deiner Mediathek – anfragen</string>
+    <string name="handy_discover_server_default">Server-Standard</string>
+    <string name="handy_discover_requests_no_user">Dein Seerr-Benutzer ist unbekannt, deshalb können deine Anfragen nicht angezeigt werden. Melde dich erneut bei Seerr an.</string>
+</resources>
