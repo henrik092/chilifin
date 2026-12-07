@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.player.PlayerScreen
 import app.chilifin.desktop.ui.screens.AccountScreen
 import app.chilifin.desktop.ui.screens.GridScreen
+import app.chilifin.desktop.ui.screens.HistoryScreen
 import app.chilifin.desktop.ui.screens.HomeScreen
 import app.chilifin.desktop.ui.screens.LibrariesScreen
 import app.chilifin.desktop.ui.screens.MovieScreen
@@ -47,6 +48,7 @@ private val tabs = listOf(
     TabInfo(Tab.HOME, ChillIcons.Home) { it.home },
     TabInfo(Tab.SEARCH, ChillIcons.Search) { it.search },
     TabInfo(Tab.LIBRARY, ChillIcons.Library) { it.library },
+    TabInfo(Tab.HISTORY, ChillIcons.History) { it.history },
     TabInfo(Tab.ACCOUNT, ChillIcons.Person) { it.account },
 )
 
@@ -135,6 +137,7 @@ private fun CurrentPage(app: AppState) {
         is Page.Movie -> androidx.compose.runtime.key(page) { MovieScreen(app, page) }
         is Page.Series -> androidx.compose.runtime.key(page) { SeriesScreen(app, page) }
         is Page.Search -> SearchScreen(app, page)
+        is Page.History -> HistoryScreen(app, page)
         is Page.Account -> AccountScreen(app)
     }
 }

@@ -108,6 +108,24 @@ interface Strings {
     val forward10: String
     val playbackFailed: String
     val keyboardHelp: String
+    val volume: String
+    val position: String
+
+    // Server discovery
+    val foundInNetwork: String
+    val searchingNetwork: String
+    val enterAddress: String
+
+    // History
+    val history: String
+    val historyEmpty: String
+    val errorHistory: String
+    val today: String
+    val yesterday: String
+    /** Heading of an older day, e.g. "Saturday, December 5" (with the year when it is not this year). */
+    fun day(date: java.time.LocalDate, withYear: Boolean): String
+    /** "at 17:37" after a time on the history page. */
+    fun atTime(time: String): String
 }
 
 object EnglishStrings : Strings {
@@ -138,7 +156,7 @@ object EnglishStrings : Strings {
     override val welcome = "Welcome to ChiliFin"
     override val whichServer = "Which Jellyfin server do you want to connect to?"
     override val serverAddress = "Server address"
-    override val serverAddressHint = "e.g. 192.168.1.10:8096 or https://jellyfin.example.org"
+    override val serverAddressHint = "e.g. 192.168.1.10:8096"
     override val connect = "Connect"
     override val connecting = "Connecting …"
     override val serverUnreachable = "No Jellyfin server found at this address"
@@ -204,6 +222,19 @@ object EnglishStrings : Strings {
     override val forward10 = "Forward 10 s (→)"
     override val playbackFailed = "Playback failed"
     override val keyboardHelp = "Space play/pause · ←/→ 10 s · ↑/↓ volume · M mute · F fullscreen · Esc back"
+    override val volume = "Volume (↑/↓)"
+    override val position = "Position (←/→)"
+    override val foundInNetwork = "Found in your network"
+    override val searchingNetwork = "Searching the network …"
+    override val enterAddress = "Or enter the address"
+    override val history = "History"
+    override val historyEmpty = "Nothing watched yet."
+    override val errorHistory = "Could not load the history"
+    override val today = "Today"
+    override val yesterday = "Yesterday"
+    override fun day(date: java.time.LocalDate, withYear: Boolean): String =
+        date.format(java.time.format.DateTimeFormatter.ofPattern(if (withYear) "EEEE, MMMM d, yyyy" else "EEEE, MMMM d", Locale.ENGLISH))
+    override fun atTime(time: String) = time
 }
 
 object GermanStrings : Strings {
@@ -234,7 +265,7 @@ object GermanStrings : Strings {
     override val welcome = "Willkommen bei ChiliFin"
     override val whichServer = "Mit welchem Jellyfin-Server möchtest du dich verbinden?"
     override val serverAddress = "Serveradresse"
-    override val serverAddressHint = "z. B. 192.168.1.10:8096 oder https://jellyfin.example.org"
+    override val serverAddressHint = "z. B. 192.168.1.10:8096"
     override val connect = "Verbinden"
     override val connecting = "Verbinde …"
     override val serverUnreachable = "Unter dieser Adresse antwortet kein Jellyfin-Server"
@@ -300,6 +331,19 @@ object GermanStrings : Strings {
     override val forward10 = "10 s vor (→)"
     override val playbackFailed = "Wiedergabe fehlgeschlagen"
     override val keyboardHelp = "Leertaste Pause · ←/→ 10 s · ↑/↓ Lautstärke · M Ton · F Vollbild · Esc zurück"
+    override val volume = "Lautstärke (↑/↓)"
+    override val position = "Position (←/→)"
+    override val foundInNetwork = "Im Netzwerk gefunden"
+    override val searchingNetwork = "Suche im Netzwerk …"
+    override val enterAddress = "Oder Adresse eingeben"
+    override val history = "Verlauf"
+    override val historyEmpty = "Noch nichts geschaut."
+    override val errorHistory = "Der Verlauf konnte nicht geladen werden"
+    override val today = "Heute"
+    override val yesterday = "Gestern"
+    override fun day(date: java.time.LocalDate, withYear: Boolean): String =
+        date.format(java.time.format.DateTimeFormatter.ofPattern(if (withYear) "EEEE, d. MMMM yyyy" else "EEEE, d. MMMM", Locale.GERMAN))
+    override fun atTime(time: String) = "$time Uhr"
 }
 
 /** German if the language is German, otherwise English. */

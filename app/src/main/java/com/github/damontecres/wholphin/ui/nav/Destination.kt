@@ -149,6 +149,10 @@ sealed class Destination(
     @Serializable
     data object Favorites : Destination(false)
 
+    // ChiliFin: history page (ui/main/HistoryPage.kt)
+    @Serializable
+    data object History : Destination(false)
+
     @Serializable
     data object Discover : Destination(false)
 

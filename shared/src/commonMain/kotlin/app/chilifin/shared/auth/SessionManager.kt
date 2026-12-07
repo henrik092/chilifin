@@ -6,7 +6,9 @@ import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
@@ -72,6 +74,14 @@ class SessionManager(
         return Session(server, user, jellyfin.createApi(baseUrl = server.address, accessToken = token))
             .also { _session.value = it }
     }
+
+    /**
+     * Servers in the local network that answer Jellyfin's UDP broadcast (port 7359), as they
+     * come in (the same server can answer more than once). Ends after the SDK's timeout (about 3 s per round).
+     */
+    fun discoverLocal(): Flow<ServerInfo> =
+        jellyfin.discovery.discoverLocalServers()
+            .map { ServerInfo(id = it.id, name = it.name.ifBlank { it.address }, address = it.address, version = null) }
 
     /**
      * Finds the server behind what the user typed ("192.168.1.5", "jellyfin.local:8096",

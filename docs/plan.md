@@ -854,6 +854,28 @@ thread; a revoked token only shows error pages until signing out
 subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
 mapped as `Long` in an unused binding.
 
+## Henrik's findings of 2026-12-07 (all three apps)
+
+Henrik listed seven findings after trying the PC app; he wants PC, phone and TV to look alike and
+offer the same functions. Branch `t3/desktop-server-discovery`. Reasons in `decisions.md`
+("2026-12-07 – Same player, server search and history on PC, phone and TV"), rows in `wishes.md`.
+
+| Finding | PC | Phone | TV |
+|---|---|---|---|
+| Servers found in the network on the sign-in page | built, checked (with a temporary ufw rule on the box, see `decisions.md`) | had it already | had it already (Wholphin) |
+| Placeholder of the address field on two lines | fixed, checked (one line) | – | – |
+| Sign-in page shifted to the right | not reproduced: centered at 1100×720 and maximized | – | – |
+| Volume slider too big, seek thumb too big | thin slider (4 dp line, 10 dp thumb), checked | thin slider (4 dp, 12 dp thumb), checked | seek bar 4 dp, 6 dp focused, smaller thumb, checked in the emulator |
+| Player buttons in the middle of the picture | moved to the bottom left, checked | moved to the bottom left (tap and double tap unchanged), checked portrait and landscape | stays at the bottom (Henrik's choice) |
+| History page: everything played, by date | side rail "History", checked | Library → History, checked | nav drawer below Favorites, one row per day, checked in the emulator |
+
+Checked: desktop in an own agent display (test account), phone and TV in the emulators on the
+T3 Box (test account), unit tests (Android, desktop, shared).
+
+Open: the 60 fps measurement on the stick (the stick was not woken on purpose: HDMI-CEC would
+turn on the TV at night); Henrik on the S25 and on his PC (if `ufw` is active there, discovery
+needs the rule from `decisions.md`).
+
 ## Phase 4: Browser
 
 Open. Until then Jellyfin Web (reasons in `decisions.md`).

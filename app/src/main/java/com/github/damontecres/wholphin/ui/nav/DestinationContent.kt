@@ -24,6 +24,7 @@ import com.github.damontecres.wholphin.ui.detail.CollectionFolderRecordings
 import com.github.damontecres.wholphin.ui.detail.CollectionFolderTv
 import com.github.damontecres.wholphin.ui.detail.DebugPage
 import com.github.damontecres.wholphin.ui.detail.FavoritesPage
+import com.github.damontecres.wholphin.ui.main.HistoryPage
 import com.github.damontecres.wholphin.ui.detail.HomeRowGrid
 import com.github.damontecres.wholphin.ui.detail.PersonPage
 import com.github.damontecres.wholphin.ui.detail.PlaylistDetails
@@ -345,6 +346,14 @@ fun DestinationContent(
         Destination.Favorites -> {
             LaunchedEffect(Unit) { onClearBackdrop.invoke() }
             FavoritesPage(
+                preferences = preferences,
+                modifier = modifier,
+            )
+        }
+
+        // ChiliFin: history page
+        Destination.History -> {
+            HistoryPage(
                 preferences = preferences,
                 modifier = modifier,
             )

@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import app.chilifin.desktop.ui.ChillIcons
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.ui.ChillColors
@@ -82,13 +90,34 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
         else -> s.signInFailed + (e.message?.let { ": $it" } ?: "")
     }
 
-    fun connect() {
-        if (address.isBlank() || busy) return
+    // Servers that answered the network search, by address. The search repeats while the page
+    // is open, so a server that starts later or missed one answer still shows up.
+    val found = remember { mutableStateMapOf<String, ServerInfo>() }
+    // "Searching" shows only during the first round, so the page does not jump every 10 s.
+    var firstSearch by remember { mutableStateOf(true) }
+    LaunchedEffect(server == null) {
+        if (server != null) return@LaunchedEffect
+        while (true) {
+            try {
+                sessions.discoverLocal().collect { found.putIfAbsent(it.address.lowercase().trimEnd('/'), it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println("server discovery failed: $e")
+            }
+            firstSearch = false
+            delay(10_000)
+        }
+    }
+
+    fun connect(to: String = address) {
+        if (to.isBlank() || busy) return
+        address = to
         busy = true
         error = null
         scope.launch {
             try {
-                server = sessions.connect(address)
+                server = sessions.connect(to)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,12 +181,27 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
             if (srv == null) {
                 Text(s.whichServer, color = ChillColors.text2, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
+                if (found.isNotEmpty()) {
+                    SectionLabel(s.foundInNetwork)
+                    found.values.sortedBy { it.name.lowercase() }.forEach { info ->
+                        FoundServer(info, enabled = !busy) { connect(info.address) }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    SectionLabel(s.enterAddress)
+                } else if (firstSearch) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = ChillColors.text2)
+                        Spacer(Modifier.size(8.dp))
+                        Text(s.searchingNetwork, color = ChillColors.text2, fontSize = 13.sp)
+                    }
+                }
                 val focus = remember { FocusRequester() }
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
                     label = { Text(s.serverAddress) },
-                    placeholder = { Text(s.serverAddressHint, fontSize = 13.sp) },
+                    placeholder = { Text(s.serverAddressHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     enabled = !busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
@@ -166,7 +210,7 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
                 )
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = ::connect, enabled = !busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Button(onClick = { connect() }, enabled = !busy && address.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.size(10.dp))
@@ -230,6 +274,34 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
             }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text, color = ChillColors.text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
+    )
+}
+
+/** A server found in the network: name and address; a click connects to it. */
+@Composable
+private fun FoundServer(info: ServerInfo, enabled: Boolean, onClick: () -> Unit) {
+    Surface(color = ChillColors.surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick)
+                .pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ChillIcons.Dns, null, tint = ChillColors.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(info.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(info.address, color = ChillColors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(ChillIcons.ChevronRight, null, tint = ChillColors.text2)
         }
     }
 }

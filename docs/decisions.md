@@ -2,6 +2,40 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-07 – Same player, server search and history on PC, phone and TV
+
+From Henrik's test of the PC application on 2026-12-07 (seven findings, `wishes.md`). His
+words: everything should work and look right on every device, and all apps should have the same
+functions.
+
+- **Server search on the PC:** the sign-in page lists Jellyfin servers that answer the SDK's
+  UDP search (`DiscoveryService.discoverLocalServers`, port 7359; it is in `jellyfin-core-jvm`
+  too, so no own UDP code). The search repeats every 10 s while the page is open; a click
+  connects. The address field stays below ("Or enter the address"); its hint is only
+  "e.g. 192.168.1.10:8096" so it fits on one line.
+  - **T3 Box:** its firewall (ufw) drops the server's answer, because the answer to a broadcast
+    is not a tracked connection. The search finds nothing there, while it works with a narrow
+    rule (`ufw allow proto udp from 192.168.178.0/24 port 7359`; set only for the check and
+    removed again). Not changed for good: the box is no media client. A PC with an active
+    firewall needs the same rule.
+- **Player controls at the bottom left on all devices:** back 10 s, play/pause and forward 10 s
+  sit below the time bar on the left (PC and phone; the TV had them at the bottom already).
+  Nothing is in the middle of the picture any more; on the phone the dark layer covers only
+  the top and bottom edge instead of the whole picture. Tap on the picture keeps its function
+  (PC: pause, phone: show/hide the controls), double tap too (PC: fullscreen, phone: skip).
+- **Thin sliders:** time bar and volume are a 4 dp line with a 10 dp round thumb; both grow to
+  6 dp and 14 dp under the mouse or while dragging (phone: 12 → 18 dp thumb for the finger).
+  Own composables (`SlimSlider`, `HandySchmalerRegler`) instead of Material's slider, whose
+  thumb is a tall bar. The TV's seek bar keeps Wholphin's drawing with the same proportions
+  (4 dp, focused 6 dp, dot 1.2 × the line height instead of 6/12 dp and a larger dot).
+- **History ("Verlauf"):** a page with everything played, also finished titles, grouped by day
+  ("Today", "Yesterday", "Saturday, December 5"), the last played first, at most 200 titles.
+  Jellyfin has no history endpoint: the page asks `/Items` sorted by `DatePlayed` descending and
+  reads pages until the first item that was never played (Jellyfin sorts those last). Place: PC
+  side bar, phone library tab below "Favorites", TV nav drawer below "Favorites" (one row per
+  day, built from the home page's rows). Rejected: Jellyfin's activity log (admin only, also
+  lists other users).
+
 ## 2026-12-07 – Pop-out playback and back to "All" on the phone home page
 
 From Henrik's voice notes of 2026-12-06 (`wishes.md`), for phone and TV.

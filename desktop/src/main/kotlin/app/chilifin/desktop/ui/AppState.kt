@@ -66,7 +66,7 @@ class Loader<T>(private val block: suspend () -> T) {
     }
 }
 
-enum class Tab { HOME, SEARCH, LIBRARY, ACCOUNT }
+enum class Tab { HOME, SEARCH, LIBRARY, HISTORY, ACCOUNT }
 
 /** A page in the back stack. It keeps its scroll position and data while the user goes deeper. */
 sealed class Page(val tab: Tab) {
@@ -106,6 +106,12 @@ sealed class Page(val tab: Tab) {
     class Search(val browse: BrowseService) : Page(Tab.SEARCH) {
         var query by mutableStateOf("")
         var results by mutableStateOf<Load<List<MediaItem>>?>(null)
+        val list = LazyListState()
+    }
+
+    /** Everything played, also finished items, the last played first (BrowseService.history). */
+    class History(browse: BrowseService) : Page(Tab.HISTORY) {
+        val items = Loader { browse.history() }
         val list = LazyListState()
     }
 
@@ -185,6 +191,7 @@ class AppState(
             Tab.HOME -> Page.Home(b)
             Tab.SEARCH -> Page.Search(b)
             Tab.LIBRARY -> Page.Libraries(b)
+            Tab.HISTORY -> Page.History(b)
             Tab.ACCOUNT -> Page.Account()
         }
     }

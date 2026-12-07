@@ -122,4 +122,53 @@ class BrowseServiceTest {
         assertEquals("s0", firstRegularSeason(listOf(specials))?.id)
         assertNull(firstRegularSeason(emptyList()))
     }
+
+    private fun played(id: String, name: String, at: String?) = """
+        {"Name":"$name","Id":"$id","Type":"Movie","UserData":{"PlaybackPositionTicks":0,"PlayCount":1,"IsFavorite":false,
+         "Played":true,"Key":"$id","ItemId":"$id"${at?.let { ",\"LastPlayedDate\":\"$it\"" } ?: ""}}}
+    """.trimIndent()
+
+    @Test
+    fun `history reads pages sorted by last played until a page without played items`() = runTest {
+        val page1 = Fixtures.result(
+            played("66666666-6666-6666-6666-666666666601", "A", "2026-12-07T16:37:09.59Z"),
+            played("66666666-6666-6666-6666-666666666602", "B", "2026-12-06T10:00:00Z"),
+        )
+        // An item without a date before a played one (Jellyfin can sort a movie by an alternate
+        // version's date) is skipped, not taken as the end of the history.
+        val page2 = Fixtures.result(
+            played("66666666-6666-6666-6666-666666666605", "no date", null),
+            played("66666666-6666-6666-6666-666666666603", "C", "2026-12-01T08:00:00Z"),
+        )
+        val page3 = Fixtures.result(
+            played("66666666-6666-6666-6666-666666666604", "never", null),
+            played("66666666-6666-6666-6666-666666666606", "never 2", null),
+        )
+        val a = FakeApiClient()
+        var n = 0
+        a.routes["GET /Items"] = { listOf(page1, page2, page3)[minOf(n++, 2)] }
+        val history = BrowseService(testSession(a)).history(pageSize = 2)
+        assertEquals(listOf("A", "B", "C"), history.map { it.name })
+        // The SDK turns Jellyfin's UTC time into the device's local time.
+        val local = java.time.ZonedDateTime.parse("2026-12-07T16:37:09.59Z")
+            .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime()
+        assertEquals(local, java.time.LocalDateTime.parse(history[0].lastPlayed))
+        val calls = a.callsTo("/Items")
+        assertEquals(3, calls.size, "stops at the page without played items")
+        assertEquals(listOf(0, 2, 4), calls.map { it.query["startIndex"] })
+        assertEquals("[DatePlayed]", calls[0].query["sortBy"].toString())
+    }
+
+    @Test
+    fun `history stops at the maximum`() = runTest {
+        val a = FakeApiClient()
+        a.routes["GET /Items"] = {
+            Fixtures.result(
+                played("66666666-6666-6666-6666-666666666601", "A", "2026-12-07T16:37:09Z"),
+                played("66666666-6666-6666-6666-666666666602", "B", "2026-12-07T16:30:00Z"),
+            )
+        }
+        assertEquals(3, BrowseService(testSession(a)).history(max = 3, pageSize = 2).size)
+        assertEquals(2, a.callsTo("/Items").size)
+    }
 }

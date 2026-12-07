@@ -18,6 +18,12 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-06 | Phone and TV | "Ich würde ganz gerne sehen, welche Folgen gesehen wurden und welche noch nicht" | Per the code already there: on the phone a check mark on watched episodes since step 2.3, on the TV Wholphin's watched icon on the cards. Unclear what Henrik is missing; ask him with a screenshot of the place |
 | 2026-12-06 | Phone | "Wenn ich in einem Serien-Submenü bin und auf Zurück gehe, dass ich erstmal zu der Hauptseite komme" (on the phone home page: back from a library chip goes to "All" first) | Henrik explained on 2026-12-07: on the phone home page with a library chip ("Serien") back closed the app; he wants "All" first. Built 2026-12-07 and checked in the phone emulator |
 | 2026-12-06 | Phone and TV | "Sortieren, wie die einzelnen Verzeichnisse angezeigt werden auf der Hauptseite" (order of the home rows) | TV: exists in Wholphin (Settings → Home). Phone: exists since build 2058 ("Customize home" with up/down); the recording was made before that. Henrik checks whether it is enough |
+| 2026-12-07 | PC | Server search: "Gefundene Server im Netz werden nicht angezeigt. Die Handy-App zeigt sie direkt an." | Built 2026-12-07 (`decisions.md`), checked in the PC app |
+| 2026-12-07 | PC | The hint in the address field wraps to two lines, the field is too high | Built 2026-12-07: shorter hint on one line, checked |
+| 2026-12-07 | PC | Sign-in page looks shifted to the right | Not reproduced: in an own window (1100 × 720) the page is centered, also maximized (1280 × 764). Probably the screenshot showed only part of the window |
+| 2026-12-07 | PC, phone, TV | Volume slider and time bar thumb too large ("dicker weißer Balken mit großem Griff") | Built 2026-12-07: thin sliders on PC and phone, TV seek bar with the same proportions |
+| 2026-12-07 | PC, phone | Back 10 s, pause, forward 10 s in the middle of the picture: "nach unten links, damit das Bild frei bleibt" | Built 2026-12-07 on PC and phone; the TV had them at the bottom already |
+| 2026-12-07 | PC, phone, TV | Page "Verlauf": everything watched recently, also finished titles, sorted by date | Built 2026-12-07 on all three |
 
 ## What Henrik likes about Wholphin (must stay)
 

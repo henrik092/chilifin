@@ -30,8 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,7 +89,7 @@ private val hiddenCursor: PointerIcon by lazy {
 
 private const val HIDE_AFTER_MS = 3000L
 
-private val CONTROLS_BOTTOM_HEIGHT = 110.dp
+private val CONTROLS_BOTTOM_HEIGHT = 100.dp
 
 fun formatTime(seconds: Double): String {
     val s = seconds.toLong().coerceAtLeast(0)
@@ -292,18 +290,9 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                         }
                     }
                 }
-                // Middle: -10, play/pause, +10
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundButton(ChillIcons.Replay, s.rewind10, 56.dp, "10") { controller.mpv.seekBy(-10.0) }
-                    FilledIconButton(
-                        onClick = { activity(); controller.mpv.togglePause() },
-                        modifier = Modifier.size(80.dp).pointerHoverIcon(PointerIcon.Hand),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0x99000000), contentColor = Color.White),
-                    ) { Icon(if (state.paused) ChillIcons.Play else ChillIcons.Pause, if (state.paused) s.play else s.pause, Modifier.size(48.dp)) }
-                    RoundButton(ChillIcons.Forward, s.forward10, 56.dp, "10") { controller.mpv.seekBy(10.0) }
-                }
-                // Bottom: time bar and volume / fullscreen
-                BottomBar(app, controller, state, s, onDrag = { dragging = it; activity() })
+                // Bottom: time bar; below it on the left -10, play/pause, +10 and the time, on the
+                // right volume and fullscreen. Nothing sits in the middle of the picture.
+                BottomBar(app, controller, state, s, onPlayPause = { activity(); controller.mpv.togglePause() }, onDrag = { dragging = it; activity() })
                 if (app.playerOptions.showStats) {
                     Text(
                         "renderer=${controller.renderer.name} hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} " +
@@ -345,16 +334,13 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     }
 }
 
+/** Small round icon button of the bottom bar; [overlay] is the seconds inside the arrow. */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp, overlay: String?, onClick: () -> Unit) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(size).pointerHoverIcon(PointerIcon.Hand),
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0x80000000), contentColor = Color.White),
-    ) {
+private fun BarButton(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp = 40.dp, overlay: String? = null, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(size).pointerHoverIcon(PointerIcon.Hand)) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(size * 0.62f))
-            if (overlay != null) Text(overlay, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Icon(icon, label, tint = Color.White, modifier = Modifier.size(size * 0.65f))
+            if (overlay != null) Text(overlay, color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -365,6 +351,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     controller: PlayerController,
     state: PlaybackState,
     s: Strings,
+    onPlayPause: () -> Unit,
     onDrag: (Boolean) -> Unit,
 ) {
     var dragValue by remember { mutableStateOf<Float?>(null) }
@@ -374,9 +361,9 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
-            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 10.dp),
     ) {
-        Slider(
+        SlimSlider(
             value = dragValue ?: fraction,
             onValueChange = { dragValue = it; onDrag(true) },
             onValueChangeFinished = {
@@ -384,30 +371,34 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
                 dragValue = null
                 onDrag(false)
             },
-            colors = SliderDefaults.colors(thumbColor = ChillColors.accent, activeTrackColor = ChillColors.accent, inactiveTrackColor = Color(0x55FFFFFF)),
-            modifier = Modifier.fillMaxWidth().height(28.dp).pointerHoverIcon(PointerIcon.Hand),
+            color = ChillColors.accent,
+            label = s.position,
+            modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            BarButton(ChillIcons.Replay, s.rewind10, overlay = "10") { controller.mpv.seekBy(-10.0) }
+            BarButton(if (state.paused) ChillIcons.Play else ChillIcons.Pause, if (state.paused) s.play else s.pause, size = 44.dp, onClick = onPlayPause)
+            BarButton(ChillIcons.Forward, s.forward10, overlay = "10") { controller.mpv.seekBy(10.0) }
+            Spacer(Modifier.width(12.dp))
             val shown = dragValue?.let { it * duration } ?: position
             Text("${formatTime(shown)} / ${formatTime(duration)}", color = Color.White, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { controller.mpv.setMuted(!state.muted) }) {
-                Icon(if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp, if (state.muted) s.unmute else s.mute, tint = Color.White)
-            }
-            Slider(
-                value = (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
+            BarButton(
+                if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp,
+                if (state.muted) s.unmute else s.mute,
+            ) { controller.mpv.setMuted(!state.muted) }
+            SlimSlider(
+                value = if (state.muted) 0f else (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
                 onValueChange = { controller.mpv.setVolume(it * 100.0); if (state.muted) controller.mpv.setMuted(false) },
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
-                modifier = Modifier.width(110.dp).pointerHoverIcon(PointerIcon.Hand),
+                color = Color.White,
+                label = s.volume,
+                modifier = Modifier.width(96.dp).pointerHoverIcon(PointerIcon.Hand),
             )
-            Spacer(Modifier.width(12.dp))
-            IconButton(onClick = { app.isFullscreen = !app.isFullscreen }) {
-                Icon(
-                    if (app.isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
-                    if (app.isFullscreen) s.exitFullscreen else s.fullscreen,
-                    tint = Color.White,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            BarButton(
+                if (app.isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
+                if (app.isFullscreen) s.exitFullscreen else s.fullscreen,
+            ) { app.isFullscreen = !app.isFullscreen }
         }
     }
 }
