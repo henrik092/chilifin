@@ -187,8 +187,12 @@ class HandySeerrEinrichtenViewModel
                         is SeerrConnectionStatus.Error -> c.user
                         SeerrConnectionStatus.NotConfigured -> null
                     }
-                // Once writing has begun, the change runs to its end even if the page is left
-                // meanwhile; a cancelled half-written change would skip the restore below.
+                // The Jellyfin account this change belongs to, taken before anything is written: the
+                // rollback must not touch another account's login if the user switches meanwhile.
+                val jellyfinRowId = serverRepository.currentUser?.rowId
+                // Once writing has begun, the change runs to its end (save, then removing the earlier
+                // login, or the rollback) even if the page is left meanwhile; a cancelled half-written
+                // change would leave a mixed state for the next start.
                 val speicherFehler =
                     withContext(NonCancellable) {
                         try {
@@ -201,35 +205,29 @@ class HandySeerrEinrichtenViewModel
                                     seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
                                 }
                             }
-                            null
                         } catch (ex: Exception) {
                             Timber.e(ex, "chillfin: saving the Seerr server failed")
-                            datenbankZuruecksetzen(erfolg, alterNutzerVorher)
+                            datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
                             wiederherstellen(alt.connection)
-                            ex
+                            return@withContext ex
                         }
+                        // Remove the earlier server's login, unless the server plugin manages it or the new
+                        // one is the same server (then its entry was just replaced).
+                        val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
+                        if (!alt.pluginProvided && alterNutzerVorher != null && neuerNutzer != null &&
+                            alterNutzerVorher.serverId != neuerNutzer.serverId
+                        ) {
+                            try {
+                                seerrServerDao.deleteUser(alterNutzerVorher)
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
+                            }
+                        }
+                        null
                     }
                 if (speicherFehler != null) {
                     _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(speicherFehler)), speicherFehler.localizedMessage)
                     return@launchIO
-                }
-                // Remove the earlier server's login, unless the server plugin manages it or the new one
-                // is the same server (then its entry was just replaced).
-                val alterNutzer =
-                    when (val c = alt.connection) {
-                        is SeerrConnectionStatus.Success -> c.current.user
-                        is SeerrConnectionStatus.Error -> c.user
-                        SeerrConnectionStatus.NotConfigured -> null
-                    }
-                val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
-                if (!alt.pluginProvided && alterNutzer != null && neuerNutzer != null && alterNutzer.serverId != neuerNutzer.serverId) {
-                    try {
-                        seerrServerDao.deleteUser(alterNutzer)
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
-                    }
                 }
                 _status.value = SeerrEinrichtenStatus.Fertig
             }
@@ -245,9 +243,9 @@ class HandySeerrEinrichtenViewModel
         private suspend fun datenbankZuruecksetzen(
             url: String,
             alterNutzer: SeerrUser?,
+            jellyfinRowId: Int?,
         ) {
             try {
-                val jellyfinRowId = serverRepository.currentUser?.rowId
                 val neuerServer = seerrServerDao.getServer(url)?.server
                 if (jellyfinRowId != null && neuerServer != null && neuerServer.id != alterNutzer?.serverId) {
                     seerrServerDao.deleteUser(neuerServer.id, jellyfinRowId)

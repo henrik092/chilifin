@@ -110,6 +110,8 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -343,26 +345,33 @@ class HandySeerrDetailViewModel
 
         /** Opens the request sheet and loads quality profiles and root folders (admins only). */
         fun anfrageOeffnen() {
+            ladeJob?.cancel()
             _blatt.value = AnfrageBlatt.Laedt
-            viewModelScope.launchIO {
-                val geladen =
-                    try {
-                        AnfrageBlatt.Bereit(
-                            seerrService.getProfilesAndFolders(if (istSerie) SeerrItemType.TV else SeerrItemType.MOVIE),
-                            ohneOptionen = false,
-                        )
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Timber.e(ex, "chillfin: Seerr profiles and folders failed")
-                        AnfrageBlatt.Bereit(SeerrRequestData(), ohneOptionen = true)
-                    }
-                // Only if the sheet is still open and waiting: a sheet closed meanwhile stays closed.
-                _blatt.compareAndSet(AnfrageBlatt.Laedt, geladen)
-            }
+            ladeJob =
+                viewModelScope.launchIO {
+                    val geladen =
+                        try {
+                            AnfrageBlatt.Bereit(
+                                seerrService.getProfilesAndFolders(if (istSerie) SeerrItemType.TV else SeerrItemType.MOVIE),
+                                ohneOptionen = false,
+                            )
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.e(ex, "chillfin: Seerr profiles and folders failed")
+                            AnfrageBlatt.Bereit(SeerrRequestData(), ohneOptionen = true)
+                        }
+                    // Only for this opening: a sheet closed (or opened again) meanwhile cancelled this job.
+                    ensureActive()
+                    _blatt.compareAndSet(AnfrageBlatt.Laedt, geladen)
+                }
         }
 
+        /** The loading of the sheet currently open, cancelled when it closes or opens again. */
+        private var ladeJob: Job? = null
+
         fun anfrageSchliessen() {
+            ladeJob?.cancel()
             _blatt.value = null
         }
 
