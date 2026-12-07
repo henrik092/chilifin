@@ -664,8 +664,19 @@ State on 2026-12-07:
   scrolling (the grid/list toggle was off-screen on a phone in portrait); the age rating shows
   "FSK 12" instead of the server's whole field "DE:FSK 12 / DE:FSK-12 / …"; download and "play
   from start" on the detail pages have the same round look as their neighbours.
+- **Review by GPT Sol (sol-loop, 2026-12-07)** on the whole PR 7: fixed were "cancel request"
+  offering admins someone else's request, the item menu marking a whole series or season watched
+  without asking, `RequestPager.refresh` refetching only the first cached page (Wholphin file,
+  marked `chillfin:`), a Seerr server change that leaving the page could cut in half, and a
+  request sheet reopening by itself. Not a bug: playlist move/remove with the media id (on
+  Jellyfin 12.4.0 `PlaylistItemId` equals the item id; tried on a test playlist, deleted again).
 - **Open:** Henrik's test on the Galaxy S25; a real Seerr request (not sent on purpose, it starts
-  real downloads); chapter tiles and Discover genre cards have no images yet.
+  real downloads); chapter tiles and Discover genre cards have no images yet. Small follow-ups
+  from the review: two quick sort/filter changes within one load can show the older result
+  (Wholphin's `CollectionFolderViewModel.loadResults`, also on the TV); a tab tap leaves "customize
+  home" without asking about unsaved changes; the same title twice in a queue jumps to the first
+  one; a Jellyfin account switch during a failing Seerr save is not coordinated with the shared
+  Seerr client.
 
 ## Phase 3: PC application
 
