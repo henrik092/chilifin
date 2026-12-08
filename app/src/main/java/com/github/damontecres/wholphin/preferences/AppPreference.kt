@@ -234,7 +234,8 @@ sealed interface AppPreference<Pref, T> {
         val PlayThemeMusic =
             AppChoicePreference<AppPreferences, ThemeSongVolume>(
                 title = R.string.play_theme_music,
-                defaultValue = ThemeSongVolume.MEDIUM,
+                // ChiliFin: off on a fresh install (Wholphin: MEDIUM), Henrik's wish 2026-12-08
+                defaultValue = ThemeSongVolume.DISABLED,
                 getter = { it.interfacePreferences.playThemeSongs },
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences { playThemeSongs = value }

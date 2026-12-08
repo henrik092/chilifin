@@ -26,6 +26,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-07 | PC, phone, TV | Page "Verlauf": everything watched recently, also finished titles, sorted by date | Built 2026-12-07 on all three |
 | 2026-12-08 | Phone, TV | "Bei der APK sollte der Intro-Skipper bis 15 s anpassbar sein, ist grade noch fix" | Built 2026-12-08: setting 3–15 s, default 5 s (Henrik's follow-up wish) (`decisions.md`) |
 | 2026-12-08 | Phone, TV | "Wie können wir die App hundertmal besser machen?" Chose from the agent's levers: feedback button, self-update, crash reports, Wholphin 1.2.0 | Built 2026-12-08 except Wholphin 1.2.0 (not released yet; trial merge done) (`decisions.md`) |
+| 2026-12-08 | Phone, TV | Theme music on series pages is too loud: "Standardmäßig soll die Musik ausgeschaltet sein in der App, wenn man das Ganze neu installiert" (noticed on the Fire TV) | Built 2026-12-08: "Play theme music" defaults to off on a fresh install, checked in the TV emulator; existing installs keep their setting (`decisions.md`) |
 
 ## What Henrik likes about Wholphin (must stay)
 

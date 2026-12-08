@@ -2,6 +2,17 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-08 – Theme music off by default
+
+Henrik noticed on the Fire TV after a reinstall that series pages play their theme music, and
+too loud. Wholphin's default is "Medium". ChiliFin now starts with "Play theme music" set to off
+(`AppPreference.PlayThemeMusic`, one line in a Wholphin file, because the default lives there).
+
+- Only fresh installs (or cleared app data) are affected. Installs that already have saved
+  settings keep their value, also if it is "Medium"; Henrik can switch it off once in Settings.
+- Rejected: a migration that switches it off for everybody. It would also overwrite a volume
+  someone chose on purpose, and Henrik asked for the default only.
+
 ## 2026-12-08 – Feedback button, phone self-update, silent crash reports
 
 Henrik asked how to make the app "a hundred times better". The agent's answer: not more features
