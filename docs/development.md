@@ -155,10 +155,13 @@ Only the full history is needed: a shallow clone (`--depth`) counts too few comm
 ### Logo
 
 `python3 tools/logo-bauen.py` (repo root) generates the chili logo: SVG sources in
-`docs/images/logo/`, launcher icon, adaptive icon foreground and TV banner in
+`docs/images/logo/` (including `chilifin-overview.svg`, icon and banner side by side for the
+docs), launcher icon, adaptive icon foreground and TV banner in
 `app/src/main/res/mipmap-*/ic_chilifin*`. It needs Chromium (renders the SVGs, the snap version
 reads only below `~/snap/chromium/common/`, the script copes with that) and Pillow. The banner
 lettering uses the font Ubuntu Sans, installed on the T3 Box.
+
+![ChiliFin app icon and TV banner](images/logo/chilifin-overview.svg)
 
 ### Native extensions
 
@@ -255,8 +258,8 @@ test builds only while the stick is in standby or with Henrik's approval.
   `adb shell cmd package compile -m speed -f app.chilifin`
 - Start via ADB: `am start -n app.chilifin/com.github.damontecres.wholphin.MainActivity`. The
   package ID is new, the class name stays Wholphin's.
-- **State on the stick (2026-12-06, after the merge):** `app.chilifin` release
-  `1.1.2-0-g783d0019` (2029) with Henrik's account and the test account, Henrik's active. The
+- **State on the stick (2026-12-08):** `app.chilifin` release
+  `1.1.2-0-gc674dc96` (2075) with Henrik's account and the test account, Henrik's active. The
   old `app.chillfin` is uninstalled. Everything that plays runs under the test account: switch
   in ChiliFin first (side bar at the very top → choose account), check on the server which
   account is active, switch back afterwards. Signing in again in another build with the same
@@ -286,6 +289,19 @@ with `speed`. Second round in reverse order. About 1250 frame intervals per run.
 | Round 1: over 25 ms / over 50 ms | 2 % / 11 frames | 2 % / 11 frames |
 | Round 2: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
 | Round 2: over 25 ms / over 50 ms | 1 % / 0 frames | 1 % / 2 frames |
+
+Comparison on 2026-12-08 between 05:53 and 05:59, same method, after the player and history
+changes of 2026-12-07 (ChiliFin release `1.1.2-0-gc674dc96`, 2075, precompiled with `speed`).
+The history page has short rows (one per day), so there the script ran with "Down"/"Up"
+instead of "Right"/"Left" (8 presses, about 390 frame intervals).
+
+| Run | Wholphin 1.1.2 | ChiliFin `1.1.2-0-gc674dc96` |
+|---|---|---|
+| Home, round 1: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
+| Home, round 1: over 25 ms / over 50 ms | 2 % / 10 frames | 2 % / 8 frames |
+| Home, round 2: median / 90 % | 16.7 ms / 16.7 ms | 16.7 ms / 16.7 ms |
+| Home, round 2: over 25 ms / over 50 ms | 1 % / 1 frame | 1 % / 2 frames |
+| History, scrolling down through the days | – | 16.7 ms / 16.7 ms, 1 % / 2 frames |
 
 Result: no difference. The variation between the rounds is larger than the one between the apps.
 
