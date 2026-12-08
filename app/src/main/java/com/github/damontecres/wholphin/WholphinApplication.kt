@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.github.damontecres.wholphin.ui.chili.ChiliLogPuffer
 import dagger.hilt.android.HiltAndroidApp
 import org.acra.ACRA
 import org.acra.ReportField
@@ -48,6 +49,9 @@ class WholphinApplication :
                 },
             )
         }
+
+        // ChiliFin: last log lines in memory for feedback (ui/chili/ChiliLogPuffer.kt)
+        Timber.plant(ChiliLogPuffer)
 
         Composer.setDiagnosticStackTraceEnabled(BuildConfig.DEBUG)
     }
@@ -94,6 +98,9 @@ class WholphinApplication :
                     ReportField.USER_CRASH_DATE,
                 )
             dialog {
+                // ChiliFin: no question after a crash; the report goes to the own server right
+                // away (TV setting "Send crash reports" turns it off). tools/feedback-holen.py collects it.
+                enabled = false
                 text =
                     "Wholphin has crashed! Would you like to attempt to " +
                     "send a crash report to your Jellyfin server?"

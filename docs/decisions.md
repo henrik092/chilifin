@@ -2,6 +2,45 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-08 – Feedback button, phone self-update, silent crash reports
+
+Henrik asked how to make the app "a hundred times better". The agent's answer: not more features
+but a short loop from Henrik's use to the agents. Henrik chose four levers on 2026-12-08:
+feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same date).
+
+- **Feedback goes to the own Jellyfin server as a client log document** (`POST
+  /ClientLog/Document`, the way Wholphin already sends crash reports and "Send app logs"). Text,
+  a screenshot (JPEG, Base64) and the app's last 600 log lines (INFO and up, kept in memory by
+  `ui/chili/ChiliLogPuffer.kt`, because Android 16 gives an app nothing from `logcat`; checked in
+  the emulator, where Wholphin's own "Send app logs" sends an empty log); the server allows up to 1 MB (checked:
+  541 KB accepted, 1.1 MB rejected with 413), the app stays below 900,000 characters by
+  shortening the log. `tools/feedback-holen.py` on the T3 Box collects new documents every
+  15 minutes into `~/chilifin-feedback/` (outside the repo, because the repo is public and
+  screenshots show the library) and sends one ntfy message each. Rejected: an own upload
+  service (one more thing to run), GitHub issues (public).
+- **How to open it:** TV with the menu key (☰ on the Fire TV remote; Wholphin does not use it),
+  phone by shaking firmly or Settings → About → "Send feedback". Reason: it has to work on every
+  page, also in the player, and the screenshot must show the page the problem is on.
+- **Phone updates itself from the GitHub releases** (`chilifin-<code>`), checked at app start at
+  most every 12 hours, one offer per version ("Later" hides it until the next one; after the
+  installer opened the offer stays, because the first time Android detours through "Install
+  unknown apps" and drops the installer), APK checked
+  against GitHub's SHA-256 digest (or `SHA256SUMS`) before Android's installer asks. Own small
+  updater (`ui/chili/ChiliUpdate.kt`) instead of Wholphin's `UpdateChecker`, which compares
+  `v1.2.3` version names and would need changes in a Wholphin file. The install permission is
+  back in the build (`app/src/default/AndroidManifest.xml` removed).
+- **The TV updates over ADB at night,** like Wholphin: the homelab updater
+  (`prox-controll/tools/firetv_wholphin_update.py --app chilifin`) installs a new release when
+  the stick is in standby. Rejected for the TV: the in-app prompt, which would ask Henrik on the
+  TV and needs clicks with the remote.
+- **Crash reports without a question:** Wholphin asked "Wholphin has crashed!" first. Now the
+  report goes to the server right away (the TV setting "Send crash reports" still turns it off;
+  the phone has no such switch),
+  marked with the first line `ChiliFin crash report` for the collector.
+- **Wholphin 1.2.0** is not released yet (latest tag `v1.1.2`, checked 2026-12-08). A trial merge
+  of Wholphin's `main` (26 commits) gave 2 conflicts; the real work is the Jellyfin SDK step
+  1.7.1 → 1.9.4 with renamed API extensions (details in `plan.md` → "Ongoing").
+
 ## 2026-12-08 – Releases on GitHub, named after the versionCode
 
 Henrik asked for a release after merging everything. Releases are GitHub releases tagged

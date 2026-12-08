@@ -49,6 +49,7 @@ needed for measuring and playback.
 | Measuring on the stick | `tools/firetv-messen.sh <package>`; only presses keys when the stick is awake, the right app is in the foreground and nothing is playing |
 | TV emulator | device `chillfin-tv` on the T3 Box, without a window; do not start it at the same time as a build |
 | Credentials for tests | API key in `~/.config/jellyfin-agent/credentials` on the T3 Box; never print, never commit |
+| Feedback from the app | Henrik's feedback and crash reports land in `~/chilifin-feedback/` on the T3 Box (`docs/development.md` → "Feedback and crash reports"); turn new ones into wishes |
 | Test account | `chillfin-test` in Jellyfin (hidden, no admin, since 2026-12-06). Credentials in `~/.config/jellyfin-agent/chillfin-test` on the T3 Box. Everything that plays runs under this account, not under Henrik's |
 
 - On the Fire TV, Wholphin is the main app and is updated automatically. Do not uninstall it

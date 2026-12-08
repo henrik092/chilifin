@@ -25,6 +25,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-07 | PC, phone | Back 10 s, pause, forward 10 s in the middle of the picture: "nach unten links, damit das Bild frei bleibt" | Built 2026-12-07 on PC and phone; the TV had them at the bottom already |
 | 2026-12-07 | PC, phone, TV | Page "Verlauf": everything watched recently, also finished titles, sorted by date | Built 2026-12-07 on all three |
 | 2026-12-08 | Phone, TV | "Bei der APK sollte der Intro-Skipper bis 15 s anpassbar sein, ist grade noch fix" | Built 2026-12-08: setting 3–15 s, default 5 s (Henrik's follow-up wish) (`decisions.md`) |
+| 2026-12-08 | Phone, TV | "Wie können wir die App hundertmal besser machen?" Chose from the agent's levers: feedback button, self-update, crash reports, Wholphin 1.2.0 | Built 2026-12-08 except Wholphin 1.2.0 (not released yet; trial merge done) (`decisions.md`) |
 
 ## What Henrik likes about Wholphin (must stay)
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: own texts for TV and phone (feedback, updates), not from Wholphin. -->
+<resources>
+    <string name="chili_feedback_title">Send feedback</string>
+    <string name="chili_feedback_hint">What is wrong or what would you like?</string>
+    <string name="chili_feedback_tv_hint">What is wrong or what would you like? The screenshot and the app log are sent along.</string>
+    <string name="chili_feedback_screenshot">Include screenshot</string>
+    <string name="chili_feedback_send">Send</string>
+    <string name="chili_feedback_sending">Sending…</string>
+    <string name="chili_feedback_sent">Feedback sent</string>
+    <string name="chili_feedback_failed">Could not send. Check the connection and try again.</string>
+    <string name="chili_feedback_settings_summary">Or shake the phone on any page</string>
+    <string name="chili_update_title">Update available</string>
+    <string name="chili_update_text">ChiliFin %1$d is available (installed: %2$d). Android asks once more before it installs.</string>
+    <string name="chili_update_install">Install</string>
+    <string name="chili_update_later">Later</string>
+    <string name="chili_update_failed">Download failed. Try again later.</string>
+    <string name="chili_update_none">ChiliFin %1$d is up to date</string>
+    <string name="chili_update_check_failed">Could not check for updates</string>
+    <string name="chili_update_check">Check for updates</string>
+</resources>

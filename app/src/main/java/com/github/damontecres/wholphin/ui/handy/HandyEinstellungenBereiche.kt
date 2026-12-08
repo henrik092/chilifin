@@ -6,6 +6,7 @@ package com.github.damontecres.wholphin.ui.handy
 // the ones that make sense on a phone (no D-pad, screensaver, refresh-rate switching etc.).
 
 import android.content.Context
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,11 +54,13 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ServerReportService
+import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
+import com.github.damontecres.wholphin.ui.chili.ChiliUpdate
 import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
 import com.github.damontecres.wholphin.util.ExceptionHandler
-import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
 import com.github.damontecres.wholphin.util.LoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -563,7 +566,10 @@ class HandyUeberViewModel
         @param:ApplicationContext private val context: Context,
         serverRepository: ServerRepository,
         private val serverReportService: ServerReportService,
+        private val chiliUpdate: ChiliUpdate,
     ) : ViewModel() {
+        fun updatePruefen() = chiliUpdate.manuell()
+
         val server: StateFlow<String?> =
             serverRepository.currentServerFlow
                 .map { s -> s?.let { listOfNotNull(it.name ?: it.url, it.serverVersion?.toString()).joinToString(" · ") } }
@@ -601,6 +607,13 @@ private fun HandyUeberSeite(
                 onClick = null,
             )
         }
+        item(key = "update") {
+            HandyWertZeile(
+                titel = stringResource(R.string.chili_update_check),
+                wert = null,
+                onClick = { ueber.updatePruefen() },
+            )
+        }
         item(key = "server") {
             HandyWertZeile(titel = stringResource(R.string.handy_settings_server), wert = server, onClick = null)
         }
@@ -612,6 +625,14 @@ private fun HandyUeberSeite(
             )
         }
         item(key = "t-fehler") { HandyAbschnitt(stringResource(R.string.handy_settings_troubleshooting)) }
+        item(key = "feedback") {
+            val activity = LocalActivity.current
+            HandyWertZeile(
+                titel = stringResource(R.string.chili_feedback_title),
+                wert = stringResource(R.string.chili_feedback_settings_summary),
+                onClick = { activity?.let { ChiliFeedback.oeffnen(it) } },
+            )
+        }
         item(key = "logs") {
             HandyWertZeile(
                 titel = stringResource(R.string.send_app_logs),

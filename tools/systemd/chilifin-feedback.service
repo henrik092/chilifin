@@ -1,0 +1,12 @@
+# User service on the T3 Box: ~/.config/systemd/user/chilifin-feedback.service
+# Runs from the main folder (main, kept current by repo-sync). See docs/development.md -> "Feedback".
+[Unit]
+Description=Collect ChiliFin feedback and crash reports from Jellyfin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/git/chillfin/tools/feedback-holen.py --notify
+Nice=10
+TimeoutStartSec=5min

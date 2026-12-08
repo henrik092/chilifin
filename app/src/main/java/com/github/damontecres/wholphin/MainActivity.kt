@@ -58,6 +58,9 @@ import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.services.tvprovider.TvProviderSchedulerService
 import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
+import com.github.damontecres.wholphin.ui.chili.ChiliFeedbackHost
+import com.github.damontecres.wholphin.ui.chili.ChiliUpdateHost
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.handy.HandyInhalt
@@ -240,6 +243,11 @@ class MainActivity : AppCompatActivity() {
 
         viewModel.appStart(intent)
         handy = istHandy(this)
+        // ChiliFin: page description for feedback on the TV (the phone sets its own)
+        if (!handy) {
+            val nav = navigationManager
+            ChiliFeedback.aktuelleSeite = { nav.backStack.lastOrNull()?.toString() }
+        }
         Timber.i("ChiliFin: Oberfläche %s", if (handy) "Handy" else "Fernseher")
         setContent {
             MaterialTheme(colorScheme = PurpleThemeColors.darkScheme) {
@@ -294,6 +302,10 @@ class MainActivity : AppCompatActivity() {
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         }
+                                        // ChiliFin: feedback dialog (TV: menu key, phone: shake or settings)
+                                        ChiliFeedbackHost(handy)
+                                        // ChiliFin: self-update on the phone (the TV is updated over ADB)
+                                        if (handy) ChiliUpdateHost()
                                     }
                                 }
                             }
@@ -311,6 +323,8 @@ class MainActivity : AppCompatActivity() {
             return true
         } else {
             screensaverService.pulse()
+            // ChiliFin: the menu key opens the feedback dialog on the TV
+            if (!handy && ChiliFeedback.tasteBehandeln(this, event)) return true
             return super.dispatchKeyEvent(event)
         }
     }

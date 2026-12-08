@@ -395,6 +395,9 @@ class HandyNavigator(
         }
     }
 
+    /** The page on top, for the feedback document. */
+    fun aktuelleSeite(): String? = stapel.lastOrNull()?.toString()
+
     fun einstellungenOeffnen() {
         hinzufuegen(HandyZiel.Einstellungen)
     }
