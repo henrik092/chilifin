@@ -368,6 +368,22 @@ uninstall it and sign in again.
   `CI` and `KEY_ALIAS`). For ChiliFin there is the signing configuration `chilifin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.
 
+## Releases
+
+GitHub releases of `main`, by hand from the T3 Box (no CI). First one: `chilifin-2083` on
+2026-12-08.
+
+1. Build on `main` with the native extensions in `app/libs/`:
+   `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
+   `../tools/gradle-gedrosselt.sh stage windowsZip test`.
+2. Check the APKs with `apksigner verify --print-certs` (fingerprint under "Signing") and
+   `aapt2 dump badging` (package `app.chilifin`, versionCode).
+3. Tag `chilifin-<versionCode>` on the built commit, title "ChiliFin <versionCode>". Files:
+   `chilifin-<code>-firetv-armeabi-v7a.apk`, `chilifin-<code>-phone-arm64-v8a.apk`,
+   `chilifin-<code>-universal.apk`, `chilifin-desktop-<code>-linux-x64.tar.gz` (the `stage`
+   folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip` and `SHA256SUMS`.
+   The x86_64 APK is left out (emulator only).
+
 ## PC application (steps 3.1 to 3.3)
 
 `desktop/` is a separate Gradle build (own `settings.gradle.kts` and wrapper), not part of the
