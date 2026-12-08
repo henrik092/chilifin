@@ -1,5 +1,6 @@
 package app.chilifin.shared.desktop
 
+import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.AppSettings
 import app.chilifin.shared.store.SettingsStore
 import kotlinx.serialization.Serializable
@@ -29,14 +30,14 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     private data class TokenFile(val accessToken: String)
 
     override fun loadSettings(): AppSettings? = read(settingsFile)?.let {
-        runCatching { json.decodeFromString(AppSettings.serializer(), it) }.getOrNull()
+        runCatchingCancellable { json.decodeFromString(AppSettings.serializer(), it) }.getOrNull()
     }
 
     override fun saveSettings(settings: AppSettings) =
         write(settingsFile, json.encodeToString(AppSettings.serializer(), settings), private = false)
 
     override fun loadToken(): String? = read(tokenFile)?.let {
-        runCatching { json.decodeFromString(TokenFile.serializer(), it).accessToken }.getOrNull()
+        runCatchingCancellable { json.decodeFromString(TokenFile.serializer(), it).accessToken }.getOrNull()
     }
 
     override fun saveToken(token: String?) {
@@ -95,7 +96,7 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
                 val perms = if (Files.isDirectory(path)) "rwx------" else "rw-------"
                 Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(perms))
             } else if ("acl" in fs) {
-                runCatching {
+                runCatchingCancellable {
                     val view = Files.getFileAttributeView(path, AclFileAttributeView::class.java) ?: return
                     val owner = view.owner
                     val entry = AclEntry.newBuilder()

@@ -2,6 +2,7 @@ package app.chilifin.desktop.player
 
 import app.chilifin.desktop.ui.Strings
 import app.chilifin.shared.playback.StreamTrack
+import app.chilifin.shared.runCatchingCancellable
 import java.util.Locale
 
 /**
@@ -24,7 +25,7 @@ fun trackLabel(t: StreamTrack, s: Strings): String {
 private val iso3To1: Map<String, String> by lazy {
     val m = HashMap<String, String>()
     for (code in Locale.getISOLanguages()) {
-        runCatching { m[Locale.of(code).isO3Language] = code }
+        runCatchingCancellable { m[Locale.of(code).isO3Language] = code }
     }
     // Bibliographic codes that differ from the terminology codes Java knows.
     mapOf(

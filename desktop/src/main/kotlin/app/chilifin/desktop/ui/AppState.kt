@@ -22,6 +22,7 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.Library
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -135,7 +136,7 @@ class AppState(
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun background(block: suspend () -> Unit): Job =
-        appScope.launch { runCatching { block() }.onFailure { System.err.println("background task failed: $it") } }
+        appScope.launch { runCatchingCancellable { block() }.onFailure { System.err.println("background task failed: $it") } }
 
     /** Teardown of the last closed player page, still running or done. */
     @Volatile var playerShutdown: Job? = null

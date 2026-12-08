@@ -61,6 +61,7 @@ import app.chilifin.shared.auth.ServerInfo
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.auth.SignInError
+import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -155,7 +156,7 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
                 quickConnect = code
                 while (true) {
                     delay(3000)
-                    val session = runCatching { sessions.pollQuickConnect(srv, code) }.getOrNull()
+                    val session = runCatchingCancellable { sessions.pollQuickConnect(srv, code) }.getOrNull()
                     if (session != null) {
                         onSignedIn(session)
                         return@launch

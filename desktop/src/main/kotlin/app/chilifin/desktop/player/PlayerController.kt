@@ -87,7 +87,7 @@ class PlayerController(
     val mpv = MpvPlayer(hwdec = options.hwdec, audio = options.audio, extraOptions = options.extraMpvOptions)
     val renderer: VideoRenderer = try {
         createRenderer(options.renderer)
-    } catch (t: Throwable) {
+    } catch (t: Throwable) { // not a coroutine: constructor, rethrows
         mpv.close()
         throw t
     }
@@ -120,7 +120,7 @@ class PlayerController(
             RendererChoice.EGL -> OpenGlRenderer(mpv, onFrame, GlContextKind.EGL_SURFACELESS).also { it.start() }
             RendererChoice.AUTO -> {
                 val gl = OpenGlRenderer(mpv, onFrame, GlContextKind.GLFW)
-                val ok = runCatching { gl.start() }.onFailure { println("OpenGL renderer unavailable ($it), using software") }.isSuccess
+                val ok = runCatchingCancellable { gl.start() }.onFailure { println("OpenGL renderer unavailable ($it), using software") }.isSuccess
                 when {
                     !ok -> { gl.close(); sw() }
                     gl.isSoftwareGl -> {

@@ -90,7 +90,7 @@ abstract class VideoRenderer(
                     renderContext = it
                     lib.mpv_render_context_set_update_callback(it, updateCallback, null)
                 }
-            } catch (t: Throwable) {
+            } catch (t: Throwable) { // not a coroutine: render thread
                 startError = t
                 return
             } finally {
@@ -127,7 +127,7 @@ abstract class VideoRenderer(
                 }
                 onNewFrame()
             }
-        } catch (t: Throwable) {
+        } catch (t: Throwable) { // not a coroutine: render thread
             System.err.println("render thread failed: $t")
             t.printStackTrace()
         } finally {
