@@ -485,7 +485,7 @@ private fun SpielerInhalt(
             SuchVorschau(position, state.currentMediaInfo.trickPlayInfo, viewModel::getTrickplayUrl)
         },
     ) { sichtbar ->
-        // "Skip intro" etc. Without touching it disappears after the set time (default 10 s); while the controls are
+        // "Skip intro" etc. Without touching it disappears after the set time (default 5 s); while the controls are
         // shown it stays reachable as long as the segment runs.
         val segment = state.currentSegment
         if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {

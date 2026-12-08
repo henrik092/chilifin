@@ -11,10 +11,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * ChiliFin: how long the "Skip intro" (credits, recap, ...) button stays on screen before it
- * hides itself. Wholphin uses a fixed 10 seconds.
+ * hides itself. Wholphin uses a fixed 10 seconds; ChiliFin defaults to 5 (Henrik, 2026-12-08).
  */
 object SegmentButtonTimeout {
-    const val DEFAULT_SECONDS = 10L
+    const val DEFAULT_SECONDS = 5L
     const val MIN_SECONDS = 3L
     const val MAX_SECONDS = 15L
 
