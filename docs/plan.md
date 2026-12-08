@@ -889,10 +889,32 @@ Open: Henrik on the S25 and on his PC (if `ufw` is active there, discovery needs
 
 Open. Until then Jellyfin Web (reasons in `decisions.md`).
 
+## Feedback, self-update and crash reports (2026-12-08)
+
+Henrik's choice of 2026-12-08 (`decisions.md`). Status:
+
+| What | Status |
+|---|---|
+| Feedback dialog in the app (TV: menu key, phone: shake or Settings → About) | built, compiles, unit tests green; not seen in the emulator (T3's device tool did not start the phone emulator) |
+| Upload format and size against the real server, collector `tools/feedback-holen.py` | checked 2026-12-08 with the test account: feedback (541 KB) and crash document accepted, collected into a folder, screenshot byte-identical, no second pickup |
+| Collector timer on the T3 Box (`tools/systemd/`) | ready, not activated (needs Henrik's yes) |
+| Phone self-update from GitHub releases | built, unit tests for asset choice and checksum list green; install flow not run on a device |
+| TV update over ADB at night | built in prox-controll (branch `chilifin-stick-update`, 24 tests green), not activated |
+| Crash reports without the question | built, compiles; a real crash not triggered |
+
 ## Ongoing
 
 - **Merge Wholphin updates**, first 1.2.0 (announced for December 2026, switch to
-  Jellyfin 12). Procedure in `wholphin-base.md`.
+  Jellyfin 12). Procedure in `wholphin-base.md`. Not released on 2026-12-08 (latest tag
+  `v1.1.2`). Trial merge of Wholphin's `main` that day (26 commits since `v1.1.2`, nothing
+  kept): only 2 conflicts, `ui/playback/PlaybackViewModel.kt` (our remote-start line next to
+  `userLibraryApi` → `libraryApi`) and `.github/actions/setup/action.yml` (deleted here). The work
+  is elsewhere: Jellyfin SDK 1.7.1 → 1.9.4 renames API extensions (`userLibraryApi` →
+  `libraryApi`, `videosApi` → `videoApi`, `tvShowsApi` → `showApi`, `playlistsApi` →
+  `playlistApi`, `clientLogApi` moves to `systemApi`), which hits about 10 files in `ui/handy/`,
+  3 in `shared/` (its own pinned SDK version) and the new `ui/chili/ChiliFeedback.kt`; Gradle,
+  AGP and Kotlin go up and minSdk to 24. Estimate: 3 to 5 hours of agent work plus a stick
+  measurement. The Wholphin updater's ntfy message about 1.2.0 on the stick is the cue.
 - **Measure** on every visible change to the TV UI, on the stick.
 - Maintain the **wish list**.
 

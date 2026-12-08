@@ -94,6 +94,9 @@ class WholphinApplication :
                     ReportField.USER_CRASH_DATE,
                 )
             dialog {
+                // ChiliFin: no question after a crash; the report goes to the own server right
+                // away (TV setting "Send crash reports" turns it off). tools/feedback-holen.py collects it.
+                enabled = false
                 text =
                     "Wholphin has crashed! Would you like to attempt to " +
                     "send a crash report to your Jellyfin server?"

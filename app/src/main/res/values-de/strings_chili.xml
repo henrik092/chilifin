@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chili_feedback_title">Feedback senden</string>
+    <string name="chili_feedback_hint">Was stört oder was wünschst du dir?</string>
+    <string name="chili_feedback_tv_hint">Was stört oder was wünschst du dir? Screenshot und App-Protokoll werden mitgeschickt.</string>
+    <string name="chili_feedback_screenshot">Screenshot mitschicken</string>
+    <string name="chili_feedback_send">Senden</string>
+    <string name="chili_feedback_sending">Wird gesendet …</string>
+    <string name="chili_feedback_sent">Feedback gesendet</string>
+    <string name="chili_feedback_failed">Senden fehlgeschlagen. Verbindung prüfen und noch einmal versuchen.</string>
+    <string name="chili_feedback_settings_summary">Oder auf jeder Seite das Handy schütteln</string>
+    <string name="chili_update_title">Update verfügbar</string>
+    <string name="chili_update_text">ChiliFin %1$d ist da (installiert: %2$d). Android fragt vor dem Installieren noch einmal nach.</string>
+    <string name="chili_update_install">Installieren</string>
+    <string name="chili_update_later">Später</string>
+    <string name="chili_update_failed">Download fehlgeschlagen. Später noch einmal versuchen.</string>
+    <string name="chili_update_none">ChiliFin %1$d ist aktuell</string>
+    <string name="chili_update_check_failed">Update-Prüfung fehlgeschlagen</string>
+    <string name="chili_update_check">Nach Updates suchen</string>
+</resources>

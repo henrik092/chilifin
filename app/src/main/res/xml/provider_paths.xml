@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-path name="external_files" path="Download"/>
+    <!-- ChiliFin: self-update on the phone downloads into the cache (ui/chili/ChiliUpdate.kt) -->
+    <cache-path name="chili_updates" path="updates/"/>
 </paths>

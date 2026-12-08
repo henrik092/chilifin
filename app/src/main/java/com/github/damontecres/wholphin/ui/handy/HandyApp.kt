@@ -29,6 +29,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import com.github.damontecres.wholphin.data.CurrentUser
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.tvAccess
+import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -144,6 +146,10 @@ fun HandyApp(
                 downloadsViewModel.lokalAbspielbar(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
             }
         }
+    DisposableEffect(navigator) {
+        ChiliFeedback.aktuelleSeite = navigator::aktuelleSeite
+        onDispose { ChiliFeedback.aktuelleSeite = { null } }
+    }
     // Remote control (step 2.6): sheet to choose the device, and starts sent from other devices.
     var fernAuswahlOffen by rememberSaveable { mutableStateOf(false) }
     val fern = remember(fernViewModel) { HandyFern(fernViewModel) { fernAuswahlOffen = true } }

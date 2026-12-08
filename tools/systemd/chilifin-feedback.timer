@@ -1,0 +1,13 @@
+# User timer on the T3 Box: ~/.config/systemd/user/chilifin-feedback.timer
+# Every 15 minutes; the server keeps uploaded documents for only 3 days.
+[Unit]
+Description=Collect ChiliFin feedback every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=chilifin-feedback.service
+
+[Install]
+WantedBy=timers.target

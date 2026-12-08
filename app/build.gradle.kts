@@ -93,7 +93,8 @@ configure<ApplicationExtension> {
         // ChiliFin: versionCode steigt mit jedem Commit. versionName bleibt im Muster von
         // Wholphin (N.N.N-0-g<commit>), damit AppUpgradeHandler ChiliFin wie die
         // Wholphin-Fassung behandelt, auf der es aufbaut.
-        versionCode = gitCommitCount.toInt()
+        // -PchiliVersionCode=N overrides it, only to test the phone's self-update with an older number.
+        versionCode = providers.gradleProperty("chiliVersionCode").orNull?.toInt() ?: gitCommitCount.toInt()
         versionName = "$wholphinBase-0-g$gitShortHash"
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
