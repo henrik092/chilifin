@@ -2,6 +2,20 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-08 – Releases on GitHub, named after the versionCode
+
+Henrik asked for a release after merging everything. Releases are GitHub releases tagged
+`chilifin-<versionCode>` (first: `chilifin-2083`), with signed APKs for the Fire TV and the phone,
+a universal APK and the PC app for Linux and Windows. Procedure in `development.md` →
+"Releases".
+
+- **Name after the versionCode,** because the version name stays in Wholphin's pattern
+  (`1.1.2-0-g<hash>`) and the docs already call builds by their versionCode ("release 2029").
+  Rejected: own semantic versions like `v0.1.0`, which would clash with Wholphin's `v1.x` tags
+  in the history and say nothing the versionCode does not.
+- **By hand, no CI:** the native extensions and the signing key exist only on the T3 Box and
+  the main PC, not on GitHub.
+
 ## 2026-12-08 – Adjustable display time for the "Skip intro" button (Android)
 
 Henrik: the skip intro button on the APK should be adjustable up to 15 s, it was fixed.
