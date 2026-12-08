@@ -1297,6 +1297,8 @@ val SkipSegmentPreferences =
                     AppPreference.SkipCommercials,
                     AppPreference.SkipPreviews,
                     AppPreference.SkipRecaps,
+                    // ChiliFin
+                    com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout.Preference,
                 ),
         ),
     )

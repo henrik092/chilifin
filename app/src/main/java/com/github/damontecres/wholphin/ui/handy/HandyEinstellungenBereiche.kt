@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
 import com.github.damontecres.wholphin.util.ExceptionHandler
+import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
 import com.github.damontecres.wholphin.util.LoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,6 +84,7 @@ private val wiedergabeSegmente =
         AppPreference.SkipRecaps,
         AppPreference.SkipPreviews,
         AppPreference.SkipCommercials,
+        SegmentButtonTimeout.Preference,
     )
 
 private val wiedergabeMehr =

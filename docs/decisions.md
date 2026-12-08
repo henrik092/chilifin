@@ -2,6 +2,21 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-08 – Adjustable display time for the "Skip intro" button (Android)
+
+Henrik: the skip intro button on the APK should be adjustable up to 15 s, it was fixed.
+
+- Wholphin hides the button after a fixed 10 s if nobody touches it (TV and phone player).
+  New setting "Show skip button for", a slider from 3 to 15 s in 1 s steps, default 5 s
+  (Henrik's wish, same day: 10 s is too long by default). `SegmentButtonTimeout`, proto field
+  `skip_segment_button_seconds = 1002`; 0 = not set = 5 s, so existing installs get 5 s too.
+- Where: TV under Settings → Advanced → Playback → Skip behavior (next to the intro/credits
+  choices), phone under Settings → Playback → Skip behavior.
+- Minimum 3 s instead of 0: 0 would hide the button right away, which the existing choice
+  "Ignore" already does. On the phone the button stays reachable while the controls are shown,
+  as before.
+- The PC app shows the button for the whole intro, so it has no such setting.
+
 ## 2026-12-07 – Same player, server search and history on PC, phone and TV
 
 From Henrik's test of the PC application on 2026-12-07 (seven findings, `wishes.md`). His

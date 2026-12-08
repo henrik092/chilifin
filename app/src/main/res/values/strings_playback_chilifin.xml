@@ -10,4 +10,6 @@
         <item>1 minute</item>
         <item>5 minutes</item>
     </string-array>
+    <!-- ChiliFin: how long the "Skip intro" button stays -->
+    <string name="skip_segment_button_duration">Show skip button for</string>
 </resources>

@@ -619,7 +619,8 @@ fun PlaybackPageContent(
                 val focusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) {
                     focusRequester.tryRequestFocus()
-                    delay(10.seconds)
+                    // ChiliFin: adjustable instead of a fixed 10 s
+                    delay(SegmentButtonTimeout.duration(prefs))
                     viewModel.updateSegment(segment.segment.id, true)
                 }
                 SkipSegmentButton(
