@@ -264,6 +264,11 @@ test builds only while the stick is in standby or with Henrik's approval.
   in ChiliFin first (side bar at the very top → choose account), check on the server which
   account is active, switch back afterwards. Signing in again in another build with the same
   signing key (same device ID) ends the sign-in of that user in the other build.
+- **DTS sound:** on the stick ChiliFin is set to Advanced settings → Playback backend → "Use
+  FFmpeg decoder module" = "Prefer FFmpeg" (since 2026-12-08). The stick then decodes DTS itself
+  and sends PCM to the TV. With the default ("only if no built-in decoder exists") DTS goes to the
+  TV as a bitstream, and the TV stopped playing it mid-episode (`docs/decisions.md`, 2026-12-08).
+  Check with `logcat | grep AUDIOINFO`: `format: 7` is DTS bitstream, `format: 2` is PCM.
 - For the comparison set the same backdrop style in ChiliFin as in Wholphin ("Image only", set
   that way on the stick). With "Image with dynamic color" even Wholphin stutters (99 % slow
   frames, measured 2026-11-29).
