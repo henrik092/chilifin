@@ -870,16 +870,20 @@ offer the same functions. Branch `t3/desktop-server-discovery`. Reasons in `deci
 | Servers found in the network on the sign-in page | built, checked (with a temporary ufw rule on the box, see `decisions.md`) | had it already | had it already (Wholphin) |
 | Placeholder of the address field on two lines | fixed, checked (one line) | – | – |
 | Sign-in page shifted to the right | not reproduced: centered at 1100×720 and maximized | – | – |
-| Volume slider too big, seek thumb too big | thin slider (4 dp line, 10 dp thumb), checked | thin slider (4 dp, 12 dp thumb), checked | seek bar 4 dp, 6 dp focused, smaller thumb, checked in the emulator |
+| Volume slider too big, seek thumb too big | thin slider (4 dp line, 10 dp thumb), checked | thin slider (4 dp, 12 dp thumb), checked | seek bar 4 dp, 6 dp focused, smaller thumb, checked in the emulator and on the stick (2026-12-08) |
 | Player buttons in the middle of the picture | moved to the bottom left, checked | moved to the bottom left (tap and double tap unchanged), checked portrait and landscape | stays at the bottom (Henrik's choice) |
-| History page: everything played, by date | side rail "History", checked | Library → History, checked | nav drawer below Favorites, one row per day, checked in the emulator |
+| History page: everything played, by date | side rail "History", checked | Library → History, checked | nav drawer below Favorites, one row per day, checked in the emulator and on the stick (2026-12-08). An account with an own drawer order (Henrik's) gets the entry at the end, as Wholphin does with every new entry; it can be moved in the settings |
 
 Checked: desktop in an own agent display (test account), phone and TV in the emulators on the
 T3 Box (test account), unit tests (Android, desktop, shared).
 
-Open: the 60 fps measurement on the stick (the stick was not woken on purpose: HDMI-CEC would
-turn on the TV at night); Henrik on the S25 and on his PC (if `ufw` is active there, discovery
-needs the rule from `decisions.md`).
+On the stick on 2026-12-08 (Henrik's approval), release `1.1.2-0-gc674dc96` (2075), precompiled
+with `speed`: home page as fast as Wholphin on the same morning, history page scrolls at 60 frames
+per second (values in `development.md` → "Measuring"). Playback only under the test account,
+Henrik's account active again and the stick in standby afterwards.
+
+Open: Henrik on the S25 and on his PC (if `ufw` is active there, discovery needs the rule from
+`decisions.md`).
 
 ## Phase 4: Browser
 
