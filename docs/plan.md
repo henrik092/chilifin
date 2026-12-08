@@ -900,8 +900,9 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | Upload format and size against the real server, collector `tools/feedback-holen.py` | checked 2026-12-08 with the test account: feedback (541 KB) and crash document accepted, collected into a folder, screenshot byte-identical, no second pickup |
 | Phone self-update from GitHub releases | checked in the emulator 2026-12-08: a release build 2000 offers `chilifin-2083`, downloads it, checks the SHA-256, Android asks once for "Install unknown apps", then installs; afterwards 2083 is installed. Not yet on the S25 |
 | Crash reports without the question | checked in the emulator 2026-12-08: a forced crash (`am crash`) sends the report without a dialog within a second, the collector files it as a crash |
-| Collector timer on the T3 Box (`tools/systemd/`) | see below |
-| TV update over ADB at night | built in prox-controll (branch `chilifin-stick-update`, 24 tests green), see below |
+| Collector timer on the T3 Box (`tools/systemd/`) | active since 2026-12-08 18:43, every 15 minutes; first run found nothing new (the test documents were marked as seen) |
+| TV update over ADB at night | active since 2026-12-08 (prox-controll `firetv-chilifin-update.timer`, 05:40, 24 tests green); dry run found `chilifin-2088` and waits for the 1-hour grace period. First real install on the stick: night to 2026-12-09 |
+| Release | `chilifin-2088` on 2026-12-08, built on the main PC from `main` (0a4e8676) |
 
 ## Ongoing
 
