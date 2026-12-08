@@ -123,7 +123,10 @@ class ChiliUpdate
             ioScope.launch {
                 try {
                     installieren(release) { anteil -> zustandFlow.value = Zustand.Laedt(release, anteil) }
-                    zustandFlow.value = Zustand.Ruhe
+                    // The offer stays: the first time Android sends the user to "Install unknown
+                    // apps" and closes the installer afterwards; then "Install" has to work again.
+                    // A successful update restarts the app anyway.
+                    zustandFlow.value = Zustand.Angebot(release)
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update failed")
                     zustandFlow.value = Zustand.Fehler(release)
@@ -161,8 +164,7 @@ class ChiliUpdate
             }
 
         /** True if the last check is long enough ago for the automatic check at app start. */
-        fun automatischFaellig(): Boolean =
-            System.currentTimeMillis() - prefs.getLong(PREF_LETZTE_PRUEFUNG, 0) > PRUEF_ABSTAND_MS
+        fun automatischFaellig(): Boolean = System.currentTimeMillis() - prefs.getLong(PREF_LETZTE_PRUEFUNG, 0) > PRUEF_ABSTAND_MS
 
         /** The user said "later" to this version; do not offer it again by itself. */
         private fun spaeter(release: ChiliRelease) = prefs.edit { putInt(PREF_UEBERSPRUNGEN, release.versionCode) }
@@ -183,7 +185,12 @@ class ChiliUpdate
             val erwartet = release.sha256 ?: release.sha256SummenUrl?.let { summeAusListe(it, release.apkName) }
             if (erwartet == null) throw IOException("No checksum for ${release.apkName}")
             val sha = MessageDigest.getInstance("SHA-256")
-            val anfrage = Request.Builder().url(release.apkUrl).get().build()
+            val anfrage =
+                Request
+                    .Builder()
+                    .url(release.apkUrl)
+                    .get()
+                    .build()
             okHttpClient.newCall(anfrage).execute().use { antwort ->
                 if (!antwort.isSuccessful) throw IOException("Download ${antwort.code}")
                 val gesamt = antwort.body.contentLength()
@@ -209,6 +216,7 @@ class ChiliUpdate
             }
             Timber.i("ChiliFin update %d downloaded and checked", release.versionCode)
             val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", datei)
+
             @Suppress("DEPRECATION")
             val intent =
                 Intent(Intent.ACTION_INSTALL_PACKAGE)
@@ -221,7 +229,12 @@ class ChiliUpdate
             url: String,
             name: String,
         ): String? {
-            val anfrage = Request.Builder().url(url).get().build()
+            val anfrage =
+                Request
+                    .Builder()
+                    .url(url)
+                    .get()
+                    .build()
             return okHttpClient.newCall(anfrage).execute().use { antwort ->
                 if (!antwort.isSuccessful) return@use null
                 summeFuer(antwort.body.string(), name)
@@ -248,8 +261,14 @@ internal fun waehleRelease(
 ): ChiliRelease? {
     val objekt = Json.parseToJsonElement(json).jsonObject
     val tag = objekt["tag_name"]?.jsonPrimitive?.contentOrNull ?: return null
-    val code = TAG_MUSTER.find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+    val code =
+        TAG_MUSTER
+            .find(tag)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull() ?: return null
     val assets = objekt["assets"]?.jsonArray?.map { it.jsonObject } ?: return null
+
     fun name(a: JsonObject) = a["name"]?.jsonPrimitive?.contentOrNull
     val wunsch =
         buildList {
@@ -265,7 +284,11 @@ internal fun waehleRelease(
             ?.takeIf { it.startsWith("sha256:") }
             ?.removePrefix("sha256:")
     val summen =
-        assets.firstOrNull { name(it) == "SHA256SUMS" }?.get("browser_download_url")?.jsonPrimitive?.contentOrNull
+        assets
+            .firstOrNull { name(it) == "SHA256SUMS" }
+            ?.get("browser_download_url")
+            ?.jsonPrimitive
+            ?.contentOrNull
     return ChiliRelease(code, name(apk)!!, url, digest, summen)
 }
 

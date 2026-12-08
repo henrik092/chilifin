@@ -54,8 +54,8 @@ class CrashReportSender : ReportSender {
                         api.clientLogApi
                             .logFile(
                                 // ChiliFin: first line marks the document for tools/feedback-holen.py
-                                "ChiliFin crash report\n" +
-                                    """
+                                """
+                                ChiliFin crash report
                                 ---
                                 Date: ${Date()}
                                 ---

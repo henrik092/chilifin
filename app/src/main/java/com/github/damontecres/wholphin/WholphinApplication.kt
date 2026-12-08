@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.github.damontecres.wholphin.ui.chili.ChiliLogPuffer
 import dagger.hilt.android.HiltAndroidApp
 import org.acra.ACRA
 import org.acra.ReportField
@@ -48,6 +49,9 @@ class WholphinApplication :
                 },
             )
         }
+
+        // ChiliFin: last log lines in memory for feedback (ui/chili/ChiliLogPuffer.kt)
+        Timber.plant(ChiliLogPuffer)
 
         Composer.setDiagnosticStackTraceEnabled(BuildConfig.DEBUG)
     }

@@ -10,7 +10,9 @@ feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same dat
 
 - **Feedback goes to the own Jellyfin server as a client log document** (`POST
   /ClientLog/Document`, the way Wholphin already sends crash reports and "Send app logs"). Text,
-  a screenshot (JPEG, Base64) and the last 500 log lines; the server allows up to 1 MB (checked:
+  a screenshot (JPEG, Base64) and the app's last 600 log lines (INFO and up, kept in memory by
+  `ui/chili/ChiliLogPuffer.kt`, because Android 16 gives an app nothing from `logcat`; checked in
+  the emulator, where Wholphin's own "Send app logs" sends an empty log); the server allows up to 1 MB (checked:
   541 KB accepted, 1.1 MB rejected with 413), the app stays below 900,000 characters by
   shortening the log. `tools/feedback-holen.py` on the T3 Box collects new documents every
   15 minutes into `~/chilifin-feedback/` (outside the repo, because the repo is public and
@@ -20,7 +22,9 @@ feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same dat
   phone by shaking firmly or Settings → About → "Send feedback". Reason: it has to work on every
   page, also in the player, and the screenshot must show the page the problem is on.
 - **Phone updates itself from the GitHub releases** (`chilifin-<code>`), checked at app start at
-  most every 12 hours, one offer per version ("Later" hides it until the next one), APK checked
+  most every 12 hours, one offer per version ("Later" hides it until the next one; after the
+  installer opened the offer stays, because the first time Android detours through "Install
+  unknown apps" and drops the installer), APK checked
   against GitHub's SHA-256 digest (or `SHA256SUMS`) before Android's installer asks. Own small
   updater (`ui/chili/ChiliUpdate.kt`) instead of Wholphin's `UpdateChecker`, which compares
   `v1.2.3` version names and would need changes in a Wholphin file. The install permission is

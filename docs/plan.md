@@ -895,12 +895,13 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 
 | What | Status |
 |---|---|
-| Feedback dialog in the app (TV: menu key, phone: shake or Settings → About) | built, compiles, unit tests green; not seen in the emulator (T3's device tool did not start the phone emulator) |
+| Feedback dialog on the phone (shake, Settings → About → "Send feedback") | checked in the emulator 2026-12-08 (test account): shake opens it with a screenshot, sending arrives on the server with text, screenshot, page and 39 log lines |
+| Feedback dialog on the TV (menu key) | checked in the TV emulator 2026-12-08: menu key opens it, D-pad down leaves the text field to "Send", the keyboard's send key sends, an error text shows without a server. Not yet on the stick |
 | Upload format and size against the real server, collector `tools/feedback-holen.py` | checked 2026-12-08 with the test account: feedback (541 KB) and crash document accepted, collected into a folder, screenshot byte-identical, no second pickup |
-| Collector timer on the T3 Box (`tools/systemd/`) | ready, not activated (needs Henrik's yes) |
-| Phone self-update from GitHub releases | built, unit tests for asset choice and checksum list green; install flow not run on a device |
-| TV update over ADB at night | built in prox-controll (branch `chilifin-stick-update`, 24 tests green), not activated |
-| Crash reports without the question | built, compiles; a real crash not triggered |
+| Phone self-update from GitHub releases | checked in the emulator 2026-12-08: a release build 2000 offers `chilifin-2083`, downloads it, checks the SHA-256, Android asks once for "Install unknown apps", then installs; afterwards 2083 is installed. Not yet on the S25 |
+| Crash reports without the question | checked in the emulator 2026-12-08: a forced crash (`am crash`) sends the report without a dialog within a second, the collector files it as a crash |
+| Collector timer on the T3 Box (`tools/systemd/`) | see below |
+| TV update over ADB at night | built in prox-controll (branch `chilifin-stick-update`, 24 tests green), see below |
 
 ## Ongoing
 

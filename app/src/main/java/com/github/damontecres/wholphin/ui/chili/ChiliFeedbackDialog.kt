@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,12 +34,20 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -219,12 +229,28 @@ private fun TvDialog(
                 stringResource(R.string.chili_feedback_tv_hint),
                 color = TvTheme.colorScheme.onSurfaceVariant,
             )
+            val fokusVerwalter = LocalFocusManager.current
+            val kannSenden = !sendet && text.isNotBlank()
             EditTextBox(
                 value = text,
                 onValueChange = onText,
                 enabled = !sendet,
                 height = 48.dp,
-                modifier = Modifier.fillMaxWidth().focusRequester(fokus),
+                // ✓ on the TV keyboard sends, as in Wholphin's text dialogs
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (kannSenden) senden() }, onDone = { if (kannSenden) senden() }),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .focusRequester(fokus)
+                        // D-pad down leaves the text field for the buttons (the field keeps it otherwise)
+                        .onPreviewKeyEvent {
+                            if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
+                                fokusVerwalter.moveFocus(FocusDirection.Down)
+                            } else {
+                                false
+                            }
+                        },
             )
             anfrage.bild?.let { bild ->
                 Image(
@@ -254,7 +280,7 @@ private fun TvDialog(
                 com.github.damontecres.wholphin.ui.components.TextButton(
                     stringRes = if (sendet) R.string.chili_feedback_sending else R.string.chili_feedback_send,
                     onClick = senden,
-                    enabled = !sendet && text.isNotBlank(),
+                    enabled = kannSenden,
                 )
             }
         }

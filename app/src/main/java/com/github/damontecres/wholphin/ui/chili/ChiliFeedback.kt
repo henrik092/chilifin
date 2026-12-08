@@ -146,7 +146,10 @@ class ChiliFeedbackSender
             bild: Bitmap?,
             seite: String?,
         ): String {
-            val protokoll = getLogCatLines().joinToString("\n") { it.text }
+            // logcat is empty for the app on newer Android versions; the in-memory lines always work
+            val logcat = getLogCatLines().joinToString("\n") { it.text }
+            val protokoll =
+                if (logcat.isBlank()) ChiliLogPuffer.text() else ChiliLogPuffer.text() + "\n\n--- logcat ---\n" + logcat
             val dokument =
                 feedbackDokument(
                     kopf = serverReportService.buildLogHeader(KENNUNG),
