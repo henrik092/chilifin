@@ -9,4 +9,5 @@
         <item>1 Minute</item>
         <item>5 Minuten</item>
     </string-array>
+    <string name="skip_segment_button_duration">Überspringen-Knopf anzeigen für</string>
 </resources>

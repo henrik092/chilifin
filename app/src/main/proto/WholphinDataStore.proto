@@ -98,6 +98,8 @@ message PlaybackPreferences {
   // ChiliFin (high field numbers so Wholphin's future fields don't collide):
   // skip back on resume only after the player was paused at least this long, 0 = always
   int64 skip_back_on_resume_min_pause_ms = 1001;
+  // how long the "Skip intro" button stays without touching it, in seconds; 0 = default (10)
+  int64 skip_segment_button_seconds = 1002;
 }
 
 enum DpadSeekMode {

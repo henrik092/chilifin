@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
 import com.github.damontecres.wholphin.ui.playback.SubtitleSearchStatus
 import com.github.damontecres.wholphin.ui.playback.cancelSubtitleSearch
 import com.github.damontecres.wholphin.ui.playback.downloadAndSwitchSubtitles
@@ -484,12 +485,13 @@ private fun SpielerInhalt(
             SuchVorschau(position, state.currentMediaInfo.trickPlayInfo, viewModel::getTrickplayUrl)
         },
     ) { sichtbar ->
-        // "Skip intro" etc. Without touching it disappears after 10 s; while the controls are
+        // "Skip intro" etc. Without touching it disappears after the set time (default 10 s); while the controls are
         // shown it stays reachable as long as the segment runs.
         val segment = state.currentSegment
         if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {
             SegmentKnopf(
                 segment = segment,
+                anzeigeDauer = SegmentButtonTimeout.duration(wiedergabe),
                 onUeberspringen = { viewModel.updateSegment(segment.segment.id, false) },
                 onZeitAbgelaufen = { viewModel.updateSegment(segment.segment.id, true) },
                 modifier =
@@ -1270,13 +1272,14 @@ private fun SpurEintrag(
 @Composable
 private fun SegmentKnopf(
     segment: MediaSegmentState,
+    anzeigeDauer: Duration,
     onUeberspringen: () -> Unit,
     onZeitAbgelaufen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!segment.interacted) {
         LaunchedEffect(segment.segment.id) {
-            delay(10.seconds)
+            delay(anzeigeDauer)
             onZeitAbgelaufen()
         }
     }

@@ -24,6 +24,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-07 | PC, phone, TV | Volume slider and time bar thumb too large ("dicker weißer Balken mit großem Griff") | Built 2026-12-07: thin sliders on PC and phone, TV seek bar with the same proportions |
 | 2026-12-07 | PC, phone | Back 10 s, pause, forward 10 s in the middle of the picture: "nach unten links, damit das Bild frei bleibt" | Built 2026-12-07 on PC and phone; the TV had them at the bottom already |
 | 2026-12-07 | PC, phone, TV | Page "Verlauf": everything watched recently, also finished titles, sorted by date | Built 2026-12-07 on all three |
+| 2026-12-08 | Phone, TV | "Bei der APK sollte der Intro-Skipper bis 15 s anpassbar sein, ist grade noch fix" | Built 2026-12-08: setting 3–15 s, default 10 s (`decisions.md`) |
 
 ## What Henrik likes about Wholphin (must stay)
 
