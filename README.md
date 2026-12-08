@@ -14,24 +14,27 @@ control, on the stick; the test on Henrik's phone is open. Builds run on the T3 
 main PC. Phase 3: a PC application (Compose Desktop, mpv) signs in, browses and plays with
 progress on Linux; Windows and a real desktop are not tried yet (`docs/plan.md`, phase 3).
 
+## Logo
+
+A red chili on the dark background `#0F1419` (decision: `docs/decisions.md`, 2026-12-06). App
+icon and TV banner:
+
+![ChiliFin app icon and TV banner](docs/images/logo/chilifin-overview.svg)
+
 ## Screenshots
 
-Phone UI (design "Overview", dark, Material 3), from the Android emulator:
+Phone UI (design "Overview", dark, Material 3), from the Android emulator: home page, series
+page, search, library:
 
-<p>
-  <img src="docs/images/phone-home.jpg" width="200" alt="Home page with continue watching card, library chips and rows">
-  <img src="docs/images/phone-series.jpg" width="200" alt="Series page with season tabs and episode list">
-  <img src="docs/images/phone-search.jpg" width="200" alt="Search results grouped by shows and episodes">
-  <img src="docs/images/phone-library.jpg" width="200" alt="Library grid with posters">
-</p>
+![Phone UI: home page, series page, search results and library grid](docs/images/phone-overview.jpg)
 
 In landscape the bottom bar moves to the left:
 
-<img src="docs/images/phone-landscape.jpg" width="600" alt="Home page in landscape with side bar">
+![Home page in landscape with side bar](docs/images/phone-landscape.jpg)
 
 TV UI (Wholphin's interface, unchanged), from the Android TV emulator:
 
-<img src="docs/images/tv-home.jpg" width="600" alt="TV home page with hero and continue watching row">
+![TV home page with hero and continue watching row](docs/images/tv-home.jpg)
 
 Titles, posters and descriptions come from the own Jellyfin server; their language follows the
 server's metadata settings.

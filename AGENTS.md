@@ -61,6 +61,17 @@ needed for measuring and playback.
 - Install test builds on the stick only when Henrik is not watching
   (`dumpsys power` → `mWakefulness` not `Awake`, as in the Wholphin updater) or he has approved it.
 
+## Images in the docs
+
+Henrik reads the docs in T3 Code's file viewer. Its Markdown preview does not render HTML, so
+`<img>` and `<p>` stay invisible there. Therefore:
+
+- Embed images with Markdown syntax and a path relative to the `.md` file:
+  `![Short description](images/example.jpg)`. No HTML tags, no `width`.
+- Show images where they are discussed (logo, designs, screenshots), not only as a link.
+- Several portrait screenshots side by side: combine them into one image file
+  (as `docs/images/phone-overview.jpg`) instead of placing them next to each other with HTML.
+
 ## Git
 
 - Remote `origin` = `git@github.com:henrik092/chilifin.git` (public since 2026-12-06), main branch `main`.
