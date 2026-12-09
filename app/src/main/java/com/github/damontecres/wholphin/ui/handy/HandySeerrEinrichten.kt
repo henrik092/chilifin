@@ -207,6 +207,8 @@ class HandySeerrEinrichtenViewModel
                                     }
                                 }
                                 null
+                            } catch (ex: CancellationException) {
+                                throw ex
                             } catch (ex: Exception) {
                                 Timber.e(ex, "chillfin: saving the Seerr server failed")
                                 datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
@@ -226,6 +228,8 @@ class HandySeerrEinrichtenViewModel
                             ) {
                                 try {
                                     seerrServerDao.deleteUser(alterNutzerVorher)
+                                } catch (ex: CancellationException) {
+                                    throw ex
                                 } catch (ex: Exception) {
                                     Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
                                 }

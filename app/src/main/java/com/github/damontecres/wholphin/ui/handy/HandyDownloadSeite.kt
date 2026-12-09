@@ -123,7 +123,7 @@ fun HandyDownloadsSeite(
             try {
                 cm?.registerDefaultNetworkCallback(rueckruf)
                 cm != null
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: DisposableEffect callback registration
                 Timber.w(ex, "chillfin: network changes not observed")
                 false
             }

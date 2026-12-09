@@ -331,7 +331,7 @@ fun trailerOeffnen(
             try {
                 if (!web) error("not a web link")
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: startActivity
                 Timber.w(ex, "chillfin: trailer not opened")
                 Toast.makeText(context, context.getString(R.string.handy_details_no_app), Toast.LENGTH_SHORT).show()
             }

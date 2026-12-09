@@ -592,7 +592,7 @@ private fun trailerOeffnen(
 ) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, trailer.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (ex: Exception) {
+    } catch (ex: Exception) { // not a coroutine: startActivity
         Timber.w(ex, "chillfin: no app for trailer %s", trailer.url)
         Toast.makeText(context, R.string.handy_discover_no_trailer_app, Toast.LENGTH_SHORT).show()
     }

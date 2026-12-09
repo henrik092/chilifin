@@ -51,7 +51,7 @@ object ChiliFeedback {
         val seite =
             try {
                 aktuelleSeite()?.take(MAX_SEITE)
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: plain callback
                 Timber.w(ex, "ChiliFin feedback: page unknown")
                 null
             }

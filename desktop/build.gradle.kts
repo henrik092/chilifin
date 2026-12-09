@@ -97,7 +97,9 @@ tasks.register<Zip>("windowsZip") {
     }
 }
 
-// DocsMarkdownTest reads the repository's Markdown docs; rerun the tests when they change.
+// DocsMarkdownTest reads the repository's Markdown docs and CancellationRuleTest the Android
+// app's sources; rerun the tests when they change.
 tasks.test {
     inputs.files(fileTree("..") { include("*.md", "docs/**") }).withPropertyName("docs")
+    inputs.files(fileTree("../app/src/main")).withPropertyName("appSources")
 }
