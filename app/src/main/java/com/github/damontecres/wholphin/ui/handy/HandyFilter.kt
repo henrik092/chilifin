@@ -64,7 +64,7 @@ fun ansichtAusText(text: String?): HandyAnsicht? =
     text?.let {
         try {
             ansichtJson.decodeFromString(HandyAnsicht.serializer(), it)
-        } catch (ex: Exception) {
+        } catch (ex: Exception) { // not a coroutine: JSON decoding
             Timber.w(ex, "ChiliFin: stored grid view unreadable")
             null
         }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
 import java.io.File
 import java.io.FileNotFoundException
@@ -104,7 +105,7 @@ class HandyDownloads
                     atomar.readFully().decodeToString()
                 } catch (ex: FileNotFoundException) {
                     return emptyList()
-                } catch (ex: Exception) {
+                } catch (ex: Exception) { // not a coroutine: file read
                     // Marked like a broken list: the next write replaces the real list, and without
                     // the mark a later start would take all old folders for orphans.
                     Timber.e(ex, "chillfin: download list not readable")
@@ -117,7 +118,7 @@ class HandyDownloads
                     .decodeFromString<List<HandyDownload>>(text)
                     // A download that was running when the app was killed goes back into the queue.
                     .map { if (it.zustand == DownloadZustand.LAEUFT) it.mit(DownloadEreignis.Unterbrochen) else it }
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: JSON decoding
                 // Keep the broken file for a look; the next write would otherwise overwrite it.
                 Timber.e(ex, "chillfin: download list broken, kept as .bad, starting empty")
                 geladen = false
@@ -131,11 +132,11 @@ class HandyDownloads
             val kaputt = File(listenDatei.parentFile, listenDatei.name + ".bad")
             try {
                 listenDatei.copyTo(kaputt, overwrite = true)
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: file copy
                 Timber.e(ex, "chillfin: broken download list not copied, leaving an empty mark")
                 try {
                     kaputt.createNewFile()
-                } catch (ex2: Exception) {
+                } catch (ex2: Exception) { // not a coroutine: file create
                     Timber.e(ex2, "chillfin: mark for the broken download list not written")
                 }
             }
@@ -149,7 +150,7 @@ class HandyDownloads
                 aus = atomar.startWrite()
                 aus.write(json.encodeToString(_alle.value.values.toList() + _reste.value.values).encodeToByteArray())
                 atomar.finishWrite(aus)
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: file write
                 Timber.e(ex, "chillfin: download list not written")
                 aus?.let { atomar.failWrite(it) }
             }
@@ -164,7 +165,7 @@ class HandyDownloads
             if (!geladen || File(listenDatei.parentFile, listenDatei.name + ".bad").exists()) return
             mutex.withLock {
                 wurzel.listFiles()?.forEach { ordner ->
-                    val id = runCatching { UUID.fromString(ordner.name) }.getOrNull()
+                    val id = ordner.name.toUUIDOrNull()
                     if (id == null || id !in _alle.value) {
                         Timber.i("chillfin: removing orphaned download folder %s", ordner.name)
                         ordner.deleteRecursively()
@@ -344,7 +345,7 @@ class HandyDownloads
             try {
                 wurzel.mkdirs()
                 StatFs(wurzel.path).availableBytes
-            } catch (ex: Exception) {
+            } catch (ex: Exception) { // not a coroutine: StatFs
                 Timber.w(ex, "chillfin: free space unknown")
                 Long.MAX_VALUE
             }
@@ -364,7 +365,7 @@ class HandyDownloads
                 val laeuft =
                     try {
                         workManager.getWorkInfosForUniqueWork(ARBEIT_DOWNLOAD).get().any { it.state == WorkInfo.State.RUNNING }
-                    } catch (ex: Exception) {
+                    } catch (ex: Exception) { // not a coroutine: blocking Future.get, no suspension point
                         Timber.w(ex, "chillfin: state of the download worker unknown")
                         true
                     }
@@ -427,7 +428,7 @@ fun netzVorhanden(context: Context): Boolean =
     try {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    } catch (ex: Exception) {
+    } catch (ex: Exception) { // not a coroutine: system service call
         Timber.w(ex, "chillfin: could not read the network")
         true
     }

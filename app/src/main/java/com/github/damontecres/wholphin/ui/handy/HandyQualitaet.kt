@@ -74,7 +74,7 @@ fun aktuellesNetz(context: Context): HandyNetz {
         try {
             val cm = context.getSystemService(ConnectivityManager::class.java)
             cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        } catch (ex: Exception) {
+        } catch (ex: Exception) { // not a coroutine: system service call
             // e.g. SecurityException without ACCESS_NETWORK_STATE; then be cautious
             Timber.w(ex, "chillfin: could not read the network")
             null

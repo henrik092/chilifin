@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +90,8 @@ class ChiliUpdate
                     if (release != null && !uebersprungen(release) && zustandFlow.value == Zustand.Ruhe) {
                         zustandFlow.value = Zustand.Angebot(release)
                     }
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update check failed")
                 }
@@ -105,6 +108,8 @@ class ChiliUpdate
                     } else {
                         showToast(context, context.getString(R.string.chili_update_none, BuildConfig.VERSION_CODE))
                     }
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update check failed")
                     showToast(context, context.getString(R.string.chili_update_check_failed))
@@ -127,6 +132,8 @@ class ChiliUpdate
                     // apps" and closes the installer afterwards; then "Install" has to work again.
                     // A successful update restarts the app anyway.
                     zustandFlow.value = Zustand.Angebot(release)
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update failed")
                     zustandFlow.value = Zustand.Fehler(release)

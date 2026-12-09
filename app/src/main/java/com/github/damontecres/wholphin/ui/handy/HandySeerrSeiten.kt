@@ -648,7 +648,7 @@ private fun anfrageDatum(iso: String?): String? =
             DateTimeFormatter
                 .ofLocalizedDate(FormatStyle.MEDIUM)
                 .format(Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDate())
-        } catch (_: Exception) {
+        } catch (_: Exception) { // not a coroutine: date parsing
             null
         }
     }
