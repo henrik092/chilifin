@@ -2,6 +2,33 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-09 – Phone player: design "A · Klar"
+
+Henrik wanted to work on the look of the phone player. The agent showed the current state and two
+drafts on a real frame; Henrik chose draft A ("Klar"), the offline player included.
+
+![Phone player after the change: portrait and landscape](images/phone-player.jpg)
+
+- **Same places as decided on 2026-12-07** (controls at the bottom left, nothing in the middle of
+  the picture), but a clear order: play/pause is a white circle (46 dp landscape, 56 dp portrait)
+  with a dark icon, a small spinner in it while buffering; the skip buttons stay plain icons.
+- **Times at both ends of the time bar** in one line ("6:59 ──●── -16:45") instead of
+  "6:59 / 23:45 … -16:45" above it. The total length is no longer shown on its own.
+- **Audio and subtitles as small labels with the current language** ("Japanisch", "Deutsch",
+  "Aus") instead of a music note and a subtitle icon. The name is the language of the chosen
+  stream from the server (`Locale` display name, so German on a German phone), else the stream's
+  title; the offline player uses the start of its track name. "More" is three dots instead of
+  a gear.
+- **Portrait: the controls frame the picture.** Title row right above the video, time bar, play
+  row and the audio/subtitle labels right below it, instead of at the top and bottom screen edge
+  with half a screen of black in between. When the picture fills the screen (zoom "fill") or the
+  space is too small, they move to the edges as before. Own file `HandySpielerSteuerung.kt`.
+- **Skip intro/credits** is a dark label with a thin line that runs out while it is shown by
+  itself (the "Show skip button for" time), instead of a large filled teal button.
+- Rejected: draft B, a floating rounded bar without gradients. It covers more of the picture, and
+  a real blur behind it is not possible over the video (Android draws the video in its own
+  surface layer), so it would only be semi-transparent.
+
 ## 2026-12-08 – Feedback button, phone self-update, silent crash reports
 
 Henrik asked how to make the app "a hundred times better". The agent's answer: not more features

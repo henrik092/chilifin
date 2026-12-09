@@ -9,8 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -20,7 +18,6 @@ import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
 import com.github.damontecres.wholphin.ui.playback.SubtitleSearchStatus
 import com.github.damontecres.wholphin.ui.playback.cancelSubtitleSearch
 import com.github.damontecres.wholphin.ui.playback.downloadAndSwitchSubtitles
-import com.github.damontecres.wholphin.ui.playback.overlay.offsetByPercent
 import com.github.damontecres.wholphin.ui.playback.searchForSubtitles
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -31,10 +28,16 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -58,12 +61,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,8 +85,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -100,7 +98,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -124,7 +121,6 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
@@ -369,9 +365,6 @@ internal fun ZurueckKnopf(
     }
 }
 
-/** Which track menu is open. */
-private enum class Menue { TON, UNTERTITEL }
-
 /**
  * What the controls show. Filled from Wholphin's PlaybackState (streaming) or by the offline
  * player (step 2.7), so both share the same controls.
@@ -385,11 +378,18 @@ internal data class SpielerAnzeige(
     val utGewaehlt: Int?,
     val hatNaechste: Boolean,
     val hatVorherige: Boolean = false,
+    /** Short name (language) of the chosen audio / subtitle track for the label; null = from the track list. */
+    val tonName: String? = null,
+    val utName: String? = null,
 )
 
 @Composable
 private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
     val item = state.currentPlayback?.item
+    val streams = state.currentPlayback?.mediaSourceInfo?.mediaStreams
+    val kurz = { index: Int? ->
+        index?.takeIf { it >= 0 }?.let { i -> streams?.firstOrNull { it.index == i } }?.let { spurKurzName(it.language, it.title) }
+    }
     return SpielerAnzeige(
         titel = item?.let { titelZeile(it) } ?: "",
         untertitel = item?.let { untertitelZeile(it) },
@@ -399,6 +399,8 @@ private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
         utGewaehlt = state.currentPlayback?.subtitleIndex,
         hatNaechste = state.hasNext,
         hatVorherige = state.hasPrevious,
+        tonName = kurz(state.currentPlayback?.audioIndex),
+        utName = kurz(state.currentPlayback?.subtitleIndex),
     )
 }
 
@@ -498,7 +500,7 @@ private fun SpielerInhalt(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(end = 16.dp, bottom = if (sichtbar) 136.dp else 24.dp),
+                        .padding(end = 16.dp, bottom = if (sichtbar && quer) 124.dp else 24.dp),
             )
         }
 
@@ -699,6 +701,11 @@ internal fun SpielerFlaeche(
         }
     }
     val aktuelleSkalierung by rememberUpdatedState(bildSkalierung)
+    val bildLage =
+        BildLage(
+            verhaeltnis = presentationState.videoSizeDp?.takeIf { it.width > 0f && it.height > 0f }?.let { it.width / it.height },
+            fuellt = bildSkalierung == ContentScale.Crop || bildSkalierung == ContentScale.FillHeight,
+        )
     val skalierungAendern by rememberUpdatedState(onSkalierung)
 
     Box(
@@ -773,6 +780,7 @@ internal fun SpielerFlaeche(
                 position = ziehen?.let { (it * dauer).toLong() } ?: position,
                 dauer = dauer,
                 quer = quer,
+                bild = bildLage,
                 spruenge = spruenge,
                 ziehenAnteil = ziehen,
                 kapitel = kapitel,
@@ -925,351 +933,6 @@ internal fun gehaltenWie(
 }
 
 @Composable
-private fun Steuerung(
-    player: Player,
-    anzeige: SpielerAnzeige,
-    zeigePlay: Boolean,
-    puffert: Boolean,
-    position: Long,
-    dauer: Long,
-    quer: Boolean,
-    spruenge: SpielerSpruenge,
-    ziehenAnteil: Float?,
-    kapitel: List<Long>,
-    vorschau: @Composable (positionMs: Long) -> Unit,
-    menue: Menue?,
-    onMenue: (Menue?) -> Unit,
-    onMehr: (() -> Unit)?,
-    onPlayPause: () -> Unit,
-    onSprung: (Boolean) -> Unit,
-    onZiehen: (Float) -> Unit,
-    onZiehenFertig: () -> Unit,
-    onTon: (Int) -> Unit,
-    onUntertitel: (Int) -> Unit,
-    onNaechste: () -> Unit,
-    onVorherige: () -> Unit,
-    onWarteschlange: (() -> Unit)?,
-    onZurueck: () -> Unit,
-    onVollbild: (Boolean) -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        // Dark only behind the bars at the top and bottom, so the picture stays clear.
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(120.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(160.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))),
-        )
-    Box(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        // Top: back, title, audio track, subtitles, more. Rarely used things are in "more".
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp),
-        ) {
-            ZurueckKnopf(onZurueck)
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(
-                    anzeige.titel,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                anzeige.untertitel?.let {
-                    Text(
-                        it,
-                        color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (anzeige.tonSpuren.isNotEmpty()) {
-                SpurMenue(
-                    symbol = R.drawable.handy_audiotrack,
-                    beschreibung = stringResource(R.string.handy_audio_track),
-                    offen = menue == Menue.TON,
-                    onOffen = { onMenue(if (it) Menue.TON else null) },
-                    spuren = anzeige.tonSpuren,
-                    gewaehlt = anzeige.tonGewaehlt,
-                    mitAus = false,
-                    onWahl = onTon,
-                )
-            }
-            if (anzeige.utSpuren.isNotEmpty()) {
-                SpurMenue(
-                    symbol = R.drawable.handy_subtitles,
-                    beschreibung = stringResource(R.string.handy_subtitles),
-                    offen = menue == Menue.UNTERTITEL,
-                    onOffen = { onMenue(if (it) Menue.UNTERTITEL else null) },
-                    spuren = anzeige.utSpuren,
-                    gewaehlt = anzeige.utGewaehlt,
-                    mitAus = true,
-                    onWahl = onUntertitel,
-                )
-            }
-            onMehr?.let { mehr ->
-                IconButton(onClick = mehr) {
-                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.handy_player_more), tint = Color.White)
-                }
-            }
-        }
-
-        // Bottom (ChiliFin, Henrik 2026-12-07): times, a thin time bar, below it on the left
-        // previous, back, play/pause, forward, next, on the right queue and full screen. Nothing
-        // sits in the middle of the picture, as on the PC and the TV.
-        val mitListe = anzeige.hatVorherige || anzeige.hatNaechste
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
-        ) {
-            if (ziehenAnteil != null) {
-                Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                    Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text(zeitText(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                Text(
-                    " / ${zeitText(dauer)}",
-                    color = Color.White.copy(alpha = 0.6f),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Box(Modifier.weight(1f))
-                Text(
-                    "-" + zeitText((dauer - position).coerceAtLeast(0)),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            Zeitleiste(
-                anteil = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
-                marken = remember(kapitel, dauer) { kapitelAnteile(kapitel, dauer) },
-                aktiv = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
-                onZiehen = onZiehen,
-                onZiehenFertig = onZiehenFertig,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (mitListe) {
-                    ListenKnopf(
-                        symbol = R.drawable.baseline_skip_previous_24,
-                        beschreibung = stringResource(R.string.handy_player_previous),
-                        aktiv = anzeige.hatVorherige,
-                        onClick = onVorherige,
-                    )
-                }
-                SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    if (puffert) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
-                    } else {
-                        IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                painterResource(if (zeigePlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
-                                contentDescription = stringResource(R.string.handy_play_pause),
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                    }
-                }
-                SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
-                if (mitListe) {
-                    ListenKnopf(
-                        symbol = R.drawable.baseline_skip_next_24,
-                        beschreibung = stringResource(R.string.handy_player_next),
-                        aktiv = anzeige.hatNaechste,
-                        onClick = onNaechste,
-                    )
-                }
-                Box(Modifier.weight(1f))
-                onWarteschlange?.let { liste ->
-                    IconButton(onClick = liste) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.List,
-                            contentDescription = stringResource(R.string.handy_player_queue),
-                            tint = Color.White,
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { onVollbild(!quer) },
-                ) {
-                    Icon(
-                        painterResource(if (quer) R.drawable.handy_fullscreen_exit else R.drawable.handy_fullscreen),
-                        contentDescription = stringResource(if (quer) R.string.handy_fullscreen_exit else R.string.handy_fullscreen),
-                        tint = Color.White,
-                    )
-                }
-            }
-        }
-    }
-    }
-}
-
-/** Time bar: thin slider (HandySchmalerRegler) with small gaps where chapters start. */
-@Composable
-private fun Zeitleiste(
-    anteil: Float,
-    marken: List<Float>,
-    aktiv: Boolean,
-    onZiehen: (Float) -> Unit,
-    onZiehenFertig: () -> Unit,
-) {
-    HandySchmalerRegler(
-        anteil = anteil,
-        onZiehen = onZiehen,
-        onZiehenFertig = onZiehenFertig,
-        farbe = MaterialTheme.colorScheme.primary,
-        aktiv = aktiv,
-        marken = marken,
-        beschriftung = stringResource(R.string.handy_seek_bar),
-    )
-}
-
-/** Previous/next item of the queue. */
-@Composable
-private fun ListenKnopf(
-    @DrawableRes symbol: Int,
-    beschreibung: String,
-    aktiv: Boolean,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, enabled = aktiv, modifier = Modifier.size(44.dp)) {
-        Icon(
-            painterResource(symbol),
-            contentDescription = beschreibung,
-            tint = Color.White.copy(alpha = if (aktiv) 1f else 0.35f),
-            modifier = Modifier.size(26.dp),
-        )
-    }
-}
-
-/** Round arrow with the skip amount in seconds in it; mirrored for forward. */
-@Composable
-private fun SprungKnopf(
-    vor: Boolean,
-    sprung: Duration,
-    onClick: () -> Unit,
-) {
-    val zahl = sprungZahl(sprung)
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(R.drawable.handy_replay),
-                contentDescription =
-                    stringResource(if (vor) R.string.handy_player_seek_forward else R.string.handy_player_seek_back, zahl),
-                tint = Color.White,
-                modifier = Modifier.size(32.dp).scale(scaleX = if (vor) -1f else 1f, scaleY = 1f),
-            )
-            Text(
-                zahl.toString(),
-                color = Color.White,
-                fontSize = if (zahl >= 100) 7.sp else 8.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpurMenue(
-    @DrawableRes symbol: Int,
-    beschreibung: String,
-    offen: Boolean,
-    onOffen: (Boolean) -> Unit,
-    spuren: List<SimpleMediaStream>,
-    gewaehlt: Int?,
-    mitAus: Boolean,
-    onWahl: (Int) -> Unit,
-) {
-    Box {
-        IconButton(onClick = { onOffen(true) }) {
-            Icon(painterResource(symbol), contentDescription = beschreibung, tint = Color.White)
-        }
-        DropdownMenu(expanded = offen, onDismissRequest = { onOffen(false) }) {
-            Text(
-                beschreibung,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            if (mitAus) {
-                SpurEintrag(
-                    text = stringResource(R.string.handy_subtitles_off),
-                    zusatz = null,
-                    aktiv = gewaehlt == null || gewaehlt < 0,
-                ) {
-                    onOffen(false)
-                    onWahl(TrackIndex.DISABLED)
-                }
-            }
-            spuren.forEach { spur ->
-                SpurEintrag(
-                    text = spur.displayTitle,
-                    zusatz = spur.streamTitle?.takeIf { it != spur.displayTitle },
-                    aktiv = gewaehlt == spur.index,
-                ) {
-                    onOffen(false)
-                    onWahl(spur.index)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpurEintrag(
-    text: String,
-    zusatz: String?,
-    aktiv: Boolean,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                zusatz?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        },
-        leadingIcon = {
-            if (aktiv) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            } else {
-                Box(Modifier.size(24.dp))
-            }
-        },
-        onClick = onClick,
-        modifier = Modifier.widthIn(min = 200.dp, max = 360.dp),
-    )
-}
-
-@Composable
 private fun SegmentKnopf(
     segment: MediaSegmentState,
     anzeigeDauer: Duration,
@@ -1277,8 +940,11 @@ private fun SegmentKnopf(
     onZeitAbgelaufen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The line at the bottom of the label runs out while the button is shown by itself.
+    val rest = remember(segment.segment.id) { Animatable(1f) }
     if (!segment.interacted) {
         LaunchedEffect(segment.segment.id) {
+            launch { rest.animateTo(0f, tween(anzeigeDauer.inWholeMilliseconds.toInt(), easing = LinearEasing)) }
             delay(anzeigeDauer)
             onZeitAbgelaufen()
         }
@@ -1292,8 +958,24 @@ private fun SegmentKnopf(
             MediaSegmentType.COMMERCIAL -> R.string.handy_skip_commercial
             MediaSegmentType.UNKNOWN -> R.string.handy_skip_intro
         }
-    Button(onClick = onUeberspringen, modifier = modifier) {
-        Text(stringResource(text), fontWeight = FontWeight.SemiBold)
+    val akzent = MaterialTheme.colorScheme.primary
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF14161A).copy(alpha = 0.78f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                .clickable(role = Role.Button, onClick = onUeberspringen)
+                .drawBehind {
+                    if (!segment.interacted) {
+                        val dicke = 2.dp.toPx()
+                        drawRect(akzent, Offset(0f, size.height - dicke), Size(size.width * rest.value, dicke))
+                    }
+                }.padding(horizontal = 18.dp),
+    ) {
+        Text(stringResource(text), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 

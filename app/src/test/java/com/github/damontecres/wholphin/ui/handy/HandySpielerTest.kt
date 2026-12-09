@@ -3,7 +3,9 @@ package com.github.damontecres.wholphin.ui.handy
 // chillfin: own test for the phone player (fixes after the review of step 2.6), not from Wholphin.
 
 import org.junit.Assert.assertEquals
+import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +38,22 @@ class HandySpielerTest {
         assertEquals(754_000L, fortsetzPosition(7_540_000_000L))
         assertEquals(0L, fortsetzPosition(0L))
         assertEquals(0L, fortsetzPosition(-5L))
+    }
+
+    @Test
+    fun `track label shows the language, else the stream title`() {
+        val namen = mapOf("jpn" to "japanisch")
+        assertEquals("Japanisch", spurKurzName("jpn", "Main", namen::get))
+        assertEquals("Commentary", spurKurzName("und", "Commentary", namen::get))
+        assertEquals("Commentary", spurKurzName(null, " Commentary ", namen::get))
+        assertNull(spurKurzName("", null, namen::get))
+    }
+
+    @Test
+    fun `without a name the label uses the start of the offline display title`() {
+        val spuren = listOf(SimpleMediaStream(2, null, "Japanisch · AAC 2.0"), SimpleMediaStream(3, null, "Deutsch · DTS 5.1 · Erzwungen"))
+        assertEquals("Deutsch", spurAufschrift(null, spuren, 3))
+        assertEquals("Englisch", spurAufschrift("Englisch", spuren, 3))
+        assertNull(spurAufschrift(null, spuren, 7))
     }
 }
