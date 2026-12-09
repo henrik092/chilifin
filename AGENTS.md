@@ -66,6 +66,7 @@ needed for measuring and playback.
 
 | Rule | Enforced by |
 |---|---|
+| A cancelled coroutine stays cancelled: `runCatchingCancellable`, or `catch (e: CancellationException) { throw e }` before a broad catch (PC app and `shared/`) | `desktop/src/test/kotlin/app/chilifin/desktop/CancellationRuleTest.kt` (`gradle test` in `desktop/`) |
 | Docs embed images as `![Description](path relative to the .md file)`, no HTML (T3 Code's preview does not render it) | `desktop/src/test/kotlin/app/chilifin/desktop/DocsMarkdownTest.kt` (`gradle test` in `desktop/`) |
 
 ## Images in the docs

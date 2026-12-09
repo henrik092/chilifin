@@ -8,6 +8,7 @@ import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.Page
 import app.chilifin.shared.model.toLibrary
 import app.chilifin.shared.model.toMediaItem
+import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -81,9 +82,9 @@ class BrowseService(private val session: Session) {
      */
     suspend fun home(): List<HomeRow> = coroutineScope {
         val libraries = libraries()
-        val resume = async { runCatching { resume() } }
-        val nextUp = async { runCatching { nextUp() } }
-        val latest = libraries.map { lib -> async { lib to runCatching { latest(lib) } } }
+        val resume = async { runCatchingCancellable { resume() } }
+        val nextUp = async { runCatchingCancellable { nextUp() } }
+        val latest = libraries.map { lib -> async { lib to runCatchingCancellable { latest(lib) } } }
         val rows = mutableListOf<HomeRow>()
         resume.await().let { r -> rows += HomeRow(HomeRow.Kind.RESUME, r.getOrDefault(emptyList()), error = r.exceptionOrNull()) }
         nextUp.await().let { r -> rows += HomeRow(HomeRow.Kind.NEXT_UP, r.getOrDefault(emptyList()), error = r.exceptionOrNull()) }

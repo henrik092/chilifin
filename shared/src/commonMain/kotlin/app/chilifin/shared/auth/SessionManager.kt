@@ -1,5 +1,6 @@
 package app.chilifin.shared.auth
 
+import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.AppSettings
 import app.chilifin.shared.store.SettingsStore
 import app.chilifin.shared.store.StoredServer
@@ -21,6 +22,7 @@ import org.jellyfin.sdk.discovery.RecommendedServerInfoScore
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.AuthenticationResult
 import org.jellyfin.sdk.model.serializer.toUUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /** A server that answered, before anyone has signed in. */
 data class ServerInfo(
@@ -112,6 +114,8 @@ class SessionManager(
             api.userApi.authenticateUserByName(username, password).content
         } catch (e: InvalidStatusException) {
             throw if (e.status == 401 || e.status == 403) SignInError.WrongCredentials() else SignInError.Other(e)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SignInError.Unreachable(e)
         }
@@ -120,10 +124,12 @@ class SessionManager(
 
     suspend fun startQuickConnect(server: ServerInfo): QuickConnectCode {
         val api = jellyfin.createApi(baseUrl = server.address)
-        val enabled = runCatching { api.quickConnectApi.getQuickConnectEnabled().content }.getOrDefault(false)
+        val enabled = runCatchingCancellable { api.quickConnectApi.getQuickConnectEnabled().content }.getOrDefault(false)
         if (!enabled) throw SignInError.QuickConnectDisabled()
         val r = try {
             api.quickConnectApi.initiateQuickConnect().content
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SignInError.Other(e)
         }
@@ -154,7 +160,7 @@ class SessionManager(
     /** Ends the session on the server (best effort) and forgets the token locally. */
     suspend fun signOut() {
         val s = _session.value
-        if (s != null) runCatching { s.api.sessionApi.reportSessionEnded() }
+        if (s != null) runCatchingCancellable { s.api.sessionApi.reportSessionEnded() }
         store.saveToken(null)
         store.saveSettings(settings.copy(user = null))
         _session.value = null

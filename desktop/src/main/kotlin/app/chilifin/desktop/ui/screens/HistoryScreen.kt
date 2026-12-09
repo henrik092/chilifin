@@ -56,6 +56,7 @@ import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -75,7 +76,7 @@ fun groupHistoryByDay(items: List<MediaItem>): List<HistoryDay> =
         .sortedByDescending { it.date }
 
 fun playedAt(item: MediaItem): LocalDateTime? =
-    item.lastPlayed?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+    item.lastPlayed?.let { runCatchingCancellable { LocalDateTime.parse(it) }.getOrNull() }
 
 /** "Today", "Yesterday" or the weekday with the date (the year only when it is not this year). */
 fun Strings.dayHeading(date: LocalDate, today: LocalDate): String = when (date) {

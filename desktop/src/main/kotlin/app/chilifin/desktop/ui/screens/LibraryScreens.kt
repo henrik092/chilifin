@@ -42,6 +42,7 @@ import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.PosterCard
+import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -119,7 +120,7 @@ fun GridScreen(app: AppState, page: Page.Grid) {
     // Refresh watched marks after playback without losing the scroll position.
     LaunchedEffect(app.refreshTick) {
         if (app.refreshTick == 0 || page.items.isEmpty()) return@LaunchedEffect
-        runCatching { browse.folderPage(page.id, page.type, 0, page.items.size.coerceAtMost(500)) }.onSuccess { p ->
+        runCatchingCancellable { browse.folderPage(page.id, page.type, 0, page.items.size.coerceAtMost(500)) }.onSuccess { p ->
             p.items.forEachIndexed { i, item -> if (i < page.items.size && page.items[i].id == item.id) page.items[i] = item }
         }
     }
