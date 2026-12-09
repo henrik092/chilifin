@@ -96,3 +96,8 @@ tasks.register<Zip>("windowsZip") {
         from("dist/windows")
     }
 }
+
+// DocsMarkdownTest reads the repository's Markdown docs; rerun the tests when they change.
+tasks.test {
+    inputs.files(fileTree("..") { include("*.md", "docs/**") }).withPropertyName("docs")
+}

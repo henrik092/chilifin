@@ -67,17 +67,13 @@ needed for measuring and playback.
 | Rule | Enforced by |
 |---|---|
 | A cancelled coroutine stays cancelled: `runCatchingCancellable`, or `catch (e: CancellationException) { throw e }` before a broad catch (PC app and `shared/`) | `desktop/src/test/kotlin/app/chilifin/desktop/CancellationRuleTest.kt` (`gradle test` in `desktop/`) |
+| Docs embed images as `![Description](path relative to the .md file)`, no HTML (T3 Code's preview does not render it) | `desktop/src/test/kotlin/app/chilifin/desktop/DocsMarkdownTest.kt` (`gradle test` in `desktop/`) |
 
 ## Images in the docs
 
-Henrik reads the docs in T3 Code's file viewer. Its Markdown preview does not render HTML, so
-`<img>` and `<p>` stay invisible there. Therefore:
-
-- Embed images with Markdown syntax and a path relative to the `.md` file:
-  `![Short description](images/example.jpg)`. No HTML tags, no `width`.
 - Show images where they are discussed (logo, designs, screenshots), not only as a link.
 - Several portrait screenshots side by side: combine them into one image file
-  (as `docs/images/phone-overview.jpg`) instead of placing them next to each other with HTML.
+  (as `docs/images/phone-overview.jpg`).
 
 ## Git
 
