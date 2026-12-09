@@ -5,6 +5,7 @@ import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.auth.SignInError
 import app.chilifin.shared.store.AppSettings
 import app.chilifin.shared.store.MemorySettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.ApiClientFactory
 import org.jellyfin.sdk.createJellyfin
@@ -57,6 +58,12 @@ class SessionManagerTest {
         routes["POST /Users/AuthenticateByName"] = 401
         assertFailsWith<SignInError.WrongCredentials> { SessionManager(jellyfin, store).signIn(server, "tester", "bad") }
         assertNull(store.loadToken())
+    }
+
+    @Test
+    fun `a cancelled sign-in stays a cancellation, not an unreachable server`() = runTest {
+        routes["POST /Users/AuthenticateByName"] = { throw CancellationException("page closed") }
+        assertFailsWith<CancellationException> { SessionManager(jellyfin, store).signIn(server, "tester", "pw") }
     }
 
     @Test

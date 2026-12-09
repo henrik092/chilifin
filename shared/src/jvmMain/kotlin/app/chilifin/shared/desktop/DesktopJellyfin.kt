@@ -1,5 +1,6 @@
 package app.chilifin.shared.desktop
 
+import app.chilifin.shared.runCatchingCancellable
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
@@ -14,7 +15,7 @@ fun createDesktopJellyfin(deviceId: String, appVersion: String, deviceName: Stri
     }
 
 fun defaultDeviceName(): String {
-    val host = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()
+    val host = runCatchingCancellable { InetAddress.getLocalHost().hostName }.getOrNull()
         ?: System.getenv("COMPUTERNAME") ?: System.getenv("HOSTNAME") ?: "PC"
     return "ChiliFin on $host"
 }

@@ -7,9 +7,11 @@ import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,6 +29,12 @@ class BrowseServiceTest {
         val libs = BrowseService(testSession(api())).libraries()
         assertEquals(listOf("Movies", "Shows"), libs.map { it.name })
         assertEquals(listOf(LibraryType.MOVIES, LibraryType.SHOWS), libs.map { it.type })
+    }
+
+    @Test
+    fun `a cancelled home row cancels the home page instead of showing an error row`() = runTest {
+        val api = api().apply { routes["GET /UserItems/Resume"] = { throw CancellationException("page closed") } }
+        assertFailsWith<CancellationException> { BrowseService(testSession(api)).home() }
     }
 
     @Test

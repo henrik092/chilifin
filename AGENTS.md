@@ -62,6 +62,12 @@ needed for measuring and playback.
 - Install test builds on the stick only when Henrik is not watching
   (`dumpsys power` → `mWakefulness` not `Awake`, as in the Wholphin updater) or he has approved it.
 
+## Rules and what enforces them
+
+| Rule | Enforced by |
+|---|---|
+| A cancelled coroutine stays cancelled: `runCatchingCancellable`, or `catch (e: CancellationException) { throw e }` before a broad catch (PC app and `shared/`) | `desktop/src/test/kotlin/app/chilifin/desktop/CancellationRuleTest.kt` (`gradle test` in `desktop/`) |
+
 ## Images in the docs
 
 Henrik reads the docs in T3 Code's file viewer. Its Markdown preview does not render HTML, so

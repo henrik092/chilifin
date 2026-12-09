@@ -76,6 +76,7 @@ import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.playback.StreamTrack
+import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.MediaSegmentType
 import org.jetbrains.skia.Rect
@@ -113,7 +114,7 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
     // mpv fails to start when libmpv is missing or an --mpv- option is wrong: show that as an
     // error page instead of letting the exception end the app.
     val created = remember {
-        runCatching {
+        runCatchingCancellable {
             PlayerController(scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume, onVolumeChanged) { s.episodeLine(it) }
         }.onFailure { System.err.println("player failed to start: $it") }
     }
