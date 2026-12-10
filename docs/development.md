@@ -409,7 +409,7 @@ GitHub releases of `main`, by hand from the T3 Box (no CI). First one: `chilifin
 
 1. Build on `main` with the native extensions in `app/libs/`:
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
-   `../tools/gradle-gedrosselt.sh stage windowsZip test`.
+   `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.
 2. Check the APKs with `apksigner verify --print-certs` (fingerprint under "Signing") and
    `aapt2 dump badging` (package `app.chilifin`, versionCode).
 3. Tag `chilifin-<versionCode>` on the built commit, title "ChiliFin <versionCode>". Files:
@@ -424,8 +424,8 @@ GitHub releases of `main`, by hand from the T3 Box (no CI). First one: `chilifin
 Android build. It includes the Kotlin Multiplatform module `shared/` (Jellyfin logic) and builds
 the PC application on top of it: Compose Desktop for the UI, mpv for playback, Compose draws the
 video frame and the controls on top. What came out of it: `plan.md` → "Step 3.1, as it went"
-and "Steps 3.2 and 3.3, as they went". The Android SDK is not needed for it: without
-`ANDROID_HOME` the android target of `shared/` is left out.
+and "Steps 3.2 and 3.3, as they went". The Android target of `shared/` is configured in
+`shared/build.gradle.kts`, but the desktop build and JVM tests use its JVM target.
 
 Requirements on Linux (T3 Box since 2026-12-06):
 
@@ -438,7 +438,7 @@ Requirements on Linux (T3 Box since 2026-12-06):
 
 ```bash
 cd desktop
-../tools/gradle-gedrosselt.sh test         # unit tests of shared/ and desktop/ (JVM)
+../tools/gradle-gedrosselt.sh test :shared:jvmTest   # unit tests of desktop/ and shared/ (JVM)
 ../tools/gradle-gedrosselt.sh :shared:jvmTest   # only shared/
 ../tools/gradle-gedrosselt.sh stage        # build/stage: all jars + chilifin-desktop.sh
 ../tools/gradle-gedrosselt.sh windowsZip   # build/distributions/chilifin-desktop-windows-x64.zip
@@ -447,6 +447,9 @@ export CHILIFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # on
 build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] \
     [--lang=en|de] [--size=<w>x<h>] [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
 ```
+
+`test` alone runs the desktop tests; the shared module's JVM test task is `:shared:jvmTest`.
+Include both tasks when checking the PC application, as the CI desktop job does.
 
 - Without arguments the app opens the sign-in page or, with a stored sign-in, the home page.
   `--help` lists the flags.

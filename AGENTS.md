@@ -14,8 +14,9 @@ is written in English; the phone UI has German translations in values-de. Goal a
   Kotlin package `com.github.damontecres.wholphin` stay; do not move, rename or reformat Wholphin
   files without need; own code goes into own files. Externally the app is called `app.chilifin`.
 - Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
-  (Compose for TV), phone with regular Compose, PC with Compose Desktop. The shared part for
-  the PC is only created in Phase 3.
+  (Compose for TV), phone with regular Compose, PC with Compose Desktop. The PC uses the
+  `shared/` module through the separate Gradle build in `desktop/`; the Android app does not
+  use it yet.
 - Jellyfin access through the official Kotlin SDK `org.jellyfin.sdk` (runs on Android and
   JVM, not in the browser). No own HTTP calls where the SDK offers something.
 - Player: Android Media3 (ExoPlayer), PC mpv.
