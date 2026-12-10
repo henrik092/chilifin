@@ -857,8 +857,7 @@ session's late response cannot sign out a newer one. Covered by JVM tests; GUI f
 
 Left open from the review (minor): a load that passes its last check just before the player
 closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
-added synchronously on the UI thread; settings are written on every volume change on the UI
-thread; switching from a burned-in to an external
+added synchronously on the UI thread; switching from a burned-in to an external
 subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
 mapped as `Long` in an unused binding.
 
