@@ -852,7 +852,8 @@ error page with a wrong `--mpv-` option and Esc, player page closed and the wind
 (the server got the stop 0.35 s before the process ended).
 
 Fixed on 2026-12-10: volume stays in memory during playback; disk updates are coalesced on an IO
-coroutine and flushed when the window closes. Updates preserve concurrent sign-in/out changes.
+coroutine and flushed when the window closes; a failed flush still exits the app. Updates
+preserve concurrent sign-in/out changes.
 Covered by JVM tests; GUI responsiveness unchecked.
 
 Left open from the review (minor): a load that passes its last check just before the player

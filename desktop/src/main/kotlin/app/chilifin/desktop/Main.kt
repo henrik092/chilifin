@@ -100,15 +100,18 @@ fun main(args: Array<String>) {
                 // Ends the process in any case, also if the native teardown below hangs. Before the
                 // teardown was reordered the JVM's exit hung in 4 of 8 runs (docs/plan.md).
                 Thread({ Thread.sleep(10_000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()
-                runBlocking {
-                    // A running player: stop and free mpv here (nothing native may run while the
-                    // JVM exits), then report the stop (bounded inside shutdown).
-                    app.player?.shutdown(reportTimeoutMs = 3000)
-                    // A player page closed just before: its teardown runs on a daemon thread.
-                    app.awaitPlayerShutdown(5000)
-                    app.volume.flush()
+                try {
+                    runBlocking {
+                        // A running player: stop and free mpv here (nothing native may run while the
+                        // JVM exits), then report the stop (bounded inside shutdown).
+                        app.player?.shutdown(reportTimeoutMs = 3000)
+                        // A player page closed just before: its teardown runs on a daemon thread.
+                        app.awaitPlayerShutdown(5000)
+                        app.volume.flush()
+                    }
+                } finally {
+                    exitApplication()
                 }
-                exitApplication()
             },
             state = windowState,
             title = "ChiliFin",
