@@ -2,12 +2,97 @@ package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: own test for the phone player (fixes after the review of step 2.6), not from Wholphin.
 
+import androidx.lifecycle.ViewModelStore
+import com.github.damontecres.wholphin.ui.successResponse
+import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.configure
+import com.github.damontecres.wholphin.util.reset
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import java.util.UUID
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.operations.ItemsApi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HandySpielerTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val store = ViewModelStore()
+    private val api = mockk<ApiClient>()
+    private val items = mockk<ItemsApi>()
+    private val qualitaet = mockk<HandyQualitaet>()
+    private val id = UUID.randomUUID()
+    private val limit = 8_000_000L
+    private val cachedPosition = 55_000L
+
+    @Before
+    fun setUp() {
+        WholphinDispatchers.configure(dispatcher)
+        every { api.itemsApi } returns items
+        coEvery { qualitaet.limitJetzt() } returns (HandyNetz.MOBIL to limit)
+    }
+
+    @After
+    fun tearDown() {
+        store.clear()
+        WholphinDispatchers.reset()
+    }
+
+    private fun resume(): HandySpielerStartViewModel =
+        HandySpielerStartViewModel(qualitaet, api).also {
+            store.put("start", it)
+            it.vorbereiten(HandyZiel.Abspielen(id, cachedPosition, nr = 1, fortsetzen = true))
+        }
+
+    @Test
+    fun `resume uses the cached position when its server lookup times out`() =
+        runTest(dispatcher) {
+            coEvery { items.getItemUserData(itemId = id) } coAnswers { awaitCancellation() }
+            val viewModel = resume()
+            runCurrent()
+            assertNull(viewModel.start.value)
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals(SpielerStart(limit, cachedPosition), viewModel.start.value)
+        }
+
+    @Test
+    fun `resume uses the fresh server position when it arrives in time`() =
+        runTest(dispatcher) {
+            coEvery { items.getItemUserData(itemId = id) } returns successResponse(
+                mockk { every { playbackPositionTicks } returns 1_234_000_000L },
+            )
+            val viewModel = resume()
+            runCurrent()
+            assertEquals(SpielerStart(limit, 123_400L), viewModel.start.value)
+        }
+
+    @Test
+    fun `leaving during the resume lookup cancels preparation without a fallback start`() =
+        runTest(dispatcher) {
+            coEvery { items.getItemUserData(itemId = id) } coAnswers { awaitCancellation() }
+            val viewModel = resume()
+            runCurrent()
+            store.clear()
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertNull(viewModel.start.value)
+        }
+
     @Test
     fun `upright and upside down count as portrait`() {
         listOf(0, 10, 30, 330, 359, 150, 180, 210).forEach { assertTrue("$it", gehaltenWie(it, quer = false)) }

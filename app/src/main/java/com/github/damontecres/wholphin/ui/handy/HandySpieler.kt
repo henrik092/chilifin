@@ -154,7 +154,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -223,7 +223,7 @@ class HandySpielerStartViewModel
         /** Resume position the server has now, null if it cannot be asked in time. */
         private suspend fun aktuellePosition(id: UUID): Long? =
             try {
-                withTimeout(3.seconds) {
+                withTimeoutOrNull(3.seconds) {
                     val daten = api.itemsApi.getItemUserData(itemId = id).content
                     fortsetzPosition(daten.playbackPositionTicks)
                 }
