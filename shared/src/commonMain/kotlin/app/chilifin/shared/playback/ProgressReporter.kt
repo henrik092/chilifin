@@ -12,9 +12,11 @@ import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.serializer.toUUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +43,7 @@ class ProgressReporter(
     private val plan: PlaybackPlan,
     private val now: () -> Long,
     private val intervalMillis: Long = 10_000,
+    private val progressDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     // start() and stop() run on different threads (UI and the closing thread). [state] makes
     // their check-and-set atomic; [order] serializes start, progress and stop so a slow request
@@ -81,7 +84,8 @@ class ProgressReporter(
     }
 
     /** Call regularly (e.g. every second); sends only when due. Returns true if it sent. */
-    suspend fun tick(s: PlayerSnapshot): Boolean = coroutineScope {
+    suspend fun tick(s: PlayerSnapshot): Boolean = withContext(progressDispatcher) {
+        // Window close can block the caller's UI dispatcher; release order independently of it.
         order.withLock {
             if (!state.withLock { started && !stopped } || !isDue(s)) return@withLock false
             // A separate child lets stop cancel just the HTTP request, not the player's ticker.

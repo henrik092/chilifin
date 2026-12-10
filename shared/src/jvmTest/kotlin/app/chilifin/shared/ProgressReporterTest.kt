@@ -5,6 +5,19 @@ import app.chilifin.shared.playback.PlaybackService
 import app.chilifin.shared.playback.PlayerSnapshot
 import app.chilifin.shared.playback.ProgressReporter
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withTimeout
@@ -19,7 +32,7 @@ import kotlin.test.assertTrue
 class ProgressReporterTest {
     private var clock = 0L
 
-    private suspend fun setup(): Pair<FakeApiClient, ProgressReporter> {
+    private suspend fun setup(progressDispatcher: CoroutineDispatcher? = null): Pair<FakeApiClient, ProgressReporter> {
         val a = FakeApiClient().apply {
             routes["POST /Items/{itemId}/PlaybackInfo"] = Fixtures.playbackInfoDirect
             routes["GET /MediaSegments/{itemId}"] = Fixtures.segments
@@ -29,7 +42,10 @@ class ProgressReporterTest {
         }
         val movie = ApiSerializer.decodeResponseBody<BaseItemDto>(Fixtures.movie).toMediaItem()
         val plan = PlaybackService(testSession(a)).prepare(movie)
-        return a to ProgressReporter(a, plan, now = { clock })
+        return a to ProgressReporter(
+            a, plan, now = { clock },
+            progressDispatcher = progressDispatcher ?: currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher,
+        )
     }
 
     @Test
@@ -114,6 +130,42 @@ class ProgressReporterTest {
         )
         clock = 30_000
         assertFalse(r.tick(PlayerSnapshot(30.0, paused = false)))
+    }
+
+    @Test
+    fun `window close can send stop while the progress caller thread is blocked`() = runBlocking {
+        val (a, r) = setup(progressDispatcher = Dispatchers.Default)
+        r.start(PlayerSnapshot(0.0, paused = false))
+        val progressStarted = CompletableDeferred<Unit>()
+        a.beforeRequest = { call ->
+            if (call.path == "/Sessions/Playing/Progress") {
+                progressStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        clock = 10_000
+        val executor = Executors.newSingleThreadExecutor()
+        val ui = executor.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + ui)
+        val progress = scope.launch { r.tick(PlayerSnapshot(10.0, paused = false)) }
+        try {
+            withTimeout(3000) { progressStarted.await() }
+            // Like Main.onCloseRequest: runBlocking occupies the executor that launched tick.
+            executor.submit(Callable {
+                runBlocking {
+                    progress.cancel() // PlayerController.shutdown cancels the ticker first.
+                    withTimeout(3000) { r.stop(12.0) }
+                }
+            }).get(5, TimeUnit.SECONDS)
+            progress.join()
+            val stop = a.callsTo("/Sessions/Playing/Stopped").single().body!!
+            assertTrue(stop.contains("\"PositionTicks\":120000000"), stop)
+            assertEquals("/Sessions/Playing/Stopped", a.calls.last().path)
+        } finally {
+            progress.cancelAndJoin()
+            scope.cancel()
+            ui.close()
+        }
     }
 
     @Test

@@ -842,8 +842,11 @@ by the code path only.
 
 Further fix on 2026-12-10: progress requests now share start/stop's ordering lock. When an
 item is replaced while a progress request is slow, its stop cancels that request before taking
-the lock, so it remains the final report without exhausting the player's five-second deadline. A controlled JVM regression test fails on the previous implementation;
-real server playback remains unchecked for this fix.
+the lock, so it remains the final report without exhausting the player's five-second deadline.
+Progress and its cancellation cleanup run on a background dispatcher, so window close can block
+the UI thread without preventing the stop report. JVM regressions cover the original ordering
+failure and a cancelled ticker whose caller thread is blocked by window-close `runBlocking`.
+Real server playback remains unchecked for this fix.
 
 A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
 watchdog started only after the now synchronous native teardown, so a hanging teardown would
