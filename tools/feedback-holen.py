@@ -150,11 +150,13 @@ def notify(title: str, message: str) -> bool:
 
 
 def save_state(seen: set[str], logs: list[dict]) -> None:
-    """Saved after every document, so an abort never reports the same one twice."""
+    """Saved after each completed document; a failed write preserves the previous state."""
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     # Keep only names the server still has, so the state does not grow forever.
     current = {entry["Name"] for entry in logs}
-    STATE_FILE.write_text(json.dumps({"seen": sorted(seen & current)}, indent=1))
+    pending = STATE_FILE.with_suffix(".tmp")
+    pending.write_text(json.dumps({"seen": sorted(seen & current)}, indent=1), encoding="utf-8")
+    pending.replace(STATE_FILE)
 
 
 def main() -> int:

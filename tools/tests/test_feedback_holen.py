@@ -81,6 +81,21 @@ class FeedbackCollectorTest(unittest.TestCase):
                 self.assertEqual([name], self.run_collector(folder, documents, notify=True))
                 self.assertEqual(2, notify.call_count)
 
+    def test_failed_state_write_preserves_the_previous_completed_documents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            state.write_text('{"seen":["upload_old.log"]}')
+            write_text = Path.write_text
+
+            def failing_write(path, *_args, **_kwargs):
+                write_text(path, "{")
+                raise OSError("interrupted write")
+
+            with patch.object(collector, "STATE_FILE", state), patch.object(Path, "write_text", failing_write):
+                with self.assertRaises(OSError):
+                    collector.save_state({"upload_new.log"}, [{"Name": "upload_new.log"}])
+            self.assertEqual(["upload_old.log"], json.loads(state.read_text())["seen"])
+
 
 if __name__ == "__main__":
     unittest.main()
