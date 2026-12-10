@@ -10,6 +10,13 @@ import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.serializer.toUUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -42,6 +49,7 @@ class ProgressReporter(
     private val order = Mutex()
     private var started = false
     private var stopped = false
+    private var progressJob: Job? = null
     private var lastReportAt = Long.MIN_VALUE
     private var lastPaused: Boolean? = null
     private var lastPosition = 0.0
@@ -73,30 +81,50 @@ class ProgressReporter(
     }
 
     /** Call regularly (e.g. every second); sends only when due. Returns true if it sent. */
-    suspend fun tick(s: PlayerSnapshot): Boolean = order.withLock {
-        if (!state.withLock { started && !stopped }) return@withLock false
-        if (!isDue(s)) return@withLock false
-        remember(s)
-        runCatchingCancellable {
-            api.playStateApi.reportPlaybackProgress(
-                PlaybackProgressInfo(
-                    canSeek = true,
-                    itemId = plan.item.id.toUUID(),
-                    mediaSourceId = plan.mediaSourceId,
-                    audioStreamIndex = s.audioIndex,
-                    subtitleStreamIndex = s.subtitleIndex ?: PlaybackService.SUBTITLES_OFF,
-                    isPaused = s.paused,
-                    isMuted = s.muted,
-                    volumeLevel = s.volume,
-                    positionTicks = secondsToTicks(s.positionSeconds),
-                    playMethod = plan.playMethod,
-                    playSessionId = plan.playSessionId,
-                    repeatMode = RepeatMode.REPEAT_NONE,
-                    playbackOrder = PlaybackOrder.DEFAULT,
-                ),
-            )
+    suspend fun tick(s: PlayerSnapshot): Boolean = coroutineScope {
+        order.withLock {
+            if (!state.withLock { started && !stopped } || !isDue(s)) return@withLock false
+            // A separate child lets stop cancel just the HTTP request, not the player's ticker.
+            val request = async(start = CoroutineStart.LAZY) {
+                runCatchingCancellable {
+                    api.playStateApi.reportPlaybackProgress(
+                        PlaybackProgressInfo(
+                            canSeek = true,
+                            itemId = plan.item.id.toUUID(),
+                            mediaSourceId = plan.mediaSourceId,
+                            audioStreamIndex = s.audioIndex,
+                            subtitleStreamIndex = s.subtitleIndex ?: PlaybackService.SUBTITLES_OFF,
+                            isPaused = s.paused,
+                            isMuted = s.muted,
+                            volumeLevel = s.volume,
+                            positionTicks = secondsToTicks(s.positionSeconds),
+                            playMethod = plan.playMethod,
+                            playSessionId = plan.playSessionId,
+                            repeatMode = RepeatMode.REPEAT_NONE,
+                            playbackOrder = PlaybackOrder.DEFAULT,
+                        ),
+                    )
+                }
+            }
+            val send = state.withLock {
+                if (stopped) false else { progressJob = request; true }
+            }
+            if (!send) {
+                request.cancel()
+                return@withLock false
+            }
+            remember(s)
+            try {
+                request.await()
+                true
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (!state.withLock { stopped }) throw e
+                false
+            } finally {
+                state.withLock { progressJob = null }
+            }
         }
-        true
     }
 
     /** Due after the interval, on a pause change, or after a jump of more than 5 s. */
@@ -116,9 +144,12 @@ class ProgressReporter(
     }
 
     suspend fun stop(positionSeconds: Double, failed: Boolean = false) {
-        val send = state.withLock { if (stopped) false else { stopped = true; started } }
-        if (!send) return
-        order.withLock { sendStop(positionSeconds, failed) }
+        val (send, progress) = state.withLock {
+            if (stopped) null else { stopped = true; started to progressJob }
+        } ?: return
+        // Do not spend the bounded stop timeout waiting for a stalled progress request.
+        progress?.cancel()
+        if (send) order.withLock { sendStop(positionSeconds, failed) }
     }
 
     private suspend fun sendStop(positionSeconds: Double, failed: Boolean) {

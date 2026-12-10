@@ -6,8 +6,8 @@ import app.chilifin.shared.playback.PlayerSnapshot
 import app.chilifin.shared.playback.ProgressReporter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.util.ApiSerializer
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -81,31 +81,35 @@ class ProgressReporterTest {
         assertEquals(3, a.callsTo("/Sessions/Playing/Progress").size)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `stop waits for an in-flight progress report and remains the final request`() = runTest {
+    fun `stop cancels stalled progress within its deadline and remains the final request`() = runTest {
         val (a, r) = setup()
         r.start(PlayerSnapshot(0.0, paused = false))
         val progressStarted = CompletableDeferred<Unit>()
         val releaseProgress = CompletableDeferred<Unit>()
+        var progressCancelled = false
         a.beforeRequest = { call ->
             if (call.path == "/Sessions/Playing/Progress") {
                 progressStarted.complete(Unit)
-                releaseProgress.await()
+                try {
+                    releaseProgress.await()
+                } finally {
+                    progressCancelled = true
+                }
             }
         }
         clock = 10_000
-        val progress = launch { r.tick(PlayerSnapshot(10.0, paused = false)) }
+        var tickReturned = false
+        val progress = launch { r.tick(PlayerSnapshot(10.0, paused = false)); tickReturned = true }
         progressStarted.await()
-        val stop = launch { r.stop(12.0) }
-        runCurrent()
-        val stoppedBeforeProgressFinished = stop.isCompleted
-        releaseProgress.complete(Unit)
-        progress.join()
-        stop.join()
-        assertFalse(stoppedBeforeProgressFinished, "a slow progress request must finish before the stop")
+        // Same deadline as the player uses for a replaced playback session.
+        withTimeout(5000) { r.stop(12.0) }
+        val cancelledByStop = progressCancelled
+        if (cancelledByStop) progress.join() else progress.cancelAndJoin()
+        assertTrue(cancelledByStop, "stop must not leave the old progress request running")
+        assertTrue(tickReturned, "stop must cancel only the request, not the player's ticker")
         assertEquals(
-            listOf("/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped"),
+            listOf("/Sessions/Playing", "/Sessions/Playing/Stopped"),
             a.calls.filter { it.path.startsWith("/Sessions/Playing") }.map { it.path },
         )
         clock = 30_000

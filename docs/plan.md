@@ -841,8 +841,8 @@ Closing while the server is still answering the load could not be timed by hand;
 by the code path only.
 
 Further fix on 2026-12-10: progress requests now share start/stop's ordering lock. When an
-item is replaced while a progress request is slow, its stop waits for that request and remains
-the final report. A controlled JVM regression test fails on the previous implementation;
+item is replaced while a progress request is slow, its stop cancels that request before taking
+the lock, so it remains the final report without exhausting the player's five-second deadline. A controlled JVM regression test fails on the previous implementation;
 real server playback remains unchecked for this fix.
 
 A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
