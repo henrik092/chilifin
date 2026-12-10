@@ -22,9 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -275,7 +273,7 @@ private fun SeerrRaster(
         }
 
         else -> {
-            val zustand = rememberLazyGridState()
+            val zustand = rememberHandyGridState()
             LaunchedEffect(zustand, items.size, fertig) {
                 snapshotFlow { zustand.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                     .map { it >= items.size - 8 }
@@ -290,11 +288,11 @@ private fun SeerrRaster(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = modifier.fillMaxSize(),
             ) {
-                itemsIndexed(items, key = { i, it -> "${it.type}-${it.id}-$i" }) { _, item ->
+                itemsIndexed(items, key = { i, it -> "${it.type}-${it.id}-$i" }, contentType = { _, _ -> "seerr" }) { _, item ->
                     SeerrKachel(item, onClick)
                 }
                 if (laedt || fehler != null) {
-                    item(key = "ende", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "ende", span = { GridItemSpan(maxLineSpan) }, contentType = "ende") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             if (fehler != null) {
                                 TextButton(onClick = onWeiter) { Text(stringResource(R.string.handy_try_again)) }
@@ -587,7 +585,7 @@ fun HandySeerrAnfragenSeite(viewModel: HandySeerrAnfragenViewModel = hiltViewMod
                             )
                         }
                     } else {
-                        val listenZustand = rememberLazyListState()
+                        val listenZustand = rememberHandyListState()
                         LaunchedEffect(listenZustand, liste.data.size) {
                             snapshotFlow { listenZustand.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                                 .map { it >= liste.data.size - 4 }
@@ -599,7 +597,7 @@ fun HandySeerrAnfragenSeite(viewModel: HandySeerrAnfragenViewModel = hiltViewMod
                             contentPadding = PaddingValues(vertical = 8.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(liste.data, key = { it.anfrage.id }) { eintrag ->
+                            items(liste.data, key = { it.anfrage.id }, contentType = { "anfrage" }) { eintrag ->
                                 AnfrageZeile(
                                     eintrag,
                                     zeigeNutzer = zustand.alle,
@@ -607,7 +605,7 @@ fun HandySeerrAnfragenSeite(viewModel: HandySeerrAnfragenViewModel = hiltViewMod
                                 )
                             }
                             if (zustand.mehrLaedt || zustand.mehrFehler) {
-                                item(key = "ende") {
+                                item(key = "ende", contentType = "ende") {
                                     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                                         if (zustand.mehrFehler) {
                                             TextButton(onClick = { viewModel.mehr() }) { Text(stringResource(R.string.handy_try_again)) }
@@ -669,15 +667,16 @@ private fun AnfrageZeile(
                 .clickable(enabled = item != null, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        val bildAnfrage = handyBildAnfrage(mitBildBreite(item?.posterUrl, 200), 200, 300)
         Box(
             Modifier
                 .width(64.dp)
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(HandyKleineForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             AsyncImage(
-                model = item?.posterUrl,
+                model = bildAnfrage,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

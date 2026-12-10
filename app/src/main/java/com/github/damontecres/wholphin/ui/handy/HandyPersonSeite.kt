@@ -153,8 +153,12 @@ private fun PersonInhalt(
     modifier: Modifier,
 ) {
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "kopf") {
+    LazyColumn(
+        state = rememberHandyListState(),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item(key = "kopf", contentType = "kopf") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -163,7 +167,7 @@ private fun PersonInhalt(
                     Modifier
                         .width(if (quer) 130.dp else 120.dp)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(HandyKachelForm)
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -174,7 +178,7 @@ private fun PersonInhalt(
                         modifier = Modifier.size(48.dp),
                     )
                     AsyncImage(
-                        model = posterBild(person, 400),
+                        model = handyBildAnfrage(posterBild(person, 400), 400, 600),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -197,16 +201,16 @@ private fun PersonInhalt(
                 }
             }
         }
-        item(key = "bio") {
+        item(key = "bio", contentType = "bio") {
             person.data.overview?.takeIf { it.isNotBlank() }?.let { AufklappText(it, Modifier.padding(horizontal = 16.dp), zeilen = 5) }
         }
-        item(key = "filme") { FilmografieZeile(pluralStringResource(R.plurals.movies, 2), zustand.movies, breit = false) }
-        item(key = "serien") { FilmografieZeile(pluralStringResource(R.plurals.tv_shows, 2), zustand.series, breit = false) }
-        item(key = "folgen") { FilmografieZeile(stringResource(R.string.episodes), zustand.episodes, breit = true) }
+        item(key = "filme", contentType = "reihe") { FilmografieZeile(pluralStringResource(R.plurals.movies, 2), zustand.movies, breit = false) }
+        item(key = "serien", contentType = "reihe") { FilmografieZeile(pluralStringResource(R.plurals.tv_shows, 2), zustand.series, breit = false) }
+        item(key = "folgen", contentType = "reihe") { FilmografieZeile(stringResource(R.string.episodes), zustand.episodes, breit = true) }
         val nichts =
             listOf(zustand.movies, zustand.series, zustand.episodes).all { it is RowLoadingState.Success && it.items.isEmpty() }
         if (nichts) {
-            item(key = "leer") {
+            item(key = "leer", contentType = "leer") {
                 Text(
                     stringResource(R.string.handy_details_nothing_found),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

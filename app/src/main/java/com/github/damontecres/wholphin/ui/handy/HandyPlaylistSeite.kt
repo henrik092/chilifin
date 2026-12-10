@@ -153,6 +153,7 @@ private fun HandyPlaylistSeite(id: UUID) {
             is DataLoadingState.Success -> {
                 val liste = items.data
                 LazyColumn(
+                    state = rememberHandyListState(),
                     contentPadding = PaddingValues(start = 16.dp, end = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = m.fillMaxSize(),

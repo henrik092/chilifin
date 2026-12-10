@@ -1,0 +1,10 @@
+# ChiliFin: baseline profile for hot phone scroll, pager and Coil image-loading paths.
+# Prevents Compose JIT jank on 120 Hz phones right after installing or self-updating an APK.
+HSPLcom/github/damontecres/wholphin/ui/handy/**;->**(**)**
+Lcom/github/damontecres/wholphin/ui/handy/**;
+HSPLcom/github/damontecres/wholphin/ui/CoilConfigKt;->**(**)**
+HSPLcom/github/damontecres/wholphin/services/ImageUrlService;->**(**)**
+HSPLcom/github/damontecres/wholphin/util/RequestPager**;->**(**)**
+HSPLcom/github/damontecres/wholphin/util/ApiRequestPager**;->**(**)**
+HSPLcom/github/damontecres/wholphin/data/model/BaseItem**;->**(**)**
+HSPLcoil3/**;->**(**)**

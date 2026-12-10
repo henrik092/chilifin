@@ -136,12 +136,13 @@ fun HandyGenreRaster(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(150.dp),
+                    state = rememberHandyGridState(),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = modifier.fillMaxSize(),
                 ) {
-                    items(karten, key = { it.id }) { karte ->
+                    items(karten, key = { it.id }, contentType = { "name" }) { karte ->
                         NamensKarte(karte.name, karte.bildUrl) {
                             navigator.hinzufuegen(
                                 HandyGefiltertZiel(art, karte.id, karte.name, sammlungsTyp, neueNr(), elternId = elternId),
@@ -162,18 +163,19 @@ fun NamensKarte(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val bildAnfrage = handyBildAnfrage(bildUrl, 480, 270)
     Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(HandyKachelForm)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (bildUrl != null) {
+        if (bildAnfrage != null) {
             AsyncImage(
-                model = bildUrl,
+                model = bildAnfrage,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -390,13 +392,14 @@ fun HandyEmpfohlen(
         LoadingState.Success -> {}
     }
     LazyColumn(
+        state = rememberHandyListState(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize(),
     ) {
         state.rows.forEachIndexed { index, reihe ->
             if (reihe is HomeRowLoadingState.Success && reihe.items.any { it != null }) {
-                item(key = "reihe-$index") {
+                item(key = "reihe-$index", contentType = "reihe") {
                     // The first rows: continue watching (row 0), for shows next up (row 1).
                     val zeile =
                         when {

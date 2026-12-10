@@ -349,6 +349,7 @@ private fun Ergebnisse(
     onSeerrClick: (DiscoverItem) -> Unit,
 ) {
     LazyColumn(
+        state = rememberHandyListState(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.fillMaxSize().padding(innen),
@@ -356,13 +357,13 @@ private fun Ergebnisse(
         ergebnisse.forEach { (art, name, ergebnis) ->
             when (ergebnis) {
                 SearchResult.Searching -> {
-                    item(key = "sucht-$art") { GruppenTitel(stringResource(name), sucht = true) }
+                    item(key = "sucht-$art", contentType = "sucht") { GruppenTitel(stringResource(name), sucht = true) }
                 }
 
                 is SearchResult.Success -> {
                     val items = ergebnis.items.filterNotNull()
                     if (items.isNotEmpty()) {
-                        item(key = "gruppe-$art") {
+                        item(key = "gruppe-$art", contentType = "gruppe") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 GruppenTitel(
                                     stringResource(R.string.handy_group_count, stringResource(name), items.size),
@@ -375,7 +376,7 @@ private fun Ergebnisse(
                 }
 
                 is SearchResult.Error -> {
-                    item(key = "fehler-$art") {
+                    item(key = "fehler-$art", contentType = "fehler") {
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             GruppenTitel(stringResource(name), sucht = false)
                             Text(
@@ -395,12 +396,12 @@ private fun Ergebnisse(
         val seerrTitel = R.string.handy_discover_search_group
         when (seerr) {
             SearchResult.Searching -> {
-                item(key = "seerr-sucht") { GruppenTitel(stringResource(seerrTitel), sucht = true) }
+                item(key = "seerr-sucht", contentType = "sucht") { GruppenTitel(stringResource(seerrTitel), sucht = true) }
             }
 
             is SearchResult.SuccessSeerr -> {
                 if (seerr.items.isNotEmpty()) {
-                    item(key = "seerr") {
+                    item(key = "seerr", contentType = "seerr") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             GruppenTitel(
                                 stringResource(R.string.handy_group_count, stringResource(seerrTitel), seerr.items.size),
@@ -413,7 +414,7 @@ private fun Ergebnisse(
             }
 
             is SearchResult.Error -> {
-                item(key = "seerr-fehler") {
+                item(key = "seerr-fehler", contentType = "fehler") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         GruppenTitel(stringResource(seerrTitel), sucht = false)
                         Text(
@@ -463,10 +464,11 @@ private fun ErgebnisReihe(
     onClick: (BaseItem) -> Unit,
 ) {
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(items, key = { it.id }) { item ->
+        items(items, key = { it.id }, contentType = { if (breit) "breit" else "poster" }) { item ->
             HandyKachel(
                 item = item,
                 breit = breit,

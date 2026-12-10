@@ -121,8 +121,7 @@ fun SeerrStatusPunkt(
     Box(
         modifier
             .size(22.dp)
-            .clip(CircleShape)
-            .background(farbe),
+            .background(farbe, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -148,8 +147,7 @@ fun SeerrStatusPille(
         color = MaterialTheme.colorScheme.surface,
         modifier =
             modifier
-                .clip(RoundedCornerShape(50))
-                .background(farbe)
+                .background(farbe, HandyChipForm)
                 .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
@@ -170,18 +168,19 @@ fun SeerrKachel(
     onClick: (DiscoverItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bildAnfrage = handyBildAnfrage(mitBildBreite(item.posterUrl, 300), 300, 450)
     Column(modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(HandyKachelForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .clickable { onClick(item) },
         ) {
-            if (item.posterUrl != null) {
+            if (bildAnfrage != null) {
                 AsyncImage(
-                    model = item.posterUrl,
+                    model = bildAnfrage,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -259,12 +258,13 @@ fun SeerrKachelReihe(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier,
     ) {
         // Seerr ids are unique per type only (a movie and a series can share one).
-        itemsIndexed(items, key = { i, it -> "${it.type}-${it.id}-$i" }) { _, item ->
+        itemsIndexed(items, key = { i, it -> "${it.type}-${it.id}-$i" }, contentType = { _, _ -> "seerr" }) { _, item ->
             SeerrKachel(item, onClick, Modifier.width(112.dp))
         }
     }

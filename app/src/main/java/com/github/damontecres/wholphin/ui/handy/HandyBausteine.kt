@@ -5,6 +5,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -28,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -45,6 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
@@ -227,18 +229,30 @@ fun HandyFehlerDetail(
     )
 }
 
-/** Progress bar in the accent color without an end dot. */
+/** Progress bar in the accent color without an end dot (drawn directly to keep tiles light). */
 @Composable
 fun HandyFortschritt(
     wert: Float,
     modifier: Modifier = Modifier,
     spur: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
-    LinearProgressIndicator(
-        progress = { wert },
-        modifier = modifier.height(3.dp).clip(CircleShape),
-        trackColor = spur,
-        drawStopIndicator = {},
+    val akzent = MaterialTheme.colorScheme.primary
+    val anteil = wert.coerceIn(0f, 1f)
+    Box(
+        modifier
+            .progressSemantics(anteil)
+            .height(3.dp)
+            .drawBehind {
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(color = spur, cornerRadius = radius)
+                if (anteil > 0f) {
+                    drawRoundRect(
+                        color = akzent,
+                        size = Size(size.width * anteil, size.height),
+                        cornerRadius = radius,
+                    )
+                }
+            },
     )
 }
 
@@ -264,6 +278,12 @@ fun HandyKachel(
             breit -> breitesBild(item)
             else -> posterBild(item)
         }
+    val bildAnfrage =
+        if (breit) {
+            handyBildAnfrage(bild, 480, 270)
+        } else {
+            handyBildAnfrage(bild, 300, 450)
+        }
     // Long press opens the item menu (HandyAktionen.kt).
     val aktionen = handyAktionen()
     Column(modifier) {
@@ -271,7 +291,7 @@ fun HandyKachel(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(HandyKachelForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .then(
                     if (item != null) {
@@ -286,7 +306,7 @@ fun HandyKachel(
         ) {
             if (item != null) {
                 AsyncImage(
-                    model = bild,
+                    model = bildAnfrage,
                     contentDescription = item.title ?: item.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -369,8 +389,7 @@ fun KachelMarke(
             Box(
                 modifier
                     .size(22.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -386,8 +405,7 @@ fun KachelMarke(
             val text = pluralStringResource(R.plurals.handy_browse_unwatched, marke.anzahl, marke.anzahl)
             Box(
                 modifier
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(MaterialTheme.colorScheme.primary, HandyMarkeForm)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -424,13 +442,19 @@ fun HandyListenZeile(
             breit -> breitesBild(item, 320)
             else -> posterBild(item, 160)
         }
+    val bildAnfrage =
+        if (breit) {
+            handyBildAnfrage(bild, 320, 180)
+        } else {
+            handyBildAnfrage(bild, 160, 240)
+        }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(HandyKachelForm)
                 .then(
                     if (item != null) {
                         Modifier.combinedClickable(
@@ -446,12 +470,12 @@ fun HandyListenZeile(
             Modifier
                 .width(if (breit) 112.dp else 56.dp)
                 .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(HandyKleineForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             if (item != null) {
                 AsyncImage(
-                    model = bild,
+                    model = bildAnfrage,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

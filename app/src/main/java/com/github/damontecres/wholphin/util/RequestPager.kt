@@ -1,17 +1,20 @@
 package com.github.damontecres.wholphin.util
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.github.damontecres.wholphin.ui.DEFAULT_PAGE_SIZE
 import com.google.common.cache.CacheBuilder
+import com.google.common.cache.RemovalCause
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Predicate
 
 /**
@@ -31,11 +34,29 @@ abstract class RequestPager<T>(
     protected var totalCount by mutableIntStateOf(-1)
     protected var items by mutableStateOf(ItemList<T>(0, pageSize, mapOf()))
     protected val mutex = Mutex()
+
+    // chillfin: isolate Compose invalidation per page so loading page N does not recompose visible
+    // tiles from page N-1, deduplicate concurrent page fetches, and prefetch the next page near
+    // the end of the current one.
+    private val pageStates = ConcurrentHashMap<Int, MutableState<List<T>?>>()
+    private val inFlightPages = ConcurrentHashMap.newKeySet<Int>()
+
     protected val cachedPages =
         CacheBuilder
             .newBuilder()
             .maximumSize(cacheSize)
-            .build<Int, MutableList<T>>()
+            .removalListener<Int, MutableList<T>> { notification ->
+                if (notification.cause != RemovalCause.REPLACED) {
+                    notification.key?.let { pageStates[it]?.value = null }
+                }
+            }.build<Int, MutableList<T>>()
+
+    protected fun publishPage(
+        pageNumber: Int,
+        page: List<T>,
+    ) {
+        pageStates.computeIfAbsent(pageNumber) { mutableStateOf(null) }.value = page.toList()
+    }
 
     open suspend fun init(initialPosition: Int = 0): RequestPager<T> {
         if (totalCount < 0) {
@@ -46,11 +67,29 @@ abstract class RequestPager<T>(
 
     override operator fun get(index: Int): T? {
         if (index in 0..<totalCount) {
-            val item = items[index]
-            if (item == null) {
-                fetchPage(index)
+            val pageNumber = index / pageSize
+            val page =
+                pageStates
+                    .computeIfAbsent(pageNumber) {
+                        mutableStateOf(cachedPages.getIfPresent(pageNumber)?.toList())
+                    }.value
+            if (page == null) {
+                fetchPageForNumber(pageNumber)
+                return null
             }
-            return item
+            val offset = index % pageSize
+            if (pageSize >= 8 && offset >= pageSize - (pageSize / 4)) {
+                val nextPage = pageNumber + 1
+                if (nextPage * pageSize < totalCount && cachedPages.getIfPresent(nextPage) == null) {
+                    fetchPageForNumber(nextPage)
+                }
+            }
+            return if (offset in page.indices) {
+                page[offset]
+            } else {
+                Timber.w("Index $offset not in data: position=$index, data.size=${page.size}")
+                null
+            }
         } else {
             throw IndexOutOfBoundsException("$index of $totalCount")
         }
@@ -83,10 +122,16 @@ abstract class RequestPager<T>(
     override val size: Int
         get() = totalCount
 
-    private fun fetchPage(position: Int): Job =
-        scope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-            fetchPageBlocking(position, false)
+    private fun fetchPageForNumber(pageNumber: Int): Job? {
+        if (!inFlightPages.add(pageNumber)) return null
+        return scope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
+            try {
+                fetchPageBlocking(pageNumber * pageSize, false)
+            } finally {
+                inFlightPages.remove(pageNumber)
+            }
         }
+    }
 
     protected suspend fun fetchPageBlocking(
         position: Int,
@@ -101,7 +146,9 @@ abstract class RequestPager<T>(
                 if (setTotalCount && result.totalCount != null) {
                     totalCount = result.totalCount.coerceAtLeast(0)
                 }
-                cachedPages.put(pageNumber, result.items.toMutableList())
+                val pageData = result.items.toMutableList()
+                cachedPages.put(pageNumber, pageData)
+                publishPage(pageNumber, pageData)
                 items = ItemList(totalCount, pageSize, cachedPages.asMap())
             }
         }

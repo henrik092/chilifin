@@ -29,8 +29,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -454,9 +452,9 @@ private fun RasterListe(
     val navigator = handyNavigator()
     val scope = rememberCoroutineScope()
     // One state per mode, so switching keeps both positions; the header counts as one entry.
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
-    val onItem: (BaseItem) -> Unit = { navigator.oeffnen(it, sammlungsTyp) }
+    val gridState = rememberHandyGridState()
+    val listState = rememberHandyListState()
+    val onItem: (BaseItem) -> Unit = remember(navigator, sammlungsTyp) { { navigator.oeffnen(it, sammlungsTyp) } }
     val mitBuchstaben = buchstabenSprungMoeglich(sort) && liste.size > BUCHSTABEN_AB
     // Room for the letter bar at the right edge.
     val rechts = if (mitBuchstaben) 32.dp else 16.dp

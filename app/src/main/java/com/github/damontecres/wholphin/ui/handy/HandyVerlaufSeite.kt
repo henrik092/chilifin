@@ -119,11 +119,12 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
             is VerlaufZustand.Fertig -> {
                 val tage = remember(z.eintraege) { nachTagGruppieren(z.eintraege, ::zuletztGespielt) }
                 LazyColumn(
+                    state = rememberHandyListState(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     modifier = Modifier.fillMaxSize().padding(innen),
                 ) {
                     if (tage.isEmpty()) {
-                        item {
+                        item(contentType = "leer") {
                             Text(
                                 stringResource(R.string.chilifin_history_empty),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -132,7 +133,7 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
                         }
                     }
                     tage.forEach { tag ->
-                        item(key = "t" + tag.tag) {
+                        item(key = "t" + tag.tag, contentType = "tag") {
                             Text(
                                 verlaufTagText(tag.tag),
                                 style = MaterialTheme.typography.titleMedium,
@@ -140,7 +141,7 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
                                 modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
                             )
                         }
-                        items(tag.eintraege, key = { "e" + tag.tag + it.id }) { item ->
+                        items(tag.eintraege, key = { "e" + tag.tag + it.id }, contentType = { "eintrag" }) { item ->
                             val folge = if (item.type == BaseItemKind.EPISODE) folgenTitelText(item) else null
                             val zeit = zuletztGespielt(item)?.let { verlaufZeitText(it) }
                             HandyListenZeile(
