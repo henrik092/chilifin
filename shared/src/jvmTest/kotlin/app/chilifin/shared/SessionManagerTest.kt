@@ -3,6 +3,8 @@ package app.chilifin.shared
 import app.chilifin.shared.auth.ServerInfo
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.auth.SignInError
+import app.chilifin.shared.browse.BrowseService
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import app.chilifin.shared.store.AppSettings
 import app.chilifin.shared.store.MemorySettingsStore
 import kotlinx.coroutines.CancellationException
@@ -38,7 +40,7 @@ class SessionManagerTest {
         assertEquals(Ids.USER, s.user.id)
         assertEquals("secret-token-123", store.loadToken())
         assertEquals("server-1", store.loadSettings()?.server?.id)
-        assertEquals("secret-token-123", (s.api as FakeApiClient).accessToken)
+        assertEquals("secret-token-123", s.api.accessToken)
         val body = created.first().callsTo("/Users/AuthenticateByName").single().body!!
         assertEquals("""{"Username":"tester","Pw":"pw"}""", body)
 
@@ -51,6 +53,42 @@ class SessionManagerTest {
         assertNull(m.session.value)
         assertNull(SessionManager(jellyfin, store).restore())
         assertEquals("server-1", m.lastServer()?.id, "server stays for the next sign-in")
+    }
+
+    @Test
+    fun `revoked token on a restored session forgets credentials but keeps the server`() = runTest {
+        routes["POST /Users/AuthenticateByName"] = Fixtures.authResult
+        SessionManager(jellyfin, store).signIn(server, "tester", "pw")
+        val manager = SessionManager(jellyfin, store)
+        val session = assertNotNull(manager.restore())
+        routes["GET /UserViews"] = 401
+
+        assertFailsWith<InvalidStatusException> { BrowseService(session).libraries() }
+
+        assertNull(manager.session.value)
+        assertNull(store.loadToken())
+        assertNull(store.loadSettings()?.user)
+        assertEquals(server.id, manager.lastServer()?.id)
+        assertNull(SessionManager(jellyfin, store).restore())
+    }
+
+    @Test
+    fun `permission errors and old sessions do not sign out the active session`() = runTest {
+        routes["POST /Users/AuthenticateByName"] = Fixtures.authResult
+        val manager = SessionManager(jellyfin, store)
+        val old = manager.signIn(server, "tester", "pw")
+        routes["GET /UserViews"] = 403
+        assertFailsWith<InvalidStatusException> { BrowseService(old).libraries() }
+        assertEquals(old, manager.session.value)
+        assertNotNull(store.loadToken())
+
+        val current = manager.signIn(server, "tester", "pw")
+        routes["GET /UserViews"] = 401
+        assertFailsWith<InvalidStatusException> { BrowseService(old).libraries() }
+        assertEquals(current, manager.session.value)
+        assertNotNull(store.loadToken())
+        assertFailsWith<InvalidStatusException> { BrowseService(current).libraries() }
+        assertNull(manager.session.value)
     }
 
     @Test
