@@ -37,6 +37,12 @@ feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same dat
   report goes to the server right away (the TV setting "Send crash reports" still turns it off;
   the phone has no such switch),
   marked with the first line `ChiliFin crash report` for the collector.
+- **Diagnostic authentication values are redacted before upload (2026-12-10).** Jellyfin SDK
+  stream/image URLs can include `ApiKey`, and player errors and music logs include those URLs.
+  Feedback logs and crash fields now hide URL/header tokens and the active session token;
+  nested crash JSON also hides common credential fields while keeping its structure. Filtering
+  happens before JSON serialization and feedback size limiting, so escaping and truncation
+  cannot break it. Screenshots remain subject to the feedback dialog's existing selection.
 - **Wholphin 1.2.0** is not released yet (latest tag `v1.1.2`, checked 2026-12-08). A trial merge
   of Wholphin's `main` (26 commits) gave 2 conflicts; the real work is the Jellyfin SDK step
   1.7.1 → 1.9.4 with renamed API extensions (details in `plan.md` → "Ongoing").

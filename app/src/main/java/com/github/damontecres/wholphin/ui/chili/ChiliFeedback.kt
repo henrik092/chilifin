@@ -157,7 +157,7 @@ class ChiliFeedbackSender
                     seite = seite,
                     text = text,
                     bildBase64 = bild?.let { jpegBase64(it) },
-                    protokoll = protokoll,
+                    protokoll = berichtBereinigen(protokoll, api.accessToken),
                 )
             val antwort = api.clientLogApi.logFile(dokument).content
             Timber.i("ChiliFin feedback sent: %s", antwort.fileName)

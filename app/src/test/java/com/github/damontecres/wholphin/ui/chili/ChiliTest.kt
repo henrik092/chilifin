@@ -6,6 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.json.JSONArray
+import org.json.JSONObject
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 class ChiliTest {
     // ------------------------------------------------ self-update
@@ -94,5 +99,59 @@ class ChiliTest {
         // jolts too far apart do not count
         listOf(5_000L, 6_200L, 7_400L).forEach { e.messwert(3f, it) }
         assertEquals(1, n)
+    }
+    @Test
+    fun `reports redact Jellyfin URL tokens and preserve useful URL parameters`() {
+        val input = "url=https://example.invalid/Audio/id/universal?ApiKey=old-secret&codec=aac\n" +
+            "image?api_key=image-secret&width=100\nsocket?access_token=socket-secret"
+        val output = berichtBereinigen(input)
+        listOf("old-secret", "image-secret", "socket-secret").forEach { assertTrue(!output.contains(it)) }
+        assertTrue(output.contains("?ApiKey=[REDACTED]&codec=aac"))
+        assertTrue(output.contains("&width=100"))
+    }
+
+    @Test
+    fun `reports redact authorization headers and standalone current tokens`() {
+        val input = "Authorization: MediaBrowser Client=\"ChiliFin\", Token=\"old-secret\"\n" +
+            "X-Emby-Token: header-secret\nAuthorization: Bearer bearer-secret\n" +
+            "Authorization: Basic basic-secret\nexception: active-secret"
+        val output = berichtBereinigen(input, "active-secret")
+        listOf("old-secret", "header-secret", "bearer-secret", "basic-secret", "active-secret").forEach {
+            assertTrue(!output.contains(it))
+        }
+        assertTrue(output.contains("Client=\"ChiliFin\""))
+        assertTrue(output.contains("Token=\"[REDACTED]\""))
+    }
+
+    @Test
+    fun `report redaction keeps ordinary diagnostics without an active token`() {
+        val input = "Playback error: item=123, codec=hevc\nFrame dropped at 01:23"
+        assertEquals(input, berichtBereinigen(input))
+        assertEquals(input, berichtBereinigen(input, ""))
+    }
+
+
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [30])
+class ChiliCrashPrivacyTest {
+    @Test
+    fun `crash redaction preserves nested JSON and removes credential values`() {
+        val original = JSONObject()
+            .put("LOGCAT", "url=https://example.invalid/video?ApiKey=url-secret&codec=hevc")
+            .put("SHARED_PREFERENCES", JSONObject().put("accessToken", "old-secret").put("password", "password-secret"))
+            .put("CUSTOM_DATA", JSONArray().put(JSONObject().put("Authorization", "Bearer header-secret")).put("active-secret").put(42).put(JSONObject.NULL))
+        val clean = berichtWertBereinigen(original, "active-secret") as JSONObject
+        val serialized = clean.toString()
+        listOf("url-secret", "old-secret", "password-secret", "header-secret", "active-secret").forEach {
+            assertTrue(!serialized.contains(it))
+        }
+        val parsed = JSONObject(serialized)
+        assertTrue(parsed.getString("LOGCAT").contains("&codec=hevc"))
+        assertEquals("[REDACTED]", parsed.getJSONObject("SHARED_PREFERENCES").getString("accessToken"))
+        assertEquals(42, parsed.getJSONArray("CUSTOM_DATA").getInt(2))
+        assertTrue(parsed.getJSONArray("CUSTOM_DATA").isNull(3))
+        assertEquals("old-secret", original.getJSONObject("SHARED_PREFERENCES").getString("accessToken"))
     }
 }
