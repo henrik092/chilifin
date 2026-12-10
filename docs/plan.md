@@ -855,10 +855,14 @@ Fixed on 2026-12-10: authenticated SDK requests now invalidate the current sessi
 forget the stored token and return the PC app to sign-in. HTTP 403 keeps the session; an old
 session's late response cannot sign out a newer one. Covered by JVM tests; GUI flow unchecked.
 
-Left open from the review (minor): a load that passes its last check just before the player
-closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
-added synchronously on the UI thread; switching from a burned-in to an external
-subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
+Fixed on 2026-12-10: external subtitles load through mpv's asynchronous command API; a
+cancelled selection cannot override the latest choice. Shutdown rejects new native work before
+freeing the renderer, so a late load cannot unpause playback. JVM tests cover the native command
+boundary without a GUI. Transcoded subtitle changes always reload, including external tracks,
+so a previously burned-in subtitle is removed; real transcoding, subtitle rendering and desktop
+responsiveness remain unchecked.
+
+Left open from the review (minor): `unsigned long` is
 mapped as `Long` in an unused binding.
 
 Deliberately left after the audit of 2026-12-10 (fixes were larger than the problem, PRs #24

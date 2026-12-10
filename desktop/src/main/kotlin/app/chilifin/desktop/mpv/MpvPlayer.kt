@@ -4,6 +4,7 @@ import com.sun.jna.Platform
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.ptr.DoubleByReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,8 +41,8 @@ class MpvPlayer(
     hwdec: String = "auto-copy",
     audio: Boolean = false,
     extraOptions: Map<String, String> = emptyMap(),
+    private val lib: LibMpv = LibMpv.INSTANCE,
 ) : AutoCloseable {
-    private val lib = LibMpv.INSTANCE
     val handle: Pointer
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -57,6 +58,10 @@ class MpvPlayer(
      */
     private val lock = Any()
     private var closed = false
+    private var closing = false
+    private var generation = 0L
+    private var nextCommand = 1L
+    private val commands = mutableMapOf<Long, CompletableDeferred<Int>>()
 
     init {
         if (Platform.isLinux()) LibC.INSTANCE.setlocale(LibC.LC_NUMERIC_GLIBC, "C")
@@ -115,7 +120,8 @@ class MpvPlayer(
         headers: Map<String, String> = emptyMap(),
         aid: String = "auto",
         sid: String = "auto",
-    ) {
+    ) = withHandle(Unit) {
+        generation++
         command("change-list", "http-header-fields", "clr", "")
         // "append" adds one entry without splitting at commas (the header contains commas).
         headers.forEach { (k, v) -> command("change-list", "http-header-fields", "append", "$k: $v") }
@@ -138,15 +144,60 @@ class MpvPlayer(
     fun setAudioTrack(id: Int?) = setProperty("aid", id?.toString() ?: "no")
     fun setSubtitleTrack(id: Int?) = setProperty("sid", id?.toString() ?: "no")
 
-    /** Adds a subtitle file (URL) and selects it. Returns mpv's track number or null. */
-    fun addSubtitle(url: String, title: String?, language: String?): Int? {
-        val r = withHandle(CLOSED) { lib.mpv_command(it, arrayOf("sub-add", url, "select", title ?: "", language ?: "")) }
-        if (r == CLOSED) return null
-        if (r < 0) {
-            System.err.println("mpv sub-add failed: ${lib.mpv_error_string(r)}")
+    /** Adds a subtitle without selecting it; network loading never blocks the UI or handle lock. */
+    suspend fun addSubtitle(url: String, title: String?, language: String?): Int? {
+        val loadedGeneration = withHandle(-1L) { generation }
+        val result = commandAsync("sub-add", url, "auto", title ?: "", language ?: "")
+        if (result < 0) {
+            if (result != CLOSED) System.err.println("mpv sub-add failed: ${lib.mpv_error_string(result)}")
             return null
         }
-        return getString("sid")?.toIntOrNull()
+        return withHandle(null) {
+            // Playback may have advanced to another episode while the subtitle was downloading.
+            if (generation != loadedGeneration) return@withHandle null
+            val count = getString("track-list/count")?.toIntOrNull() ?: return@withHandle null
+            (0 until count).firstNotNullOfOrNull { index ->
+                if (getString("track-list/$index/type") == "sub" &&
+                    getString("track-list/$index/external-filename") == url
+                ) getString("track-list/$index/id")?.toIntOrNull() else null
+            }
+        }
+    }
+
+    private suspend fun commandAsync(vararg args: String): Int {
+        val reply = CompletableDeferred<Int>()
+        val id = synchronized(lock) {
+            if (closed || closing) return CLOSED
+            val id = nextCommand++
+            commands[id] = reply
+            val result = lib.mpv_command_async(handle, id, arrayOf(*args))
+            if (result < 0) {
+                commands.remove(id)
+                return result
+            }
+            id
+        }
+        return try {
+            reply.await()
+        } finally {
+            synchronized(lock) {
+                if (commands.remove(id) != null && !closed) lib.mpv_abort_async_command(handle, id)
+            }
+        }
+    }
+
+    /** Stops accepting new work before the renderer is freed; a late load cannot unpause mpv. */
+    fun beginShutdown() = synchronized(lock) {
+        if (!closed && !closing) {
+            closing = true
+            lib.mpv_set_property_string(handle, "pause", "yes")
+            val pending = commands.toMap()
+            commands.clear()
+            pending.forEach { (id, reply) ->
+                lib.mpv_abort_async_command(handle, id)
+                reply.complete(CLOSED)
+            }
+        }
     }
 
     fun setProperty(name: String, value: String) {
@@ -171,13 +222,14 @@ class MpvPlayer(
 
     /** Runs [block] with the live handle, or returns [ifClosed] after [close]. */
     private inline fun <T> withHandle(ifClosed: T, block: (Pointer) -> T): T =
-        synchronized(lock) { if (closed) ifClosed else block(handle) }
+        synchronized(lock) { if (closed || closing) ifClosed else block(handle) }
 
     private fun eventLoop() {
         while (running) {
             val ev = MpvEvent(lib.mpv_wait_event(handle, 0.5))
             when (ev.event_id) {
                 LibMpv.EVENT_NONE -> Unit
+                LibMpv.EVENT_COMMAND_REPLY -> synchronized(lock) { commands.remove(ev.reply_userdata) }?.complete(ev.error)
                 LibMpv.EVENT_SHUTDOWN -> return
                 LibMpv.EVENT_LOG_MESSAGE -> ev.data?.let {
                     val m = MpvEventLogMessage(it)
@@ -232,6 +284,7 @@ class MpvPlayer(
      * and from any thread; waits for a running call on the handle to return.
      */
     override fun close() {
+        beginShutdown()
         synchronized(lock) {
             if (closed) return
             closed = true
