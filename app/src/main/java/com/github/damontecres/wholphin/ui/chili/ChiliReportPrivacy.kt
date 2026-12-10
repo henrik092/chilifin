@@ -6,10 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val TOKEN_NAMEN = "api_?key|access_?token|x-emby-token|x-api-key"
+private const val TOKEN_ANFANG = """(?:\b|%3f|%26)"""
 // Stop at literal and encoded delimiters instead of consuming adjacent diagnostic fields.
 private const val TOKEN_WERT = """(?:(?!%(?:22|27|26|29|3b|5d|7d))[^\s"'&,;)\]}])+"""
 private val tokenFeld = Regex(
-    """(?i)((?:["'](?:$TOKEN_NAMEN|token)["']\s*:\s*|\b(?:$TOKEN_NAMEN)\s*(?:[=:]|%3d)\s*|\btoken\s*(?:=|%3d)\s*)(?:["']|%22|%27)?)$TOKEN_WERT""",
+    """(?i)((?:["'](?:$TOKEN_NAMEN|token)["']\s*:\s*|$TOKEN_ANFANG(?:$TOKEN_NAMEN)\s*(?:[=:]|%3d)\s*|${TOKEN_ANFANG}token\s*(?:=|%3d)\s*)(?:["']|%22|%27)?)$TOKEN_WERT""",
 )
 private val authorizationFeld = Regex("""(?i)(\bauthorization\s*[:=]\s*(?:bearer|basic)\s+)$TOKEN_WERT""")
 private val geheimnisSchluessel = Regex("(?i)^($TOKEN_NAMEN|token|password|authorization)$")
