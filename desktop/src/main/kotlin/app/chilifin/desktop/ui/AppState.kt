@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
+import app.chilifin.desktop.VolumePreference
 import app.chilifin.desktop.player.PlayerController
 import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.shared.auth.Session
@@ -134,6 +135,8 @@ class AppState(
 ) {
     /** Work that must finish even when the page that started it is gone (e.g. the stop report). */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val volume = VolumePreference(store, appScope)
 
     fun background(block: suspend () -> Unit): Job =
         appScope.launch { runCatchingCancellable { block() }.onFailure { System.err.println("background task failed: $it") } }

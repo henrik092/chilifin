@@ -41,6 +41,7 @@ dependencies {
     }
     runtimeOnly("org.jetbrains.compose.desktop:desktop-jvm-$currentOs-x64:$composeVersion")
     testImplementation(kotlin("test"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     windowsNatives("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:$composeVersion")
 }
 

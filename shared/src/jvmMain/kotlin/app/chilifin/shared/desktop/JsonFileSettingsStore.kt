@@ -36,6 +36,9 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     override fun saveSettings(settings: AppSettings) =
         write(settingsFile, json.encodeToString(AppSettings.serializer(), settings), private = false)
 
+    @Synchronized
+    override fun updateSettings(update: (AppSettings) -> AppSettings) = super.updateSettings(update)
+
     override fun loadToken(): String? = read(tokenFile)?.let {
         runCatchingCancellable { json.decodeFromString(TokenFile.serializer(), it).accessToken }.getOrNull()
     }

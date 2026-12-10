@@ -99,7 +99,7 @@ class SessionManager(
             .maxByOrNull { it.score.ordinal * -1_000_000L - it.responseTime }
             ?: throw SignInError.Unreachable()
         val info = best.systemInfo.getOrThrow()
-        store.saveSettings(settings.copy(lastAddress = input.trim()))
+        store.updateSettings { it.copy(lastAddress = input.trim()) }
         return ServerInfo(
             id = info.id ?: best.address,
             name = info.serverName ?: best.address,
@@ -151,7 +151,7 @@ class SessionManager(
         val storedServer = StoredServer(server.id, server.name, server.address)
         val storedUser = StoredUser(userDto.id.toString(), userDto.name.orEmpty())
         store.saveToken(token)
-        store.saveSettings(settings.copy(server = storedServer, user = storedUser))
+        store.updateSettings { it.copy(server = storedServer, user = storedUser) }
         val session = Session(storedServer, storedUser, jellyfin.createApi(baseUrl = server.address, accessToken = token))
         _session.value = session
         return session
@@ -162,7 +162,7 @@ class SessionManager(
         val s = _session.value
         if (s != null) runCatchingCancellable { s.api.sessionApi.reportSessionEnded() }
         store.saveToken(null)
-        store.saveSettings(settings.copy(user = null))
+        store.updateSettings { it.copy(user = null) }
         _session.value = null
     }
 
@@ -172,7 +172,7 @@ class SessionManager(
     /** The token was rejected by the server (e.g. revoked in the dashboard). */
     fun onUnauthorized() {
         store.saveToken(null)
-        store.saveSettings(settings.copy(user = null))
+        store.updateSettings { it.copy(user = null) }
         _session.value = null
     }
 }

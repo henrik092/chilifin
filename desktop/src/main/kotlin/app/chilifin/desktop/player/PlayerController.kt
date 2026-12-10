@@ -334,6 +334,7 @@ class PlayerController(
         }
         val s = mpv.state.value
         val position = if (s.loaded) s.timePos else lastPosition
+        onVolumeChanged(s.volume.toInt())
         mpv.setPaused(true)
         ticker?.cancel()
         loadJob?.cancel()

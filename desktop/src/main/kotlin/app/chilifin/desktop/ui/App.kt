@@ -60,9 +60,7 @@ fun App(app: AppState, strings: Strings) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val request = app.playRequest
                 when {
-                    request != null -> PlayerScreen(app, request, app.store.loadSettings()?.volume ?: 100) { v ->
-                        app.store.loadSettings()?.let { app.store.saveSettings(it.copy(volume = v)) }
-                    }
+                    request != null -> PlayerScreen(app, request, app.volume.value, app.volume::set)
                     app.session == null -> SignInScreen(app.sessions) { app.onSession(it) }
                     else -> MainScaffold(app)
                 }

@@ -106,6 +106,7 @@ fun main(args: Array<String>) {
                     app.player?.shutdown(reportTimeoutMs = 3000)
                     // A player page closed just before: its teardown runs on a daemon thread.
                     app.awaitPlayerShutdown(5000)
+                    app.volume.flush()
                 }
                 exitApplication()
             },

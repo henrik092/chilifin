@@ -37,6 +37,11 @@ data class AppSettings(
 interface SettingsStore {
     fun loadSettings(): AppSettings?
     fun saveSettings(settings: AppSettings)
+    /** Changes only the requested fields; persistent stores serialize concurrent updates. */
+    fun updateSettings(update: (AppSettings) -> AppSettings) {
+        loadSettings()?.let { saveSettings(update(it)) }
+    }
+
     fun loadToken(): String?
 
     /** null deletes the token. */
