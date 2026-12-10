@@ -605,10 +605,8 @@ class MainActivityViewModel
             if (needUpgrade) {
                 showToast(
                     context,
-                    context.getString(
-                        R.string.updated_toast,
-                        appUpgradeHandler.currentVersion.toString(),
-                    ),
+                    // ChiliFin: own name and build number instead of "Wholphin updated to v1.1.2"
+                    context.getString(R.string.chili_updated_toast, BuildConfig.VERSION_CODE),
                 )
                 appUpgradeHandler.run()
             }
