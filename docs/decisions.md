@@ -2,6 +2,44 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-10 – "Still watching?" after a number of episodes (Android)
+
+Henrik's night on the Fire TV: ChiliFin played 11 episodes from 21:59 to 01:58. The last key press
+was around 23:50; Wholphin's "Pass out protection" (time since the last key press, default
+2 hours) let the episodes run for almost four hours. Henrik wants it to stop after e.g. two
+episodes without a key press, as Jellyfin for Android TV does ("Still watching").
+
+- New setting "Ask \"Still watching?\"" / „Schaust du noch?“ fragen: off, after 2, 3 or 5
+  episodes, default 3 (the choices come from Jellyfin for Android TV, `StillWatchingBehavior`;
+  only the idea, no code). Proto field `still_watching_episodes = 1003`; 0 = not set = 3, so
+  existing installs get 3 too; off is stored as -1.
+- Counted are the episodes in a row without a key press, including the first: with 2, episode 1
+  and the automatically started episode 2 run, episode 3 does not start on its own. A key press
+  (the places that already call `reportInteraction`: TV key up in the player, phone touches)
+  resets the count. Pass out protection stays as it is and applies too; whichever limit is
+  reached first wins.
+- At the limit the next up card shows "Still watching?" instead of the countdown (TV: heading of
+  `NextUpEpisode`, the focused card starts the episode; phone: label of the card and the button
+  "Keep watching" / „Weiterschauen“). Starting from there counts as a key press and resets the
+  count. Without an answer nothing starts. With auto play turned off nothing changes.
+- Checked in the emulator (TV and phone, test account, limit 2, seeking to the end via the
+  server API so no key press was involved): episode 2 started on its own, at the end of
+  episode 2 "Still watching?" appeared and nothing started for minutes; "Keep watching" started
+  episode 3, after which episode 4 started on its own again and the question came back at its
+  end. The TV log shows `keepScreenOn: false` at each episode end and no `true` afterwards.
+- The screen may sleep afterwards: the player keeps the screen on only while it plays
+  (`PlaybackViewModel.onIsPlayingChanged` → `ScreensaverService.keepScreenOn` →
+  `FLAG_KEEP_SCREEN_ON` in `MainActivity`); at the end of an episode the flag is cleared, and
+  no player sets a wake lock. Exception, unchanged: with Wholphin's in-app screensaver turned on
+  (default off) the app keeps the screen on all the time and shows its own screensaver.
+- Where: TV under Settings, group "Next up"; phone under Settings → Playback → Next up; each
+  right below pass out protection. Rule in `ui/playback/StillWatching.kt`
+  (`StillWatchingTest`); Wholphin's files only call it.
+- Rejected: shortening pass out protection (a time limit does not fit episodes of different
+  length, and Henrik thinks in episodes); a separate dialog over the player (the next up card
+  already sits in the right place and has the focus); a time limit per episode count like
+  Jellyfin's 60/90/150 minutes (pass out protection already covers the time).
+
 ## 2026-12-10 – Remote commands eventually reconcile with the server
 
 The phone clock retries an unchanged server report once the six-second command lock expires

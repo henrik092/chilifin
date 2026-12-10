@@ -100,6 +100,9 @@ message PlaybackPreferences {
   int64 skip_back_on_resume_min_pause_ms = 1001;
   // how long the "Skip intro" button stays without touching it, in seconds; 0 = default (5)
   int64 skip_segment_button_seconds = 1002;
+  // ask "Still watching?" after this many episodes in a row without a key press;
+  // 0 = default (3), -1 = off
+  int32 still_watching_episodes = 1003;
 }
 
 enum DpadSeekMode {

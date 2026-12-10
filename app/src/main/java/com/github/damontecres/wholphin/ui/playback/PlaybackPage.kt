@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.DpadSeekMode
@@ -651,7 +653,9 @@ fun PlaybackPageContent(
                     .graphicsLayer { alpha = if (popOut) 0f else 1f },
         ) {
             state.nextUp?.let {
-                var autoPlayEnabled by remember { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
+                // ChiliFin: "Still watching?" instead of the countdown when a limit is reached
+                val nextUpStart = remember { viewModel.nextUpStart() }
+                var autoPlayEnabled by remember { mutableStateOf(nextUpStart == StillWatching.NextUpStart.AUTO_PLAY) }
                 var timeLeft by remember {
                     mutableLongStateOf(
                         preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds,
@@ -664,19 +668,25 @@ fun PlaybackPageContent(
                 if (autoPlayEnabled) {
                     LaunchedEffect(Unit) {
                         if (timeLeft == 0L) {
-                            viewModel.playNextUp()
+                            viewModel.playNextUpAutomatically()
                         } else {
                             while (timeLeft > 0) {
                                 delay(1.seconds)
                                 timeLeft--
                             }
                             if (timeLeft == 0L && autoPlayEnabled) {
-                                viewModel.playNextUp()
+                                viewModel.playNextUpAutomatically()
                             }
                         }
                     }
                 }
                 NextUpEpisode(
+                    heading =
+                        if (nextUpStart == StillWatching.NextUpStart.ASK) {
+                            stringResource(R.string.still_watching)
+                        } else {
+                            null
+                        },
                     title =
                         listOfNotNull(
                             it.data.seasonEpisode,
