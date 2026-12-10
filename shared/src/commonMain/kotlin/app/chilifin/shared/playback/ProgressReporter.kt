@@ -36,8 +36,8 @@ class ProgressReporter(
     private val intervalMillis: Long = 10_000,
 ) {
     // start() and stop() run on different threads (UI and the closing thread). [state] makes
-    // their check-and-set atomic; [order] lets a stop wait for a start that is still being sent,
-    // so the server never gets the stop before the start.
+    // their check-and-set atomic; [order] serializes start, progress and stop so a slow request
+    // cannot overtake the stop when playback is replaced.
     private val state = Mutex()
     private val order = Mutex()
     private var started = false
@@ -73,9 +73,9 @@ class ProgressReporter(
     }
 
     /** Call regularly (e.g. every second); sends only when due. Returns true if it sent. */
-    suspend fun tick(s: PlayerSnapshot): Boolean {
-        if (!started || stopped) return false
-        if (!isDue(s)) return false
+    suspend fun tick(s: PlayerSnapshot): Boolean = order.withLock {
+        if (!state.withLock { started && !stopped }) return@withLock false
+        if (!isDue(s)) return@withLock false
         remember(s)
         runCatchingCancellable {
             api.playStateApi.reportPlaybackProgress(
@@ -96,7 +96,7 @@ class ProgressReporter(
                 ),
             )
         }
-        return true
+        true
     }
 
     /** Due after the interval, on a pause change, or after a jump of more than 5 s. */

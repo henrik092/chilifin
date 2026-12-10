@@ -840,6 +840,11 @@ second, 6 of 6 times (1 with the server, 5 with `--play`). Desktop and shared te
 Closing while the server is still answering the load could not be timed by hand; it is covered
 by the code path only.
 
+Further fix on 2026-12-10: progress requests now share start/stop's ordering lock. When an
+item is replaced while a progress request is slow, its stop waits for that request and remains
+the final report. A controlled JVM regression test fails on the previous implementation;
+real server playback remains unchecked for this fix.
+
 A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
 watchdog started only after the now synchronous native teardown, so a hanging teardown would
 have hung the process for good. The watchdog now starts first (10 s). Also fixed from it: the
