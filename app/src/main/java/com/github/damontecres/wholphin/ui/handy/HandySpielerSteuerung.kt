@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -324,11 +325,16 @@ internal fun Steuerung(
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
                             ) {
-                                spurKnoepfe()
-                                Spacer(Modifier.weight(1f))
+                                // The labels get what queue and fullscreen leave; long names are cut off
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    spurKnoepfe()
+                                }
                                 listeUndVollbild()
                             }
                         }
@@ -407,12 +413,15 @@ private fun ZeitZeile(
     val zeitStil = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     Column(modifier) {
         if (ziehenAnteil != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                Text(links, style = zeitStil, modifier = Modifier.alpha(0f))
-                Box(Modifier.weight(1f)) {
-                    Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
+            // Zero height: the preview grows upwards over the picture, so the bar stays under the finger
+            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                    Text(links, style = zeitStil, modifier = Modifier.alpha(0f))
+                    Box(Modifier.weight(1f)) {
+                        Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
+                    }
+                    Text(rechts, style = zeitStil, modifier = Modifier.alpha(0f))
                 }
-                Text(rechts, style = zeitStil, modifier = Modifier.alpha(0f))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
