@@ -192,6 +192,11 @@ tools/gradle-gedrosselt.sh :app:testDefaultDebugUnitTest
 Wholphin brings 59 test files. They run without a device and without an emulator. Run them after
 every change to code taken over and compare with the baseline (above under "Checked").
 
+GitHub Actions (`.github/workflows/ci.yml`) runs Android unit tests and builds the default debug
+APKs, including DEX generation and APK packaging. The fresh checkout uses the MPV stub without
+the optional native extensions; this does not verify playback or release signing. The separate
+desktop job runs `test :shared:jvmTest` from `desktop/`.
+
 **Build and emulator not at the same time.** The T3 Box has 15 GB RAM, the build needs almost
 7 GB of it. When the emulator started during the build, it aborted ("hanging thread 'QEMU2 main
 loop'"). After the build it started cleanly.
