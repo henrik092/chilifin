@@ -46,9 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -246,9 +248,12 @@ fun HandyFortschritt(
                 val radius = CornerRadius(size.height / 2f, size.height / 2f)
                 drawRoundRect(color = spur, cornerRadius = radius)
                 if (anteil > 0f) {
+                    val gefuellt = size.width * anteil
+                    val links = if (layoutDirection == LayoutDirection.Rtl) size.width - gefuellt else 0f
                     drawRoundRect(
                         color = akzent,
-                        size = Size(size.width * anteil, size.height),
+                        topLeft = Offset(links, 0f),
+                        size = Size(gefuellt, size.height),
                         cornerRadius = radius,
                     )
                 }
