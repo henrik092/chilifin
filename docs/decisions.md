@@ -68,6 +68,52 @@ limited to 16,000 characters (then marked `[truncated]`). A count alone does not
 when a player error contains a large stack trace. Timestamp formatting shares the buffer lock,
 because `SimpleDateFormat` is mutable and logging runs on multiple threads.
 
+## 2026-12-09 – Phone player: design "A · Klar"
+
+Henrik wanted to work on the look of the phone player. The agent showed the current state and two
+drafts on a real frame; Henrik chose draft A ("Klar"), the offline player included.
+
+![Phone player after the change: portrait and landscape](images/phone-player.jpg)
+
+- **Same places as decided on 2026-12-07** (controls at the bottom left, nothing in the middle of
+  the picture), but a clear order: play/pause is a white circle (46 dp landscape, 56 dp portrait)
+  with a dark icon, a small spinner in it while buffering; the skip buttons stay plain icons.
+- **Times at both ends of the time bar** in one line ("6:59 ──●── -16:45") instead of
+  "6:59 / 23:45 … -16:45" above it. The total length is no longer shown on its own.
+- **Audio and subtitles as small labels with the current language** ("Japanisch", "Deutsch",
+  "Aus") instead of a music note and a subtitle icon. The name is the language of the chosen
+  stream from the server (`Locale` display name, so German on a German phone), else the stream's
+  title; the offline player uses the start of its track name. "More" is three dots instead of
+  a gear.
+- **Portrait: the controls frame the picture.** Title row right above the video, time bar, play
+  row and the audio/subtitle labels right below it, instead of at the top and bottom screen edge
+  with half a screen of black in between. When the picture fills the screen (zoom "fill") or the
+  space is too small, they move to the edges as before. Own file `HandySpielerSteuerung.kt`.
+- **Skip intro/credits** is a dark label with a thin line that runs out while it is shown by
+  itself (the "Show skip button for" time), instead of a large filled teal button.
+- Rejected: draft B, a floating rounded bar without gradients. It covers more of the picture, and
+  a real blur behind it is not possible over the video (Android draws the video in its own
+  surface layer), so it would only be semi-transparent.
+
+## 2026-12-08 – Fire TV: decode DTS on the stick instead of passing it through
+
+- Symptom: Overlord S1 (German and Japanese track DTS-HD MA) suddenly had no sound on the
+  bedroom stick; menu theme music still played.
+- Finding: ExoPlayer sent the DTS core as a bitstream over HDMI (`AUDIOINFO format: 7`,
+  AudioFlinger direct output `AUDIO_FORMAT_DTS`), because the TV (Samsung, no audio system on
+  CEC) reports DTS 5.1 in its EDID. Episode 1 ran that way from 21:35 to 21:54 with sound; after
+  restarting playback the stick did exactly the same, but the TV stayed silent. No HDMI hotplug in
+  between, so the change was on the TV side. Theme music is PCM and was not affected.
+- Fix: on the stick "Use FFmpeg decoder module" = "Prefer FFmpeg". The FFmpeg renderer comes
+  before MediaCodec, decodes DTS (and AC3/E-AC3) to PCM, and the TV gets the same kind of audio
+  as the menu music. Henrik confirmed sound right away.
+- Kept as a device setting, not as a new app default: with TV speakers nothing is lost (the
+  stick's HDMI PCM is stereo, the TV mixes down anyway), but with a receiver a default change
+  would take away real surround. Wholphin on the same stick is not touched (`AGENTS.md`) and can
+  show the same silence with DTS files.
+- Rejected: "Always downmix to stereo" (makes the server transcode every multichannel file),
+  restarting the TV only (does not prevent it next time).
+
 ## 2026-12-08 – Theme music off by default
 
 Henrik noticed on the Fire TV after a reinstall that series pages play their theme music, and
