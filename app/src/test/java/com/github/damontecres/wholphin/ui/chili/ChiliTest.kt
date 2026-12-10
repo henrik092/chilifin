@@ -125,9 +125,25 @@ class ChiliTest {
 
     @Test
     fun `report redaction keeps ordinary diagnostics without an active token`() {
-        val input = "Playback error: item=123, codec=hevc\nFrame dropped at 01:23"
+        val input = "Playback error: item=123, codec=hevc\nFrame dropped at 01:23\nSeek token: 5"
         assertEquals(input, berichtBereinigen(input))
         assertEquals(input, berichtBereinigen(input, ""))
+    }
+
+    @Test
+    fun `reports redact JSON and encoded credentials while preserving value delimiters`() {
+        val cases = listOf(
+            """{"AccessToken":"secret"}""" to """{"AccessToken":"[REDACTED]"}""",
+            """"api_key": "secret"""" to """"api_key": "[REDACTED]"""",
+            """"Token" : "secret"""" to """"Token" : "[REDACTED]"""",
+            "api_key%3Dsecret%26codec%3Dhevc" to "api_key%3D[REDACTED]%26codec%3Dhevc",
+            "api_key%3d%22secret%22" to "api_key%3d%22[REDACTED]%22",
+            "X-Api-Key: secret" to "X-Api-Key: [REDACTED]",
+            "ApiKey=secret)" to "ApiKey=[REDACTED])",
+            "Token=secret;Other=1" to "Token=[REDACTED];Other=1",
+            "Authorization: Bearer secret);Other=1" to "Authorization: Bearer [REDACTED]);Other=1",
+        )
+        cases.forEach { (input, expected) -> assertEquals(expected, berichtBereinigen(input)) }
     }
 
 
@@ -140,11 +156,11 @@ class ChiliCrashPrivacyTest {
     fun `crash redaction preserves nested JSON and removes credential values`() {
         val original = JSONObject()
             .put("LOGCAT", "url=https://example.invalid/video?ApiKey=url-secret&codec=hevc")
-            .put("SHARED_PREFERENCES", JSONObject().put("accessToken", "old-secret").put("password", "password-secret"))
+            .put("SHARED_PREFERENCES", JSONObject().put("accessToken", "old-secret").put("password", "password-secret").put("X-Api-Key", "seerr-secret"))
             .put("CUSTOM_DATA", JSONArray().put(JSONObject().put("Authorization", "Bearer header-secret")).put("active-secret").put(42).put(JSONObject.NULL))
         val clean = berichtWertBereinigen(original, "active-secret") as JSONObject
         val serialized = clean.toString()
-        listOf("url-secret", "old-secret", "password-secret", "header-secret", "active-secret").forEach {
+        listOf("url-secret", "old-secret", "password-secret", "seerr-secret", "header-secret", "active-secret").forEach {
             assertTrue(!serialized.contains(it))
         }
         val parsed = JSONObject(serialized)

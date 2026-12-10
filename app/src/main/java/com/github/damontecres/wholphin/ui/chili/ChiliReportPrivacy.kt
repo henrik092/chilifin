@@ -5,9 +5,14 @@ package com.github.damontecres.wholphin.ui.chili
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val tokenFeld = Regex("""(?i)(\b(?:api_?key|access_?token|x-emby-token|token)\s*[=:]\s*["']?)[^\s"'&,}]+""")
-private val authorizationFeld = Regex("""(?i)(\bauthorization\s*[:=]\s*(?:bearer|basic)\s+)[^\s"',}]+""")
-private val geheimnisSchluessel = Regex("(?i)^(api_?key|access_?token|x-emby-token|token|password|authorization)$")
+private const val TOKEN_NAMEN = "api_?key|access_?token|x-emby-token|x-api-key"
+// Stop at literal and encoded delimiters instead of consuming adjacent diagnostic fields.
+private const val TOKEN_WERT = """(?:(?!%(?:22|27|26|29|3b|5d|7d))[^\s"'&,;)\]}])+"""
+private val tokenFeld = Regex(
+    """(?i)((?:["'](?:$TOKEN_NAMEN|token)["']\s*:\s*|\b(?:$TOKEN_NAMEN)\s*(?:[=:]|%3d)\s*|\btoken\s*(?:=|%3d)\s*)(?:["']|%22|%27)?)$TOKEN_WERT""",
+)
+private val authorizationFeld = Regex("""(?i)(\bauthorization\s*[:=]\s*(?:bearer|basic)\s+)$TOKEN_WERT""")
+private val geheimnisSchluessel = Regex("(?i)^($TOKEN_NAMEN|token|password|authorization)$")
 
 /** Removes authentication values from diagnostic text before it leaves the app. */
 internal fun berichtBereinigen(
