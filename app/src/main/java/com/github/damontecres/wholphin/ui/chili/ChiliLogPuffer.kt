@@ -12,9 +12,7 @@ import java.util.Date
 import java.util.Locale
 
 object ChiliLogPuffer : Timber.Tree() {
-    private const val MAX_ZEILEN = 600
-    private val zeilen = ArrayDeque<String>(MAX_ZEILEN)
-    private val zeit = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
+    private val speicher = ChiliLogSpeicher()
 
     /** Same threshold as Wholphin's release logger: info and above. */
     override fun isLoggable(
@@ -29,12 +27,36 @@ object ChiliLogPuffer : Timber.Tree() {
         t: Throwable?,
     ) {
         val stufe = "VDIWEA".getOrElse(priority - Log.VERBOSE) { '?' }
-        val zeile = "${zeit.format(Date())} $stufe/${tag ?: "ChiliFin"}: $message"
-        synchronized(zeilen) {
-            if (zeilen.size >= MAX_ZEILEN) zeilen.removeFirst()
-            zeilen.addLast(zeile)
-        }
+        speicher.hinzufuegen("$stufe/${tag ?: "ChiliFin"}: $message")
     }
 
-    fun text(): String = synchronized(zeilen) { zeilen.joinToString("\n") }
+    fun text(): String = speicher.text()
+}
+
+/** Limits retained text as well as entry count: one stack trace can contain many long lines. */
+internal class ChiliLogSpeicher {
+    private val zeilen = ArrayDeque<String>(MAX_ZEILEN)
+    private val zeit = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
+    private var zeichen = 0
+
+    @Synchronized
+    fun hinzufuegen(message: String) {
+        // SimpleDateFormat is mutable too, so it must use the same lock as the entries.
+        val begrenzt = if (message.length > MAX_EINTRAG) message.take(MAX_EINTRAG) + " [truncated]" else message
+        val zeile = "${zeit.format(Date())} $begrenzt"
+        while (zeilen.isNotEmpty() && (zeilen.size >= MAX_ZEILEN || zeichen + zeile.length + 1 > MAX_ZEICHEN)) {
+            zeichen -= zeilen.removeFirst().length + 1
+        }
+        zeilen.addLast(zeile)
+        zeichen += zeile.length + 1
+    }
+
+    @Synchronized
+    fun text(): String = zeilen.joinToString("\n")
+
+    companion object {
+        private const val MAX_ZEILEN = 600
+        internal const val MAX_ZEICHEN = 256_000
+        private const val MAX_EINTRAG = 16_000
+    }
 }

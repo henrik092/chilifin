@@ -2,6 +2,13 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-10 – Bound the feedback log by text size
+
+The in-memory feedback log keeps at most 600 entries and 256,000 characters, with each message
+limited to 16,000 characters (then marked `[truncated]`). A count alone does not bound memory
+when a player error contains a large stack trace. Timestamp formatting shares the buffer lock,
+because `SimpleDateFormat` is mutable and logging runs on multiple threads.
+
 ## 2026-12-08 – Theme music off by default
 
 Henrik noticed on the Fire TV after a reinstall that series pages play their theme music, and

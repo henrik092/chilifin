@@ -6,8 +6,51 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ChiliTest {
+    @Test
+    fun `log buffer retains the latest 600 entries`() {
+        val log = ChiliLogSpeicher()
+        repeat(650) { log.hinzufuegen("entry $it") }
+        val lines = log.text().lines()
+        assertEquals(600, lines.size)
+        assertTrue(lines.first().endsWith("entry 50"))
+        assertTrue(lines.last().endsWith("entry 649"))
+    }
+
+    @Test
+    fun `long log messages cannot grow the buffer beyond its text budget`() {
+        val log = ChiliLogSpeicher()
+        repeat(600) { log.hinzufuegen("x".repeat(100_000)) }
+        log.hinzufuegen("latest")
+        assertTrue(log.text().length <= ChiliLogSpeicher.MAX_ZEICHEN)
+        assertTrue(log.text().contains("[truncated]"))
+        assertTrue(log.text().endsWith("latest"))
+    }
+
+    @Test
+    fun `log writes and snapshots are safe across worker threads`() {
+        val log = ChiliLogSpeicher()
+        val workers = Executors.newFixedThreadPool(4)
+        try {
+            val jobs = (1..4).map { worker ->
+                workers.submit {
+                    repeat(1_000) {
+                        log.hinzufuegen("worker $worker entry $it")
+                        assertTrue(log.text().length <= ChiliLogSpeicher.MAX_ZEICHEN)
+                    }
+                }
+            }
+            jobs.forEach { it.get(30, TimeUnit.SECONDS) }
+            assertEquals(600, log.text().lines().size)
+            assertTrue(log.text().lines().all { it.matches(Regex("\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3} worker \\d entry \\d+")) })
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+
     // ------------------------------------------------ self-update
 
     private fun asset(
