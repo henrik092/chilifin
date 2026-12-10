@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Feedback collector tests
+        run: python3 -m unittest discover -s tools/tests
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

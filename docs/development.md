@@ -351,10 +351,10 @@ the Jellyfin server as client log documents. The server keeps them only 3 days
 from `~/.config/jellyfin-agent/credentials`; state in `~/.local/state/chilifin-feedback.json`.
 
 Since 2026-12-10, a failed local write or ntfy delivery stays pending for the next timer run;
-documents recorded as completed are not repeated. The state file is replaced atomically so an
-interrupted write cannot corrupt it. Malformed crash text fields are reported as unreadable
+documents recorded as completed are not repeated. The temporary state file is flushed and fsynced
+before atomic replacement, then its directory is fsynced too. Malformed crash text fields are reported as unreadable
 without blocking later documents. Local collector tests (no credentials or server):
-`python3 -m unittest discover -s tools/tests -p 'test_feedback_holen.py' -v`.
+`python3 -m unittest discover -s tools/tests` (also run by the desktop CI job).
 
 ```bash
 python3 ~/git/chillfin/tools/feedback-holen.py --dry-run   # list new documents only

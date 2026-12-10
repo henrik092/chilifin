@@ -155,8 +155,16 @@ def save_state(seen: set[str], logs: list[dict]) -> None:
     # Keep only names the server still has, so the state does not grow forever.
     current = {entry["Name"] for entry in logs}
     pending = STATE_FILE.with_suffix(".tmp")
-    pending.write_text(json.dumps({"seen": sorted(seen & current)}, indent=1), encoding="utf-8")
+    with pending.open("w", encoding="utf-8") as stream:
+        json.dump({"seen": sorted(seen & current)}, stream, indent=1)
+        stream.flush()
+        os.fsync(stream.fileno())
     pending.replace(STATE_FILE)
+    directory_fd = os.open(STATE_FILE.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
 
 
 def main() -> int:
