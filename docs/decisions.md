@@ -68,6 +68,25 @@ limited to 16,000 characters (then marked `[truncated]`). A count alone does not
 when a player error contains a large stack trace. Timestamp formatting shares the buffer lock,
 because `SimpleDateFormat` is mutable and logging runs on multiple threads.
 
+## 2026-12-08 – Fire TV: decode DTS on the stick instead of passing it through
+
+- Symptom: Overlord S1 (German and Japanese track DTS-HD MA) suddenly had no sound on the
+  bedroom stick; menu theme music still played.
+- Finding: ExoPlayer sent the DTS core as a bitstream over HDMI (`AUDIOINFO format: 7`,
+  AudioFlinger direct output `AUDIO_FORMAT_DTS`), because the TV (Samsung, no audio system on
+  CEC) reports DTS 5.1 in its EDID. Episode 1 ran that way from 21:35 to 21:54 with sound; after
+  restarting playback the stick did exactly the same, but the TV stayed silent. No HDMI hotplug in
+  between, so the change was on the TV side. Theme music is PCM and was not affected.
+- Fix: on the stick "Use FFmpeg decoder module" = "Prefer FFmpeg". The FFmpeg renderer comes
+  before MediaCodec, decodes DTS (and AC3/E-AC3) to PCM, and the TV gets the same kind of audio
+  as the menu music. Henrik confirmed sound right away.
+- Kept as a device setting, not as a new app default: with TV speakers nothing is lost (the
+  stick's HDMI PCM is stereo, the TV mixes down anyway), but with a receiver a default change
+  would take away real surround. Wholphin on the same stick is not touched (`AGENTS.md`) and can
+  show the same silence with DTS files.
+- Rejected: "Always downmix to stereo" (makes the server transcode every multichannel file),
+  restarting the TV only (does not prevent it next time).
+
 ## 2026-12-08 – Theme music off by default
 
 Henrik noticed on the Fire TV after a reinstall that series pages play their theme music, and
