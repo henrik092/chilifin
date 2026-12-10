@@ -2,6 +2,23 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-10 – Remote commands eventually reconcile with the server
+
+The phone clock retries an unchanged server report once the six-second command lock expires
+if the expected state has not been confirmed. Otherwise a failed seek, pause or resume leaves
+the panel showing the optimistic state forever. Confirmed commands keep ignoring duplicate
+polls, so a running clock does not rewind every two seconds.
+
+A paused seek to zero must reach the server too. Wholphin's activity listener now allows zero
+after it has reported positive progress for the same item (`chillfin:` comment). This also
+works with MPV, which does not emit a position-discontinuity event for a seek. The general
+`position > 0` guard was introduced in Wholphin
+commit `cbcae526` together with deferring reports until playback starts; keep that startup
+protection so an initial zero cannot replace a saved resume position. Rejected: accepting
+unchanged reports without the player fix (undoes a successful paused seek to zero), or
+allowing every zero sample (also changes startup reporting). Older target clients that never
+report a paused zero position cannot confirm that seek; updating the TV client is necessary.
+
 ## 2026-12-10 – Bound the feedback log by text size
 
 The in-memory feedback log keeps at most 600 entries and 256,000 characters, with each message

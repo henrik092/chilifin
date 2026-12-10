@@ -112,6 +112,7 @@ class FernUhr {
     private var pausiert = true
     private var dauer: Long? = null
     private var sperreBis = Long.MIN_VALUE
+    private var befehlOffen = false
 
     /** A new state from the server. */
     @Synchronized
@@ -129,17 +130,20 @@ class FernUhr {
             rohPosition = position
             rohPausiert = istPausiert
             sperreBis = Long.MIN_VALUE
+            befehlOffen = false
             return
         }
         val geaendert = position != rohPosition || istPausiert != rohPausiert
         rohPosition = position
         rohPausiert = istPausiert
-        if (!geaendert) return
+        // A failed command can leave the report unchanged, even after the lock expires.
+        if (!geaendert && !(befehlOffen && jetzt >= sperreBis)) return
         val erwartet = position(jetzt)
         if (jetzt < sperreBis) {
             // Only accept what fits the own command.
             if (istPausiert != pausiert || abs(position - erwartet) > TOLERANZ_SPERRE_MS) return
         }
+        befehlOffen = false
         if (istPausiert == pausiert && !istPausiert && abs(position - erwartet) < GLAETTUNG_MS) {
             // Small difference while playing: keep running smoothly instead of jumping back.
             return
@@ -154,6 +158,7 @@ class FernUhr {
         jetzt: Long,
     ) {
         setzen(begrenzen(ziel), pausiert, jetzt)
+        befehlOffen = true
         sperreBis = jetzt + SPERRE_MS
     }
 
@@ -164,6 +169,7 @@ class FernUhr {
         jetzt: Long,
     ) {
         setzen(position(jetzt), p, jetzt)
+        befehlOffen = true
         sperreBis = jetzt + SPERRE_MS
     }
 

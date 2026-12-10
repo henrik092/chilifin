@@ -163,6 +163,64 @@ class HandyFernsteuerungTest {
     }
 
     @Test
+    fun `an unchanged report cannot undo a ten second skip during the lock`() {
+        val uhr = FernUhr()
+        val id = UUID.randomUUID()
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 0)
+        uhr.gesucht(20_000, 1_000)
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 2_000)
+        assertEquals(20_000, uhr.position(2_000))
+        // The target confirms the seek; unchanged polls keep the confirmed position.
+        uhr.meldung(id, 20_000, istPausiert = true, laufzeit = null, jetzt = 3_000)
+        uhr.meldung(id, 20_000, istPausiert = true, laufzeit = null, jetzt = 8_000)
+        assertEquals(20_000, uhr.position(8_000))
+    }
+
+    @Test
+    fun `a failed seek while paused returns to the unchanged server position after the lock`() {
+        val uhr = FernUhr()
+        val id = UUID.randomUUID()
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 0)
+        uhr.gesucht(300_000, 1_000)
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 2_000)
+        assertEquals(300_000, uhr.position(2_000))
+
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 8_000)
+        assertEquals(10_000, uhr.position(8_000))
+    }
+
+    @Test
+    fun `a report ignored during the lock is reconsidered when the lock expires`() {
+        val uhr = FernUhr()
+        val id = UUID.randomUUID()
+        uhr.meldung(id, 10_000, istPausiert = false, laufzeit = null, jetzt = 0)
+        uhr.pausiertGesetzt(true, 1_000)
+        uhr.meldung(id, 15_000, istPausiert = false, laufzeit = null, jetzt = 2_000)
+        assertTrue(uhr.istPausiert())
+
+        uhr.meldung(id, 15_000, istPausiert = false, laufzeit = null, jetzt = 8_000)
+        assertFalse(uhr.istPausiert())
+        assertEquals(15_000, uhr.position(8_000))
+        // Once accepted, polling the same report must not rewind the running clock.
+        uhr.meldung(id, 15_000, istPausiert = false, laufzeit = null, jetzt = 10_000)
+        assertEquals(19_000, uhr.position(12_000))
+    }
+
+    @Test
+    fun `a failed resume returns to the unchanged paused server state after the lock`() {
+        val uhr = FernUhr()
+        val id = UUID.randomUUID()
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 0)
+        uhr.pausiertGesetzt(false, 1_000)
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 2_000)
+        assertFalse(uhr.istPausiert())
+
+        uhr.meldung(id, 10_000, istPausiert = true, laufzeit = null, jetzt = 8_000)
+        assertTrue(uhr.istPausiert())
+        assertEquals(10_000, uhr.position(8_000))
+    }
+
+    @Test
     fun `a new item resets the clock`() {
         val uhr = FernUhr()
         uhr.meldung(UUID.randomUUID(), 500_000, istPausiert = true, laufzeit = null, jetzt = 0)

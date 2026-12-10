@@ -48,6 +48,10 @@ class TrackActivityPlaybackListener(
     @Volatile
     private var initialized = false
 
+    // chillfin: allow zero after positive progress for this item, never the initial startup zero.
+    @Volatile
+    private var reportedProgressItem: UUID? = null
+
     fun init() {
         launch("reportPlaybackStart") {
             getState.invoke()?.let { state ->
@@ -122,7 +126,7 @@ class TrackActivityPlaybackListener(
                     withContext(WholphinDispatchers.Main) {
                         (if (position >= 0) position else player.currentPosition)
                     }
-                if (calcPosition > 0) {
+                if (calcPosition > 0 || (calcPosition == 0L && initialized && reportedProgressItem == state.itemId)) {
                     val isPaused = withContext(WholphinDispatchers.Main) { !player.isPlaying }
                     Timber.v("saveActivity: itemId=${state.itemId}, pos=$calcPosition")
                     api.playStateApi.reportPlaybackProgress(
@@ -141,6 +145,7 @@ class TrackActivityPlaybackListener(
                             liveStreamId = state.liveStreamId,
                         ),
                     )
+                    reportedProgressItem = state.itemId
                 }
             }
         }
