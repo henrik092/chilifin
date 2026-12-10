@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.damontecres.wholphin.data.MostRecentServer
 import com.github.damontecres.wholphin.services.hilt.AppModule
 import com.github.damontecres.wholphin.services.hilt.DeviceModule
+import com.github.damontecres.wholphin.ui.chili.berichtWertBereinigen
 import com.google.auto.service.AutoService
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -46,7 +47,8 @@ class CrashReportSender : ReportSender {
             if (api != null) {
                 val obj = JSONObject()
                 for ((key, value) in errorContent.toMap()) {
-                    obj.put(key, value)
+                    // ChiliFin: diagnostics must not persist authentication values in server logs.
+                    obj.put(key, berichtWertBereinigen(value, api.accessToken))
                 }
                 val jsonStr = obj.toString(2)
                 runBlocking {

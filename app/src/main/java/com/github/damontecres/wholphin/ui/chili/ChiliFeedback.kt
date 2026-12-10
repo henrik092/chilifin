@@ -155,9 +155,9 @@ class ChiliFeedbackSender
                     kopf = serverReportService.buildLogHeader(KENNUNG),
                     benutzer = serverRepository.currentUser?.name,
                     seite = seite,
-                    text = text,
+                    text = berichtBereinigen(text, api.accessToken),
                     bildBase64 = bild?.let { jpegBase64(it) },
-                    protokoll = protokoll,
+                    protokoll = berichtBereinigen(protokoll, api.accessToken),
                 )
             val antwort = api.clientLogApi.logFile(dokument).content
             Timber.i("ChiliFin feedback sent: %s", antwort.fileName)
