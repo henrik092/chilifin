@@ -370,6 +370,10 @@ Jellyfin user can upload documents. Changes still need Henrik's yes as for every
 `-PchiliVersionCode=2000`, install the release build, then the app offers the newest GitHub
 release.
 
+The self-update unit tests use synthetic HTTP responses and temporary files to check the actual
+download, checksum rejection, checksum-list fallback and installer handoff. They never install
+an APK or contact GitHub: `tools/gradle-gedrosselt.sh :app:testDefaultDebugUnitTest --tests '*ChiliUpdateIntegrityTest'`.
+
 ## Signing
 
 Android only updates an app if the new version is signed with the same key. Otherwise you have to
