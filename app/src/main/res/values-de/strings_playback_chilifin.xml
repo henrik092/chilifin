@@ -10,4 +10,13 @@
         <item>5 Minuten</item>
     </string-array>
     <string name="skip_segment_button_duration">Überspringen-Knopf anzeigen für</string>
+    <string name="still_watching_setting">„Schaust du noch?“ fragen</string>
+    <string-array name="still_watching_options">
+        <item>Aus</item>
+        <item>Nach 2 Folgen</item>
+        <item>Nach 3 Folgen</item>
+        <item>Nach 5 Folgen</item>
+    </string-array>
+    <string name="still_watching">Schaust du noch?</string>
+    <string name="still_watching_continue">Weiterschauen</string>
 </resources>

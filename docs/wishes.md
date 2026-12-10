@@ -27,6 +27,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-08 | Phone, TV | "Bei der APK sollte der Intro-Skipper bis 15 s anpassbar sein, ist grade noch fix" | Built 2026-12-08: setting 3–15 s, default 5 s (Henrik's follow-up wish) (`decisions.md`) |
 | 2026-12-08 | Phone, TV | "Wie können wir die App hundertmal besser machen?" Chose from the agent's levers: feedback button, self-update, crash reports, Wholphin 1.2.0 | Built 2026-12-08 except Wholphin 1.2.0 (not released yet; trial merge done) (`decisions.md`) |
 | 2026-12-08 | Phone, TV | Theme music on series pages is too loud: "Standardmäßig soll die Musik ausgeschaltet sein in der App, wenn man das Ganze neu installiert" (noticed on the Fire TV) | Built 2026-12-08: "Play theme music" defaults to off on a fresh install, checked in the TV emulator; existing installs keep their setting (`decisions.md`) |
+| 2026-12-10 | Phone, TV | After a night on the Fire TV (11 episodes from 21:59 to 01:58, last key press around 23:50) Henrik wants playback to stop after e.g. 2 episodes without a key press, like "Still watching" in Jellyfin for Android TV | Built 2026-12-10: setting "Ask \"Still watching?\"" (off, 2, 3, 5 episodes, default 3) next to pass out protection; at the limit the next up card asks "Still watching?" instead of counting down (`decisions.md`) |
 
 ## What Henrik likes about Wholphin (must stay)
 

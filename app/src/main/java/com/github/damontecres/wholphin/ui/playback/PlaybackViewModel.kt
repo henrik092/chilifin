@@ -1323,17 +1323,32 @@ class PlaybackViewModel
         fun reportInteraction() {
 //            Timber.v("reportInteraction")
             lastInteractionDate = Date()
+            autoStartedSinceInteraction = 0
         }
 
-        fun shouldAutoPlayNextUp(): Boolean =
+        // ChiliFin: episodes started on their own since the last key press ("Still watching?")
+        @Volatile
+        private var autoStartedSinceInteraction = 0
+
+        /** ChiliFin: pass out protection and "Still watching?" together, see [StillWatching] */
+        fun nextUpStart(): StillWatching.NextUpStart =
             preferences.appPreferences.playbackPreferences.let {
-                it.autoPlayNext &&
-                    if (it.passOutProtectionMs > 0) {
-                        (Date().time - lastInteractionDate.time) < it.passOutProtectionMs
-                    } else {
-                        true
-                    }
+                StillWatching.nextUpStart(
+                    autoPlayNext = it.autoPlayNext,
+                    passOutProtectionMs = it.passOutProtectionMs,
+                    sinceInteractionMs = Date().time - lastInteractionDate.time,
+                    episodeLimit = StillWatching.episodes(it),
+                    autoStartedSinceInteraction = autoStartedSinceInteraction,
+                )
             }
+
+        fun shouldAutoPlayNextUp(): Boolean = nextUpStart() == StillWatching.NextUpStart.AUTO_PLAY
+
+        /** ChiliFin: the next up countdown ran out, so the next episode starts on its own */
+        fun playNextUpAutomatically() {
+            autoStartedSinceInteraction++
+            playNextUp()
+        }
 
         fun playNextUp() {
             viewModelScope.launchDefault {

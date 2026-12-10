@@ -1201,6 +1201,8 @@ val basicPreferences =
                     AppPreference.AutoPlayNextUp,
                     AppPreference.AutoPlayNextDelay,
                     AppPreference.PassOutProtection,
+                    // ChiliFin
+                    com.github.damontecres.wholphin.ui.playback.StillWatching.Preference,
                 ),
         ),
         PreferenceGroup(

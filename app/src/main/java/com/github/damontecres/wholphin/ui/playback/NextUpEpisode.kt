@@ -74,6 +74,8 @@ fun NextUpEpisode(
     modifier: Modifier = Modifier,
     aspectRatio: Float = AspectRatios.WIDE,
     runtime: Duration? = null,
+    // ChiliFin: "Still watching?" instead of "Next up..."
+    heading: String? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
@@ -89,7 +91,7 @@ fun NextUpEpisode(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text(
-                text = stringResource(R.string.next_up) + "...",
+                text = heading ?: (stringResource(R.string.next_up) + "..."),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,

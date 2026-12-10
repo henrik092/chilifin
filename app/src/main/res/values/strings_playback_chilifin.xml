@@ -12,4 +12,14 @@
     </string-array>
     <!-- ChiliFin: how long the "Skip intro" button stays -->
     <string name="skip_segment_button_duration">Show skip button for</string>
+    <!-- ChiliFin: "Still watching?" after a number of episodes without a key press -->
+    <string name="still_watching_setting">Ask \"Still watching?\"</string>
+    <string-array name="still_watching_options">
+        <item>Off</item>
+        <item>After 2 episodes</item>
+        <item>After 3 episodes</item>
+        <item>After 5 episodes</item>
+    </string-array>
+    <string name="still_watching">Still watching?</string>
+    <string name="still_watching_continue">Keep watching</string>
 </resources>

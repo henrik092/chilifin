@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
+import com.github.damontecres.wholphin.ui.playback.StillWatching
 import com.github.damontecres.wholphin.ui.playback.SubtitleSearchStatus
 import com.github.damontecres.wholphin.ui.playback.cancelSubtitleSearch
 import com.github.damontecres.wholphin.ui.playback.downloadAndSwitchSubtitles
@@ -1306,7 +1307,9 @@ private fun NaechsteFolge(
     modifier: Modifier = Modifier,
 ) {
     val prefs = viewModel.preferences.appPreferences.playbackPreferences
-    var autoStart by remember(naechste.id) { mutableStateOf(viewModel.shouldAutoPlayNextUp()) }
+    val start = remember(naechste.id) { viewModel.nextUpStart() }
+    val fragen = start == StillWatching.NextUpStart.ASK
+    var autoStart by remember(naechste.id) { mutableStateOf(start == StillWatching.NextUpStart.AUTO_PLAY) }
     var rest by remember(naechste.id) { mutableLongStateOf(prefs.autoPlayNextDelaySeconds) }
     if (autoStart) {
         LaunchedEffect(naechste.id) {
@@ -1314,7 +1317,7 @@ private fun NaechsteFolge(
                 delay(1.seconds)
                 rest--
             }
-            if (autoStart) viewModel.playNextUp()
+            if (autoStart) viewModel.playNextUpAutomatically()
         }
     }
     Surface(
@@ -1337,7 +1340,7 @@ private fun NaechsteFolge(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.handy_next_episode),
+                        stringResource(if (fragen) R.string.still_watching else R.string.handy_next_episode),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1372,7 +1375,7 @@ private fun NaechsteFolge(
                     autoStart = false
                     viewModel.reportInteraction()
                     viewModel.playNextUp()
-                }) { Text(stringResource(R.string.handy_play_now)) }
+                }) { Text(stringResource(if (fragen) R.string.still_watching_continue else R.string.handy_play_now)) }
             }
         }
     }
