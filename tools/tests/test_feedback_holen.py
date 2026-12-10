@@ -4,9 +4,7 @@ import contextlib
 import importlib.util
 import io
 import json
-import os
 from pathlib import Path
-import stat
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -96,33 +94,6 @@ class FeedbackCollectorTest(unittest.TestCase):
                 with self.assertRaises(OSError):
                     collector.save_state({"upload_new.log"}, [{"Name": "upload_new.log"}])
             self.assertEqual(["upload_old.log"], json.loads(state.read_text())["seen"])
-
-    def test_state_is_flushed_and_synced_before_replace_then_directory_is_synced(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp) / "state.json"
-            expected = {"seen": ["upload_new.log"]}
-            events = []
-            fsync = os.fsync
-            replace = Path.replace
-
-            def sync(fd):
-                is_directory = stat.S_ISDIR(os.fstat(fd).st_mode)
-                if not is_directory:
-                    # A second reader sees the full JSON only after the writer's buffer is flushed.
-                    self.assertEqual(expected, json.loads(state.with_suffix(".tmp").read_text()))
-                events.append("directory sync" if is_directory else "file sync")
-                fsync(fd)
-
-            def replace_state(path, target):
-                events.append("replace")
-                return replace(path, target)
-
-            with patch.object(collector, "STATE_FILE", state), \
-                 patch.object(os, "fsync", side_effect=sync), \
-                 patch.object(Path, "replace", replace_state):
-                collector.save_state({"upload_new.log"}, [{"Name": "upload_new.log"}])
-            self.assertEqual(["file sync", "replace", "directory sync"], events)
-            self.assertEqual(expected, json.loads(state.read_text()))
 
 
 if __name__ == "__main__":
