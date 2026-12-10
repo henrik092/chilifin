@@ -39,7 +39,7 @@ feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same dat
   marked with the first line `ChiliFin crash report` for the collector.
 - **Diagnostic authentication values are redacted before upload (2026-12-10).** Jellyfin SDK
   stream/image URLs can include `ApiKey`, and player errors and music logs include those URLs.
-  Feedback logs and crash fields now hide URL/header tokens and the active session token;
+  Feedback text, feedback logs and crash fields now hide URL/header tokens and the active session token;
   nested crash JSON also hides common credential fields while keeping its structure. Filtering
   happens before JSON serialization and feedback size limiting, so escaping and truncation
   cannot break it. Screenshots remain subject to the feedback dialog's existing selection.
