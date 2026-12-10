@@ -851,12 +851,16 @@ start" page, and a failed mpv start no longer leaks the mpv instance. Checked ag
 error page with a wrong `--mpv-` option and Esc, player page closed and the window right after
 (the server got the stop 0.35 s before the process ended).
 
-Left open from the review (minor): a load that passes its last check just before the player
-closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
-added synchronously on the UI thread; settings are written on every volume change on the UI
+Fixed on 2026-12-10: external subtitles load through mpv's asynchronous command API; a
+cancelled selection cannot override the latest choice. Shutdown rejects new native work before
+freeing the renderer, so a late load cannot unpause playback. JVM tests cover the native command
+boundary without a GUI. Transcoded subtitle changes always reload, including external tracks,
+so a previously burned-in subtitle is removed; real transcoding, subtitle rendering and desktop
+responsiveness remain unchecked.
+
+Left open from the review (minor): settings are written on every volume change on the UI
 thread; a revoked token only shows error pages until signing out
-(`SessionManager.onUnauthorized` is not called yet); switching from a burned-in to an external
-subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
+(`SessionManager.onUnauthorized` is not called yet); `unsigned long` is
 mapped as `Long` in an unused binding.
 
 ## Henrik's findings of 2026-12-07 (all three apps)

@@ -31,6 +31,8 @@ interface LibMpv : Library {
 
     /** `args` is turned into a NULL-terminated `const char **` by JNA. */
     fun mpv_command(ctx: Pointer, args: Array<String>): Int
+    fun mpv_command_async(ctx: Pointer, replyUserdata: Long, args: Array<String>): Int
+    fun mpv_abort_async_command(ctx: Pointer, replyUserdata: Long)
     fun mpv_observe_property(ctx: Pointer, replyUserdata: Long, name: String, format: Int): Int
     fun mpv_request_log_messages(ctx: Pointer, minLevel: String): Int
     fun mpv_wait_event(ctx: Pointer, timeout: Double): Pointer
@@ -66,6 +68,7 @@ interface LibMpv : Library {
         const val EVENT_NONE = 0
         const val EVENT_SHUTDOWN = 1
         const val EVENT_LOG_MESSAGE = 2
+        const val EVENT_COMMAND_REPLY = 5
         const val EVENT_START_FILE = 6
         const val EVENT_END_FILE = 7
         const val EVENT_FILE_LOADED = 8

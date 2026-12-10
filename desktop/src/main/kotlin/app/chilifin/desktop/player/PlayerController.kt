@@ -97,6 +97,7 @@ class PlayerController(
     private var reporter: ProgressReporter? = null
     private var ticker: Job? = null
     private var loadJob: Job? = null
+    private var subtitleJob: Job? = null
     private var pendingExternalSubtitle: StreamTrack? = null
     private val addedExternal = mutableMapOf<Int, Int>()
     private var lastPosition = 0.0
@@ -151,6 +152,8 @@ class PlayerController(
         val service = playback ?: return
         val api = session!!.api
         loadJob?.cancel()
+        subtitleJob?.cancel()
+        pendingExternalSubtitle = null
         loadJob = scope.launch {
             stopReplaced(lastPosition)
             val plan = try {
@@ -237,7 +240,7 @@ class PlayerController(
                 lastPosition = s.timePos
                 pendingExternalSubtitle?.let { t ->
                     pendingExternalSubtitle = null
-                    mpv.addSubtitle(t.externalUrl!!, t.title, t.language)?.let { addedExternal[t.index] = it }
+                    loadExternalSubtitle(t)
                 }
             }
             if (s.volume.toInt() != lastVolume) {
@@ -284,21 +287,35 @@ class PlayerController(
     fun selectSubtitle(track: StreamTrack?) {
         val u = _ui.value
         val plan = u.plan ?: return
-        if (plan.trackChangeNeedsReload && (track == null || track.externalUrl == null)) {
+        if (plan.trackChangeNeedsReload) {
             u.item?.let { start(it, lastPosition, u.audioIndex, track?.index ?: PlaybackService.SUBTITLES_OFF) }
             _ui.update { it.copy(loading = true) }
             return
         }
+        subtitleJob?.cancel()
+        pendingExternalSubtitle = null
+        _ui.update { it.copy(subtitleIndex = track?.index) }
         when {
             track == null -> mpv.setSubtitleTrack(null)
             track.mpvId != null -> mpv.setSubtitleTrack(track.mpvId)
             track.externalUrl != null -> {
                 val known = addedExternal[track.index]
                 if (known != null) mpv.setSubtitleTrack(known)
-                else mpv.addSubtitle(track.externalUrl!!, track.title, track.language)?.let { addedExternal[track.index] = it }
+                else loadExternalSubtitle(track)
             }
         }
-        _ui.update { it.copy(subtitleIndex = track?.index) }
+    }
+
+    private fun loadExternalSubtitle(track: StreamTrack) {
+        val plan = _ui.value.plan
+        subtitleJob?.cancel()
+        subtitleJob = scope.launch {
+            val id = mpv.addSubtitle(track.externalUrl!!, track.title, track.language) ?: return@launch
+            ensureActive()
+            if (shutDown || _ui.value.plan !== plan) return@launch
+            addedExternal[track.index] = id
+            if (_ui.value.subtitleIndex == track.index) mpv.setSubtitleTrack(id)
+        }
     }
 
     fun skipSegment() {
@@ -334,7 +351,8 @@ class PlayerController(
         }
         val s = mpv.state.value
         val position = if (s.loaded) s.timePos else lastPosition
-        mpv.setPaused(true)
+        mpv.beginShutdown()
+        subtitleJob?.cancel()
         ticker?.cancel()
         loadJob?.cancel()
         renderer.close()
