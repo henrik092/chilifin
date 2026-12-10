@@ -73,7 +73,7 @@ class SessionManager(
         val server = s.server ?: return null
         val user = s.user ?: return null
         val token = store.loadToken() ?: return null
-        return Session(server, user, jellyfin.createApi(baseUrl = server.address, accessToken = token))
+        return authenticatedSession(server, user, token)
             .also { _session.value = it }
     }
 
@@ -152,8 +152,18 @@ class SessionManager(
         val storedUser = StoredUser(userDto.id.toString(), userDto.name.orEmpty())
         store.saveToken(token)
         store.saveSettings(settings.copy(server = storedServer, user = storedUser))
-        val session = Session(storedServer, storedUser, jellyfin.createApi(baseUrl = server.address, accessToken = token))
+        val session = authenticatedSession(storedServer, storedUser, token)
         _session.value = session
+        return session
+    }
+
+    private fun authenticatedSession(server: StoredServer, user: StoredUser, token: String): Session {
+        lateinit var session: Session
+        val api = SessionApiClient(jellyfin.createApi(baseUrl = server.address, accessToken = token)) {
+            // A response from a previous sign-in must not discard the current session.
+            if (_session.value === session) onUnauthorized()
+        }
+        session = Session(server, user, api)
         return session
     }
 

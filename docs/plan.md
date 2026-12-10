@@ -851,11 +851,14 @@ start" page, and a failed mpv start no longer leaks the mpv instance. Checked ag
 error page with a wrong `--mpv-` option and Esc, player page closed and the window right after
 (the server got the stop 0.35 s before the process ended).
 
+Fixed on 2026-12-10: authenticated SDK requests now invalidate the current session on HTTP 401,
+forget the stored token and return the PC app to sign-in. HTTP 403 keeps the session; an old
+session's late response cannot sign out a newer one. Covered by JVM tests; GUI flow unchecked.
+
 Left open from the review (minor): a load that passes its last check just before the player
 closes can unpause mpv for a few milliseconds before mpv is destroyed; the subtitle file is
 added synchronously on the UI thread; settings are written on every volume change on the UI
-thread; a revoked token only shows error pages until signing out
-(`SessionManager.onUnauthorized` is not called yet); switching from a burned-in to an external
+thread; switching from a burned-in to an external
 subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
 mapped as `Long` in an unused binding.
 

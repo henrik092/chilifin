@@ -22,6 +22,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,6 +56,14 @@ private val tabs = listOf(
 /** Root of the window: sign-in, the main pages with navigation, or the player. */
 @Composable
 fun App(app: AppState, strings: Strings) {
+    LaunchedEffect(app) {
+        app.sessions.session.collect { session ->
+            if (app.session !== session) {
+                app.closePlayer()
+                app.onSession(session)
+            }
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalStrings provides strings) {
         ChillTheme {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
