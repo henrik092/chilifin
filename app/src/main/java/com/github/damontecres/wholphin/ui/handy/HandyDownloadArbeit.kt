@@ -657,6 +657,8 @@ class HandySyncWorker
                 } catch (ex: InvalidStatusException) {
                     // e.g. the item was removed on the server or the user signed out: nothing to send
                     Timber.w("chillfin: progress of %s not synced, server answered %d", d.itemId, ex.status)
+                    // Retry pending writes on temporary server errors, as on network errors.
+                    if (ex.status in 500..599) nochmal = d.syncOffen || nochmal
                     if (d.rest && ex.status == 404) downloads.restVerwerfen(d)
                 } catch (ex: Exception) {
                     Timber.w(ex, "chillfin: progress of %s not synced, trying later", d.itemId)

@@ -3,6 +3,15 @@ package com.github.damontecres.wholphin.ui.handy
 // chillfin: own test for the phone UI (phase 2), not from Wholphin.
 
 import androidx.media3.common.MimeTypes
+import androidx.work.ListenableWorker
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.operations.ItemsApi
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.DateTimeSerializer
@@ -368,6 +377,43 @@ class HandyDownloadLogikTest {
         // Same time and open: send (the server did not get it yet)
         assertEquals(SyncEntscheidung.SENDEN, syncEntscheidung(lokalAm = 2_000, syncOffen = true, serverAm = 2_000))
     }
+
+    private fun syncWorkerWithHttpError(
+        status: Int,
+        pending: Boolean,
+    ): HandySyncWorker {
+        val d = download(DownloadZustand.FERTIG).copy(syncOffen = pending, fortschrittAm = 2_000)
+        val api = mockk<ApiClient>()
+        val items = mockk<ItemsApi>()
+        val downloads = mockk<HandyDownloads>()
+        every { api.itemsApi } returns items
+        every { downloads.zumAbgleich() } returns listOf(d)
+        every { downloads.apiFuer(d.serverId, d.userId) } returns (api to "test-token")
+        coEvery { items.getItemUserData(itemId = d.itemId, userId = d.userId) } throws InvalidStatusException(status)
+        return HandySyncWorker(mockk(relaxed = true), mockk(relaxed = true), downloads)
+    }
+
+    @Test
+    fun `temporary server errors retry pending offline progress`() =
+        runTest {
+            for (status in listOf(500, 503)) {
+                assertEquals(ListenableWorker.Result.retry(), syncWorkerWithHttpError(status, pending = true).doWork())
+            }
+        }
+
+    @Test
+    fun `permanent HTTP errors do not keep retrying a signed out or removed item`() =
+        runTest {
+            for (status in listOf(401, 403, 404)) {
+                assertEquals(ListenableWorker.Result.success(), syncWorkerWithHttpError(status, pending = true).doWork())
+            }
+        }
+
+    @Test
+    fun `a failed refresh without pending offline progress does not need a retry`() =
+        runTest {
+            assertEquals(ListenableWorker.Result.success(), syncWorkerWithHttpError(503, pending = false).doWork())
+        }
 
     @Test
     fun `start position takes the newer of local and server`() {
