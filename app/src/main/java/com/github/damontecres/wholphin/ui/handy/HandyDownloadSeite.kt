@@ -144,10 +144,11 @@ fun HandyDownloadsSeite(
         },
     ) { innen ->
         LazyColumn(
+            state = rememberHandyListState(),
             contentPadding = PaddingValues(bottom = 24.dp),
             modifier = Modifier.fillMaxSize().padding(innen),
         ) {
-            item(key = "platz") {
+            item(key = "platz", contentType = "platz") {
                 platz?.let { (belegt, frei) ->
                     Text(
                         stringResource(
@@ -162,7 +163,7 @@ fun HandyDownloadsSeite(
                 }
             }
             if (alle.isEmpty()) {
-                item(key = "leer") {
+                item(key = "leer", contentType = "leer") {
                     Text(
                         stringResource(R.string.handy_downloads_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -171,21 +172,21 @@ fun HandyDownloadsSeite(
                 }
             }
             if (serien.isNotEmpty()) {
-                item(key = "serien") { DownloadAbschnitt(stringResource(R.string.handy_downloads_series)) }
+                item(key = "serien", contentType = "abschnitt") { DownloadAbschnitt(stringResource(R.string.handy_downloads_series)) }
                 serien.forEach { folgen ->
                     val erste = folgen.first()
-                    item(key = "serie-${erste.serienId}") { SerienKopfZeile(erste, viewModel) }
+                    item(key = "serie-${erste.serienId}", contentType = "serie") { SerienKopfZeile(erste, viewModel) }
                     folgen.forEach { d ->
-                        item(key = "dl-${d.itemId}") {
+                        item(key = "dl-${d.itemId}", contentType = "dl") {
                             DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                         }
                     }
                 }
             }
             if (filme.isNotEmpty()) {
-                item(key = "filme") { DownloadAbschnitt(stringResource(R.string.handy_downloads_movies)) }
+                item(key = "filme", contentType = "abschnitt") { DownloadAbschnitt(stringResource(R.string.handy_downloads_movies)) }
                 filme.forEach { d ->
-                    item(key = "dl-${d.itemId}") {
+                    item(key = "dl-${d.itemId}", contentType = "dl") {
                         DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                     }
                 }

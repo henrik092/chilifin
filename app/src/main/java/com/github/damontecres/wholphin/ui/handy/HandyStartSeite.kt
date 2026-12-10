@@ -40,7 +40,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -107,8 +106,8 @@ fun HandyStartSeite(
     BeiAenderung { viewModel.init() }
     val state by viewModel.state.collectAsState()
     val navigator = handyNavigator()
-    val onItem: (BaseItem) -> Unit = { navigator.startOeffnen(it) }
-    val onAbspielen: (BaseItem) -> Unit = { navigator.abspielen(it) }
+    val onItem: (BaseItem) -> Unit = remember(navigator) { { navigator.startOeffnen(it) } }
+    val onAbspielen: (BaseItem) -> Unit = remember(navigator) { { navigator.abspielen(it) } }
     // null = "All", otherwise the ID of the chosen library
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
     val liste = bibliotheken.successValue.orEmpty()
@@ -226,19 +225,22 @@ private fun FilterChips(
     gewaehlt: String?,
     onWaehlen: (String?) -> Unit,
 ) {
+    val alle = stringResource(R.string.handy_all)
     val chips =
-        listOf<Pair<String?, String>>(null to stringResource(R.string.handy_all)) + bibliotheken.map { it.itemId.toString() to it.name }
+        remember(bibliotheken, alle) {
+            listOf<Pair<String?, String>>(null to alle) + bibliotheken.map { it.itemId.toString() to it.name }
+        }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(chips, key = { it.first ?: "alles" }) { (id, name) ->
+        items(chips, key = { it.first ?: "alles" }, contentType = { "chip" }) { (id, name) ->
             val aktiv = id == gewaehlt
             FilterChip(
                 selected = aktiv,
                 onClick = { onWaehlen(id) },
                 label = { Text(name, fontWeight = if (aktiv) FontWeight.Bold else FontWeight.Normal) },
-                shape = RoundedCornerShape(50),
+                shape = HandyChipForm,
                 colors =
                     FilterChipDefaults.filterChipColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -334,10 +336,14 @@ private fun Reihen(
 ) {
     // The first continue-watching row gets the big card at the top, as in the draft.
     val ersteWeiter =
-        reihen.indexOfFirst {
-            it is HomeRowLoadingState.Success && istWeiterschauen(it.rowType) && it.items.any { i -> i != null }
+        remember(reihen) {
+            reihen.indexOfFirst {
+                it is HomeRowLoadingState.Success && istWeiterschauen(it.rowType) && it.items.any { i -> i != null }
+            }
         }
+    val listState = rememberHandyListState()
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.fillMaxSize(),
@@ -348,7 +354,7 @@ private fun Reihen(
                     val items = reihe.items.filterNotNull()
                     if (items.isEmpty()) return@forEachIndexed
                     if (index == ersteWeiter) {
-                        item(key = "weiter-$index") {
+                        item(key = "weiter-$index", contentType = "weiter") {
                             Column(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -360,7 +366,7 @@ private fun Reihen(
                             }
                         }
                     } else if (istWeiterschauen(reihe.rowType)) {
-                        item(key = "liste-$index") {
+                        item(key = "liste-$index", contentType = "liste") {
                             Column(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -371,7 +377,7 @@ private fun Reihen(
                             }
                         }
                     } else {
-                        item(key = "reihe-$index") {
+                        item(key = "reihe-$index", contentType = "reihe") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ReihenTitel(
                                     reihe.title.getString(),
@@ -385,7 +391,7 @@ private fun Reihen(
                 }
 
                 is HomeRowLoadingState.Pending, is HomeRowLoadingState.Loading -> {
-                    item(key = "laden-$index") {
+                    item(key = "laden-$index", contentType = "laden") {
                         Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                         }
@@ -393,7 +399,7 @@ private fun Reihen(
                 }
 
                 is HomeRowLoadingState.Error -> {
-                    item(key = "fehler-$index") {
+                    item(key = "fehler-$index", contentType = "fehler") {
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             ReihenTitel(reihe.title.getString())
                             Text(
@@ -453,6 +459,7 @@ private fun GrosseKarte(
     val hintergrund =
         remember(item) { urls.getItemImageUrl(item, ImageType.BACKDROP, fillWidth = 1080) }
     val bild = hintergrund ?: breitesBild(item)
+    val bildAnfrage = handyBildAnfrage(bild, 1080, 675)
     val aktionen = handyAktionen()
     // Flatter in landscape, otherwise the card fills the whole screen.
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
@@ -460,7 +467,7 @@ private fun GrosseKarte(
         Modifier
             .fillMaxWidth()
             .aspectRatio(if (quer) 3.6f else 16f / 10f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(HandyGrosseForm)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
                 onClick = { onItem(item) },
@@ -468,7 +475,7 @@ private fun GrosseKarte(
             ),
     ) {
         AsyncImage(
-            model = bild,
+            model = bildAnfrage,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -507,11 +514,10 @@ private fun GrosseKarte(
                 }
                 fortschritt(item)?.let {
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { it },
-                        modifier = Modifier.width(110.dp).height(4.dp).clip(CircleShape),
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                        drawStopIndicator = {},
+                    HandyFortschritt(
+                        wert = it,
+                        modifier = Modifier.width(110.dp).height(4.dp),
+                        spur = Color.White.copy(alpha = 0.25f),
                     )
                 }
             }
@@ -543,27 +549,28 @@ private fun WeiterZeile(
     onAbspielen: (BaseItem) -> Unit,
 ) {
     val aktionen = handyAktionen()
+    val bildAnfrage = handyBildAnfrage(breitesBild(item), 480, 270)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(HandyKachelForm)
                 .combinedClickable(
                     onClick = { onItem(item) },
                     onLongClick = { aktionen.oeffnen(item, zeile) },
                 ),
     ) {
         AsyncImage(
-            model = breitesBild(item),
+            model = bildAnfrage,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier =
                 Modifier
                     .width(104.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HandyKleineForm)
                     .background(MaterialTheme.colorScheme.surfaceContainer),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -584,11 +591,9 @@ private fun WeiterZeile(
             }
             fortschritt(item)?.let {
                 Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { it },
-                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    drawStopIndicator = {},
+                HandyFortschritt(
+                    wert = it,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -618,12 +623,32 @@ fun PosterReihe(
 ) {
     val urls = LocalImageUrlService.current
     val aktionen = handyAktionen()
+    val rowState = rememberHandyRowState()
     LazyRow(
+        state = rowState,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Index in the key: a row may list the same item twice.
-        itemsIndexed(items, key = { index, item -> "$index-${item.id}" }) { _, item ->
+        itemsIndexed(
+            items,
+            key = { index, item -> "$index-${item.id}" },
+            contentType = { _, item ->
+                when {
+                    item.type in namensKartenTypen -> {
+                        "name"
+                    }
+
+                    (if (item.type == BaseItemKind.EPISODE) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE -> {
+                        "breit"
+                    }
+
+                    else -> {
+                        "poster"
+                    }
+                }
+            },
+        ) { _, item ->
             if (item.type in namensKartenTypen) {
                 NamensKarte(
                     item.name ?: "",
@@ -638,7 +663,7 @@ fun PosterReihe(
                 if (breit) {
                     breitesBild(item)
                 } else {
-                    remember(item) {
+                    remember(item, folge, optionen.useSeries) {
                         urls.getItemImageUrl(
                             item,
                             ImageType.PRIMARY,
@@ -647,16 +672,22 @@ fun PosterReihe(
                         )
                     }
                 }
+            val bildAnfrage =
+                if (breit) {
+                    handyBildAnfrage(bild, 480, 270)
+                } else {
+                    handyBildAnfrage(bild, 300, 450)
+                }
             Column(Modifier.width(if (breit) 200.dp else 112.dp)) {
                 AsyncImage(
-                    model = bild,
+                    model = bildAnfrage,
                     contentDescription = item.title ?: item.name,
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(HandyKachelForm)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .combinedClickable(
                                 onClick = { onItem(item) },

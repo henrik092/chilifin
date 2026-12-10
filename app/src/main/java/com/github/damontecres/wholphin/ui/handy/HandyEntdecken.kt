@@ -350,12 +350,13 @@ private fun EntdeckenInhalt(
         }
 
     LazyColumn(
+        state = rememberHandyListState(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize(),
     ) {
         val reihe: (EntdeckenReihe) -> Unit = { r ->
-            item(key = r.name) {
+            item(key = r.name, contentType = "reihe") {
                 val t = titel(r)
                 SeerrReihe(
                     titel = t,
@@ -368,7 +369,7 @@ private fun EntdeckenInhalt(
         }
         reihe(EntdeckenReihe.TRENDING)
         reihe(EntdeckenReihe.FILME)
-        item(key = "genres-film") {
+        item(key = "genres-film", contentType = "genres") {
             GenreReihe(
                 titel = stringResource(R.string.handy_discover_genres_in, filme),
                 zustand = zustand.filmGenres,
@@ -380,7 +381,7 @@ private fun EntdeckenInhalt(
         }
         reihe(EntdeckenReihe.FILME_KOMMEND)
         reihe(EntdeckenReihe.SERIEN)
-        item(key = "genres-serie") {
+        item(key = "genres-serie", contentType = "genres") {
             GenreReihe(
                 titel = stringResource(R.string.handy_discover_genres_in, serien),
                 zustand = zustand.serienGenres,
@@ -424,20 +425,22 @@ private fun GenreReihe(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SeerrReihenTitel(titel, onMehr = null)
                 LazyRow(
+                    state = rememberHandyRowState(),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(zustand.data, key = { it.id }) { genre ->
+                    items(zustand.data, key = { it.id }, contentType = { "genre" }) { genre ->
+                        val bildAnfrage = handyBildAnfrage(genre.bildUrl, 480, 270)
                         Box(
                             Modifier
                                 .width(180.dp)
                                 .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(HandyKachelForm)
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
                                 .clickable { onClick(genre) },
                         ) {
                             AsyncImage(
-                                model = genre.bildUrl,
+                                model = bildAnfrage,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

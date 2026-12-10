@@ -88,6 +88,7 @@ class ApiRequestPager<T>(
             if (page != null && index in page.indices) {
                 page[index] = item
                 cachedPages.put(pageNumber, page)
+                publishPage(pageNumber, page)
                 items = ItemList(size, pageSize, cachedPages.asMap())
             }
         }

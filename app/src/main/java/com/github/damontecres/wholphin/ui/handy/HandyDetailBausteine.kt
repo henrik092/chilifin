@@ -83,6 +83,7 @@ import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.util.BlockingList
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ImageType
@@ -221,15 +222,16 @@ fun GenreStudioChips(
     if (genres.isEmpty() && studios.isEmpty()) return
     val navigator = handyNavigator()
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(genres, key = { "g-${it.id}" }) { genre ->
+        items(genres, key = { "g-${it.id}" }, contentType = { "chip" }) { genre ->
             DetailChip(genre.name ?: "") {
                 navigator.hinzufuegen(HandyGefiltertZiel(HandyFilterArt.GENRE, genre.id, genre.name ?: "", sammlungsTyp, neueNr()))
             }
         }
-        items(studios, key = { "s-${it.id}" }) { studio ->
+        items(studios, key = { "s-${it.id}" }, contentType = { "chip" }) { studio ->
             DetailChip(studio.name ?: "", zweitrangig = true) {
                 navigator.hinzufuegen(HandyGefiltertZiel(HandyFilterArt.STUDIO, studio.id, studio.name ?: "", sammlungsTyp, neueNr()))
             }
@@ -263,18 +265,20 @@ fun PersonenZeile(personen: List<Person>) {
     val navigator = handyNavigator()
     DetailUeberschrift(stringResource(R.string.cast_and_crew))
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // A person can appear twice (e.g. director and writer); the index keeps the keys unique.
-        items(personen.size, key = { "p-${personen[it].id}-$it" }) { i ->
+        items(personen.size, key = { "p-${personen[it].id}-$it" }, contentType = { "person" }) { i ->
             val person = personen[i]
+            val bildAnfrage = handyBildAnfrage(mitBildBreite(person.imageUrl, 200), 200, 200)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier =
                     Modifier
                         .width(84.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(HandyKleineForm)
                         .clickable { navigator.hinzufuegen(HandyPersonZiel(person.id, neueNr())) }
                         .padding(vertical = 4.dp),
             ) {
@@ -284,7 +288,7 @@ fun PersonenZeile(personen: List<Person>) {
                 ) {
                     Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     AsyncImage(
-                        model = person.imageUrl,
+                        model = bildAnfrage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -346,10 +350,11 @@ fun TrailerZeile(trailer: List<Trailer>) {
     val context = LocalContext.current
     DetailUeberschrift(pluralStringResource(R.plurals.trailers, trailer.size))
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(trailer.size, key = { "t-$it" }) { i ->
+        items(trailer.size, key = { "t-$it" }, contentType = { "trailer" }) { i ->
             val t = trailer[i]
             val unter =
                 when (t) {
@@ -384,26 +389,28 @@ fun KapitelZeile(
     val urls = LocalImageUrlService.current
     DetailUeberschrift(stringResource(R.string.chapters))
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(kapitel, key = { "k-${it.index}" }) { k ->
+        items(kapitel, key = { "k-${it.index}" }, contentType = { "kapitel" }) { k ->
             val bild = remember(k) { k.tag?.let { urls.getItemImageUrl(k.itemId, ImageType.CHAPTER, fillWidth = 320, tag = it, imageIndex = k.index) } }
+            val bildAnfrage = handyBildAnfrage(bild, 320, 180)
             Column(
                 Modifier
                     .width(160.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HandyKleineForm)
                     .clickable { navigator.abspielenMit(item, k.position.inWholeMilliseconds) },
             ) {
                 AsyncImage(
-                    model = bild,
+                    model = bildAnfrage,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(HandyKleineForm)
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
                 Text(
@@ -439,10 +446,11 @@ fun ExtrasZeile(extras: List<HandyExtra>) {
     val navigator = handyNavigator()
     DetailUeberschrift(stringResource(R.string.handy_details_extras))
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(extras.size, key = { "e-${extras[it].item.id}-$it" }) { i ->
+        items(extras.size, key = { "e-${extras[it].item.id}-$it" }, contentType = { "extra" }) { i ->
             val extra = extras[i]
             HandyKachel(
                 item = extra.item,
@@ -465,12 +473,19 @@ fun ItemZeile(
     if (items.isEmpty()) return
     val navigator = handyNavigator()
     DetailUeberschrift(titel)
+    val istPager = items is BlockingList<*>
     LazyRow(
+        state = rememberHandyRowState(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Accessing items[i] loads missing pages of Wholphin's pagers.
-        items(items.size, key = { i -> items[i]?.id?.let { "i-$it" } ?: "leer-$i" }) { i ->
+        // Accessing items[i] loads missing pages of Wholphin's pagers; keep index keys for pagers
+        // so placeholders update in place when their page arrives instead of recreating the slot.
+        items(
+            items.size,
+            key = { i -> if (istPager) i else items[i]?.id?.let { "i-$it" } ?: "leer-$i" },
+            contentType = { if (breit) "breit" else "poster" },
+        ) { i ->
             val item = items[i]
             HandyKachel(
                 item = item,

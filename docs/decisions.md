@@ -2,6 +2,45 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-10 – Phone scroll smoothing: cache windows, sized Coil requests, per-page pager invalidation and baseline profile
+
+After Henrik noticed slight scroll lag on his phone (Samsung Galaxy S25 Ultra, 120 Hz / 8.3 ms frame
+budget), the phone UI lists and image loading were tuned:
+
+- **Moderate Dp cache windows and nested row prefetch (`HandyScroll.kt`)**: vertical `LazyColumn`s
+  use `LazyLayoutCacheWindow(ahead = 300.dp, behind = 200.dp)`, vertical `LazyVerticalGrid`s use
+  `(ahead = 240.dp, behind = 160.dp)`, and nested `LazyRow`s use
+  `LazyListPrefetchStrategy(nestedPrefetchItemCount = 5)` (Compose's default of 2 leaves 2–3
+  visible poster tiles to compose synchronously when a row enters the viewport). Rejected: larger
+  fraction windows (`0.75f`/`0.5f`), which in emulator measurements caused burst composition on
+  3-column grids when reversing scroll direction.
+- **Explicit `contentType` on phone lazy containers** so Compose does not try to recycle structurally
+  unrelated slots (e.g. hero cards or series headers into poster rows or episodes).
+- **Sized Coil requests (`handyBildAnfrage`), `mitBildBreite` and own OkHttp image dispatcher**:
+  passing explicit pixel bounds with `Precision.INEXACT` lets Coil resolve RAM hits synchronously
+  instead of waiting for `ConstraintsSizeResolver` after layout and unifies memory cache keys across
+  home rows, grids and detail pages. Jellyfin `/Items/.../Images/...` URLs without size parameters
+  (cast portraits and Seerr items matched to Jellyfin) now get `fillWidth` appended instead of
+  downloading ~1 MB originals. `CoilConfig` gives image loading its own OkHttp `Dispatcher`
+  (`maxRequestsPerHost = 10`) so poster grids over HTTP/1.1 do not queue behind OkHttp's default
+  5-request cap.
+- **Per-page Compose state and quiet prefetch in `RequestPager`** (`chillfin:`): each page has its
+  own `MutableState` so loading page N does not recompose visible tiles from page N-1, concurrent
+  fetches for the same page are deduplicated, and reading in the last quarter of a page (`pageSize >= 8`)
+  prefetches the next page.
+- **Lighter tile hot path and ART baseline profile**: `HandyFortschritt` draws directly with
+  `drawBehind` instead of Material 3 `LinearProgressIndicator`; `HandySerienSeite` scopes download
+  state collection per episode row; `ChiliFeedbackDialog`'s shake listener drops per-event `Triple`
+  boxing; `app/src/main/baseline-prof.txt` pre-compiles hot phone scroll, pager and Coil paths in
+  release APKs (`assets/dexopt/baseline.prof`, 19.7 KB) to avoid Compose JIT jank after self-updates.
+
+Checked on 2026-12-10: Android unit tests (`HandyScrollTest`, `RequestPagerScrollTest`,
+`RequestPagerRefreshTest` and full `:app:testDefaultDebugUnitTest`), desktop rule tests
+(`CancellationRuleTest`, `DocsMarkdownTest`), R8 release build (`:app:assembleDefaultRelease` with
+`compileDefaultReleaseArtProfile`), and emulator `dumpsys gfxinfo framestats` (home and library
+grids; release build stayed under 8.3 ms on 62/62 cold home frames, 64/64 warm home frames and
+98/98 cold series grid frames). Not checked: real 120 Hz Galaxy S25 Ultra hardware and real Fire TV Stick.
+
 ## 2026-12-10 – "Still watching?" after a number of episodes (Android)
 
 Henrik's night on the Fire TV: ChiliFin played 11 episodes from 21:59 to 01:58. The last key press

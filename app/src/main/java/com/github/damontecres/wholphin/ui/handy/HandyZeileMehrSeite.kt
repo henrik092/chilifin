@@ -179,6 +179,7 @@ private fun ZeilenRaster(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(if (breit) 160.dp else 104.dp),
+                    state = rememberHandyGridState(),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

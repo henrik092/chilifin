@@ -153,23 +153,24 @@ private fun FilmInhalt(
     val navigator = handyNavigator()
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     LazyColumn(
-        modifier.fillMaxSize(),
+        state = rememberHandyListState(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item(key = "kopf") {
+        item(key = "kopf", contentType = "kopf") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 AsyncImage(
-                    model = posterBild(film, 400),
+                    model = handyBildAnfrage(posterBild(film, 400), 400, 600),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
                             .width(if (quer) 150.dp else 120.dp)
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(HandyKachelForm)
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,7 +187,7 @@ private fun FilmInhalt(
                 }
             }
         }
-        item(key = "knoepfe") {
+        item(key = "knoepfe", contentType = "knoepfe") {
             // Full width below the header: next to the poster there is not enough room on a phone.
             DetailKnoepfe(
                 film,
@@ -199,7 +200,7 @@ private fun FilmInhalt(
                 download()
             }
         }
-        item(key = "spuren") {
+        item(key = "spuren", contentType = "spuren") {
             SpurWahlKnoepfe(
                 film,
                 zustand.gewaehlt,
@@ -210,21 +211,21 @@ private fun FilmInhalt(
             )
         }
         if (!quer) {
-            item(key = "beschreibung") {
+            item(key = "beschreibung", contentType = "beschreibung") {
                 film.data.overview?.let { AufklappText(it, Modifier.padding(horizontal = 16.dp)) }
             }
         }
-        item(key = "fakten") {
+        item(key = "fakten", contentType = "fakten") {
             DetailFakten(film, zustand.personen, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
-        item(key = "chips") {
+        item(key = "chips", contentType = "chips") {
             GenreStudioChips(film.data.genreItems.orEmpty(), film.data.studios.orEmpty(), CollectionType.MOVIES)
         }
-        item(key = "trailer") { TrailerZeile(zustand.trailer) }
-        item(key = "personen") { PersonenZeile(zustand.personen) }
-        item(key = "kapitel") { KapitelZeile(film, zustand.kapitel) }
-        item(key = "extras") { ExtrasZeile(zustand.extras) }
-        item(key = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), zustand.aehnliche) }
+        item(key = "trailer", contentType = "trailer") { TrailerZeile(zustand.trailer) }
+        item(key = "personen", contentType = "personen") { PersonenZeile(zustand.personen) }
+        item(key = "kapitel", contentType = "kapitel") { KapitelZeile(film, zustand.kapitel) }
+        item(key = "extras", contentType = "extras") { ExtrasZeile(zustand.extras) }
+        item(key = "aehnliche", contentType = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), zustand.aehnliche) }
     }
 }
 

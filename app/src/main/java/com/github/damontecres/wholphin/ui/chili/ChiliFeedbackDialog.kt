@@ -305,7 +305,9 @@ private fun SchuettelnErkennen(onSchuetteln: () -> Unit) {
         val zuhoerer =
             object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
-                    val (x, y, z) = Triple(event.values[0], event.values[1], event.values[2])
+                    val x = event.values[0]
+                    val y = event.values[1]
+                    val z = event.values[2]
                     erkenner.messwert(sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH, event.timestamp / 1_000_000)
                 }
 

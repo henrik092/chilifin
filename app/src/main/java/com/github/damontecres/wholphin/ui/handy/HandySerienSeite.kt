@@ -85,7 +85,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
@@ -271,7 +273,6 @@ fun HandySerienSeite(
     val state by viewModel.state.collectAsState()
     val position by viewModel.position.collectAsState()
     val naechste by naechsteViewModel.folge.collectAsState()
-    val downloads by downloadsViewModel.alle.collectAsState()
     var blatt by remember { mutableStateOf<BaseItem?>(null) }
     val details by detailViewModel.zustand.collectAsState()
     val aktionen = handyAktionen()
@@ -414,7 +415,7 @@ fun HandySerienSeite(
 
             is DataLoadingState.Success -> {
                 val serie = serienLaden.data
-                val liste = rememberLazyListState()
+                val liste = rememberHandyListState()
                 val episoden = state.episodes
                 // Show a list only if it belongs to the season tapped last; otherwise it is still loading.
                 // Before any tap the ViewModel's own choice counts.
@@ -439,10 +440,10 @@ fun HandySerienSeite(
                 ) {
                     // The series with fresh user data (watched, favorite) once the details are there.
                     val aktuell = details.item ?: serie
-                    item(key = "kopf") {
+                    item(key = "kopf", contentType = "kopf") {
                         SerienKopf(serie, seasons.size, naechste, onAbspielen = { navigator.abspielen(it) })
                     }
-                    item(key = "knoepfe") {
+                    item(key = "knoepfe", contentType = "knoepfe") {
                         DetailKnoepfe(
                             aktuell,
                             onGesehen = { serieFragen = true },
@@ -451,14 +452,14 @@ fun HandySerienSeite(
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
-                    item(key = "beschreibung") {
+                    item(key = "beschreibung", contentType = "beschreibung") {
                         // In landscape the description sits in the header next to the poster.
                         if (!quer) serie.data.overview?.let { KurzeBeschreibung(it, Modifier.padding(horizontal = 16.dp)) }
                     }
-                    item(key = "chips") {
+                    item(key = "chips", contentType = "chips") {
                         GenreStudioChips(serie.data.genreItems.orEmpty(), serie.data.studios.orEmpty(), CollectionType.TVSHOWS)
                     }
-                    item(key = "staffeln") {
+                    item(key = "staffeln", contentType = "staffeln") {
                         StaffelReiter(
                             seasons = seasons,
                             gewaehlt = position.seasonTabIndex,
@@ -471,11 +472,11 @@ fun HandySerienSeite(
                     }
                     when {
                         episoden == EpisodeList.Loading || !passend -> {
-                            item(key = "laden") { HandyLadenKlein() }
+                            item(key = "laden", contentType = "laden") { HandyLadenKlein() }
                         }
 
                         episoden is EpisodeList.Error -> {
-                            item(key = "fehler") {
+                            item(key = "fehler", contentType = "fehler") {
                                 Column(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -499,7 +500,7 @@ fun HandySerienSeite(
                         episoden is EpisodeList.Success -> {
                             val folgen = episoden.episodes
                             if (folgen.isEmpty()) {
-                                item(key = "leer") {
+                                item(key = "leer", contentType = "leer") {
                                     Text(
                                         stringResource(R.string.handy_no_episodes),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -508,7 +509,7 @@ fun HandySerienSeite(
                                 }
                             }
                             if (folgen.isNotEmpty()) {
-                                item(key = "staffel-download-${episoden.seasonId}") {
+                                item(key = "staffel-download-${episoden.seasonId}", contentType = "staffel-download") {
                                     val staffel = seasons.getOrNull(position.seasonTabIndex)?.takeIf { it.id == episoden.seasonId }
                                     Row(
                                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -537,11 +538,14 @@ fun HandySerienSeite(
                                 }
                             }
                             // Accessing folgen[index] loads missing pages.
-                            items(count = folgen.size, key = { "folge-${episoden.seasonId}-$it" }) { index ->
+                            items(
+                                count = folgen.size,
+                                key = { "folge-${episoden.seasonId}-$it" },
+                                contentType = { "folge" },
+                            ) { index ->
                                 val folge = folgen[index]
                                 FolgenZeile(
                                     folge,
-                                    eintrag = folge?.let { downloads[it.id] },
                                     downloadsViewModel = downloadsViewModel,
                                     onClick = { blatt = it },
                                 )
@@ -549,13 +553,13 @@ fun HandySerienSeite(
                         }
                     }
                     // More about the series below the episodes, so the episodes stay near the top.
-                    item(key = "fakten") {
+                    item(key = "fakten", contentType = "fakten") {
                         DetailFakten(aktuell, details.personen, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                     }
-                    item(key = "trailer") { TrailerZeile(details.trailer) }
-                    item(key = "personen") { PersonenZeile(details.personen) }
-                    item(key = "extras") { ExtrasZeile(details.extras) }
-                    item(key = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), details.aehnliche) }
+                    item(key = "trailer", contentType = "trailer") { TrailerZeile(details.trailer) }
+                    item(key = "personen", contentType = "personen") { PersonenZeile(details.personen) }
+                    item(key = "extras", contentType = "extras") { ExtrasZeile(details.extras) }
+                    item(key = "aehnliche", contentType = "aehnliche") { ItemZeile(stringResource(R.string.more_like_this), details.aehnliche) }
                 }
             }
         }
@@ -589,6 +593,9 @@ fun HandySerienSeite(
     }
 
     blatt?.let { folge ->
+        val blattEintrag by remember(folge.id, downloadsViewModel) {
+            downloadsViewModel.alle.map { it[folge.id] }.distinctUntilChanged()
+        }.collectAsState(initial = downloadsViewModel.alle.value[folge.id])
         ModalBottomSheet(
             onDismissRequest = { blatt = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -601,7 +608,7 @@ fun HandySerienSeite(
                     navigator.abspielen(it)
                 },
                 downloadsViewModel = downloadsViewModel,
-                eintrag = downloads[folge.id],
+                eintrag = blattEintrag,
             )
         }
     }
@@ -727,10 +734,13 @@ private fun folgenTitel(folge: BaseItem): String = listOfNotNull(folge.indexNumb
 @Composable
 private fun FolgenZeile(
     folge: BaseItem?,
-    eintrag: HandyDownload?,
     downloadsViewModel: HandyDownloadsViewModel,
     onClick: (BaseItem) -> Unit,
 ) {
+    val eintrag by remember(folge?.id, downloadsViewModel) {
+        downloadsViewModel.alle.map { m -> folge?.let { m[it.id] } }.distinctUntilChanged()
+    }.collectAsState(initial = folge?.let { downloadsViewModel.alle.value[it.id] })
+    val bildAnfrage = handyBildAnfrage(folge?.let { breitesBild(it, 400) }, 400, 225)
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -745,12 +755,12 @@ private fun FolgenZeile(
                 Modifier
                     .width(128.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HandyKleineForm)
                     .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 if (folge != null) {
                     AsyncImage(
-                        model = breitesBild(folge, 400),
+                        model = bildAnfrage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
