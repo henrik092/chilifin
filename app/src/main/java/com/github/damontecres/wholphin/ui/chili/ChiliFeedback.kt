@@ -176,7 +176,7 @@ class ChiliFeedbackSender
         }
     }
 
-/** Jellyfin rejects documents over 1 MB; keep well below by shortening the log from the front. */
+/** Jellyfin rejects documents over 1 MB; the budget is measured in UTF-8 bytes. */
 internal const val MAX_DOKUMENT = 900_000
 
 /**
@@ -191,28 +191,39 @@ internal fun feedbackDokument(
     bildBase64: String?,
     protokoll: String,
 ): String {
-    val vorne =
+    val kopfText =
         buildString {
             appendLine(kopf)
             appendLine("user=${benutzer ?: "?"}")
             appendLine("page=${seite?.replace('\n', ' ') ?: "?"}")
             appendLine()
             appendLine("=== message ===")
-            appendLine(text.trim())
-            appendLine()
-            if (bildBase64 != null) {
-                appendLine("=== screenshot image/jpeg;base64 ===")
-                appendLine(bildBase64)
-                appendLine()
-            }
-            appendLine("=== log ===")
         }
-    val platz = MAX_DOKUMENT - vorne.length
-    val log =
-        when {
-            platz <= 0 -> ""
-            protokoll.length <= platz -> protokoll
-            else -> protokoll.takeLast(platz)
-        }
-    return vorne + log
+    val logKopf = "=== log ===\n"
+    val nachricht = utf8Begrenzen(kopfText + text.trim(), MAX_DOKUMENT - logKopf.length - 2) + "\n\n"
+    val bild = bildBase64?.let { "=== screenshot image/jpeg;base64 ===\n$it\n\n" }.orEmpty()
+    // Never cut Base64 in the middle: omit an oversized screenshot and keep the message.
+    val mitBild = bild.takeIf { (nachricht + it + logKopf).toByteArray(Charsets.UTF_8).size <= MAX_DOKUMENT }.orEmpty()
+    val vorne = nachricht + mitBild + logKopf
+    val platz = MAX_DOKUMENT - vorne.toByteArray(Charsets.UTF_8).size
+    return vorne + utf8Begrenzen(protokoll, platz, ende = true)
+}
+
+/** Keeps whole UTF-8 code points within a byte budget; logs keep their most recent text. */
+private fun utf8Begrenzen(
+    text: String,
+    maxBytes: Int,
+    ende: Boolean = false,
+): String {
+    if (maxBytes <= 0) return ""
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    if (bytes.size <= maxBytes) return text
+    if (ende) {
+        var start = bytes.size - maxBytes
+        while (start < bytes.size && (bytes[start].toInt() and 0xC0) == 0x80) start++
+        return bytes.decodeToString(startIndex = start)
+    }
+    var end = maxBytes
+    while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+    return bytes.decodeToString(endIndex = end)
 }

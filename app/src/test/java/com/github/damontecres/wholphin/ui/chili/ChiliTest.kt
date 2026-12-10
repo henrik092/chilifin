@@ -59,6 +59,33 @@ class ChiliTest {
     // ------------------------------------------------ feedback document (read by tools/feedback-holen.py)
 
     @Test
+    fun `the feedback budget counts UTF-8 bytes and keeps the recent log`() {
+        val d = feedbackDokument("ChiliFin feedback", null, null, "Grüße", null, "界😀".repeat(MAX_DOKUMENT / 3) + "END")
+        assertTrue(d.toByteArray(Charsets.UTF_8).size <= MAX_DOKUMENT)
+        assertTrue(d.contains("Grüße"))
+        assertTrue(d.endsWith("END"))
+        assertTrue(!d.contains('\uFFFD'))
+    }
+
+    @Test
+    fun `an oversized screenshot is omitted so feedback can still be uploaded`() {
+        val d = feedbackDokument("ChiliFin feedback", null, null, "Please fix playback", "A".repeat(MAX_DOKUMENT + 200_000), "last log line")
+        assertTrue(d.toByteArray(Charsets.UTF_8).size <= MAX_DOKUMENT)
+        assertTrue(d.contains("Please fix playback"))
+        assertTrue(!d.contains("=== screenshot"))
+        assertTrue(d.endsWith("last log line"))
+    }
+
+    @Test
+    fun `an oversized message stays within the upload budget without broken Unicode`() {
+        val d = feedbackDokument("ChiliFin feedback", null, null, "😀界".repeat(MAX_DOKUMENT / 3), null, "log")
+        assertTrue(d.toByteArray(Charsets.UTF_8).size <= MAX_DOKUMENT)
+        assertTrue(d.contains("=== message ===\n"))
+        assertTrue(d.contains("\n\n=== log ===\n"))
+        assertTrue(!d.contains('\uFFFD'))
+    }
+
+    @Test
     fun `feedback document has the sections the collector reads`() {
         val d = feedbackDokument("ChiliFin feedback\nmodel=x", "henrik", "Serie(id)", " Zu laut \n", "QUJD", "log line")
         assertTrue(d.startsWith("ChiliFin feedback\n"))

@@ -13,8 +13,10 @@ feedback button, self-update, crash reports, Wholphin 1.2.0 (wish list, same dat
   a screenshot (JPEG, Base64) and the app's last 600 log lines (INFO and up, kept in memory by
   `ui/chili/ChiliLogPuffer.kt`, because Android 16 gives an app nothing from `logcat`; checked in
   the emulator, where Wholphin's own "Send app logs" sends an empty log); the server allows up to 1 MB (checked:
-  541 KB accepted, 1.1 MB rejected with 413), the app stays below 900,000 characters by
-  shortening the log. `tools/feedback-holen.py` on the T3 Box collects new documents every
+  541 KB accepted, 1.1 MB rejected with 413); since 2026-12-10 the app limits documents to
+  900,000 UTF-8 bytes, shortening text at code-point boundaries and omitting a screenshot that
+  does not fit. Character counts alone let Unicode logs or large screenshots exceed the server
+  limit. `tools/feedback-holen.py` on the T3 Box collects new documents every
   15 minutes into `~/chilifin-feedback/` (outside the repo, because the repo is public and
   screenshots show the library) and sends one ntfy message each. Rejected: an own upload
   service (one more thing to run), GitHub issues (public).
