@@ -350,6 +350,11 @@ the Jellyfin server as client log documents. The server keeps them only 3 days
 `log.txt`) and sends one ntfy message each (topic `homelab-updates`). It reads the admin API key
 from `~/.config/jellyfin-agent/credentials`; state in `~/.local/state/chilifin-feedback.json`.
 
+Since 2026-12-10, a failed local write or ntfy delivery stays pending for the next timer run;
+successfully completed documents are not repeated. Malformed crash text fields are reported as
+unreadable without blocking later documents. Local collector tests (no credentials or server):
+`python3 -m unittest discover -s tools/tests -p 'test_feedback_holen.py' -v`.
+
 ```bash
 python3 ~/git/chillfin/tools/feedback-holen.py --dry-run   # list new documents only
 ```

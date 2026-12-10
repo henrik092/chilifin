@@ -81,7 +81,16 @@ def parse_crash(text: str) -> dict:
     """Reads the ACRA JSON after the marker and the date block."""
     start = text.find("{")
     data = json.loads(text[start:]) if start >= 0 else {}
-    trace = data.get("STACK_TRACE", "")
+
+    def text_field(key: str) -> str:
+        value = data.get(key)
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError(f"{key} must be a string")
+        return value
+
+    trace = text_field("STACK_TRACE")
     first = next((line for line in trace.splitlines() if line.strip()), "unknown error")
     device = " ".join(str(data.get(k, "")) for k in ("BRAND", "PHONE_MODEL")).strip()
     return {
@@ -89,7 +98,7 @@ def parse_crash(text: str) -> dict:
         "device": device,
         "version": str(data.get("APP_VERSION_CODE", "?")),
         "trace": trace,
-        "logcat": data.get("LOGCAT", ""),
+        "logcat": text_field("LOGCAT"),
     }
 
 
@@ -177,12 +186,17 @@ def main() -> int:
             continue
         try:
             title, message = store(name, first, text, folder)
-        except (ValueError, KeyError, OSError) as exc:
+        except (ValueError, KeyError) as exc:
             # Any Jellyfin user can upload documents; a broken one must not block the others.
             print(f"skipped {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
             title, message = "ChiliFin: unreadable document", f"{name} ({type(exc).__name__})"
-        if args.notify:
-            notify(title, message)
+        except OSError as exc:
+            # A local write failure is not a malformed upload. Retry it on the next run.
+            print(f"not stored {name}: {type(exc).__name__}", file=sys.stderr)
+            continue
+        if args.notify and not notify(title, message):
+            # Files already saved can be overwritten safely while retrying the notification.
+            continue
         seen.add(name)
         save_state(seen, logs)
     if not args.dry_run:
