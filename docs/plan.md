@@ -853,14 +853,20 @@ error page with a wrong `--mpv-` option and Esc, player page closed and the wind
 
 Fixed on 2026-12-10: authenticated SDK requests now invalidate the current session on HTTP 401,
 forget the stored token and return the PC app to sign-in. HTTP 403 keeps the session; an old
-session's late response cannot sign out a newer one. Covered by JVM tests; GUI flow unchecked.
+session's late response cannot sign out a newer one. Covered by JVM tests. Checked in the app
+on the T3 Box on 2026-12-10 (agent display, test account): after `POST /Sessions/Logout` with
+the app's token, the next click returns to sign-in and `session.json` is gone; signing in again
+works. That a non-401 error keeps the session is not checked in the GUI.
 
 Fixed on 2026-12-10: external subtitles load through mpv's asynchronous command API; a
 cancelled selection cannot override the latest choice. Shutdown rejects new native work before
 freeing the renderer, so a late load cannot unpause playback. JVM tests cover the native command
 boundary without a GUI. Transcoded subtitle changes always reload, including external tracks,
-so a previously burned-in subtitle is removed; real transcoding, subtitle rendering and desktop
-responsiveness remain unchecked.
+so a previously burned-in subtitle is removed. Checked in the app on the T3 Box on 2026-12-10
+(Direct Play, two series with external German and English SRT files): both external subtitles
+render with the server's text, "off" hides them, two quick changes end on the last choice, Esc
+right after a selection closes the player without restarting playback, and the controls stay
+responsive. Real transcoding remains unchecked (the PC app cannot force it).
 
 Left open from the review (minor): `unsigned long` is
 mapped as `Long` in an unused binding.

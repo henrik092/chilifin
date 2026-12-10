@@ -18,6 +18,10 @@ protection so an initial zero cannot replace a saved resume position. Rejected: 
 unchanged reports without the player fix (undoes a successful paused seek to zero), or
 allowing every zero sample (also changes startup reporting). Older target clients that never
 report a paused zero position cannot confirm that seek; updating the TV client is necessary.
+Checked on 2026-12-10 with the TV and phone emulators (ExoPlayer, test account): a paused seek
+to 0:00 from the phone reaches the server (`PositionTicks` 0, paused) and the phone stays at
+0:00; pause, resume and a paused seek to the middle stay in sync. Not checked: MPV, the real
+Fire TV Stick and a lost command over real Wi-Fi.
 
 ## 2026-12-10 – Bound the feedback log by text size
 
