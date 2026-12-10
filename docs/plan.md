@@ -862,6 +862,11 @@ thread; switching from a burned-in to an external
 subtitle while transcoding does not reload (transcoding never ran live); `unsigned long` is
 mapped as `Long` in an unused binding.
 
+Deliberately left after the audit of 2026-12-10 (fixes were larger than the problem, PRs #24
+and #30 closed): the volume is written to `settings.json` on the UI thread at most once per
+500 ms tick (about 1 KB); a progress report still in flight exactly when playback stops can
+leave the server's position up to 10 s stale.
+
 ## Henrik's findings of 2026-12-07 (all three apps)
 
 Henrik listed seven findings after trying the PC app; he wants PC, phone and TV to look alike and
