@@ -34,6 +34,7 @@ class FakeApiClient(
     override val webSocket: SocketApi get() = throw NotImplementedError("no sockets in tests")
 
     val calls = mutableListOf<Call>()
+    var beforeResponse: suspend (Call) -> Unit = {}
 
     override fun update(baseUrl: String?, accessToken: String?, clientInfo: ClientInfo, deviceInfo: DeviceInfo) =
         throw NotImplementedError("create a new FakeApiClient instead")
@@ -46,6 +47,7 @@ class FakeApiClient(
         requestBody: Any?,
     ): RawResponse {
         calls += Call(method, pathTemplate, pathParameters, queryParameters, ApiSerializer.encodeRequestBody(requestBody))
+        beforeResponse(calls.last())
         return when (val answer = routes["$method $pathTemplate"] ?: 404) {
             is Int -> if (answer in 200..299) RawResponse(ByteArray(0), answer, emptyMap()) else throw InvalidStatusException(answer)
             is String -> RawResponse(answer.encodeToByteArray(), 200, emptyMap())

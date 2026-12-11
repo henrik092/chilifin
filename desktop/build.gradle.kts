@@ -55,7 +55,15 @@ compose.desktop {
 // <group>/<name>/<version>/<hash>/<file>.
 fun CopySpec.libraries(classpath: Any) = from(classpath) {
     into("lib")
-    eachFile { name = "${file.parentFile.parentFile.parentFile.parentFile.name}-$name" }
+    eachFile {
+        // The shared project is built locally. Its fourth parent is the checkout name.
+        val group = if (file.parentFile.name == "libs" && file.parentFile.parentFile.name == "build") {
+            "app.chilifin"
+        } else {
+            file.parentFile.parentFile.parentFile.parentFile.name
+        }
+        name = "$group-$name"
+    }
 }
 
 // Plain folder with all jars for the current OS (build/stage/lib) plus the start script. This way

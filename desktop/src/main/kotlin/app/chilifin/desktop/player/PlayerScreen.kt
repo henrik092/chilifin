@@ -56,12 +56,15 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,7 +118,10 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
     // error page instead of letting the exception end the app.
     val created = remember {
         runCatchingCancellable {
-            PlayerController(scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume, onVolumeChanged) { s.episodeLine(it) }
+            PlayerController(
+                scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume,
+                onVolumeChanged, app.sessions.settings.playback.normalized(),
+            ) { s.episodeLine(it) }
         }.onFailure { System.err.println("player failed to start: $it") }
     }
     val controller = created.getOrNull()
@@ -192,20 +198,30 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     // text every second); only a real change of position counts as activity.
     var lastPointer by remember { mutableStateOf(Offset.Unspecified) }
 
-    // Subtitles move up while the controls are shown, so the seek bar does not cover them.
-    // sub-pos is the line position in percent of the height; libass moves only lines without an
-    // explicit position, so typeset signs in ASS subtitles stay where they are. (sub-margin-y had
-    // no visible effect with mpv 0.37.)
+    // libass does not move explicitly positioned subtitles with sub-pos. Optionally fit the
+    // whole video above the controls for these tracks so signs stay aligned with the picture.
+    val selectedCodec = ui.plan?.subtitleTracks?.firstOrNull { it.index == ui.subtitleIndex }?.codec
+    val reserveSpace = controller.settings.reserveAssSpace &&
+        (selectedCodec.equals("ass", true) || selectedCodec.equals("ssa", true))
+    var overlayHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val bottomInset = when {
+        !reserveSpace -> 0.dp
+        overlayHeight > 0.dp -> 120.dp + overlayHeight + 8.dp
+        controlsVisible -> CONTROLS_BOTTOM_HEIGHT
+        else -> 0.dp
+    }
     var videoHeightPx by remember { mutableStateOf(0) }
     val barPx = with(LocalDensity.current) { CONTROLS_BOTTOM_HEIGHT.toPx() }
-    LaunchedEffect(controlsVisible, videoHeightPx) {
-        val pos = if (controlsVisible && videoHeightPx > 0) (100 - barPx / videoHeightPx * 100).toInt().coerceIn(50, 100) else 100
+    LaunchedEffect(controlsVisible, reserveSpace, videoHeightPx) {
+        val pos = if (controlsVisible && !reserveSpace && videoHeightPx > 0) (100 - barPx / videoHeightPx * 100).toInt().coerceIn(50, 100) else 100
         controller.mpv.setProperty("sub-pos", pos.toString())
     }
 
     app.playerKeys = { e: KeyEvent ->
         if (e.type != KeyEventType.KeyDown) false else {
             activity()
+            controller.interaction()
             val st = controller.mpv.state.value
             when (e.key) {
                 Key.Spacebar, Key.K, Key.MediaPlayPause -> { controller.mpv.togglePause(); true }
@@ -228,6 +244,10 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
+            .onPointerEvent(PointerEventType.Press, pass = PointerEventPass.Initial) {
+                controller.interaction()
+                activity()
+            }
             .onPointerEvent(PointerEventType.Move) { e ->
                 val p = e.changes.firstOrNull()?.position ?: return@onPointerEvent
                 if (p != lastPointer) {
@@ -239,7 +259,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     ) {
         // Video
         Canvas(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().padding(bottom = bottomInset)
                 .onSizeChanged {
                     controller.renderer.setTargetSize(it.width, it.height)
                     videoHeightPx = it.height
@@ -290,6 +310,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                             controller.selectSubtitle(t)
                         }
                     }
+                    SpeedMenu(controller, state.speed, s, onOpen = { menuOpen = it })
                 }
                 // Bottom: time bar; below it on the left -10, play/pause, +10 and the time, on the
                 // right volume and fullscreen. Nothing sits in the middle of the picture.
@@ -309,17 +330,28 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
         // change with the controls: moving the mouse to the button shows the controls, and a
         // button that moved away then would leave the click to the seek bar.
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 120.dp)
+                .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ui.skippable?.let { seg ->
+            val segment = ui.skippable
+            var showSkip by remember(segment, ui.item?.id) { mutableStateOf(true) }
+            LaunchedEffect(segment, ui.item?.id) {
+                if (segment != null) {
+                    delay(controller.settings.skipButtonSeconds * 1_000L)
+                    showSkip = false
+                }
+            }
+            if (segment != null && (showSkip || controlsVisible)) {
                 Button(onClick = { controller.skipSegment() }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Text(if (seg.type == MediaSegmentType.RECAP) s.skipRecap else s.skipIntro, fontWeight = FontWeight.SemiBold)
+                    Text(if (segment.type == MediaSegmentType.RECAP) s.skipRecap else s.skipIntro, fontWeight = FontWeight.SemiBold)
                 }
             }
             val next = ui.nextEpisode
-            if (ui.showNext && next != null) NextEpisodeCard(app, next, ui.nextCountdown, s, onPlay = controller::playNext, onCancel = controller::cancelAutoNext)
+            if (ui.showNext && next != null) {
+                NextEpisodeCard(app, next, ui.nextCountdown, ui.stillWatching, s, onPlay = { controller.playNext() }, onCancel = controller::cancelAutoNext)
+            }
         }
 
         ui.error?.let { err ->
@@ -442,12 +474,37 @@ private fun TrackMenu(
 }
 
 @Composable
+private fun SpeedMenu(controller: PlayerController, speed: Double, s: Strings, onOpen: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun label(value: Double) = value.toString().removeSuffix(".0").let { if (s.code == "de") it.replace('.', ',') else it } + "×"
+    Box {
+        TextButton(
+            onClick = { open = true; onOpen(true) },
+            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).semantics { contentDescription = s.playbackSpeed },
+        ) { Text(label(speed), color = Color.White) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false; onOpen(false) }) {
+            listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0).forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(label(value)) },
+                    leadingIcon = { CheckMark(speed == value) },
+                    onClick = {
+                        open = false
+                        onOpen(false)
+                        controller.mpv.setProperty("speed", value.toString())
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CheckMark(on: Boolean) {
     Box(Modifier.size(20.dp)) { if (on) Icon(ChillIcons.Check, null, tint = ChillColors.accent) }
 }
 
 @Composable
-private fun NextEpisodeCard(app: AppState, next: MediaItem, countdown: Int?, s: Strings, onPlay: () -> Unit, onCancel: () -> Unit) {
+private fun NextEpisodeCard(app: AppState, next: MediaItem, countdown: Int?, asking: Boolean, s: Strings, onPlay: () -> Unit, onCancel: () -> Unit) {
     Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(14.dp), modifier = Modifier.width(360.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             NetImage(
@@ -455,7 +512,12 @@ private fun NextEpisodeCard(app: AppState, next: MediaItem, countdown: Int?, s: 
                 Modifier.width(120.dp).height(68.dp).background(ChillColors.surface2, RoundedCornerShape(8.dp)),
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(if (countdown != null) s.nextEpisodeIn(countdown) else s.nextEpisode, color = ChillColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                val heading = when {
+                    asking -> s.stillWatching
+                    countdown != null -> s.nextEpisodeIn(countdown)
+                    else -> s.nextEpisode
+                }
+                Text(heading, color = ChillColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(s.episodeLine(next).orEmpty(), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

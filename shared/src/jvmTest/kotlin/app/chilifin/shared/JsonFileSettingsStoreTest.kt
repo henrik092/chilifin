@@ -1,6 +1,7 @@
 package app.chilifin.shared
 
 import app.chilifin.shared.desktop.JsonFileSettingsStore
+import app.chilifin.shared.store.PlaybackSettings
 import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
 import java.nio.file.Files
@@ -16,6 +17,23 @@ import kotlin.test.assertTrue
 class JsonFileSettingsStoreTest {
     private val root: Path = Files.createTempDirectory("chilifin-store-test")
     private val dir = root.resolve("config/chilifin")
+
+    @Test
+    fun `upgrading preserves the device and volume and remembers playback choices`() {
+        Files.createDirectories(dir)
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"existing","volume":63}""")
+        val store = JsonFileSettingsStore(dir)
+        val previous = store.loadOrCreateSettings()
+        assertEquals("existing", previous.deviceId)
+        assertEquals(63, previous.volume)
+        assertEquals(PlaybackSettings(), previous.playback)
+        val playback = PlaybackSettings(stillWatchingEpisodes = 2, bitrateMbps = 8, skipButtonSeconds = 12, reserveAssSpace = true)
+        store.saveSettings(previous.copy(playback = playback))
+        assertEquals(playback, JsonFileSettingsStore(dir).loadSettings()?.playback)
+        assertEquals(8_000_000, playback.maxBitrate)
+        assertNull(playback.copy(bitrateMbps = Int.MAX_VALUE).maxBitrate)
+        assertEquals(3, playback.copy(stillWatchingEpisodes = -1).normalized().stillWatchingEpisodes)
+    }
 
     @Test
     fun `settings and token survive a restart, token file is owner-only`() {

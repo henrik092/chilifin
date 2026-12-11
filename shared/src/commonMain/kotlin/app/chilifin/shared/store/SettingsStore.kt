@@ -28,7 +28,31 @@ data class AppSettings(
     val user: StoredUser? = null,
     val lastAddress: String? = null,
     val volume: Int = 100,
+    val playback: PlaybackSettings = PlaybackSettings(),
 )
+
+/** Device-local playback choices. Zero means no episode limit or no bitrate limit respectively. */
+@Serializable
+data class PlaybackSettings(
+    val autoPlayNext: Boolean = true,
+    val stillWatchingEpisodes: Int = 3,
+    val skipButtonSeconds: Int = 5,
+    val bitrateMbps: Int = 0,
+    val reserveAssSpace: Boolean = false,
+) {
+    fun normalized() = copy(
+        stillWatchingEpisodes = stillWatchingEpisodes.takeIf { it in episodeLimits } ?: 3,
+        skipButtonSeconds = skipButtonSeconds.coerceIn(3, 15),
+        bitrateMbps = bitrateMbps.takeIf { it in bitrateLimits } ?: 0,
+    )
+
+    val maxBitrate: Int? get() = bitrateMbps.takeIf { it in bitrateLimits && it > 0 }?.times(1_000_000)
+
+    companion object {
+        val episodeLimits = listOf(0, 2, 3, 5)
+        val bitrateLimits = listOf(0, 2, 4, 8, 12, 20, 40, 80)
+    }
+}
 
 /**
  * Persistence for [AppSettings] and the access token. The token lives in its own place so a

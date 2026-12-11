@@ -2,6 +2,9 @@ package app.chilifin.shared
 
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.HomeRow
+import app.chilifin.shared.browse.LibraryQuery
+import app.chilifin.shared.browse.LibrarySort
+import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.browse.firstRegularSeason
 import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
@@ -11,10 +14,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.jellyfin.sdk.api.client.HttpMethod
 
 class BrowseServiceTest {
     private fun api() = FakeApiClient().apply {
@@ -68,6 +73,54 @@ class BrowseServiceTest {
         assertEquals(true, q["recursive"])
         assertEquals(Ids.MOVIES, q["parentId"].toString())
         assertEquals("[Movie]", q["includeItemTypes"].toString())
+        assertEquals("[SortName]", q["sortBy"].toString())
+        assertEquals("[Ascending]", q["sortOrder"].toString())
+        assertNull(q["isFavorite"])
+        assertNull(q["isPlayed"])
+    }
+
+    @Test
+    fun `folder paging sends combined favorite and watched filters with the selected order`() = runTest {
+        val favoriteMovie = Fixtures.movie.replace("\"IsFavorite\":false", "\"IsFavorite\":true")
+        val a = api().apply { routes["GET /Items"] = Fixtures.result(favoriteMovie, total = 130, start = 60) }
+        val s = BrowseService(testSession(a))
+        val query = LibraryQuery(LibrarySort.RATING, watched = WatchedFilter.UNWATCHED, favoritesOnly = true)
+        val page = s.folderPage(Ids.MOVIES, LibraryType.MOVIES, startIndex = 60, limit = 10, query = query)
+        assertTrue(page.items.single().isFavorite)
+        assertEquals(130, page.totalCount)
+        val q = a.callsTo("/Items").single().query
+        assertEquals(60, q["startIndex"])
+        assertEquals(10, q["limit"])
+        assertEquals(true, q["isFavorite"])
+        assertEquals(false, q["isPlayed"])
+        assertEquals("[CommunityRating, SortName]", q["sortBy"].toString())
+        assertEquals("[Descending, Ascending]", q["sortOrder"].toString())
+
+        s.folderPage(
+            Ids.SHOWS, LibraryType.SHOWS, startIndex = 0,
+            query = LibraryQuery(LibrarySort.DATE_ADDED, ascending = true, watched = WatchedFilter.WATCHED),
+        )
+        val reverse = a.callsTo("/Items").last().query
+        assertEquals(true, reverse["isPlayed"])
+        assertNull(reverse["isFavorite"])
+        assertEquals("[DateCreated, SortName]", reverse["sortBy"].toString())
+        assertEquals("[Ascending, Ascending]", reverse["sortOrder"].toString())
+    }
+
+    @Test
+    fun `favorite writes use the current user and return the server value`() = runTest {
+        val path = "/UserFavoriteItems/{itemId}"
+        val a = api().apply {
+            routes["POST $path"] = Fixtures.userData(Ids.MOVIE).replace("\"IsFavorite\":false", "\"IsFavorite\":true")
+            routes["DELETE $path"] = Fixtures.userData(Ids.SERIES)
+        }
+        val s = BrowseService(testSession(a))
+        assertTrue(s.setFavorite(Ids.MOVIE, true))
+        assertFalse(s.setFavorite(Ids.SERIES, false))
+        val calls = a.callsTo(path)
+        assertEquals(listOf(HttpMethod.POST, HttpMethod.DELETE), calls.map { it.method })
+        assertEquals(listOf(Ids.MOVIE, Ids.SERIES), calls.map { it.pathParameters["itemId"].toString() })
+        assertEquals(listOf(Ids.USER, Ids.USER), calls.map { it.query["userId"].toString() })
     }
 
     @Test

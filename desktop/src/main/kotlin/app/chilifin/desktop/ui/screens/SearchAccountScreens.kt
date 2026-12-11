@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -152,7 +154,7 @@ private fun Hint(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = ChillColors.text2, fontSize = 16.sp) }
 }
 
-/** Server, user, version and sign-out. */
+/** Server, user, version, playback preferences and sign-out. */
 @Composable
 fun AccountScreen(app: AppState) {
     val s = LocalStrings.current
@@ -160,7 +162,7 @@ fun AccountScreen(app: AppState) {
     val session = app.session ?: return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val m = metricsFor(maxWidth)
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             PageHeader(s.account, onBack = null, horizontalPadding = m.margin)
             Surface(
                 color = ChillColors.surface, shape = RoundedCornerShape(16.dp),
@@ -183,11 +185,11 @@ fun AccountScreen(app: AppState) {
                     Fact(s.server, "${session.server.name} · ${session.server.address}")
                     Fact(s.version, "ChiliFin ${app.version}")
                     Fact(s.player, "mpv · " + when (app.playerOptions.renderer) {
-                        RendererChoice.AUTO -> "auto (OpenGL, fallback software)"
+                        RendererChoice.AUTO -> s.autoRenderer
                         RendererChoice.GL -> "OpenGL"
                         RendererChoice.EGL -> "OpenGL (EGL)"
-                        RendererChoice.SW -> "software"
-                    } + if (!app.playerOptions.audio) " · audio off (--mute)" else "")
+                        RendererChoice.SW -> "Software"
+                    } + if (!app.playerOptions.audio) " · ${s.audioOff} (--mute)" else "")
                     Spacer(Modifier.height(20.dp))
                     OutlinedButton(onClick = { scope.launch { app.signOut() } }) {
                         Icon(ChillIcons.Logout, null, Modifier.size(20.dp))
@@ -196,7 +198,8 @@ fun AccountScreen(app: AppState) {
                     }
                 }
             }
-            Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 8.dp))
+            PlaybackPreferences(app, Modifier.padding(horizontal = m.margin).widthIn(max = 640.dp).fillMaxWidth())
+            Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 16.dp))
         }
     }
 }

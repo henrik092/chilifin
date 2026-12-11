@@ -18,8 +18,10 @@ import app.chilifin.shared.playback.Segment
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.activeAt
 import app.chilifin.shared.runCatchingCancellable
+import app.chilifin.shared.store.PlaybackSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -30,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.MediaSegmentType
@@ -63,6 +67,7 @@ data class PlayerUi(
     val showNext: Boolean = false,
     /** Seconds until the next episode starts by itself (after the end), null = not counting. */
     val nextCountdown: Int? = null,
+    val stillWatching: Boolean = false,
 )
 
 /**
@@ -76,6 +81,7 @@ class PlayerController(
     private val options: PlayerOptions,
     initialVolume: Int,
     private val onVolumeChanged: (Int) -> Unit,
+    val settings: PlaybackSettings,
     private val episodeTitle: (MediaItem) -> String?,
 ) {
     private val _ui = MutableStateFlow(PlayerUi())
@@ -95,6 +101,7 @@ class PlayerController(
     private val playback = session?.let { PlaybackService(it) }
     private val browse = session?.let { BrowseService(it) }
     private var reporter: ProgressReporter? = null
+    private val replacing = Mutex()
     private var ticker: Job? = null
     private var loadJob: Job? = null
     private var subtitleJob: Job? = null
@@ -102,7 +109,7 @@ class PlayerController(
     private val addedExternal = mutableMapOf<Int, Int>()
     private var lastPosition = 0.0
     private var lastVolume = initialVolume
-    private var autoNextCancelled = false
+    private val nextUp = NextUp(settings)
 
     /** Set once by [shutdown]; a load that finishes later must not start anything. */
     @Volatile private var shutDown = false
@@ -136,8 +143,8 @@ class PlayerController(
     }
 
     /** Plays a Jellyfin item; [startSeconds] null resumes at the saved position. */
-    fun play(item: MediaItem, startSeconds: Double? = null, tracks: TrackPreference? = null) {
-        autoNextCancelled = false
+    fun play(item: MediaItem, startSeconds: Double? = null, tracks: TrackPreference? = null, automatic: Boolean = false) {
+        nextUp.startingEpisode(automatic)
         _ui.value = PlayerUi(item = item, title = titleOf(item), subtitle = episodeTitle(item), loading = true)
         start(item, startSeconds, null, null, tracks)
     }
@@ -155,7 +162,8 @@ class PlayerController(
         subtitleJob?.cancel()
         pendingExternalSubtitle = null
         loadJob = scope.launch {
-            stopReplaced(lastPosition)
+            // A second track change may arrive while the first one is still closing the stream.
+            replacing.withLock { stopReplaced() }
             val plan = try {
                 // Resume from the server's current position, not from the page's cached item:
                 // the title may have been watched further on another device in the meantime.
@@ -164,12 +172,12 @@ class PlayerController(
                 } else {
                     item
                 }
-                val first = service.prepare(current, startSeconds, audio, subtitle)
+                val first = service.prepare(current, startSeconds, audio, subtitle, settings.maxBitrate)
                 // The next episode keeps the languages chosen in the previous one.
                 val (a, sub) = tracks?.pick(first) ?: (first.audioIndex to first.subtitleIndex)
                 when {
                     a == first.audioIndex && sub == first.subtitleIndex -> first
-                    first.trackChangeNeedsReload -> service.prepare(current, startSeconds, a, sub ?: PlaybackService.SUBTITLES_OFF)
+                    first.trackChangeNeedsReload -> service.prepare(current, startSeconds, a, sub ?: PlaybackService.SUBTITLES_OFF, settings.maxBitrate)
                     else -> first.copy(audioIndex = a, subtitleIndex = sub)
                 }
             } catch (e: CancellationException) {
@@ -197,7 +205,8 @@ class PlayerController(
                 if (shutDown) return@launch
                 reporter = r
             }
-            r.start(snapshot(plan.startSeconds))
+            val initial = snapshot(plan.startSeconds)
+            reportWhilePlaying { r.start(initial) }
             if (item.kind == ItemKind.EPISODE) {
                 val next = runCatchingCancellable { browse?.nextEpisode(item) }.getOrNull()
                 _ui.update { if (it.item?.id == item.id) it.copy(nextEpisode = next) else it }
@@ -210,9 +219,22 @@ class PlayerController(
      * Not cancellable and bounded: closing the player right now cancels the load job, and the old
      * play session would never get its stop.
      */
-    private suspend fun stopReplaced(position: Double) {
+    private suspend fun stopReplaced() {
         val old = synchronized(this) { reporter.also { reporter = null } } ?: return
-        withContext(NonCancellable) { withTimeoutOrNull(5000) { old.stop(position) } }
+        val state = mpv.state.value
+        val position = if (state.loaded) state.timePos else lastPosition
+        // Otherwise mpv can request another HLS segment after Jellyfin has killed the old
+        // transcode, restarting the job with no client left to send a second stop.
+        mpv.stop()
+        withContext(NonCancellable + Dispatchers.IO) {
+            withTimeoutOrNull(5000) { old.stop(position, failed = !state.loaded) }
+        }
+    }
+
+    // Window close waits on the UI thread. Release the reporter lock on IO even if the player
+    // page is disposed meanwhile, and leave time for the final stop within the close budget.
+    private suspend fun reportWhilePlaying(send: suspend () -> Unit) {
+        withContext(NonCancellable + Dispatchers.IO) { withTimeoutOrNull(1_500) { send() } }
     }
 
     private fun snapshot(position: Double = lastPosition): PlayerSnapshot {
@@ -229,7 +251,6 @@ class PlayerController(
     }
 
     private suspend fun tickLoop() {
-        var countdownStep = 0
         while (scope.isActive) {
             delay(500)
             val s = mpv.state.value
@@ -247,26 +268,25 @@ class PlayerController(
                 lastVolume = s.volume.toInt()
                 onVolumeChanged(lastVolume)
             }
-            reporter?.tick(snapshot())
+            reporter?.let { active ->
+                val sample = snapshot()
+                reportWhilePlaying { active.tick(sample) }
+            }
             val plan = u.plan
             val pos = s.timePos
             val skippable = plan?.segments?.let { it.activeAt(pos, MediaSegmentType.INTRO) ?: it.activeAt(pos, MediaSegmentType.RECAP) }
             val nearEnd = s.duration > 0 && s.duration - pos < 30
             val inOutro = plan?.segments?.activeAt(pos, MediaSegmentType.OUTRO) != null
             val showNext = u.nextEpisode != null && s.loaded && (nearEnd || inOutro || s.ended)
-            var countdown = u.nextCountdown
-            if (s.ended && u.nextEpisode != null && !autoNextCancelled) {
-                if (countdown == null) { countdown = AUTO_NEXT_SECONDS; countdownStep = 0 }
-                if (++countdownStep % 2 == 0) countdown -= 1
-                if (countdown <= 0) {
-                    playNext()
-                    continue
-                }
-            } else {
-                countdown = null
+            // A network request above may have suspended while a different episode was selected.
+            if (u !== _ui.value) continue
+            val countdown = nextUp.countdown(showNext && s.ended, System.nanoTime() / 1_000_000)
+            if (countdown == 0) {
+                playNext(automatic = true)
+                continue
             }
-            if (skippable != u.skippable || showNext != u.showNext || countdown != u.nextCountdown) {
-                _ui.update { it.copy(skippable = skippable, showNext = showNext, nextCountdown = countdown) }
+            if (skippable != u.skippable || showNext != u.showNext || countdown != u.nextCountdown || nextUp.asking != u.stillWatching) {
+                _ui.update { it.copy(skippable = skippable, showNext = showNext, nextCountdown = countdown, stillWatching = nextUp.asking) }
             }
         }
     }
@@ -323,16 +343,18 @@ class PlayerController(
         mpv.seekTo(seg.end)
     }
 
-    fun playNext() {
+    fun interaction() = nextUp.interaction()
+
+    fun playNext(automatic: Boolean = false) {
         val u = _ui.value
         val next = u.nextEpisode ?: return
         val tracks = u.plan?.let { TrackPreference.of(it, u.audioIndex, u.subtitleIndex) }
         // start() stops the current reporter first.
-        play(next, startSeconds = null, tracks = tracks)
+        play(next, startSeconds = null, tracks = tracks, automatic = automatic)
     }
 
     fun cancelAutoNext() {
-        autoNextCancelled = true
+        nextUp.cancel()
         _ui.update { it.copy(nextCountdown = null) }
     }
 
@@ -357,7 +379,7 @@ class PlayerController(
         loadJob?.cancel()
         renderer.close()
         mpv.close()
-        withTimeoutOrNull(reportTimeoutMs) { r?.stop(position) }
+        withTimeoutOrNull(reportTimeoutMs) { r?.stop(position, failed = !s.loaded) }
     }
 
     companion object {

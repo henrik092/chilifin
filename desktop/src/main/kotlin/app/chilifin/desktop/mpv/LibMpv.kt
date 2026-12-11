@@ -16,7 +16,6 @@ import com.sun.jna.ptr.PointerByReference
  */
 @Suppress("FunctionName", "unused")
 interface LibMpv : Library {
-    fun mpv_client_api_version(): Long
     fun mpv_error_string(error: Int): String
 
     fun mpv_create(): Pointer?
