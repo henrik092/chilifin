@@ -622,7 +622,7 @@ internal fun KapitelBlatt(
 internal fun WarteschlangeBlatt(
     eintraege: List<PlaylistItem>,
     aktuell: Int,
-    onWahl: (BaseItem) -> Unit,
+    onWahl: (Int) -> Unit,
     onSchliessen: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -634,7 +634,7 @@ internal fun WarteschlangeBlatt(
         LazyColumn(state = liste, modifier = Modifier.padding(bottom = 16.dp)) {
             itemsIndexed(eintraege, key = { i, e -> "$i-${e.id}" }) { i, e ->
                 WarteschlangeZeile(e.item, laeuft = i == aktuell) {
-                    if (i != aktuell) onWahl(e.item)
+                    if (i != aktuell) onWahl(i)
                     onSchliessen()
                 }
             }

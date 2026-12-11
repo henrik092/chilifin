@@ -47,12 +47,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -62,7 +66,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,6 +74,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +93,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -487,24 +493,19 @@ private fun SpielerInhalt(
         vorschau = { position ->
             SuchVorschau(position, state.currentMediaInfo.trickPlayInfo, viewModel::getTrickplayUrl)
         },
-    ) { sichtbar ->
-        // "Skip intro" etc. Without touching it disappears after the set time (default 5 s); while the controls are
-        // shown it stays reachable as long as the segment runs.
-        val segment = state.currentSegment
-        if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {
-            SegmentKnopf(
-                segment = segment,
-                anzeigeDauer = SegmentButtonTimeout.duration(wiedergabe),
-                onUeberspringen = { viewModel.updateSegment(segment.segment.id, false) },
-                onZeitAbgelaufen = { viewModel.updateSegment(segment.segment.id, true) },
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(end = 16.dp, bottom = if (sichtbar && quer) 124.dp else 24.dp),
-            )
-        }
-
+        segmentKnopf = { sichtbar ->
+            // The button times out by itself and stays available with the controls during the segment.
+            val segment = state.currentSegment
+            if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {
+                SegmentKnopf(
+                    segment = segment,
+                    anzeigeDauer = SegmentButtonTimeout.duration(wiedergabe),
+                    onUeberspringen = { viewModel.updateSegment(segment.segment.id, false) },
+                    onZeitAbgelaufen = { viewModel.updateSegment(segment.segment.id, true) },
+                )
+            }
+        },
+    ) {
         state.nextUp?.let { naechste ->
             NaechsteFolge(
                 naechste = naechste,
@@ -621,8 +622,8 @@ private fun SpielerInhalt(
 
 /**
  * The player surface with gestures and controls, shared by streaming and offline playback.
- * [untertitel] draws the subtitles over the picture; [ueberlagerung] adds buttons on top (skip
- * intro, next episode), it gets whether the controls are shown.
+ * [untertitel] draws the subtitles over the picture. [segmentKnopf] is placed alongside the
+ * controls and gets their visibility. [ueberlagerung] adds overlays such as the next episode card.
  *
  * [skalierung]: picture scale, null = the backend's default; [onSkalierung] enables pinch to
  * fill/fit. [onMehr] shows the "more" button. [festhalten]: a sheet is open, the controls do not
@@ -651,7 +652,8 @@ internal fun SpielerFlaeche(
     onWarteschlange: (() -> Unit)? = null,
     kapitel: List<Long> = emptyList(),
     vorschau: @Composable (positionMs: Long) -> Unit = { SuchVorschau(it, null, null) },
-    ueberlagerung: @Composable BoxScope.(steuerungSichtbar: Boolean) -> Unit = {},
+    segmentKnopf: (@Composable (steuerungSichtbar: Boolean) -> Unit)? = null,
+    ueberlagerung: @Composable BoxScope.() -> Unit = {},
 ) {
     val player = instanz.player
     // Pop-out window (PopOut.kt): only the picture and subtitles are shown in it
@@ -767,11 +769,11 @@ internal fun SpielerFlaeche(
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
-        AnimatedVisibility(
-            visible = sichtbar && !verbergen && !popOut,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
+        val steuerungSichtbar = sichtbar && !verbergen && !popOut
+        SteuerungMitSegment(
+            segmentKnopf = segmentKnopf,
+            steuerungSichtbar = steuerungSichtbar,
+            popOut = popOut,
         ) {
             Steuerung(
                 player = player,
@@ -847,10 +849,71 @@ internal fun SpielerFlaeche(
             )
         }
 
-        // In the pop-out window the overlay stays composed (next-up countdown, segment timer) but
-        // is not drawn.
+        // Keep the next-up countdown running in the pop-out window.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {
-            ueberlagerung(sichtbar && !verbergen && !popOut)
+            ueberlagerung()
+        }
+    }
+}
+
+@Composable
+internal fun SteuerungMitSegment(
+    segmentKnopf: (@Composable (steuerungSichtbar: Boolean) -> Unit)?,
+    steuerungSichtbar: Boolean,
+    popOut: Boolean,
+    steuerung: @Composable () -> Unit,
+) {
+    val insets = WindowInsets.safeDrawing
+    Layout(
+        contents =
+            listOf(
+                {
+                    AnimatedVisibility(
+                        visible = steuerungSichtbar,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        steuerung()
+                    }
+                },
+                {
+                    if (segmentKnopf != null) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
+                                    .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            segmentKnopf(steuerungSichtbar)
+                        }
+                    }
+                },
+            ),
+        modifier = Modifier.fillMaxSize(),
+    ) { (steuerungMess, segmentMess), constraints ->
+        val controls = steuerungMess.firstOrNull()?.measure(constraints)
+        val button = segmentMess.firstOrNull()?.measure(constraints.copy(minHeight = 0))
+        val buttonY =
+            if (button != null && button.height > 0 && !popOut) {
+                val controlsTop = controls?.get(UntereSteuerungOben) ?: AlignmentLine.Unspecified
+                val controlsBottom = controls?.get(UntereSteuerungUnten) ?: AlignmentLine.Unspecified
+                val bottom = constraints.maxHeight - insets.getBottom(this) - 24.dp.roundToPx()
+                val top = bottom - button.height
+                val gap = 8.dp.roundToPx()
+                val overlapsControls =
+                    controlsTop != AlignmentLine.Unspecified && controlsBottom != AlignmentLine.Unspecified &&
+                        top < controlsBottom + gap && bottom + gap > controlsTop
+                (if (overlapsControls) controlsTop - gap - button.height else top).coerceAtLeast(insets.getTop(this))
+            } else {
+                0
+            }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            controls?.place(0, 0)
+            // Keep the segment timer composed in the pop-out window.
+            if (!popOut) button?.place(0, buttonY)
         }
     }
 }
@@ -934,12 +997,11 @@ internal fun gehaltenWie(
 }
 
 @Composable
-private fun SegmentKnopf(
+internal fun SegmentKnopf(
     segment: MediaSegmentState,
     anzeigeDauer: Duration,
     onUeberspringen: () -> Unit,
     onZeitAbgelaufen: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     // The line at the bottom of the label runs out while the button is shown by itself.
     val rest = remember(segment.segment.id) { Animatable(1f) }
@@ -963,8 +1025,9 @@ private fun SegmentKnopf(
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            modifier
-                .height(40.dp)
+            Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFF14161A).copy(alpha = 0.78f))
                 .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
@@ -974,7 +1037,7 @@ private fun SegmentKnopf(
                         val dicke = 2.dp.toPx()
                         drawRect(akzent, Offset(0f, size.height - dicke), Size(size.width * rest.value, dicke))
                     }
-                }.padding(horizontal = 18.dp),
+                }.padding(horizontal = 18.dp, vertical = 6.dp),
     ) {
         Text(stringResource(text), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
@@ -982,7 +1045,7 @@ private fun SegmentKnopf(
 
 /** Card "Next episode" at the end of an episode, with Wholphin's auto-play countdown. */
 @Composable
-private fun NaechsteFolge(
+internal fun NaechsteFolge(
     naechste: BaseItem,
     viewModel: PlaybackViewModel,
     onAbbrechen: () -> Unit,
@@ -1041,14 +1104,11 @@ private fun NaechsteFolge(
                         )
                     }
                 }
-                IconButton(onClick = {
-                    autoStart = false
-                    onAbbrechen()
-                }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.handy_cancel))
-                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                modifier = Modifier.align(Alignment.End),
+            ) {
                 TextButton(onClick = {
                     autoStart = false
                     onAbbrechen()

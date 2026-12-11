@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -41,17 +43,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,6 +74,10 @@ internal enum class Menue { TON, UNTERTITEL }
 
 /** Dark of the color the play circle's icon is drawn in (the app background). */
 private val PLAY_SYMBOL = Color(0xFF0D0F12)
+
+// The segment button uses the measured vertical bounds of the lower controls.
+internal val UntereSteuerungOben = HorizontalAlignmentLine(::minOf)
+internal val UntereSteuerungUnten = HorizontalAlignmentLine(::maxOf)
 
 /**
  * Where the picture is, for placing the controls in portrait: [verhaeltnis] width/height of the
@@ -273,6 +282,16 @@ internal fun Steuerung(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .layout { messbar, constraints ->
+                            val leiste = messbar.measure(constraints)
+                            layout(
+                                leiste.width,
+                                leiste.height,
+                                mapOf(UntereSteuerungOben to 0, UntereSteuerungUnten to leiste.height),
+                            ) {
+                                leiste.place(0, 0)
+                            }
+                        }
                         .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
                 ) {
                     zeitleiste(Modifier.padding(horizontal = 8.dp))
@@ -358,7 +377,11 @@ internal fun Steuerung(
             val bildUnten = bildOben + bildHoehe
             val yOben = (bildOben - oben.height).coerceAtLeast(randOben)
             val yUnten = bildUnten.coerceAtMost(hoehe - randUnten - unten.height).coerceAtLeast(yOben + oben.height)
-            layout(breite, hoehe) {
+            layout(
+                breite,
+                hoehe,
+                mapOf(UntereSteuerungOben to yUnten, UntereSteuerungUnten to yUnten + unten.height),
+            ) {
                 oben.place(0, yOben)
                 unten.place(0, yUnten)
             }
@@ -394,7 +417,7 @@ private fun TitelBlock(
 
 /**
  * Position, time bar and remaining time in one line. While the bar is dragged, [vorschau] is drawn
- * above it at the finger; the invisible copies of the times keep it exactly above the bar.
+ * above it at the finger, using the same label widths as the time bar.
  */
 @Composable
 private fun ZeitZeile(
@@ -408,35 +431,61 @@ private fun ZeitZeile(
     onZiehenFertig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val links = zeitText(position)
+    val links = zeitText(if (dauer > 0) position.coerceAtMost(dauer) else position)
     val rechts = "-" + zeitText((dauer - position).coerceAtLeast(0))
-    val zeitStil = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
-    Column(modifier) {
-        if (ziehenAnteil != null) {
-            // Zero height: the preview grows upwards over the picture, so the bar stays under the finger
-            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                    Text(links, style = zeitStil, modifier = Modifier.alpha(0f))
-                    Box(Modifier.weight(1f)) {
-                        Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
+    val zeitStil = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+    val textMesser = rememberTextMeasurer()
+    // Tabular digits give every timestamp in the longest format the same width.
+    val hoechstwert = if (dauer > 0) dauer else position
+    val muster = remember(hoechstwert) { zeitText(hoechstwert) }
+    val dichte = LocalDensity.current
+    val linksBreite = with(dichte) { textMesser.measure(muster, style = zeitStil, maxLines = 1).size.width.toDp() }
+    val rechtsBreite = with(dichte) { textMesser.measure("-$muster", style = zeitStil, maxLines = 1).size.width.toDp() }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val linksModifier = Modifier.width(linksBreite.coerceAtMost(maxWidth / 3))
+        val rechtsModifier = Modifier.width(rechtsBreite.coerceAtMost(maxWidth / 3))
+        Column {
+            if (ziehenAnteil != null) {
+                // Zero height: the preview grows upwards over the picture, so the bar stays under the finger.
+                Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                        Spacer(linksModifier)
+                        Box(Modifier.weight(1f)) {
+                            Box(Modifier.offsetByPercent(ziehenAnteil.coerceIn(0f, 1f))) { vorschau(position) }
+                        }
+                        Spacer(rechtsModifier)
                     }
-                    Text(rechts, style = zeitStil, modifier = Modifier.alpha(0f))
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(links, color = Color.White, style = zeitStil)
-            HandySchmalerRegler(
-                anteil = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
-                onZiehen = onZiehen,
-                onZiehenFertig = onZiehenFertig,
-                farbe = MaterialTheme.colorScheme.primary,
-                aktiv = aktiv,
-                marken = remember(kapitel, dauer) { kapitelAnteile(kapitel, dauer) },
-                beschriftung = stringResource(R.string.handy_seek_bar),
-                modifier = Modifier.weight(1f),
-            )
-            Text(rechts, color = Color.White.copy(alpha = 0.8f), style = zeitStil)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    links,
+                    color = Color.White,
+                    style = zeitStil,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = linksModifier,
+                )
+                HandySchmalerRegler(
+                    anteil = if (dauer > 0) (position.toFloat() / dauer).coerceIn(0f, 1f) else 0f,
+                    onZiehen = onZiehen,
+                    onZiehenFertig = onZiehenFertig,
+                    farbe = MaterialTheme.colorScheme.primary,
+                    aktiv = aktiv,
+                    marken = remember(kapitel, dauer) { kapitelAnteile(kapitel, dauer) },
+                    beschriftung = stringResource(R.string.handy_seek_bar),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    rechts,
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = zeitStil,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = rechtsModifier,
+                )
+            }
         }
     }
 }

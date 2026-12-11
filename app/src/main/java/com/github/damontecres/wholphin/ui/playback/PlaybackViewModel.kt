@@ -191,6 +191,8 @@ class PlaybackViewModel
         internal lateinit var currentItem: PlaylistItem
         internal var forceTranscoding: Boolean = false
         private var activityListener: TrackActivityPlaybackListener? = null
+        // ChiliFin: keep the previous stop ahead of the next start even when the player changes.
+        private val reportOrder = Mutex()
         private var trackChangeListener: TracksChangedListener? = null
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
@@ -224,6 +226,7 @@ class PlaybackViewModel
                     it.release()
                     player.removeListener(it)
                 }
+                activityListener = null
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
@@ -847,6 +850,7 @@ class PlaybackViewModel
                             TrackActivityPlaybackListener(
                                 api = api,
                                 player = player,
+                                reportOrder = reportOrder,
                                 getState = { playbackItemState },
                             )
                         player.addListener(activityListener)
@@ -1407,14 +1411,14 @@ class PlaybackViewModel
             _state.update { it.copy(nextUp = null) }
         }
 
-        fun playItemInPlaylist(item: BaseItem) {
+        // ChiliFin: the same title can appear more than once. Keep the selected occurrence.
+        fun playItemInPlaylist(index: Int) {
             viewModelScope.launchDefault {
                 playlistMutex.withLock {
                     val state = state.value
-                    val index = state.playlist.items.indexOfFirst { it.id == item.id }
                     if (index in state.playlist.items.indices) {
                         val toPlay = state.playlist.items[index]
-                        _state.update { it.copy(playlistIndex = index) }
+                        _state.update { it.copy(playlistIndex = index, nextUp = null) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1424,7 +1428,7 @@ class PlaybackViewModel
                                 }
                             }
                     } else {
-                        Timber.w("Item not found in playlist %s", item.id)
+                        Timber.w("Position not found in playlist %d", index)
                         return@launchDefault
                     }
                 }

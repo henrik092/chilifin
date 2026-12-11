@@ -405,7 +405,7 @@ class PlaybackViewModelTests {
             }
         }
 
-    private fun setupForPlaylist() {
+    private fun setupForPlaylist(items: Playlist = playlistItems) {
         coEvery { mockUserLibraryApi.getItem(playlist.id, any()) } returns
             successResponse(playlist)
         coEvery {
@@ -417,7 +417,7 @@ class PlaybackViewModelTests {
                 recursive = any(),
                 filter = any(),
             )
-        } returns PlaylistCreationResult.Success(playlistItems)
+        } returns PlaylistCreationResult.Success(items)
     }
 
     @Test
@@ -654,7 +654,7 @@ class PlaybackViewModelTests {
                 Assert.assertNull(state.nextUp)
             }
 
-            viewModel.playItemInPlaylist(BaseItem(movie3))
+            viewModel.playItemInPlaylist(2)
             testScheduler.advanceUntilIdle()
 
             viewModel.state.value.also { state ->
@@ -669,6 +669,21 @@ class PlaybackViewModelTests {
             }
             Assert.assertEquals(movie.id.toString(), mediaItem.captured.mediaId)
             Assert.assertEquals(movie3.id.toString(), mediaItem2.captured.mediaId)
+        }
+
+    @Test
+    fun `queue selection keeps the second occurrence of a title and its successor`() =
+        runTest(testDispatcher) {
+            setupForPlaylist(Playlist.fromMedia(listOf(movie, movie2, movie, movie3).map { BaseItem(it) }))
+            setupPreferences {}
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            viewModel.playItemInPlaylist(2)
+            testScheduler.advanceUntilIdle()
+            val state = viewModel.state.value
+            Assert.assertEquals(2, state.playlistIndex)
+            Assert.assertEquals(movie.id, state.currentPlayback?.item?.id)
+            Assert.assertEquals(movie3.id, state.nextItem()?.id)
+            Assert.assertEquals(listOf(movie3.id), state.upcomingItems.map { it.id })
         }
 
     @Test

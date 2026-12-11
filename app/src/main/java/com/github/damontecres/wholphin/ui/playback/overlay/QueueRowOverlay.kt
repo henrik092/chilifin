@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
@@ -35,7 +34,7 @@ fun QueueRowOverlay(
     controllerViewState: ControllerViewState,
     nextState: OverlayViewState,
     onChangeState: (OverlayViewState) -> Unit,
-    onClickPlaylist: (BaseItem) -> Unit,
+    onClickPlaylist: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -80,7 +79,7 @@ fun QueueRowOverlay(
                 SeasonCard(
                     item = item.item,
                     onClick = {
-                        onClickPlaylist.invoke(item.item)
+                        onClickPlaylist.invoke(index)
                         controllerViewState.hideControls()
                     },
                     onLongClick = {},
