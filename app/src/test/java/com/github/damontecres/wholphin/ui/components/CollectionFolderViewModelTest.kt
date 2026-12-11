@@ -7,15 +7,19 @@ import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.data.model.GetItemsFilterOverride
 import com.github.damontecres.wholphin.services.DeletedItem
 import com.github.damontecres.wholphin.services.MediaManagementService
+import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.successQueryResult
 import com.github.damontecres.wholphin.ui.successResponse
+import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.GetAlbumArtistsHandler
 import com.github.damontecres.wholphin.util.GetArtistsHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import com.github.damontecres.wholphin.util.GetPersonsHandler
+import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.configure
 import com.github.damontecres.wholphin.util.reset
+import com.github.damontecres.wholphin.util.successValue
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -23,11 +27,15 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.operations.UserLibraryApi
@@ -35,6 +43,8 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetAlbumArtistsRequest
 import org.jellyfin.sdk.model.api.request.GetArtistsRequest
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
@@ -133,6 +143,90 @@ class CollectionFolderViewModelTest {
         useSeriesForPrimary = false,
         defaultViewOptions = viewOptions,
     )
+
+    @Test
+    fun `rapid changes keep the latest filter and sort even when an older pager finishes last`() =
+        runTest(testDispatcher) {
+            val olderItem = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MUSIC_ALBUM)
+            val latestItem = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MUSIC_ALBUM)
+            val oldStarted = CompletableDeferred<Unit>()
+            val finishOld = CompletableDeferred<Unit>()
+            coEvery { GetItemsRequestHandler.execute(mockApi, match { it.isFavorite == true }) } coAnswers {
+                withContext(NonCancellable) {
+                    oldStarted.complete(Unit)
+                    finishOld.await()
+                    successQueryResult(listOf(olderItem))
+                }
+            }
+            coEvery { GetItemsRequestHandler.execute(mockApi, match { it.isPlayed == false }) } returns
+                successQueryResult(listOf(latestItem))
+            val viewModel = createViewModel(GetItemsFilter())
+            advanceUntilIdle()
+
+            val favorite = GetItemsFilter(favorite = true)
+            val unplayed = GetItemsFilter(played = false)
+            val sort = SortAndDirection(ItemSortBy.DATE_CREATED, SortOrder.DESCENDING)
+            viewModel.onFilterChange(favorite, recursive = true)
+            runCurrent()
+            assertTrue(oldStarted.isCompleted)
+
+            // These inputs are delivered before another load has a turn on the dispatcher.
+            viewModel.onSortChange(sort, recursive = true, filter = viewModel.state.value.filter)
+            assertEquals(favorite, viewModel.state.value.filter)
+            viewModel.onFilterChange(unplayed, recursive = true)
+            advanceUntilIdle()
+            assertEquals(latestItem.id, viewModel.state.value.items.successValue?.single()?.id)
+
+            finishOld.complete(Unit)
+            advanceUntilIdle()
+            val state = viewModel.state.value
+            assertEquals(latestItem.id, state.items.successValue?.single()?.id)
+            assertEquals(unplayed, state.filter)
+            assertEquals(sort, state.sortAndDirection)
+            assertEquals(LoadingState.Success, state.backgroundLoading)
+            coVerify {
+                GetItemsRequestHandler.execute(
+                    mockApi,
+                    match {
+                        it.parentId == libraryId &&
+                            it.isPlayed == false &&
+                            it.sortBy?.firstOrNull() == sort.sort &&
+                            it.sortOrder?.firstOrNull() == sort.direction
+                    },
+                )
+            }
+        }
+
+    @Test
+    fun `a superseded failure leaves the current request loading`() =
+        runTest(testDispatcher) {
+            val failOld = CompletableDeferred<Unit>()
+            val finishLatest = CompletableDeferred<Unit>()
+            coEvery { GetItemsRequestHandler.execute(mockApi, match { it.isFavorite == true }) } coAnswers {
+                withContext(NonCancellable) {
+                    failOld.await()
+                    error("Previous request failed")
+                }
+            }
+            coEvery { GetItemsRequestHandler.execute(mockApi, match { it.isPlayed == false }) } coAnswers {
+                finishLatest.await()
+                successQueryResult()
+            }
+            val viewModel = createViewModel(GetItemsFilter())
+            advanceUntilIdle()
+
+            viewModel.onFilterChange(GetItemsFilter(favorite = true), recursive = true)
+            runCurrent()
+            viewModel.onFilterChange(GetItemsFilter(played = false), recursive = true)
+            runCurrent()
+            failOld.complete(Unit)
+            runCurrent()
+            assertEquals(DataLoadingState.Loading, viewModel.state.value.items)
+
+            finishLatest.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.items.successValue?.isEmpty() == true)
+        }
 
     /** Counting via /Items would return every song and album, overshooting the artist grid */
     @Test

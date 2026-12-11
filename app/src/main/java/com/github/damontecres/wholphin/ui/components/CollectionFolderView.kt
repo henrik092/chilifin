@@ -85,6 +85,8 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -153,6 +155,10 @@ class CollectionFolderViewModel
         private val _state = MutableStateFlow(CollectionFolderState(viewOptions = defaultViewOptions))
         val state: StateFlow<CollectionFolderState> = _state
 
+        // ChiliFin: UI events and the initial query start on Main.
+        private var resultsJob: Job? = null
+        private var displayInfoSaveJob: Job? = null
+
         private val artistSource: ArtistSource
             get() = state.value.viewOptions.artistSource
 
@@ -208,10 +214,12 @@ class CollectionFolderViewModel
                             collectionFilter.filter
                         }
 
-                    _state.update { it.copy(item = DataLoadingState.Success(item)) }
-                    loadResults(true, sortAndDirection, recursive, filterToUse, useSeriesForPrimary)
-                        .join()
-//                    onResumePage()
+                    withContext(WholphinDispatchers.Main.immediate) {
+                        _state.update { it.copy(item = DataLoadingState.Success(item)) }
+                        loadResults(sortAndDirection, recursive, filterToUse)
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error during init")
                     _state.update {
@@ -265,6 +273,8 @@ class CollectionFolderViewModel
                     .getAncestors(item.id, user.id)
                     .content
                     .firstNotNullOfOrNull { ancestor -> libraryDisplayInfoDao.getItem(user, ancestor.id) }
+            } catch (ex: CancellationException) {
+                throw ex
             } catch (ex: Exception) {
                 Timber.w(ex, "Error getting ancestors for %s", item.id)
                 null
@@ -278,7 +288,10 @@ class CollectionFolderViewModel
         ) {
             if (collectionFilter.useSavedLibraryDisplayInfo) {
                 serverRepository.currentUser?.let { user ->
-                    viewModelScope.launchIO {
+                    val previousSave = displayInfoSaveJob
+                    displayInfoSaveJob = viewModelScope.launchIO {
+                        // Keep the most recent selection on disk even if an earlier write is slow.
+                        previousSave?.join()
                         val libraryDisplayInfo =
                             LibraryDisplayInfo(
                                 userId = user.rowId,
@@ -299,17 +312,11 @@ class CollectionFolderViewModel
             val artistSourceChanged = viewOptions.artistSource != artistSource
             _state.update { it.copy(viewOptions = viewOptions) }
             if (artistSourceChanged && state.value.filter.override == GetItemsFilterOverride.ARTIST) {
-                loadResults(
-                    true,
-                    state.value.sortAndDirection,
-                    recursive,
-                    state.value.filter,
-                    useSeriesForPrimary,
-                )
+                loadResults(state.value.sortAndDirection, recursive, state.value.filter)
             }
-            viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                saveLibraryDisplayInfo(viewOptions = viewOptions)
-                if (!viewOptions.showBackdrop) {
+            saveLibraryDisplayInfo(viewOptions = viewOptions)
+            if (!viewOptions.showBackdrop) {
+                viewModelScope.launchIO {
                     backdropService.clearBackdrop()
                 }
             }
@@ -347,13 +354,7 @@ class CollectionFolderViewModel
         ) {
             Timber.v("onFilterChange: filter=%s", newFilter)
             saveLibraryDisplayInfo(newFilter)
-            loadResults(
-                false,
-                state.value.sortAndDirection,
-                recursive,
-                newFilter,
-                useSeriesForPrimary,
-            )
+            loadResults(state.value.sortAndDirection, recursive, newFilter)
         }
 
         override fun onSortChange(
@@ -368,16 +369,16 @@ class CollectionFolderViewModel
                 filter,
             )
             saveLibraryDisplayInfo(filter, sortAndDirection)
-            loadResults(true, sortAndDirection, recursive, filter, useSeriesForPrimary)
+            loadResults(sortAndDirection, recursive, filter)
         }
 
         private fun loadResults(
-            resetState: Boolean,
             sortAndDirection: SortAndDirection,
             recursive: Boolean,
             filter: GetItemsFilter,
-            useSeriesForPrimary: Boolean,
-        ) = viewModelScope.launch(WholphinDispatchers.IO) {
+        ) {
+            resultsJob?.cancel()
+            // Publish the selection before yielding, so the next sort or filter uses it.
             _state.update {
                 it.copy(
                     items = DataLoadingState.Loading,
@@ -386,28 +387,37 @@ class CollectionFolderViewModel
                     filter = filter,
                 )
             }
-            try {
-                val newPager =
-                    createPager(sortAndDirection, recursive, filter, useSeriesForPrimary).init()
-                if (newPager.isNotEmpty()) newPager.getBlocking(0)
-                _state.update {
-                    it.copy(
-                        items = DataLoadingState.Success(newPager),
-                        backgroundLoading = LoadingState.Success,
+            resultsJob = viewModelScope.launch {
+                try {
+                    val newPager =
+                        withContext(WholphinDispatchers.IO) {
+                            val pager = createPager(sortAndDirection, recursive, filter, useSeriesForPrimary).init()
+                            if (pager.isNotEmpty()) pager.getBlocking(0)
+                            pager
+                        }
+                    ensureActive()
+                    _state.update {
+                        it.copy(
+                            items = DataLoadingState.Success(newPager),
+                            backgroundLoading = LoadingState.Success,
+                        )
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    ensureActive()
+                    Timber.e(
+                        ex,
+                        "Exception while loading data: sort=%s, filter=%s",
+                        sortAndDirection,
+                        filter,
                     )
-                }
-            } catch (ex: Exception) {
-                Timber.e(
-                    ex,
-                    "Exception while loading data: sort=%s, filter=%s",
-                    sortAndDirection,
-                    filter,
-                )
-                _state.update {
-                    it.copy(
-                        items = DataLoadingState.Error(ex),
-                        backgroundLoading = LoadingState.Pending,
-                    )
+                    _state.update {
+                        it.copy(
+                            items = DataLoadingState.Error(ex),
+                            backgroundLoading = LoadingState.Pending,
+                        )
+                    }
                 }
             }
         }
@@ -864,6 +874,7 @@ fun CollectionFolderView(
         },
         filterOptions = filterOptions,
         focusRequesterOnEmpty = focusRequesterOnEmpty,
+        onSortChange = { viewModel.onSortChange(it, recursive, viewModel.state.value.filter) },
     )
 }
 
@@ -914,6 +925,7 @@ fun CollectionFolderViewContent(
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
+    onSortChange: (SortAndDirection) -> Unit = { viewActions.onSortChange(it, recursive, state.filter) },
     gridCardContent: @Composable CollectionFolderViewScope.(
         GridItemDetails<BaseItem>,
     ) -> Unit = { (item, index, onClick, onLongClick, widthPx, mod) ->
@@ -1052,9 +1064,7 @@ fun CollectionFolderViewContent(
                         playEnabled = playEnabled,
                         title = title,
                         sortAndDirection = state.sortAndDirection,
-                        onSortChange = {
-                            viewActions.onSortChange(it, recursive, state.filter)
-                        },
+                        onSortChange = onSortChange,
                         sortOptions = sortOptions,
                         currentFilter = state.filter,
                         onFilterChange = {

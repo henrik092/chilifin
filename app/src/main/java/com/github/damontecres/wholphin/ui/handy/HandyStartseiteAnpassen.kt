@@ -37,11 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,7 @@ import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.detail.possibleFavoriteTypes
 import com.github.damontecres.wholphin.ui.formatTypeName
+import com.github.damontecres.wholphin.ui.main.settings.HomePageSettingsState
 import com.github.damontecres.wholphin.ui.main.settings.HomeRowConfigAction
 import com.github.damontecres.wholphin.ui.main.settings.HomeRowPresets
 import com.github.damontecres.wholphin.ui.main.settings.HomeSettingsViewModel
@@ -75,6 +78,7 @@ import com.github.damontecres.wholphin.ui.main.settings.getSupportedRowTypes
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
@@ -150,28 +154,28 @@ private enum class Bestaetigen(
 }
 
 /**
- * The home settings currently in effect. Wholphin's HomeSettingsViewModel compares with the settings
- * it loaded at the start only and reports no failed save (it shows a toast); the phone page checks
- * here whether a save went through (HomeSettingsService.updateCurrent runs only on success).
+ * The applied home settings, which also reflect successful saves made in this editor.
  */
 @HiltViewModel
 class HandyStartseiteStandViewModel
     @Inject
     constructor(
-        private val homeSettingsService: HomeSettingsService,
+        homeSettingsService: HomeSettingsService,
     ) : ViewModel() {
-        fun aktuell(): HomePageSettings = homeSettingsService.currentSettings.value.asHomePageSettings()
+        val aktuell = homeSettingsService.currentSettings.asStateFlow()
     }
 
-/**
- * Unsaved changes: once this page saved ([gespeichert]), compared with that; before, Wholphin's
- * comparison with the settings at the start ([geaendertSeitStart]).
- */
-fun startseiteUngespeichert(
-    geaendertSeitStart: Boolean,
-    jetzt: HomePageSettings,
-    gespeichert: HomePageSettings?,
-): Boolean = if (gespeichert != null) jetzt != gespeichert else geaendertSeitStart
+internal fun startseiteUngespeichert(
+    jetzt: HomePageSettings?,
+    gespeichert: HomePageSettings,
+): Boolean = jetzt != null && jetzt != gespeichert
+
+private fun HomePageSettingsState.editorSettings(): HomePageSettings? =
+    if (source == HomePageSettingsSource.UNSET) {
+        null
+    } else {
+        HomePageSettings(rows.map { it.config }, SUPPORTED_HOME_PAGE_SETTINGS_VERSION)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,46 +187,76 @@ private fun HandyStartseiteAnpassenSeite(
     val navigator = handyNavigator()
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsState()
-    val geaendertSeitStart by viewModel.settingsChanged.collectAsState()
+    val aktuell by stand.aktuell.collectAsState()
     val pluginAktiv by viewModel.serverPluginActive.collectAsState()
     val prefs by appViewModel.prefs.collectAsState()
     var hinzufuegen by remember { mutableStateOf<Hinzufuegen?>(null) }
     var zeilenMenue by remember { mutableStateOf<HandyZeilenMenue?>(null) }
     var speichernFragen by rememberSaveable { mutableStateOf(false) }
     var verlassenFragen by rememberSaveable { mutableStateOf(false) }
+    var reiterNachVerlassen by rememberSaveable { mutableStateOf<HandyReiter?>(null) }
+    var speichert by remember { mutableStateOf(false) }
     var vorlagenOffen by rememberSaveable { mutableStateOf(false) }
     var bestaetigen by rememberSaveable { mutableStateOf<Bestaetigen?>(null) }
-    // What this page saved last successfully; afterwards Back no longer asks.
-    var gespeichert by remember { mutableStateOf<HomePageSettings?>(null) }
-    val jetzt = HomePageSettings(state.rows.map { it.config }, SUPPORTED_HOME_PAGE_SETTINGS_VERSION)
-    val geaendert = startseiteUngespeichert(geaendertSeitStart, jetzt, gespeichert)
+    val geaendert = startseiteUngespeichert(state.editorSettings(), aktuell.asHomePageSettings())
 
-    fun zurueck() {
-        if (geaendert) verlassenFragen = true else navigator.zurueck()
+    fun verlassenAnfragen(tab: HandyReiter? = null): Boolean {
+        if (speichert) return true
+        val editor = viewModel.state.value.editorSettings()
+        if (!startseiteUngespeichert(editor, stand.aktuell.value.asHomePageSettings())) return false
+        reiterNachVerlassen = tab
+        verlassenFragen = true
+        return true
     }
 
-    /** Saves with [job]; only if that went through, remembers it and (with [danachZurueck]) leaves. */
+    val tabAnfrage by rememberUpdatedState<(HandyReiter) -> Boolean> { verlassenAnfragen(it) }
+    DisposableEffect(navigator) {
+        val unregister = navigator.interceptHomeEditorTabs { tabAnfrage(it) }
+        onDispose(unregister)
+    }
+
+    fun zurueck() {
+        if (!verlassenAnfragen()) navigator.leaveHomeEditor(null)
+    }
+
+    fun dialogSchliessen() {
+        speichernFragen = false
+        verlassenFragen = false
+        reiterNachVerlassen = null
+    }
+
     fun speichern(
-        danachZurueck: Boolean,
+        danachVerlassen: Boolean,
         job: () -> Job,
     ) {
-        val soll = jetzt
+        if (speichert) return
+        val soll = viewModel.state.value.editorSettings() ?: return
+        val tab = reiterNachVerlassen
+        speichert = true
         scope.launch(ExceptionHandler(autoToast = true)) {
-            job().join()
-            // A failed save already showed Wholphin's toast; then the page stays open.
-            if (stand.aktuell() == soll) {
-                gespeichert = soll
-                if (danachZurueck) navigator.zurueck()
+            try {
+                job().join()
+                // A failed save already showed Wholphin's toast; the requested exit stays pending.
+                if (stand.aktuell.value.asHomePageSettings() == soll) {
+                    dialogSchliessen()
+                    if (danachVerlassen && viewModel.state.value.editorSettings() == soll) {
+                        navigator.leaveHomeEditor(tab)
+                    }
+                }
+            } finally {
+                speichert = false
             }
         }
     }
-    BackHandler(geaendert) { verlassenFragen = true }
+    BackHandler(geaendert || speichert) { zurueck() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             HandyKopf(stringResource(R.string.handy_settings_home), onZurueck = { zurueck() }) {
-                TextButton(enabled = geaendert, onClick = { speichernFragen = true }) { Text(stringResource(R.string.save)) }
+                TextButton(enabled = geaendert && !speichert, onClick = { speichernFragen = true }) {
+                    Text(stringResource(R.string.save))
+                }
             }
         },
     ) { innen ->
@@ -375,33 +409,32 @@ private fun HandyStartseiteAnpassenSeite(
 
     if (speichernFragen || verlassenFragen) {
         val verlassen = verlassenFragen
-        val schliessen = {
-            speichernFragen = false
-            verlassenFragen = false
-        }
         AlertDialog(
-            onDismissRequest = schliessen,
+            onDismissRequest = { if (!speichert) dialogSchliessen() },
             title = { Text(stringResource(if (verlassen) R.string.handy_settings_home_unsaved else R.string.save)) },
             text = {
                 Column {
-                    TextButton(onClick = {
-                        schliessen()
-                        speichern(danachZurueck = verlassen) { viewModel.saveToLocal() }
-                    }) { Text(stringResource(R.string.save_to_local)) }
-                    TextButton(onClick = {
-                        schliessen()
-                        speichern(danachZurueck = verlassen) { viewModel.saveToRemote() }
-                    }) { Text(stringResource(R.string.save_to_server)) }
+                    TextButton(
+                        enabled = !speichert,
+                        onClick = { speichern(danachVerlassen = verlassen) { viewModel.saveToLocal() } },
+                    ) { Text(stringResource(R.string.save_to_local)) }
+                    TextButton(
+                        enabled = !speichert,
+                        onClick = { speichern(danachVerlassen = verlassen) { viewModel.saveToRemote() } },
+                    ) { Text(stringResource(R.string.save_to_server)) }
                     if (verlassen) {
-                        TextButton(onClick = {
-                            schliessen()
-                            navigator.zurueck()
+                        TextButton(enabled = !speichert, onClick = {
+                            val tab = reiterNachVerlassen
+                            dialogSchliessen()
+                            navigator.leaveHomeEditor(tab)
                         }) { Text(stringResource(R.string.handy_settings_home_discard), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = schliessen) { Text(stringResource(R.string.handy_cancel)) } },
+            dismissButton = {
+                TextButton(enabled = !speichert, onClick = { dialogSchliessen() }) { Text(stringResource(R.string.handy_cancel)) }
+            },
         )
     }
 }
