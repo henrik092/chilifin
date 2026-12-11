@@ -62,6 +62,7 @@
     <string name="handy_discover_no_seasons">Seerr kennt keine Staffeln dieser Serie.</string>
     <string name="handy_discover_options_error">Qualitätsprofile und Ordner konnten nicht geladen werden; Seerr nimmt seine Standardwerte.</string>
     <string name="handy_discover_request_sent">Anfrage gesendet</string>
+    <string name="handy_discover_session_changed">Deine Seerr-Anmeldung hat sich geändert. Öffne den Titel erneut.</string>
     <string name="handy_discover_request_error">Die Anfrage ist fehlgeschlagen. %1$s</string>
 
     <!-- Requests page -->

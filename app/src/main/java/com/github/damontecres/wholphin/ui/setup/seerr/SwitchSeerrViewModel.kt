@@ -8,7 +8,6 @@ import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
 import com.github.damontecres.wholphin.services.SeerrServerRepository
-import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
@@ -16,6 +15,7 @@ import com.github.damontecres.wholphin.util.LoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -29,7 +29,6 @@ class SwitchSeerrViewModel
     constructor(
         @param:ApplicationContext private val context: Context,
         private val seerrServerRepository: SeerrServerRepository,
-        private val seerrService: SeerrService,
         private val serverRepository: ServerRepository,
         private val serverPluginApi: ServerPluginApi,
     ) : ViewModel() {
@@ -46,6 +45,8 @@ class SwitchSeerrViewModel
                         serverPluginApi.fetchSeerrSettings()?.serverUrl?.let { serverUrl ->
                             _state.update { it.copy(initialUrl = serverUrl) }
                         }
+                    } catch (ex: CancellationException) {
+                        throw ex
                     } catch (ex: Exception) {
                         Timber.e(ex, "Error fetching seerr settings")
                     } finally {
@@ -64,105 +65,91 @@ class SwitchSeerrViewModel
             passwordOrApiKey: String,
             authMethod: SeerrAuthMethod,
         ) {
+            val owner = serverRepository.currentUser?.rowId ?: return
             viewModelScope.launchIO {
                 _state.update { it.copy(serverConnectionStatus = LoadingState.Loading) }
-                val urls =
+                val status =
                     try {
-                        createUrls(url)
-                    } catch (ex: IllegalArgumentException) {
-                        showToast(context, "Invalid URL")
-                        _state.update {
-                            it.copy(
-                                serverConnectionStatus =
-                                    LoadingState.Error(
-                                        "Invalid URL",
-                                        ex,
-                                    ),
-                            )
-                        }
-                        return@launchIO
-                    }
-                Timber.v("Urls to try: %s", urls)
-                val results = mutableMapOf<HttpUrl, LoadingState>()
-                for (url in urls) {
-                    Timber.d("Trying %s", url)
-                    try {
-                        seerrServerRepository.testConnection(
-                            authMethod = authMethod,
-                            url = url.toString(),
-                            username = username.takeIf { authMethod != SeerrAuthMethod.API_KEY },
-                            passwordOrApiKey = passwordOrApiKey,
-                        )
-                        results[url] = LoadingState.Success
-                        break
-                    } catch (ex: ClientException) {
-                        Timber.w(ex, "ClientException logging in %s", url)
-                        if (ex.statusCode == 401 || ex.statusCode == 403) {
-                            showToast(context, "Invalid credentials")
-                            results[url] = LoadingState.Error("Invalid credentials", ex)
-                        } else {
-                            results[url] = LoadingState.Error("Could not connect with URL")
-                        }
+                        connect(owner, url, username, passwordOrApiKey, authMethod)
+                    } catch (ex: CancellationException) {
+                        throw ex
                     } catch (ex: Exception) {
-                        Timber.w(ex, "ClientException logging in %s", url)
-                        results[url] = LoadingState.Error(ex)
+                        // A failed commit must not try the credentials on another address.
+                        Timber.w("Could not save Seerr login (%s)", ex.javaClass.simpleName)
+                        LoadingState.Error("Could not save server")
                     }
-                }
-                val result = results.filter { (url, state) -> state is LoadingState.Success }
-                if (result.isNotEmpty()) {
-                    val url = result.keys.first()
-                    when (authMethod) {
-                        SeerrAuthMethod.LOCAL,
-                        SeerrAuthMethod.JELLYFIN,
-                        -> {
-                            seerrServerRepository.addAndChangeServer(
-                                url.toString(),
-                                authMethod,
-                                username,
-                                passwordOrApiKey,
-                            )
-                        }
-
-                        SeerrAuthMethod.API_KEY -> {
-                            seerrServerRepository.addAndChangeServer(
-                                url.toString(),
-                                passwordOrApiKey,
-                            )
-                        }
-                    }
-                    _state.update { it.copy(serverConnectionStatus = LoadingState.Success) }
-                } else {
-                    val message =
-                        results
-                            .map { (url, state) ->
-                                val s = state as? LoadingState.Error
-                                "$url - ${s?.localizedMessage}"
-                            }.joinToString("\n")
-                    showToast(context, "Could not connect")
-                    _state.update { it.copy(serverConnectionStatus = LoadingState.Error(message)) }
-                }
+                val active = serverRepository.currentUser?.rowId == owner
+                if (active && status is LoadingState.Error) showToast(context, status.message ?: "Could not connect")
+                _state.update { it.copy(serverConnectionStatus = if (active) status else LoadingState.Pending) }
             }
         }
 
-        fun removeServer() {
-            viewModelScope.launchIO {
-                val result = seerrServerRepository.removeServerForCurrentUser()
-                if (!result) {
-                    showToast(context, "Could not remove server")
+        private suspend fun connect(
+            owner: Int,
+            address: String,
+            username: String,
+            passwordOrApiKey: String,
+            authMethod: SeerrAuthMethod,
+        ): LoadingState {
+            val urls =
+                try {
+                    createUrls(address.trim())
+                } catch (ex: IllegalArgumentException) {
+                    return LoadingState.Error("Invalid URL", ex)
                 }
+            var invalidCredentials = false
+            for (url in urls) {
+                if (serverRepository.currentUser?.rowId != owner) return LoadingState.Pending
+                val prepared =
+                    try {
+                        seerrServerRepository.prepareServerForAccount(owner, url.toString(), authMethod, username, passwordOrApiKey)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: ClientException) {
+                        if (ex.statusCode == 401 || ex.statusCode == 403) invalidCredentials = true
+                        continue
+                    } catch (ex: Exception) {
+                        Timber.w("Seerr connection failed (%s)", ex.javaClass.simpleName)
+                        continue
+                    }
+                return if (seerrServerRepository.saveServerForAccount(prepared)) LoadingState.Success else LoadingState.Pending
+            }
+            return LoadingState.Error(if (invalidCredentials) "Invalid credentials" else "Could not connect")
+        }
+
+        fun removeServer() {
+            val owner = serverRepository.currentUser?.rowId ?: return
+            viewModelScope.launchIO {
+                val removed =
+                    try {
+                        seerrServerRepository.removeServerForCurrentUser(owner)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        false
+                    }
+                if (!removed && serverRepository.currentUser?.rowId == owner) showToast(context, "Could not remove server")
             }
         }
 
         fun retryServerFromPlugin() {
+            val owner = serverRepository.currentUser?.rowId ?: return
             viewModelScope.launchIO {
-                val settings = serverPluginApi.fetchSeerrSettings()
-                if (settings != null) {
-                    val result = seerrServerRepository.usePluginProvidedServer(settings)
-                    if (!result) {
-                        showToast(context, context.getString(R.string.voice_error_server))
+                val connected =
+                    try {
+                        val settings = serverPluginApi.fetchSeerrSettings()
+                        if (settings == null) {
+                            seerrServerRepository.clearForAccount(owner)
+                            return@launchIO
+                        }
+                        seerrServerRepository.usePluginProvidedServer(settings, owner)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        false
                     }
-                } else {
-                    seerrServerRepository.clear()
+                if (!connected && serverRepository.currentUser?.rowId == owner) {
+                    showToast(context, context.getString(R.string.voice_error_server))
                 }
             }
         }

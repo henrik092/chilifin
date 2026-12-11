@@ -2,11 +2,9 @@ package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (feature parity with the TV), not from Wholphin.
 // Seerr setup page: add, change or remove the Seerr server of the signed-in user with the login
-// methods Wholphin offers (API key, Jellyfin user, local user). The connection logic follows
-// Wholphin's SwitchSeerrViewModel (tries the URL variants of createUrls, then stores the server
-// through SeerrServerRepository); own ViewModel for translated, clear error messages.
+// methods Wholphin offers (API key, Jellyfin user, local user). Tries the same URL variants as
+// Wholphin and saves the authenticated connection for the Jellyfin account that started setup.
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,25 +52,19 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.data.SeerrServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
-import com.github.damontecres.wholphin.data.model.SeerrUser
-import com.github.damontecres.wholphin.services.SeerrApi
+import com.github.damontecres.wholphin.services.PreparedSeerrConnection
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrState
 import com.github.damontecres.wholphin.services.ServerPluginApi
-import com.github.damontecres.wholphin.services.seerrLogin
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.seerr.createUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -95,12 +87,9 @@ sealed interface SeerrEinrichtenStatus {
 class HandySeerrEinrichtenViewModel
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
         private val seerrServerRepository: SeerrServerRepository,
         private val serverRepository: ServerRepository,
         private val serverPluginApi: ServerPluginApi,
-        private val seerrServerDao: SeerrServerDao,
-        private val seerrApi: SeerrApi,
     ) : ViewModel() {
         val verbindung: StateFlow<SeerrState> = seerrServerRepository.connection
 
@@ -131,10 +120,7 @@ class HandySeerrEinrichtenViewModel
             _status.value = SeerrEinrichtenStatus.Ruhe
         }
 
-        /**
-         * Tries the address variants until one logs in, then replaces the user's Seerr server with it
-         * (Wholphin's SwitchSeerrViewModel.submitServer).
-         */
+        /** Tries each address with its own client, then saves the working connection. */
         fun verbinden(
             url: String,
             methode: SeerrAuthMethod,
@@ -142,6 +128,7 @@ class HandySeerrEinrichtenViewModel
             passwortOderSchluessel: String,
         ) {
             if (_status.value == SeerrEinrichtenStatus.Prueft) return
+            val accountRowId = serverRepository.currentUser?.rowId ?: return
             _status.value = SeerrEinrichtenStatus.Prueft
             viewModelScope.launchIO {
                 val adressen =
@@ -152,16 +139,18 @@ class HandySeerrEinrichtenViewModel
                         return@launchIO
                     }
                 val fehler = linkedMapOf<String, Throwable>()
-                var erfolg: String? = null
+                var verbindung: PreparedSeerrConnection? = null
                 for (adresse in adressen) {
+                    if (serverRepository.currentUser?.rowId != accountRowId) break
                     try {
-                        seerrServerRepository.testConnection(
-                            authMethod = methode,
-                            url = adresse.toString(),
-                            username = nutzer.takeIf { methode != SeerrAuthMethod.API_KEY },
-                            passwordOrApiKey = passwortOderSchluessel,
-                        )
-                        erfolg = adresse.toString()
+                        verbindung =
+                            seerrServerRepository.prepareServerForAccount(
+                                accountRowId = accountRowId,
+                                url = adresse.toString(),
+                                authMethod = methode,
+                                username = nutzer,
+                                passwordOrApiKey = passwortOderSchluessel,
+                            )
                         break
                     } catch (ex: CancellationException) {
                         throw ex
@@ -170,7 +159,11 @@ class HandySeerrEinrichtenViewModel
                         fehler[adresse.toString()] = ex
                     }
                 }
-                if (erfolg == null) {
+                if (serverRepository.currentUser?.rowId != accountRowId) {
+                    _status.value = SeerrEinrichtenStatus.Ruhe
+                    return@launchIO
+                }
+                if (verbindung == null) {
                     _status.value =
                         SeerrEinrichtenStatus.Fehler(
                             verbindungsFehler(fehler.values),
@@ -178,148 +171,29 @@ class HandySeerrEinrichtenViewModel
                         )
                     return@launchIO
                 }
-                // The new server is added first; the earlier one is removed only once that worked, so a
-                // failed change keeps the working setup (Wholphin removes first).
-                val alt = verbindung.value
-                val alterNutzerVorher =
-                    when (val c = alt.connection) {
-                        is SeerrConnectionStatus.Success -> c.current.user
-                        is SeerrConnectionStatus.Error -> c.user
-                        SeerrConnectionStatus.NotConfigured -> null
-                    }
-                // The Jellyfin account this change belongs to, taken before anything is written: the
-                // rollback must not touch another account's login if the user switches meanwhile.
-                val jellyfinRowId = serverRepository.currentUser?.rowId
-                // Once writing has begun, the change runs to its end (save, then removing the earlier
-                // login, or the rollback) even if the page is left meanwhile; a cancelled half-written
-                // change would leave a mixed state for the next start.
-                val speicherFehler =
-                    withContext(NonCancellable) {
-                        val fehler: Exception? =
-                            try {
-                                when (methode) {
-                                    SeerrAuthMethod.API_KEY -> {
-                                        seerrServerRepository.addAndChangeServer(erfolg, passwortOderSchluessel)
-                                    }
-
-                                    SeerrAuthMethod.LOCAL, SeerrAuthMethod.JELLYFIN -> {
-                                        seerrServerRepository.addAndChangeServer(erfolg, methode, nutzer, passwortOderSchluessel)
-                                    }
-                                }
-                                null
-                            } catch (ex: CancellationException) {
-                                throw ex
-                            } catch (ex: Exception) {
-                                Timber.e(ex, "chillfin: saving the Seerr server failed")
-                                datenbankZuruecksetzen(erfolg, alterNutzerVorher, jellyfinRowId)
-                                // Only while the same Jellyfin account is active: after a switch the
-                                // account switch has already set the new account's connection.
-                                if (serverRepository.currentUser?.rowId == jellyfinRowId) {
-                                    wiederherstellen(alt.connection)
-                                }
-                                ex
-                            }
-                        if (fehler == null) {
-                            // Remove the earlier server's login, unless the server plugin manages it or the
-                            // new one is the same server (then its entry was just replaced).
-                            val neuerNutzer = (verbindung.value.connection as? SeerrConnectionStatus.Success)?.current?.user
-                            if (!alt.pluginProvided && alterNutzerVorher != null && neuerNutzer != null &&
-                                alterNutzerVorher.serverId != neuerNutzer.serverId
-                            ) {
-                                try {
-                                    seerrServerDao.deleteUser(alterNutzerVorher)
-                                } catch (ex: CancellationException) {
-                                    throw ex
-                                } catch (ex: Exception) {
-                                    Timber.w(ex, "chillfin: removing the earlier Seerr login failed")
-                                }
-                            }
-                        }
-                        // The Jellyfin account changed while this ran (page left, other account picked):
-                        // if the connection in memory is still the earlier account's, drop it, so the new
-                        // account can neither see nor remove it. The new account's own connection (already
-                        // set by the account switch) stays. The database rows stay with the account they
-                        // were made for.
-                        if (serverRepository.currentUser?.rowId != jellyfinRowId) {
-                            val angezeigt =
-                                when (val c = verbindung.value.connection) {
-                                    is SeerrConnectionStatus.Success -> c.current.user
-                                    is SeerrConnectionStatus.Error -> c.user
-                                    SeerrConnectionStatus.NotConfigured -> null
-                                }
-                            if (angezeigt?.jellyfinUserRowId == jellyfinRowId) seerrServerRepository.clear()
-                        }
-                        fehler
-                    }
-                if (speicherFehler != null) {
-                    _status.value = SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(speicherFehler)), speicherFehler.localizedMessage)
-                    return@launchIO
-                }
-                _status.value = SeerrEinrichtenStatus.Fertig
-            }
-        }
-
-        /** Puts the earlier connection back after a failed change (as UserSwitchListener logs in at start). */
-        /**
-         * Undoes what Wholphin's `addAndChangeServer` already wrote before it failed: the new login row
-         * (it is written before the login is checked) goes, the earlier one comes back (a same-server
-         * change has already replaced its credentials). Otherwise the next app start could pick the
-         * failed server.
-         */
-        private suspend fun datenbankZuruecksetzen(
-            url: String,
-            alterNutzer: SeerrUser?,
-            jellyfinRowId: Int?,
-        ) {
-            try {
-                val neuerServer = seerrServerDao.getServer(url)?.server
-                if (jellyfinRowId != null && neuerServer != null && neuerServer.id != alterNutzer?.serverId) {
-                    seerrServerDao.deleteUser(neuerServer.id, jellyfinRowId)
-                }
-                if (alterNutzer != null) seerrServerDao.addUser(alterNutzer)
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: Exception) {
-                Timber.w(ex, "chillfin: restoring the earlier Seerr login in the database failed")
-            }
-        }
-
-        private suspend fun wiederherstellen(alt: SeerrConnectionStatus) {
-            when (alt) {
-                SeerrConnectionStatus.NotConfigured -> {
-                    seerrServerRepository.clear()
-                }
-
-                is SeerrConnectionStatus.Error -> {
-                    seerrServerRepository.error(alt.server, alt.user, alt.ex)
-                }
-
-                is SeerrConnectionStatus.Success -> {
-                    val server = alt.current.server
-                    val nutzer = alt.current.user
+                val ergebnis =
                     try {
-                        seerrApi.update(server.url, nutzer.credential)
-                        val konfig =
-                            if (nutzer.authMethod != SeerrAuthMethod.API_KEY) {
-                                seerrLogin(seerrApi.api, nutzer.authMethod, nutzer.username, nutzer.password)
-                            } else {
-                                seerrApi.api.usersApi.authMeGet()
-                            }
-                        seerrServerRepository.set(server, nutzer, konfig)
+                        if (seerrServerRepository.saveServerForAccount(verbindung)) {
+                            SeerrEinrichtenStatus.Fertig
+                        } else {
+                            SeerrEinrichtenStatus.Ruhe
+                        }
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
-                        Timber.w(ex, "chillfin: restoring the earlier Seerr server failed")
-                        seerrServerRepository.error(server, nutzer, ex)
+                        Timber.e(ex, "chillfin: saving the Seerr server failed")
+                        SeerrEinrichtenStatus.Fehler(verbindungsFehler(listOf(ex)), ex.localizedMessage)
                     }
-                }
+                _status.value =
+                    if (serverRepository.currentUser?.rowId == accountRowId) ergebnis else SeerrEinrichtenStatus.Ruhe
             }
         }
 
         fun entfernen() {
+            val accountRowId = serverRepository.currentUser?.rowId ?: return
             viewModelScope.launchIO {
                 try {
-                    seerrServerRepository.removeServerForCurrentUser()
+                    seerrServerRepository.removeServerForCurrentUser(accountRowId)
                     _status.value = SeerrEinrichtenStatus.Ruhe
                 } catch (ex: CancellationException) {
                     throw ex
@@ -331,14 +205,15 @@ class HandySeerrEinrichtenViewModel
 
         /** Connects again with the server plugin's settings (Wholphin's retryServerFromPlugin). */
         fun pluginNochmal() {
+            val accountRowId = serverRepository.currentUser?.rowId ?: return
             _status.value = SeerrEinrichtenStatus.Prueft
             viewModelScope.launchIO {
                 try {
                     val einstellungen = serverPluginApi.fetchSeerrSettings()
                     if (einstellungen != null) {
-                        seerrServerRepository.usePluginProvidedServer(einstellungen)
+                        seerrServerRepository.usePluginProvidedServer(einstellungen, accountRowId)
                     } else {
-                        seerrServerRepository.clear()
+                        seerrServerRepository.clearForAccount(accountRowId)
                     }
                 } catch (ex: CancellationException) {
                     throw ex

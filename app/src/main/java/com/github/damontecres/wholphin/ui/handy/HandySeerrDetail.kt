@@ -85,14 +85,14 @@ import com.github.damontecres.wholphin.api.seerr.model.CreditCast
 import com.github.damontecres.wholphin.api.seerr.model.CreditCrew
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.RelatedVideo
-import com.github.damontecres.wholphin.api.seerr.model.RequestPostRequest
-import com.github.damontecres.wholphin.api.seerr.model.RequestRequestIdPutRequest
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
-import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
+import com.github.damontecres.wholphin.services.SeerrConnectionStatus
+import com.github.damontecres.wholphin.services.SeerrRequestOwner
+import com.github.damontecres.wholphin.services.SeerrRequestSession
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.jellyfinId
@@ -121,6 +121,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
@@ -143,6 +144,7 @@ data class HandySeerrDetailZiel(
 
 /** What the page shows of a movie or series. */
 data class SeerrDetail(
+    val requestOwner: SeerrRequestOwner,
     val tmdbId: Int,
     val istSerie: Boolean,
     val titel: String?,
@@ -227,9 +229,17 @@ class HandySeerrDetailViewModel
                 }.stateIn(viewModelScope, SharingStarted.Eagerly, SeerrRechte())
 
         init {
-            laden()
-            viewModelScope.launchIO { _aehnlich.value = nebenListe(empfohlen = false) }
-            viewModelScope.launchIO { _empfohlen.value = nebenListe(empfohlen = true) }
+            viewModelScope.launchIO {
+                // Navigation can restore this page before the activity has restored Seerr.
+                withTimeoutOrNull(10_000) {
+                    seerrServerRepository.connection.first { it.connection !is SeerrConnectionStatus.NotConfigured }
+                }
+                laden()
+                if (seerrServerRepository.requestSession() != null) {
+                    launch { _aehnlich.value = nebenListe(empfohlen = false) }
+                    launch { _empfohlen.value = nebenListe(empfohlen = true) }
+                }
+            }
         }
 
         private suspend fun nebenListe(empfohlen: Boolean): List<DiscoverItem> =
@@ -272,12 +282,14 @@ class HandySeerrDetailViewModel
         }
 
         private suspend fun holen(): SeerrDetail {
-            val nutzer = seerrServerRepository.current.first()?.config
-            val nutzerId = nutzer?.id
+            val session = seerrServerRepository.requestSession() ?: error(context.getString(R.string.handy_discover_session_changed))
+            val nutzer = session.user
+            val nutzerId = nutzer.id
             return if (istSerie) {
-                val tv = seerrService.api.tvApi.tvTvIdGet(tvId = item.id)
+                val tv = session.client.tvApi.tvTvIdGet(tvId = item.id)
                 val d = seerrService.createDiscoverItem(tv)
                 SeerrDetail(
+                    requestOwner = session.owner,
                     tmdbId = item.id,
                     istSerie = true,
                     titel = tv.name ?: item.title,
@@ -300,9 +312,10 @@ class HandySeerrDetailViewModel
                     trailer = trailer(tv.relatedVideos),
                 )
             } else {
-                val film = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
+                val film = session.client.moviesApi.movieMovieIdGet(movieId = item.id)
                 val d = seerrService.createDiscoverItem(film)
                 SeerrDetail(
+                    requestOwner = session.owner,
                     tmdbId = item.id,
                     istSerie = false,
                     titel = film.title ?: item.title,
@@ -375,7 +388,16 @@ class HandySeerrDetailViewModel
             _blatt.value = null
         }
 
-        /** Sends the request (Wholphin's DiscoverMovieViewModel.request / DiscoverSeriesViewModel.request). */
+        private suspend fun requestSession(page: SeerrDetail): SeerrRequestSession? {
+            val session = seerrServerRepository.requestSession(page.requestOwner)
+            if (session == null) {
+                _blatt.value = null
+                meldung(context.getString(R.string.handy_discover_session_changed))
+            }
+            return session
+        }
+
+        /** Use the same Seerr login even if another account is selected during the request. */
         fun anfragen(
             daten: SeerrRequestData,
             is4k: Boolean,
@@ -384,61 +406,20 @@ class HandySeerrDetailViewModel
             ordner: SeerrRootFolder?,
         ) {
             if (_sendet.value) return
+            val page = (_detail.value as? DataLoadingState.Success)?.data ?: return
             _sendet.value = true
             viewModelScope.launchIO {
                 try {
-                    // Only what the user picked explicitly; otherwise Seerr applies its own defaults and rules.
-                    val wahl = seerrUeberschreibung(daten, is4k, profil, ordner)
-                    if (istSerie) {
-                        val nutzerId = seerrServerRepository.currentUserId.first()
-                        val tv = (_detail.value as? DataLoadingState.Success)?.data
-                        // An own pending request (same quality) is changed instead of adding a second one.
-                        val offen =
-                            tv?.anfragen?.firstOrNull {
-                                it.status == RequestStatus.PENDING.status &&
-                                    it.requestedBy?.id == nutzerId &&
-                                    (it.is4k ?: false) == is4k
-                            }
-                        if (offen != null) {
-                            seerrService.api.requestApi.requestRequestIdPut(
-                                requestId = offen.id.toString(),
-                                requestRequestIdPutRequest =
-                                    RequestRequestIdPutRequest(
-                                        is4k = is4k,
-                                        mediaType = RequestRequestIdPutRequest.MediaType.TV,
-                                        seasons = staffeln,
-                                        serverId = wahl.serverId,
-                                        profileId = wahl.profilId,
-                                        rootFolder = wahl.ordner,
-                                    ),
-                            )
-                        } else {
-                            seerrService.api.requestApi.requestPost(
-                                RequestPostRequest(
-                                    is4k = is4k,
-                                    mediaId = item.id,
-                                    mediaType = RequestPostRequest.MediaType.TV,
-                                    seasons = staffeln,
-                                    serverId = wahl.serverId,
-                                    profileId = wahl.profilId,
-                                    rootFolder = wahl.ordner,
-                                    tags = emptyList(),
-                                ),
-                            )
-                        }
-                    } else {
-                        seerrService.api.requestApi.requestPost(
-                            RequestPostRequest(
-                                is4k = is4k,
-                                mediaId = item.id,
-                                mediaType = RequestPostRequest.MediaType.MOVIE,
-                                serverId = wahl.serverId,
-                                profileId = wahl.profilId,
-                                rootFolder = wahl.ordner,
-                                tags = emptyList(),
-                            ),
-                        )
-                    }
+                    val session = requestSession(page) ?: return@launchIO
+                    session.client.sendPhoneRequest(
+                        mediaId = item.id,
+                        isSeries = istSerie,
+                        is4k = is4k,
+                        seasons = staffeln,
+                        choices = seerrUeberschreibung(daten, is4k, profil, ordner),
+                        userId = session.user.id,
+                        existing = page.anfragen,
+                    )
                     _blatt.value = null
                     meldung(context.getString(R.string.handy_discover_request_sent))
                     aenderungen.geaendert()
@@ -454,13 +435,17 @@ class HandySeerrDetailViewModel
             }
         }
 
-        /** Deletes [anfrage] (own pending request, or any for request managers). */
+        /** Cancels the user's own pending request. */
         fun abbrechen(anfrage: MediaRequest) {
             if (_sendet.value) return
+            val page = (_detail.value as? DataLoadingState.Success)?.data ?: return
+            if (page.abbrechbar?.id != anfrage.id) return
             _sendet.value = true
             viewModelScope.launchIO {
                 try {
-                    seerrService.api.requestApi.requestRequestIdDelete(anfrage.id.toString())
+                    val session = requestSession(page) ?: return@launchIO
+                    if (anfrage.requestedBy?.id != session.user.id) return@launchIO
+                    session.client.requestApi.requestRequestIdDelete(anfrage.id.toString())
                     meldung(context.getString(R.string.handy_discover_cancelled))
                     aenderungen.geaendert()
                 } catch (ex: CancellationException) {
