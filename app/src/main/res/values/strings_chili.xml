@@ -18,4 +18,5 @@
     <string name="chili_update_none">ChiliFin %1$d is up to date</string>
     <string name="chili_update_check_failed">Could not check for updates</string>
     <string name="chili_update_check">Check for updates</string>
+    <string name="chili_updated_toast">ChiliFin updated to %1$d</string>
 </resources>
