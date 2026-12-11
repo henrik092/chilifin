@@ -33,6 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
@@ -43,6 +44,7 @@ import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.playStateApi
 import org.jellyfin.sdk.api.client.extensions.subtitleApi
+import org.jellyfin.sdk.api.client.extensions.timeSyncApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
@@ -58,6 +60,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -644,6 +647,7 @@ class HandySyncWorker
         override suspend fun doWork(): Result {
             var nochmal = false
             val apis = mutableMapOf<Pair<UUID, UUID>, ApiClient?>()
+            val clocks = mutableMapOf<UUID, ServerClock?>()
             // Also remainders of deleted downloads whose progress is still to be sent
             for (d in downloads.zumAbgleich()) {
                 try {
@@ -651,7 +655,10 @@ class HandySyncWorker
                         apis.getOrPut(d.serverId to d.userId) {
                             withContext(Dispatchers.IO) { downloads.apiFuer(d.serverId, d.userId) }?.first
                         } ?: continue
-                    einen(api, d)
+                    if (d.syncOffen && d.offlineClock != null && !clocks.containsKey(d.serverId)) {
+                        clocks[d.serverId] = serverClock(api)
+                    }
+                    einen(api, d, d.syncTime(clocks[d.serverId]))
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: InvalidStatusException) {
@@ -668,15 +675,56 @@ class HandySyncWorker
             return if (nochmal) Result.retry() else Result.success()
         }
 
+        private suspend fun serverClock(api: ApiClient): ServerClock? {
+            val before = downloads.offlineClock() ?: return null
+            return try {
+                val time = withTimeoutOrNull(5_000) { api.timeSyncApi.getUtcTime().content } ?: return null
+                val after = downloads.offlineClock() ?: return null
+                val elapsed = after.elapsedMs - before.elapsedMs
+                if (elapsed !in 0..5_000L || before.boot != after.boot) return null
+                // The SDK exposes local time without an offset. During the repeated hour
+                // at the end of daylight saving time the sample could be an hour off.
+                if (ZoneId.systemDefault().rules.getValidOffsets(time.responseTransmissionTime).size != 1) return null
+                // Estimate the response's transit time. A slow or unavailable clock must not
+                // block progress sync on older servers.
+                ServerClock(after, sdkZeitInMs(time.responseTransmissionTime) + elapsed / 2)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w("Jellyfin time unavailable (%s), using the saved timestamp", ex.javaClass.simpleName)
+                null
+            }
+        }
+
+        // A replacement worker may start just after Jellyfin accepts the write. Freeze its
+        // timestamp before sending so a second time sample cannot make our own write look newer.
+        private suspend fun pendingWrite(
+            download: HandyDownload,
+            localTime: Long,
+        ): HandyDownload? {
+            if (download.offlineClock == null) return download
+            var pending: HandyDownload? = null
+            downloads.nachAbgleich(download) {
+                if (it.sameProgressAs(download)) {
+                    it.copy(fortschrittAm = localTime, offlineClock = null).also { saved -> pending = saved }
+                } else {
+                    it
+                }
+            }
+            return pending
+        }
+
         private suspend fun einen(
             api: ApiClient,
             d: HandyDownload,
+            localTime: Long,
         ) {
             val daten = api.itemsApi.getItemUserData(itemId = d.itemId, userId = d.userId).content
             val serverAm = daten.lastPlayedDate?.let { sdkZeitInMs(it) }
-            when (syncEntscheidung(d.fortschrittAm, d.syncOffen, serverAm)) {
+            when (syncEntscheidung(localTime, d.syncOffen, serverAm)) {
                 SyncEntscheidung.SENDEN -> {
-                    val zeit = msInSdkZeit(d.fortschrittAm)
+                    val pending = pendingWrite(d, localTime) ?: return
+                    val zeit = msInSdkZeit(localTime)
                     if (d.gesehen) {
                         api.playStateApi.markPlayedItem(itemId = d.itemId, userId = d.userId, datePlayed = zeit)
                     } else {
@@ -693,18 +741,22 @@ class HandySyncWorker
                     }
                     Timber.i("chillfin: progress of %s sent (%d ms, watched %s)", d.itemId, d.positionMs, d.gesehen)
                     // A change made meanwhile stays open for the next run. A remainder is done now.
-                    downloads.nachAbgleich(d) { if (it.fortschrittAm == d.fortschrittAm) it.copy(syncOffen = false) else it }
+                    downloads.nachAbgleich(pending) {
+                        if (it.sameProgressAs(pending)) it.copy(syncOffen = false) else it
+                    }
                 }
 
                 SyncEntscheidung.SERVER_UEBERNEHMEN -> {
                     Timber.i("chillfin: newer progress of %s taken over from the server", d.itemId)
                     downloads.nachAbgleich(d) {
-                        if (it.fortschrittAm == d.fortschrittAm) {
+                        if (it.sameProgressAs(d)) {
                             it.copy(
                                 positionMs = daten.playbackPositionTicks / TICKS_PRO_MS,
-                                gesehen = daten.played,
+                                // Jellyfin keeps "played" while a watched item is being rewatched.
+                                gesehen = daten.played && daten.playbackPositionTicks == 0L,
                                 fortschrittAm = serverAm ?: it.fortschrittAm,
                                 syncOffen = false,
+                                offlineClock = null,
                             )
                         } else {
                             it

@@ -124,7 +124,32 @@ data class HandyDownload(
      * sent yet. Kept only until the sync is done; invisible everywhere else (decisions.md).
      */
     val rest: Boolean = false,
+    /** Monotonic time of an unsent local change. Absent on older downloads. */
+    val offlineClock: OfflineClock? = null,
 )
+
+/** Elapsed real time includes deep sleep, but resets on a reboot. */
+@Serializable
+data class OfflineClock(val boot: Int, val elapsedMs: Long)
+
+/** Jellyfin time sampled once per server during a sync. */
+internal data class ServerClock(val phone: OfflineClock, val serverMs: Long)
+
+/** Compare and send the time of playback, even if the phone clock was wrong or later changed. */
+internal fun HandyDownload.syncTime(clock: ServerClock?): Long {
+    val saved = offlineClock ?: return fortschrittAm
+    if (!syncOffen || clock == null || saved.boot != clock.phone.boot || saved.elapsedMs !in 0..clock.phone.elapsedMs) {
+        return fortschrittAm
+    }
+    val corrected = clock.serverMs - (clock.phone.elapsedMs - saved.elapsedMs)
+    // Keep an accurate wall clock rather than introducing jitter from the time request.
+    return if (corrected > 0 && kotlin.math.abs(corrected - fortschrittAm) > 5_000) corrected else fortschrittAm
+}
+
+/** A pause or seek during a request must stay pending, even if the wall clock repeated. */
+internal fun HandyDownload.sameProgressAs(other: HandyDownload): Boolean =
+    fortschrittAm == other.fortschrittAm && offlineClock == other.offlineClock &&
+        positionMs == other.positionMs && gesehen == other.gesehen && syncOffen == other.syncOffen
 
 /** Applies [ereignis] to the download: new state, error text, attempts. */
 fun HandyDownload.mit(ereignis: DownloadEreignis): HandyDownload {
@@ -176,7 +201,13 @@ fun HandyDownload.mitFortschrittVon(rest: HandyDownload?): HandyDownload =
     if (rest == null || !gleichesKonto(rest)) {
         this
     } else {
-        copy(positionMs = rest.positionMs, gesehen = rest.gesehen, fortschrittAm = rest.fortschrittAm, syncOffen = rest.syncOffen)
+        copy(
+            positionMs = rest.positionMs,
+            gesehen = rest.gesehen,
+            fortschrittAm = rest.fortschrittAm,
+            syncOffen = rest.syncOffen,
+            offlineClock = rest.offlineClock,
+        )
     }
 
 /** What stays of a deleted download with unsent progress: no files, only the progress for the sync. */
@@ -302,11 +333,12 @@ fun HandyDownload.mitFortschritt(
     positionMs: Long,
     gesehen: Boolean,
     jetzt: Long,
+    clock: OfflineClock? = null,
 ): HandyDownload =
     when {
         this.positionMs == positionMs && this.gesehen == gesehen -> this
         this.gesehen && !gesehen && positionMs == 0L -> this
-        else -> copy(positionMs = positionMs, gesehen = gesehen, fortschrittAm = jetzt, syncOffen = true)
+        else -> copy(positionMs = positionMs, gesehen = gesehen, fortschrittAm = jetzt, syncOffen = true, offlineClock = clock)
     }
 
 /** What the progress sync does with one download. */
