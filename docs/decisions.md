@@ -2,6 +2,31 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-11 – Resume position: undo ExoPlayer's jump to 0, progress timer independent of the start report
+
+Henrik lost the resume position of an episode he was re-watching (2026-12-10). Checking it in the
+emulator with the test account found two problems in code taken over from Wholphin:
+
+- **Jump to 0 with transcoding and external subtitles.** For a transcode Jellyfin delivers the
+  subtitles as a separate file and extracts them from the MKV on the first request, which took
+  longer than ExoPlayer's 8 s HTTP timeout. ExoPlayer retries a progressive load of unknown length
+  from the beginning and reports position 0; because the subtitle file is merged with the video
+  (`MergingMediaPeriod`), the whole playback moved from the resume position to 0
+  (`DISCONTINUITY_REASON_INTERNAL`). Stopping before 5 % of the runtime then made Jellyfin drop the
+  saved position. Seen three times in the emulator (5:00 → 0 after three timeouts), only on the
+  first request of a subtitle; direct play (the usual case on the stick) is not affected.
+  Fix: `ChiliStartJumpGuard` seeks back when the player jumps from ≥ 10 s to the start of the same
+  item on its own, only for seekable items. Checked: resume at 5:00 kept, server stored 6:05.
+  Rejected: a longer HTTP timeout (slows down detecting a dead connection for every stream and only
+  moves the limit), passing `startTimeTicks` to the server (does not change the merged period).
+- **No progress when the start report failed.** The 5 s progress timer was scheduled only after a
+  successful `reportPlaybackStart`; one failed start report meant no progress for the whole
+  playback. The timer now starts right away, the start report is retried on the next tick and never
+  sent after the stop. Normal case checked in the emulator; the failure case was not simulated.
+- Not explained yet: Henrik's own case was direct play on the stick. Its position was already gone
+  right after switching from episode 6 to 7 in the player; the same switch stored the position
+  correctly in the emulator (ExoPlayer). Open until there is an app log from the stick.
+
 ## 2026-12-10 – Phone scroll smoothing: cache windows, sized Coil requests, per-page pager invalidation and baseline profile
 
 After Henrik noticed slight scroll lag on his phone (Samsung Galaxy S25 Ultra, 120 Hz / 8.3 ms frame
