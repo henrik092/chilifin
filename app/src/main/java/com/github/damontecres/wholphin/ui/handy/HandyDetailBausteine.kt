@@ -82,11 +82,10 @@ import com.github.damontecres.wholphin.data.model.LocalTrailer
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.Trailer
-import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.cards.rememberChapterImageModel
 import com.github.damontecres.wholphin.util.BlockingList
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
-import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.NameGuidPair
 import org.jellyfin.sdk.model.api.PersonKind
@@ -386,7 +385,6 @@ fun KapitelZeile(
 ) {
     if (kapitel.size < 2) return
     val navigator = handyNavigator()
-    val urls = LocalImageUrlService.current
     DetailUeberschrift(stringResource(R.string.chapters))
     LazyRow(
         state = rememberHandyRowState(),
@@ -394,8 +392,8 @@ fun KapitelZeile(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(kapitel, key = { "k-${it.index}" }, contentType = { "kapitel" }) { k ->
-            val bild = remember(k) { k.tag?.let { urls.getItemImageUrl(k.itemId, ImageType.CHAPTER, fillWidth = 320, tag = it, imageIndex = k.index) } }
-            val bildAnfrage = handyBildAnfrage(bild, 320, 180)
+            val bild = rememberChapterImageModel(k, cardHeight = 90.dp)
+            val bildAnfrage = if (bild is String) handyBildAnfrage(bild, 320, 180) else bild
             Column(
                 Modifier
                     .width(160.dp)

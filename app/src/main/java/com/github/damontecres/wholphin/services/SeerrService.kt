@@ -192,6 +192,16 @@ class SeerrService
                 null
             }
 
+        // Use the same TMDB backdrop preset as the TV genre rows.
+        suspend fun createGenreBackdropUrl(path: String?): String? =
+            createImageUrl(
+                imageType = ImageType.BACKDROP,
+                path = path,
+                mediaInfo = null,
+                backdropWidth = 1280,
+                backdropHeight = 720,
+            )
+
         suspend fun createImageUrl(
             imageType: ImageType,
             path: String?,

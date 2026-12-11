@@ -74,7 +74,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -238,16 +237,7 @@ class HandyEntdeckenViewModel
                                     val id = g.id ?: return@mapNotNull null
                                     val name = g.name ?: return@mapNotNull null
                                     // Same picture choice as Wholphin: a random backdrop of the genre.
-                                    val bild =
-                                        g.backdrops?.randomOrNull()?.let { pfad ->
-                                            seerrService.createImageUrl(
-                                                imageType = ImageType.BACKDROP,
-                                                path = pfad,
-                                                mediaInfo = null,
-                                                backdropWidth = 780,
-                                                backdropHeight = 439,
-                                            )
-                                        }
+                                    val bild = seerrService.createGenreBackdropUrl(g.backdrops?.randomOrNull())
                                     SeerrGenre(id, name, bild)
                                 },
                             )
