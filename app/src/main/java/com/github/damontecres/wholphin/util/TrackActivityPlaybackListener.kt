@@ -20,6 +20,7 @@ import timber.log.Timber
 import java.util.Timer
 import java.util.TimerTask
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -38,6 +39,8 @@ class TrackActivityPlaybackListener(
         object : TimerTask() {
             override fun run() {
                 try {
+                    // chillfin: a start report that failed is tried again on the next tick
+                    reportStart()
                     saveActivity(-1L)
                 } catch (ex: Exception) {
                     Timber.w(ex, "Exception during track activity timer")
@@ -52,36 +55,69 @@ class TrackActivityPlaybackListener(
     @Volatile
     private var reportedProgressItem: UUID? = null
 
-    fun init() {
-        launch("reportPlaybackStart") {
-            getState.invoke()?.let { state ->
-                Timber.v("reportPlaybackStart for ${state.itemId}")
-                api.playStateApi.reportPlaybackStart(
-                    PlaybackStartInfo(
-                        canSeek = true,
-                        itemId = state.itemId,
-                        isPaused = withContext(WholphinDispatchers.Main) { !player.isPlaying },
-                        playMethod = state.playMethod,
-                        repeatMode = RepeatMode.REPEAT_NONE,
-                        playbackOrder = PlaybackOrder.DEFAULT,
-                        isMuted = false,
-                        audioStreamIndex = state.audioStreamIndex,
-                        subtitleStreamIndex = state.subtitleStreamIndex,
-                        playSessionId = state.playSessionId,
-                        liveStreamId = state.liveStreamId,
-                    ),
-                )
+    // chillfin: the periodic reports no longer wait for a successful reportPlaybackStart. Before,
+    // a failed start report (timeout, Wi-Fi drop) left the timer unscheduled, and while the video
+    // kept playing without a pause no progress reached the server at all. Jellyfin stores the
+    // position from progress reports also without a start report.
+    @Volatile
+    private var startReported = false
 
-                val delay = 5.seconds.inWholeMilliseconds
-                // Every x seconds, check if the video is playing
-                TIMER.schedule(task, delay, delay)
-                initialized = true
+    @Volatile
+    private var released = false
+    private val startInFlight = AtomicBoolean(false)
+
+    fun init() {
+        if (initialized) return
+        initialized = true
+        val delay = 5.seconds.inWholeMilliseconds
+        try {
+            // Every x seconds, check if the video is playing
+            TIMER.schedule(task, delay, delay)
+        } catch (ex: IllegalStateException) {
+            // Task already cancelled by release(), or the shared timer died
+            Timber.w(ex, "Could not schedule track activity timer")
+        }
+        reportStart()
+    }
+
+    private fun reportStart() {
+        if (released || startReported || !startInFlight.compareAndSet(false, true)) return
+        launch("reportPlaybackStart") {
+            try {
+                sendPlaybackStart()
+            } finally {
+                startInFlight.set(false)
             }
+        }
+    }
+
+    private suspend fun sendPlaybackStart() {
+        // A start that arrives after the stop would leave a playing session on the server
+        if (released) return
+        getState.invoke()?.let { state ->
+            Timber.v("reportPlaybackStart for ${state.itemId}")
+            api.playStateApi.reportPlaybackStart(
+                PlaybackStartInfo(
+                    canSeek = true,
+                    itemId = state.itemId,
+                    isPaused = withContext(WholphinDispatchers.Main) { !player.isPlaying },
+                    playMethod = state.playMethod,
+                    repeatMode = RepeatMode.REPEAT_NONE,
+                    playbackOrder = PlaybackOrder.DEFAULT,
+                    isMuted = false,
+                    audioStreamIndex = state.audioStreamIndex,
+                    subtitleStreamIndex = state.subtitleStreamIndex,
+                    playSessionId = state.playSessionId,
+                    liveStreamId = state.liveStreamId,
+                ),
+            )
+            startReported = true
         }
     }
 
     fun release() {
 //        player.removeListener(this)
+        released = true
         task.cancel()
         TIMER.purge()
         val position = player.currentPosition.milliseconds

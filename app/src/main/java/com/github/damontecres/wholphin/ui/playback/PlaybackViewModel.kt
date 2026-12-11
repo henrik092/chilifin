@@ -56,6 +56,7 @@ import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -277,6 +278,8 @@ class PlaybackViewModel
         private fun configurePlayer() {
             player.addListener(this)
             (player as? ExoPlayer)?.addAnalyticsListener(this)
+            // ChiliFin: undo the jump to 0 when a slow subtitle load restarts a resumed stream
+            player.addListener(ChiliStartJumpGuard(player))
             subscribeToWebSocket()
             jobs.add(listenForTranscodeReason())
             // ChiliFin: skip back on resume only after a long enough pause
