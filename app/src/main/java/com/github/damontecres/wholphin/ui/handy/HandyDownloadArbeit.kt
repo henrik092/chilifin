@@ -54,7 +54,6 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStreamType
-import org.jellyfin.sdk.model.api.UpdateUserItemDataDto
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
@@ -687,7 +686,7 @@ class HandySyncWorker
                 if (ZoneId.systemDefault().rules.getValidOffsets(time.responseTransmissionTime).size != 1) return null
                 // Estimate the response's transit time. A slow or unavailable clock must not
                 // block progress sync on older servers.
-                ServerClock(after, sdkZeitInMs(time.responseTransmissionTime) + elapsed / 2)
+                ServerClock(after, time.serverTimeMs() + elapsed / 2)
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
@@ -720,23 +719,20 @@ class HandySyncWorker
             localTime: Long,
         ) {
             val daten = api.itemsApi.getItemUserData(itemId = d.itemId, userId = d.userId).content
-            val serverAm = daten.lastPlayedDate?.let { sdkZeitInMs(it) }
+            val serverAm = daten.lastPlayedMs()
             when (syncEntscheidung(localTime, d.syncOffen, serverAm)) {
                 SyncEntscheidung.SENDEN -> {
                     val pending = pendingWrite(d, localTime) ?: return
-                    val zeit = msInSdkZeit(localTime)
                     if (d.gesehen) {
+                        // This query parameter uses the current zone, unlike the SDK's cached DTO serializers.
+                        val zeit = msInSdkZeit(localTime)
                         api.playStateApi.markPlayedItem(itemId = d.itemId, userId = d.userId, datePlayed = zeit)
                     } else {
                         // "played" stays as it is on the server (re-watching does not unmark it)
                         api.itemsApi.updateItemUserData(
                             itemId = d.itemId,
                             userId = d.userId,
-                            data =
-                                UpdateUserItemDataDto(
-                                    playbackPositionTicks = d.positionMs * TICKS_PRO_MS,
-                                    lastPlayedDate = zeit,
-                                ),
+                            data = offlineProgressUpdate(d.positionMs * TICKS_PRO_MS, localTime),
                         )
                     }
                     Timber.i("chillfin: progress of %s sent (%d ms, watched %s)", d.itemId, d.positionMs, d.gesehen)

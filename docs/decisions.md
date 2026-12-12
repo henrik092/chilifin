@@ -47,6 +47,15 @@ between upload and acknowledgement cannot mistake its own write for a newer serv
 Only clear the pending write if the snapshot still matches. A positive server position also
 resumes a rewatch when Jellyfin has retained the watched flag.
 
+SDK 1.7.1 caches the time zone separately for each model's date field. A Berlin to London
+change during the same process produced a one-hour difference between the server clock and
+last-played time for the very same instant. An upload also arrived an hour early in the
+serialization test. Use each model's serializer to recover its UTC offset and to construct
+the timestamp for a position update. This also applies when deciding where to start a local
+copy. The date for marking a title watched is a URL parameter, which the SDK formats in the
+current zone. Tests changed the zone after the serializers were initialized and verified the
+instant in both directions.
+
 ## 2026-12-12 – Account changes, library results and touch controls
 
 - Validate Seerr credentials and settings on a separate client with its own cookies. Replace

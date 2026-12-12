@@ -341,10 +341,7 @@ class HandyNavigator(
         if (fernAbspielen(item)) return
         if (heruntergeladen(item.id)) {
             // Downloaded items play from the phone, also when online (no streaming needed).
-            val serverAm =
-                item.data.userData
-                    ?.lastPlayedDate
-                    ?.let { sdkZeitInMs(it) }
+            val serverAm = item.data.userData?.lastPlayedMs()
             hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
         } else {
             hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr(), fortsetzen = true))

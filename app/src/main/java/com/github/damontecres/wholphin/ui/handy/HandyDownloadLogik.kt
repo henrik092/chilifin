@@ -441,14 +441,10 @@ fun fuerListe(alle: Collection<HandyDownload>): Pair<List<List<HandyDownload>>, 
     return serien to filme.sortedBy { it.titel.lowercase() }
 }
 
-/**
- * Times of the Jellyfin SDK (`DateTime` = `LocalDateTime`) are local times in the phone's time zone:
- * the SDK converts them from and to the server's UTC with `ZoneId.systemDefault()`. These two turn
- * them into epoch milliseconds and back with the same zone.
- */
+/** Use the offset of the SDK field that supplied the date. The device may have moved. */
 fun sdkZeitInMs(
     zeit: LocalDateTime,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId,
 ): Long = zeit.atZone(zone).toInstant().toEpochMilli()
 
 fun msInSdkZeit(

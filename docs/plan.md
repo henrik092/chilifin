@@ -468,14 +468,21 @@ Observations, not fixed in this step:
   on the T3 Box (`UncompletedCoroutinesError`, load average about 28) and passed on the rerun; not
   touched by this step.
 
+**Offline progress check on December 12.** The worker uses the elapsed time since playback
+and a Jellyfin clock sample from the same boot. Tests cover a ten-minute clock error and
+interrupted writes. A separate JVM check read an existing episode from the test account,
+changed the process time zone to Kathmandu, wrote 5:06 with the app's offline update function,
+then read the item again in Honolulu. Jellyfin 12.4.0 returned 5:06 with zero milliseconds of
+timestamp drift. The original state was restored and verified. This did not exercise the
+phone's background scheduler.
+
 Open:
 
 - Henrik on the S25: touch feel, download and offline playback with the real decoders (in the emulator some codecs are missing).
 - Android 15+ limit of 6 hours per day for `dataSync` foreground work: only matters for very
   long queues, not tested.
-- Since December 12 a pending change can be dated from the server clock and elapsed time since
-  playback during the same boot. A reboot, older downloads, Android 6 or an unavailable time
-  source still leave the comparison dependent on the saved wall clock.
+- **Clock fallback.** A reboot, older downloads, Android 6 or an unavailable time source
+  still leave conflict resolution dependent on the saved wall clock.
 - Downloading on the go over Tailscale and real mobile data (the emulator's mobile network is
   simulated).
 - TV: not affected by design (no TV page changed, the TV never starts the download service);
@@ -979,7 +986,7 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 
 - **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 12. The
   [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) resolved six conflicts against
-  development commit `3a51d229` in isolation, built debug APKs and passed 773 Android tests.
+  development commit `3a51d229` in isolation, built debug APKs and passed 774 Android tests.
   A [second run](wholphin-base.md#first-shared-query-in-the-isolated-copy) used one history
   query on all three platforms. This covers the first part of step 3.4 in an isolated copy.
   Recheck against the actual release before adopting it in the Android app.

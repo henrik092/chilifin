@@ -251,8 +251,10 @@ adb -s emulator-5584 emu kill                               # shut down
 - **Not for:** performance (the emulator renders in software) and playback formats (different
   decoders than the stick). Both only count on the real stick.
 - The emulator has Android 16, the stick Android 11. A TV image for `x86_64` only exists from
-  Android 16; the older ones (Android 11 too) are 32-bit (`x86`), and Wholphin builds no native
-  libraries for that. What only goes wrong on the old system shows up only on the stick.
+  Android 16. The older ones (including Android 11) use 32-bit `x86`. The universal APK
+  contains some decoder and support libraries for that architecture but lacks the native
+  mpv player. Only `armeabi-v7a`, `arm64-v8a` and `x86_64` include all three extensions.
+  Repeat checks that depend on the older operating system on the Stick.
 - Before starting, check with `adb devices` whether an emulator of another thread is already
   running. Shut it down after the work.
 - The `adb` from the system (34.0.4) and the one from the SDK (37.0.3) get along: both use the

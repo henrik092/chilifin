@@ -191,7 +191,7 @@ Android platform 37.1, minSdk 24 and Jellyfin SDK 1.9.4. The native extensions r
 upgrade. Update the CI platform package from 37.0 to 37.1 when adopting this build.
 
 An isolated copy with the conflicts resolved built all four debug APKs with the native
-extensions and passed 773 Android tests. This was a build rehearsal with development sources.
+extensions and passed 774 Android tests. This was a build rehearsal with development sources.
 Keep the stable base and the current CI configuration until the release is available.
 
 - SDK 1.9.4 moves library, user data, show, video, trickplay, media segment, system and session
@@ -215,7 +215,7 @@ store is needed. The PC build also needs the SLF4J API at runtime with this SDK.
 test fixtures now need `IsOriginal`.
 
 The copy built four Android debug APKs, the shared Android library, the Linux distribution
-folder and the Windows ZIP. All 774 Android, 19 desktop and 46 shared JVM tests passed.
+folder and the Windows ZIP. All 775 Android, 19 desktop and 46 shared JVM tests passed.
 A read-only check on Jellyfin 12.4.0 with page sizes of 7 and 17 found the same 27 history
 entries in the same order with identical dates. Library filters, sorting and lookup of items,
 seasons and episodes also worked. The two patches reproduced the tested sources in a new
