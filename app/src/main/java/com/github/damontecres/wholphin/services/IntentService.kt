@@ -29,7 +29,14 @@ class IntentService
             Timber.v("Parsing intent %s", intent)
             Timber.v("Intent extras: %s", intent.extras)
             Timber.v("Intent data: %s", intent.data)
-            val action = intent.action ?: intent.data?.host
+            // ChiliFin: Android sends ACTION_VIEW when opening a chilifin://play or search link.
+            // Keep explicit actions and non-ChiliFin URLs unchanged.
+            val action =
+                if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "chilifin") {
+                    intent.data?.host?.takeIf { it == "play" || it == "search" } ?: intent.action
+                } else {
+                    intent.action ?: intent.data?.host
+                }
             if (
                 intent.getStringParam(INTENT_ITEM_TYPE) == null &&
                 (action == Intent.ACTION_MAIN || action.isNullOrBlank())
