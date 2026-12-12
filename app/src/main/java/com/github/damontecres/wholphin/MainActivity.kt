@@ -70,7 +70,7 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.PlayExternalViewModel
 import com.github.damontecres.wholphin.ui.playback.PopOut
 import com.github.damontecres.wholphin.ui.showToast
-import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.ChiliThemeHost
 import com.github.damontecres.wholphin.ui.theme.colors.PurpleThemeColors
 import com.github.damontecres.wholphin.ui.util.ProvideLocalClock
 import com.github.damontecres.wholphin.util.DebugLogTree
@@ -284,8 +284,8 @@ class MainActivity : AppCompatActivity() {
                                 DebugLogTree.INSTANCE.enabled = appPreferences.debugLogging
                             }
                             CompositionLocalProvider(LocalImageUrlService provides imageUrlService) {
-                                WholphinTheme(
-                                    true,
+                                ChiliThemeHost(
+                                    repository = viewModel.serverRepository,
                                     appThemeColors = appPreferences.interfacePreferences.appThemeColors,
                                 ) {
                                     ProvideLocalClock {

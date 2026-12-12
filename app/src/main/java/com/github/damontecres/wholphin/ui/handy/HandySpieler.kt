@@ -966,7 +966,7 @@ private fun SegmentKnopf(
             modifier
                 .height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF14161A).copy(alpha = 0.78f))
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f))
                 .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
                 .clickable(role = Role.Button, onClick = onUeberspringen)
                 .drawBehind {

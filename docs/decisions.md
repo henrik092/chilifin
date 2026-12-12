@@ -2,6 +2,28 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – One color theme per Jellyfin account
+
+Use the eight Wholphin themes plus ChiliFin turquoise. The TV keeps its existing device
+theme until someone chooses a theme for the account. Phone and desktop keep turquoise by
+default. Picking even the current color explicitly shares it. The video itself and subtitle
+styles are independent of the controls.
+
+- **Where to change it.** Phone: Settings → Appearance. TV: Settings → Interface →
+  Application Theme. Desktop: Account → Color theme. The theme changes in place, including
+  the player, without restarting playback.
+- **Storage.** All three use the Jellyfin SDK and the same display preferences client
+  `ChiliFin.Theme`, ID `default`. A separate client avoids competing with the home screen
+  for the same preferences document. Only the theme name and change time are added to
+  `CustomPrefs`. Server and user identify the local cache. No new server or plugin is needed.
+- **Timing.** Refresh on sign-in, on returning to the foreground and every minute in the
+  foreground. Upload explicit choices immediately and keep an unsent change across restarts.
+  A newer server choice wins over an older queued edit by device time. This assumes clocks
+  agree. Simultaneous writes can still race because the API has no compare-and-set.
+- **Builds.** Both Gradle builds compile the same theme sources in `shared/`. The rest of
+  the shared module remains outside the Wholphin build. Keeping two copies of the sync code
+  would make it easy to break the wire format or the offline rule on one platform.
+
 ## 2026-12-11 – Resume position: undo ExoPlayer's jump to 0, progress timer independent of the start report
 
 Henrik lost the resume position of an episode he was re-watching (2026-12-10). Checking it in the

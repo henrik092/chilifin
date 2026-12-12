@@ -318,16 +318,29 @@ fun PageHeader(title: String, onBack: (() -> Unit)?, horizontalPadding: Dp, trai
 }
 
 /** Dark gradient from transparent to the background, for text over images. */
-val bottomScrim = Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x990D0F12), 1f to ChillColors.background)
-val leftScrim = Brush.horizontalGradient(0f to ChillColors.background, 0.5f to Color(0xCC0D0F12), 1f to Color.Transparent)
+val bottomScrim: Brush
+    @Composable get() {
+        val background = ChillColors.background
+        return remember(background) {
+            Brush.verticalGradient(0f to Color.Transparent, 0.55f to background.copy(alpha = 0.6f), 1f to background)
+        }
+    }
+
+val leftScrim: Brush
+    @Composable get() {
+        val background = ChillColors.background
+        return remember(background) {
+            Brush.horizontalGradient(0f to background, 0.5f to background.copy(alpha = 0.8f), 1f to Color.Transparent)
+        }
+    }
 
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) Color(0xFFEEF1F4) else ChillColors.surface2,
-        contentColor = if (selected) ChillColors.background else ChillColors.text,
+        color = if (selected) ChillColors.accent else ChillColors.surface2,
+        contentColor = if (selected) ChillColors.onAccent else ChillColors.text,
         modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
     ) {
         Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))

@@ -9,7 +9,10 @@ import android.content.res.Configuration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import app.chilifin.shared.theme.PlayerTheme
+import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
 
 /**
  * true on phones and tablets, false on TVs (Fire TV, Google TV, TV emulator).
@@ -24,43 +27,43 @@ fun istHandy(context: Context): Boolean {
     return uiMode?.currentModeType != Configuration.UI_MODE_TYPE_TELEVISION
 }
 
-/** Colors from draft B, "overview" (docs/images/handy-entwurf-b.jpg). */
-object HandyFarben {
-    val akzent = Color(0xFF2DD4BF)
-    val akzentDunkel = Color(0xFF14B8A6)
-    val aufAkzent = Color(0xFF04201C)
-    val hintergrund = Color(0xFF0D0F12)
+private fun handyFarbschema(thema: PlayerTheme) = with(thema) {
+    val hintergrund = Color(background)
     val flaeche = Color(0xFF171A1F)
     val flaeche2 = Color(0xFF20242B)
     val text = Color(0xFFEEF1F4)
     val text2 = Color(0xFF9AA3AD)
     val linie = Color(0xFF2A2F37)
-}
-
-private val handyFarbschema =
     darkColorScheme(
-        primary = HandyFarben.akzent,
-        onPrimary = HandyFarben.aufAkzent,
-        primaryContainer = HandyFarben.akzentDunkel,
-        onPrimaryContainer = HandyFarben.aufAkzent,
-        secondary = HandyFarben.akzent,
-        onSecondary = HandyFarben.aufAkzent,
-        background = HandyFarben.hintergrund,
-        onBackground = HandyFarben.text,
-        surface = HandyFarben.hintergrund,
-        onSurface = HandyFarben.text,
-        surfaceVariant = HandyFarben.flaeche2,
-        onSurfaceVariant = HandyFarben.text2,
-        surfaceContainerLowest = HandyFarben.hintergrund,
-        surfaceContainerLow = HandyFarben.flaeche,
-        surfaceContainer = HandyFarben.flaeche,
-        surfaceContainerHigh = HandyFarben.flaeche2,
-        surfaceContainerHighest = HandyFarben.flaeche2,
-        outline = HandyFarben.linie,
-        outlineVariant = HandyFarben.linie,
+        primary = Color(accent),
+        onPrimary = Color(onAccent),
+        primaryContainer = Color(accentDark),
+        onPrimaryContainer = Color(onAccent),
+        inversePrimary = Color(accentDark),
+        secondary = Color(accent),
+        onSecondary = Color(onAccent),
+        secondaryContainer = flaeche2,
+        onSecondaryContainer = text,
+        background = hintergrund,
+        onBackground = text,
+        surface = hintergrund,
+        onSurface = text,
+        surfaceVariant = flaeche2,
+        onSurfaceVariant = text2,
+        surfaceContainerLowest = hintergrund,
+        surfaceContainerLow = flaeche,
+        surfaceContainer = flaeche,
+        surfaceContainerHigh = flaeche2,
+        surfaceContainerHighest = flaeche2,
+        outline = linie,
+        outlineVariant = linie,
+        surfaceTint = Color(accent),
     )
+}
 
 @Composable
 fun HandyThema(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = handyFarbschema, content = content)
+    val thema = LocalChiliTheme.current.theme ?: PlayerTheme.TURQUOISE
+    val farbschema = remember(thema) { handyFarbschema(thema) }
+    MaterialTheme(colorScheme = farbschema, content = content)
 }

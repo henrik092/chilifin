@@ -1,6 +1,7 @@
 package app.chilifin.desktop.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.chilifin.shared.theme.PlayerTheme
 import java.util.Locale
 
 /**
@@ -58,6 +59,10 @@ interface Strings {
     val signOut: String
     val version: String
     val player: String
+    val colorTheme: String
+    val colorThemeSync: String
+    val colorThemeLocal: String
+    fun colorThemeName(theme: PlayerTheme): String
 
     // Errors
     val errorHome: String
@@ -177,6 +182,20 @@ object EnglishStrings : Strings {
     override val signOut = "Sign out"
     override val version = "Version"
     override val player = "Player"
+    override val colorTheme = "Color theme"
+    override val colorThemeSync = "Syncs across ChiliFin devices using this Jellyfin account."
+    override val colorThemeLocal = "Using the local theme. Sync failed."
+    override fun colorThemeName(theme: PlayerTheme) = when (theme) {
+        PlayerTheme.PURPLE -> "Purple"
+        PlayerTheme.BLUE -> "Blue"
+        PlayerTheme.GREEN -> "Green"
+        PlayerTheme.ORANGE -> "Orange"
+        PlayerTheme.BOLD_BLUE -> "Bold Blue"
+        PlayerTheme.OLED_BLACK -> "OLED Black"
+        PlayerTheme.RED -> "Red"
+        PlayerTheme.BROWN -> "Brown"
+        PlayerTheme.TURQUOISE -> "Turquoise"
+    }
 
     override val errorHome = "Couldn't load the home page"
     override val errorRow = "Couldn't load this row"
@@ -286,6 +305,20 @@ object GermanStrings : Strings {
     override val signOut = "Abmelden"
     override val version = "Version"
     override val player = "Player"
+    override val colorTheme = "Farbschema"
+    override val colorThemeSync = "Gilt auf allen ChiliFin-Geräten mit diesem Jellyfin-Konto."
+    override val colorThemeLocal = "Lokales Farbschema aktiv. Synchronisierung fehlgeschlagen."
+    override fun colorThemeName(theme: PlayerTheme) = when (theme) {
+        PlayerTheme.PURPLE -> "Lila"
+        PlayerTheme.BLUE -> "Blau"
+        PlayerTheme.GREEN -> "Grün"
+        PlayerTheme.ORANGE -> "Orange"
+        PlayerTheme.BOLD_BLUE -> "Dunkelblau"
+        PlayerTheme.OLED_BLACK -> "OLED-Schwarz"
+        PlayerTheme.RED -> "Rot"
+        PlayerTheme.BROWN -> "Braun"
+        PlayerTheme.TURQUOISE -> "Türkis"
+    }
 
     override val errorHome = "Startseite konnte nicht geladen werden"
     override val errorRow = "Diese Reihe konnte nicht geladen werden"

@@ -229,6 +229,8 @@ configure<ApplicationExtension> {
     sourceSets {
         getByName("main") {
             kotlin.directories += "$buildDir/generated/seerr_api/src/main/kotlin"
+            // Both builds compile the same account theme and Jellyfin sync code.
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/theme"
         }
     }
 

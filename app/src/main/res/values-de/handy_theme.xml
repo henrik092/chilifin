@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handy_theme_title">Darstellung</string>
+    <string name="handy_theme_description">Farben für App und Player</string>
+    <string name="handy_theme_sync">Deine Farbauswahl wird zwischen ChiliFin-Geräten mit demselben Jellyfin-Konto synchronisiert.</string>
+    <string name="handy_theme_sync_failed">Die Synchronisierung ist fehlgeschlagen. Dieses Gerät verwendet die lokal gespeicherte Farbauswahl.</string>
+    <string name="handy_theme_turquoise">Türkis</string>
+</resources>

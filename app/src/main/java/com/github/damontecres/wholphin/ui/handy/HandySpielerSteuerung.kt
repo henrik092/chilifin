@@ -67,9 +67,6 @@ import kotlin.time.Duration
 /** Which track menu is open. */
 internal enum class Menue { TON, UNTERTITEL }
 
-/** Dark of the color the play circle's icon is drawn in (the app background). */
-private val PLAY_SYMBOL = Color(0xFF0D0F12)
-
 /**
  * Where the picture is, for placing the controls in portrait: [verhaeltnis] width/height of the
  * video (null = not known yet, 16:9 is assumed), [fuellt] true if the picture fills the screen
@@ -441,7 +438,7 @@ private fun ZeitZeile(
     }
 }
 
-/** Play/pause as a white circle; while buffering a small spinner in it. */
+/** Play/pause as an accent-colored circle with a spinner while buffering. */
 @Composable
 private fun PlayKnopf(
     zeigePlay: Boolean,
@@ -450,6 +447,7 @@ private fun PlayKnopf(
     onClick: () -> Unit,
 ) {
     val beschreibung = stringResource(R.string.handy_play_pause)
+    val farben = MaterialTheme.colorScheme
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -457,16 +455,16 @@ private fun PlayKnopf(
                 .padding(horizontal = 4.dp)
                 .size(groesse)
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(farben.primary)
                 .clickable(role = Role.Button, onClickLabel = beschreibung, onClick = onClick),
     ) {
         if (puffert) {
-            CircularProgressIndicator(Modifier.size(groesse * 0.5f), color = PLAY_SYMBOL, strokeWidth = 2.5.dp)
+            CircularProgressIndicator(Modifier.size(groesse * 0.5f), color = farben.onPrimary, strokeWidth = 2.5.dp)
         } else {
             Icon(
                 painterResource(if (zeigePlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
                 contentDescription = beschreibung,
-                tint = PLAY_SYMBOL,
+                tint = farben.onPrimary,
                 modifier = Modifier.size(groesse * 0.6f),
             )
         }
