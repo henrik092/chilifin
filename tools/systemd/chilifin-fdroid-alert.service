@@ -1,10 +1,14 @@
 [Unit]
-Description=Notify the homelab about a failed ChiliFin F-Droid sync
+Description=Report ChiliFin F-Droid sync incidents and recoveries
+After=chilifin-fdroid.service
 StartLimitIntervalSec=5min
 StartLimitBurst=3
 
 [Service]
 Type=oneshot
+UMask=0077
+StateDirectory=chilifin-fdroid-alert
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

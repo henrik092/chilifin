@@ -1,6 +1,7 @@
 [Unit]
 Description=Verify and publish stable ChiliFin phone releases to F-Droid
 OnFailure=chilifin-fdroid-alert.service
+OnSuccess=chilifin-fdroid-alert.service
 
 [Service]
 Type=oneshot
