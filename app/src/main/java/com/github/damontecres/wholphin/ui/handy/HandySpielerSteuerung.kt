@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import app.chilifin.shared.theme.PlayerTheme
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
@@ -251,14 +252,14 @@ internal fun Steuerung(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .height(110.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))),
+                    .background(Brush.verticalGradient(0.55f to Color.Black.copy(alpha = 0.78f), 1f to Color.Transparent)),
             )
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(150.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.78f))),
             )
             Box(
                 Modifier
@@ -301,7 +302,7 @@ internal fun Steuerung(
             }
         }
     } else {
-        // Portrait: the controls frame the picture (above and below it); a light scrim keeps them
+        // Portrait: the controls frame the picture (above and below it); a dark scrim keeps them
         // readable when the picture fills the screen.
         val insets = WindowInsets.safeDrawing
         val density = LocalDensity.current
@@ -314,7 +315,7 @@ internal fun Steuerung(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .background(Color.Black.copy(alpha = 0.78f))
                                     .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
                         ) {
                             ZurueckKnopf(onZurueck)
@@ -328,7 +329,7 @@ internal fun Steuerung(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .background(Color.Black.copy(alpha = 0.78f))
                                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
                         ) {
                             zeitleiste(Modifier.padding(horizontal = 8.dp))
@@ -468,6 +469,7 @@ private fun ZeitZeile(
                     onZiehen = onZiehen,
                     onZiehenFertig = onZiehenFertig,
                     farbe = MaterialTheme.colorScheme.primary,
+                    spurFarbe = Color(PlayerTheme.TRACK),
                     aktiv = aktiv,
                     marken = remember(kapitel, dauer) { kapitelAnteile(kapitel, dauer) },
                     beschriftung = stringResource(R.string.handy_seek_bar),

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.tv.material3.Text
@@ -26,6 +27,8 @@ fun <T> ChoicePreference(
     valueDisplay: @Composable (index: Int, item: T) -> Unit = { _, item -> Text(item.toString()) },
     subtitleDisplay: (index: Int, item: T) -> @Composable (() -> Unit)? = { _, _ -> null },
 ) {
+    // A synced choice can change on another device while this dialog remains open.
+    val currentIndex by rememberUpdatedState(selectedIndex)
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
     ClickPreference(
         title = title,
@@ -40,7 +43,7 @@ fun <T> ChoicePreference(
                             DialogItem(
                                 headlineContent = { valueDisplay.invoke(index, item) },
                                 leadingContent = {
-                                    SelectedLeadingContent(index == selectedIndex)
+                                    SelectedLeadingContent(index == currentIndex)
                                 },
                                 supportingContent = subtitleDisplay.invoke(index, item),
                                 onClick = {
