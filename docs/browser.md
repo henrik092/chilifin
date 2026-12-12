@@ -1,0 +1,149 @@
+# ChiliFin in the browser
+
+Local acceptance on 2026-12-12. This is a separate application in [browser/](../browser/).
+It needs a Jellyfin server. It has no application backend, embedded credentials or dependency
+on a running Android or desktop app.
+
+## Run locally
+
+Use Node.js 22.12 or newer in the 22.x line and npm. Tested with Node 22.23.2 and npm 10.9.8.
+Run these commands from the repository root.
+
+```sh
+cd browser
+npm ci
+npm run build
+npm start -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open [the local app](http://127.0.0.1:4173/) in a current Chromium browser **on the same
+machine**. Use the same hostname and port each time. Enter the Jellyfin base URL including
+any path prefix. Sign in with a username and password or approve Quick Connect on an
+already signed-in device. The top right account button opens settings and account switching.
+Stop the local server with Ctrl+C. For development, `npm run dev` serves the sources without
+installing an offline worker.
+
+The production build lives in `browser/dist/`. It targets the root of a dedicated origin.
+`npm start` previews that build on the local machine. This repository change does not install
+a persistent service. To use it on a separate phone, run the app on a trusted HTTPS origin
+and use an HTTPS Jellyfin address. HTTP on a LAN address is not a secure context. An HTTPS
+page cannot normally reach an HTTP Jellyfin server. The server or reverse proxy must allow
+the app's origin, authorization headers, byte ranges and WebSocket upgrades. Browser policy
+may also ask for local-network access. No public host, certificate or proxy was set up.
+
+## Controls
+
+Use the side rail on desktop and the bottom bar and **More** on phones. Home has library
+chips, a featured title and a row editor. Swipe a row, use the arrows or tab to a card and
+use Left/Right. Press `/` to search. Browser Back and Escape return to the previous page.
+Tap the picture for controls, double-tap near either edge to seek or double-click for
+fullscreen. In the player use Space or K for play/pause, Left/Right for ten-second skips,
+Up/Down for volume, M for mute, F for fullscreen, S for a marked segment, N/P for next or
+previous and Escape to leave the menu, fullscreen or player.
+
+## Comparison with phone and Linux
+
+Reference sources at `6d8b47e9` include the phone's `ui/handy/`, the Linux screens in
+`desktop/`, `shared/` and the [phone screenshots](../README.md#screenshots). The local
+`t3/review-open-work` tip `6066d727` was read separately. Its library queries, playback
+preferences, playlist ordering, account isolation and offline retries informed this client.
+No branch was merged.
+
+| Area | Browser behavior | Limits or differences |
+|---|---|---|
+| Identity | Saved server/account pairs, password, Quick Connect in both directions, optional PIN, switch, logout, expiry on HTTP 401 | Enter an address instead of native UDP discovery. Browser storage belongs to one profile and origin. |
+| Home and browse | Continue watching, next up, latest by library, reorder or hide rows, see all, title search and recent searches, favorite and history pages, library filters, sorting, letters, genre and studio views | Home layout, recent queries and filter choices are local. No native home removal list or long-press action sheet. |
+| Details | Movies, shows, seasons, episodes, watched state, favorites, people, collections, playlist creation/add/remove/filter/order, shuffle, versions, chapters, extras, local trailers and related titles | Actions live on details. No deletion of server media. No external player launch. |
+| Playback | HTML media, HLS.js, audio and subtitle selection, selectable bitrate, network preference, seek thumbnails where provided, chapter markers, skip controls, speed, zoom, volume, fullscreen, picture-in-picture and Media Session | Conservative direct-play profile for H.264/AAC MP4 and common audio files. Other codecs can need transcoding. Text delay applies to converted external cues. Burned-in captions cannot be restyled. No guarantee of background playback or PiP on a particular OS. |
+| Episodes | Series lookup, previous/next, automatic countdown, cancel, and Still watching after 2, 3 or 5 episodes or off | Browsers can require a user gesture for autoplay or remote play. |
+| Preferences | English/German, preferred tracks, captions, skip behavior and duration, quality and automatic next episode. Nine account colors shared with phone, TV and desktop | Network-specific limits depend on the browser exposing a cellular connection. Only the theme is synchronized across clients. |
+| Remote control | Play on another session, pause, resume, stop, seek and supported navigation commands. Browser receives Play and Playstate over Jellyfin WebSocket | Same-account sessions only. Run one active player tab per saved sign-in. A suspended tab may disconnect. |
+| Downloads | Original or converted video up to 720p, audio selection and optional burned-in subtitles for MP4. Offline restart, series queue, progress reconciliation and removal | Keep the tab open. Original plays only with browser-compatible tracks. No background transfer service or partial download recovery. |
+| Seerr | Account-specific URL, separate sign-in, trending, search, details, season and 4K requests, availability and link to request management | Requires an existing Seerr browser session, credentialed CORS and cookies for in-app requests. Otherwise use the Seerr links. No in-app administration or editing existing requests. |
+| Support | Text feedback to Jellyfin's client log endpoint on explicit submit. Worker updates the shell on subsequent loads | No automatic crash uploads, screenshots, native update installer, TV launcher integration or display refresh switching. Live TV, books and photos are outside the phone baseline. |
+
+## Storage and progress
+
+- Use only a trusted browser and Jellyfin server. Passwords are never saved by the app.
+  Saved sign-ins keep a device token in local storage. Setting a local PIN encrypts the saved
+  token with a PIN-derived key. The PIN is a convenience lock. It does not protect the
+  downloaded files or browsing history from someone with local profile access. Sign out
+  before leaving a shared device. Logging out removes the local sign-in and attempts server
+  revocation. If disconnected, revoke the session in Jellyfin as well.
+- Browser-managed video and WebSocket requests can carry a token in the URL. Keep proxy
+  query strings and request headers out of logs. Never share network traces or raw stream
+  addresses. The worker caches a build-time allowlist of shell assets only.
+- Wait for a download to finish before going offline. Reopen the same origin and choose
+  Downloads. IndexedDB stores metadata. Files use the origin-private file system, with a
+  separate Cache API store under random local keys when file access is unavailable. The browser
+  can decline persistent storage or evict data. Removing a download leaves pending progress
+  intact. Clearing site data removes sign-ins, downloads and unsent changes.
+- Start, periodic progress, pause, seek and stop are serialized. A local checkpoint survives
+  failed requests. The app retries on reconnect, returning to the foreground and while open.
+  A newer server timestamp wins. A positive resume point is kept when rewatching a played
+  item. The app samples server UTC time when available and stores a fallback clock offset.
+  Concurrent writers have no server-side compare-and-set. Forced tab termination can lose
+  time since the last checkpoint. A browser without an open tab cannot continuously sync.
+- Colors use Jellyfin display preferences `ChiliFin.Theme`, ID `default`, fields `theme` and
+  `changedAt`. Choosing a color queues a write even when it matches the local default.
+  Stored choices refresh at sign-in, on foreground, on reconnect and every minute while visible.
+
+## Verification
+
+Run the following inside `browser/` after `npm ci`. The browser tests use the production build,
+a temporary Chromium profile, intercepted synthetic Jellyfin and Seerr responses and an
+FFmpeg-generated H.264 test clip. They require FFmpeg with libx264 and Playwright's Chromium.
+No Jellyfin credentials or household devices are needed.
+
+```sh
+npx playwright install chromium
+npm run build
+npm test
+npm run e2e
+```
+
+The unit suite covers negotiation, HLS origin checks, track selection, progress ordering,
+offline conflict resolution, repeated queue entries and theme merging. Browser cases cover
+1440 × 900 and 390 × 844 touch, playback and seeking, language and switching, PIN restart,
+revocation, favorites and filters, offline restart and replay, fullscreen episode transition,
+the unattended limit, Seerr account changes and remote seek isolation. All 25 unit tests
+and 18 Chromium cases passed.
+
+For a separate check in two more engines, run the following after building.
+
+```sh
+npx playwright install firefox webkit
+npm run engines
+```
+
+Both Playwright Firefox and WebKit passed the playback test on Linux. It uses two loopback
+HTTP servers, a restricted CORS header list and the same generated clip. It checks login,
+decoded video, start/progress/stop reception and download. Then it stops **both** servers,
+reloads the production app, plays the saved file and removes it. This caught an extra
+User-Agent header on Firefox fetch requests and unavailable file storage in the WebKit
+test profile. The complete Chromium suite relies on interception and network emulation
+that did not work reliably on these engines. The two HTTP tests have narrower coverage.
+
+### Live acceptance on the T3 Box
+
+Used ephemeral, muted Chromium profiles and only the designated Jellyfin test account on
+12.4.0. No API key, personal login, library title, trace or credential file is in this repo.
+The live tests selected known compatible and incompatible files by metadata. For playback
+they pinned the resume row to the selected real item in the isolated test tab. Media,
+negotiation, reports and independent user-data reads went to the real server.
+
+| Check | Observation |
+|---|---|
+| Login and browsing | Password login, home, five libraries, filters, a series with 12 episodes and 60 search results. Inspected 390, 1180 and 1240 pixel views. No page-width overflow in those checks. |
+| Direct Play | H.264/AAC, 1280 × 720, advancing decoded frames. After seek, pause and exit, stop returned 204 and the server stored about 166 s. |
+| Transcoding | HEVC source, HLS video at 1920 × 1080. A longer episode stored about 166 s after exit. Changed audio from stream 1 to 2 and subtitles from 3 to 4, with positions retained on reload. Confirmed track selection in server reports, without listening to the audio. |
+| Remote | Two isolated sessions of the test account. The narrow browser selected only the test receiver. The other browser played, paused and stopped via Jellyfin. |
+| Offline | Both original and converted MP4 played at 1280 × 720 after an offline reload. Repeated conversion with alternate audio and a subtitle selected. Reconnecting after an offline seek stored about 187 s on the real server. |
+| Cleanup | Reset probe positions, watched flags and play counts. The first play dates on previously untouched test titles remain in test-account history. Closed test sessions and temporary previews. |
+
+Open checks include physical phone browsers, Safari, Firefox and WebKit with live Jellyfin, the real TV as a remote target,
+mobile-data handoff, PiP and screen lock, visual subtitle accuracy, cross-device color propagation,
+Quick Connect on a second real device, external subtitle providers, Seerr and feedback delivery.
+No real requests, feedback submissions, library deletions or playlist edits were sent. The
+independent code review used local sources, SDK types and unit tests. Follow-up fixes and the
+browser runs are local implementation checks.

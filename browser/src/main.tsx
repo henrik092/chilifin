@@ -1,0 +1,379 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowLeft,
+  Compass,
+  Download,
+  Heart,
+  History,
+  House,
+  LibraryBig,
+  Menu,
+  MonitorSmartphone,
+  Search,
+  Settings2,
+  UserRound,
+  X,
+} from 'lucide-react'
+import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
+import { type account, activeAccount, connect, forget, read, remember } from './session'
+import { Login } from './Login'
+import { Home, ShelfPage } from './Home'
+import { Discover } from './Discover'
+import { Settings } from './Settings'
+import { useTheme } from './theme'
+import { abortDownloads, Downloads } from './downloads'
+import { pending, reconcile, resumeSeconds, sampleClock } from './progress'
+import { Catalog } from './catalog'
+import { Receiver, Remote } from './remote'
+const Player = lazy(() => import('./player').then((m) => ({ default: m.Player })))
+import type { Context, Play, Route, Session, Settings as Preferences } from './contracts'
+import './style.css'
+
+type Account = ReturnType<typeof account>
+const defaults: Preferences = {
+  language: navigator.language.startsWith('de') ? 'de' : 'en',
+  audio: '',
+  subtitle: '',
+  subtitles: 'auto',
+  quality: 0,
+  mobileQuality: 4000000,
+  volume: 1,
+  speed: 1,
+  autoplay: true,
+  still: 3,
+  intro: 5,
+  skip: 'ask',
+  captionSize: 100,
+  captionColor: '#ffffff',
+  hidden: [],
+}
+const home: Route = { page: 'home' }
+function App() {
+  const [active, set] = useState<Account | undefined>(activeAccount)
+  const [expired, expire] = useState(false)
+  const [language, change] = useState(() => read('chili.language', defaults.language))
+  const session = useMemo(
+    () =>
+      active &&
+      connect(active, () => {
+        set((current) => {
+          if (current !== active) return current
+          forget(active)
+          expire(true)
+          return undefined
+        })
+      }),
+    [active],
+  )
+  useEffect(() => {
+    function storage(e: StorageEvent) {
+      if (
+        e.key === 'chili.accounts' &&
+        active &&
+        !read<Account[]>('chili.accounts', []).some((a) => a.device === active.device)
+      )
+        set(undefined)
+    }
+    window.addEventListener('storage', storage)
+    return () => window.removeEventListener('storage', storage)
+  }, [active])
+  function setLanguage(next: Preferences['language']) {
+    change(next)
+    localStorage.setItem('chili.language', JSON.stringify(next))
+    document.documentElement.lang = next
+  }
+  if (!session || !active)
+    return (
+      <Login
+        language={language}
+        toggle={() => setLanguage(language === 'de' ? 'en' : 'de')}
+        t={(en, de) => (language === 'de' ? de : en)}
+        expired={expired}
+        enter={(a) => {
+          remember(a)
+          expire(false)
+          set(a)
+        }}
+      />
+    )
+  return (
+    <Shell
+      key={session.key}
+      session={session}
+      language={language}
+      setLanguage={setLanguage}
+      exit={(logout) => {
+        if (logout) {
+          forget(active)
+          void getSessionApi(session.api)
+            .reportSessionEnded()
+            .catch(() => {})
+        } else localStorage.removeItem('chili.active')
+        set(undefined)
+      }}
+    />
+  )
+}
+function Shell({
+  session,
+  exit,
+  language,
+  setLanguage,
+}: {
+  session: Session
+  exit: (logout: boolean) => void
+  language: Preferences['language']
+  setLanguage: (l: Preferences['language']) => void
+}) {
+  const key = 'options.' + session.key
+  const [settings, configure] = useState<Preferences>(() => ({ ...defaults, ...read(key, {}), language }))
+  const [route, show] = useState<Route>(() => (navigator.onLine ? home : { page: 'downloads' }))
+  const [menu, open] = useState(false)
+  const [player, setPlayer] = useState<Play>()
+  const [revision, bump] = useState(0)
+  const [notice, notify] = useState('')
+  const [online, network] = useState(navigator.onLine)
+  const theme = useTheme(session)
+  const t = useCallback((en: string, de: string) => (language === 'de' ? de : en), [language])
+  const refresh = useCallback(() => bump((n) => n + 1), [])
+  const playerOpen = useRef(false)
+  const stateKey = useRef(crypto.randomUUID())
+  const update = useCallback(
+    (patch: Partial<Preferences>) => {
+      if (patch.language) setLanguage(patch.language)
+      configure((old) => {
+        const value = { ...old, ...patch }
+        localStorage.setItem(key, JSON.stringify(value))
+        return value
+      })
+    },
+    [key, setLanguage],
+  )
+  const go = useCallback((next: Route) => {
+    open(false)
+    if (playerOpen.current) return
+    history.pushState({ route: next, key: stateKey.current, back: true }, '')
+    show(next)
+    window.scrollTo(0, 0)
+  }, [])
+  const play = useCallback(
+    (request: Play) => {
+      if (!playerOpen.current) history.pushState({ player: true, key: stateKey.current }, '')
+      playerOpen.current = true
+      setPlayer({
+        ...request,
+        seconds: request.seconds ?? resumeSeconds(session, request.item, request.offline),
+      })
+    },
+    [session],
+  )
+  const close = useCallback(() => {
+    if (playerOpen.current) history.back()
+  }, [])
+  useEffect(() => {
+    history.replaceState({ key: stateKey.current, route }, '')
+    function pop(e: PopStateEvent) {
+      if (playerOpen.current) {
+        playerOpen.current = false
+        setPlayer(undefined)
+        void reconcile(session).then(refresh)
+      }
+      open(false)
+      if (e.state?.key !== stateKey.current || e.state?.player) {
+        history.replaceState({ key: stateKey.current, route: home }, '')
+        show(home)
+      } else show(e.state.route)
+    }
+    window.addEventListener('popstate', pop)
+    return () => {
+      window.removeEventListener('popstate', pop)
+      abortDownloads(session.key)
+    }
+  }, [session, refresh])
+  useEffect(() => {
+    document.documentElement.lang = language
+    const sync = () => {
+      network(navigator.onLine)
+      if (navigator.onLine && !document.hidden && !playerOpen.current) {
+        void sampleClock(session)
+        void reconcile(session).then(refresh)
+      }
+    }
+    const warning = () => notify(t('Sync pending. Will retry.', 'Abgleich ausstehend. Neuer Versuch folgt.'))
+    const timer = setInterval(() => {
+      if (pending(session).length) sync()
+    }, 30000)
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    window.addEventListener('chili-sync-error', warning)
+    document.addEventListener('visibilitychange', sync)
+    if (pending(session).length) sync()
+    else if (navigator.onLine) void sampleClock(session)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+      window.removeEventListener('chili-sync-error', warning)
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [session, language, refresh, t])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => notify(''), 4500)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    function keydown(e: KeyboardEvent) {
+      if (
+        player ||
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        document.querySelector('dialog[open]')
+      )
+        return
+      if (e.key === 'Escape') {
+        if (menu) open(false)
+        else if (history.state?.back) history.back()
+      }
+      if ((e.target as Element)?.closest('input,textarea,select')) return
+      if (e.key === '/') {
+        e.preventDefault()
+        go({ page: 'search' })
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const el = (e.target as Element).closest('.media-card')
+        const next = e.key === 'ArrowRight' ? el?.nextElementSibling : el?.previousElementSibling
+        if (next instanceof HTMLElement) {
+          e.preventDefault()
+          next.focus()
+        }
+      }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  }, [menu, player, go])
+  const ctx: Context = { session, t, settings, route, revision, refresh, go, play, notify, update }
+  const links = [
+    ['home', House, t('Home', 'Start')],
+    ['search', Search, t('Search', 'Suche')],
+    ['libraries', LibraryBig, t('Libraries', 'Bibliotheken')],
+    ['favorites', Heart, t('Favorites', 'Favoriten')],
+    ['history', History, t('History', 'Verlauf')],
+    ['downloads', Download, 'Downloads'],
+    ['remote', MonitorSmartphone, t('Remote', 'Fernsteuerung')],
+    ['discover', Compass, 'Seerr'],
+    ['settings', Settings2, t('Settings', 'Einstellungen')],
+  ] as const
+  const nav = links.map(([page, Icon, label]) => (
+    <button
+      key={page}
+      className={page === route.page ? 'current' : ''}
+      aria-current={page === route.page ? 'page' : undefined}
+      onClick={() => go({ page })}
+    >
+      <Icon />
+      {label}
+    </button>
+  ))
+  return (
+    <div className="app" style={theme.style as CSSProperties}>
+      <Receiver ctx={ctx} />
+      <div inert={!!player} className="shell">
+        <aside className="rail">
+          <div className="brand">
+            <img width="42" src="/icon.svg" alt="" />
+            ChiliFin
+          </div>
+          <nav>{nav}</nav>
+        </aside>
+        <div className="content">
+          <header className="bar">
+            {history.state?.back ? (
+              <button aria-label={t('Back', 'Zurück')} onClick={() => history.back()}>
+                <ArrowLeft />
+              </button>
+            ) : (
+              <button className="mobile-brand" onClick={() => go(home)}>
+                <img width="35" alt="" src="/icon.svg" />
+                ChiliFin
+              </button>
+            )}
+            <button className="search-link" onClick={() => go({ page: 'search' })}>
+              <Search size={19} />
+              {t('Search', 'Suche')}
+              <kbd>/</kbd>
+            </button>
+            {!online && <button onClick={() => go({ page: 'downloads' })}>Offline</button>}
+            <button
+              className="who"
+              aria-label={t('Account', 'Konto')}
+              onClick={() => go({ page: 'settings' })}
+            >
+              <UserRound />
+              <span>{session.name}</span>
+            </button>
+          </header>
+          <main>
+            {route.page === 'shelf' ? (
+              <ShelfPage ctx={ctx} />
+            ) : route.page === 'home' ? (
+              <Home ctx={ctx} />
+            ) : route.page === 'settings' ? (
+              <Settings
+                ctx={ctx}
+                theme={theme}
+                switchUser={() => exit(false)}
+                logout={() => {
+                  if (
+                    confirm(
+                      t(
+                        'Sign out? Downloads remain on this device for your next sign-in.',
+                        'Abmelden? Downloads bleiben bis zur nächsten Anmeldung auf dem Gerät.',
+                      ),
+                    )
+                  )
+                    exit(true)
+                }}
+              />
+            ) : route.page === 'downloads' ? (
+              <Downloads ctx={ctx} />
+            ) : route.page === 'remote' ? (
+              <Remote ctx={ctx} />
+            ) : route.page === 'discover' ? (
+              <Discover ctx={ctx} />
+            ) : (
+              <Catalog key={JSON.stringify(route)} ctx={ctx} />
+            )}
+          </main>
+        </div>
+        <nav className="dock">
+          {nav.slice(0, 3)}
+          <button aria-expanded={menu} onClick={() => open(!menu)}>
+            {menu ? <X /> : <Menu />}
+            {t('More', 'Mehr')}
+          </button>
+        </nav>
+        {menu && (
+          <div className="shade" onClick={() => open(false)}>
+            <nav>{nav.slice(3)}</nav>
+          </div>
+        )}
+      </div>
+      {player && (
+        <Suspense fallback={<div className="toast">{t('Loading…', 'Laden…')}</div>}>
+          <Player ctx={ctx} request={player} close={close} />
+        </Suspense>
+      )}
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')

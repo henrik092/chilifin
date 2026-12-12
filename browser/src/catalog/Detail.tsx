@@ -1,0 +1,502 @@
+import { useEffect, useState } from 'react'
+import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
+import { getUserDataApi } from '@jellyfin/sdk/lib/utils/api/user-data-api'
+import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api'
+import { Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
+import type { Context, Item } from '../contracts'
+import { SubtitleSearch } from './SubtitleSearch'
+import { Art, Row, episode, Progress } from '../ui'
+import { DownloadButton } from '../downloads'
+import { CastButton } from '../remote'
+import { resumeSeconds } from '../progress'
+
+function PlaylistButton({ ctx, item }: { ctx: Context; item: Item }) {
+  const {
+    t,
+    session: { api, userId },
+  } = ctx
+  const [lists, set] = useState<Item[]>()
+  const [name, edit] = useState('')
+  const client = getPlaylistApi(api)
+  const error = () => ctx.notify(t('Playlist action failed', 'Playlist-Aktion fehlgeschlagen'))
+  async function add(playlistId?: string) {
+    try {
+      const ids = [item.Id!]
+      if (playlistId) await client.addItemToPlaylist({ playlistId, userId, ids })
+      else
+        await client.createPlaylist({
+          createPlaylistDto: {
+            Name: name.trim(),
+            UserId: userId,
+            Ids: ids,
+            IsPublic: false,
+            MediaType: item.MediaType,
+          },
+        })
+      set(undefined)
+      edit('')
+      ctx.notify(t('Added to playlist', 'Zur Playlist hinzugefügt'))
+    } catch {
+      error()
+    }
+  }
+  return (
+    <>
+      <button
+        onClick={() =>
+          lists
+            ? set(undefined)
+            : void getLibraryApi(api)
+                .getItems({ userId, recursive: true, includeItemTypes: ['Playlist'] })
+                .then((r) => set(r.data.Items ?? []))
+                .catch(error)
+        }
+      >
+        <ListPlus />
+        Playlist
+      </button>
+      {lists && (
+        <div className="actions">
+          {lists.map((l) => (
+            <button key={l.Id} onClick={() => void add(l.Id)}>
+              {l.Name}
+            </button>
+          ))}
+          <input
+            placeholder={t('New playlist', 'Neue Playlist')}
+            value={name}
+            onChange={(e) => edit(e.target.value)}
+          />
+          <button disabled={!name.trim()} onClick={() => void add()}>
+            {t('Create', 'Erstellen')}
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Marks({ ctx, item }: { ctx: Context; item: Item }) {
+  const {
+    t,
+    session: { api, userId },
+  } = ctx
+  const [busy, wait] = useState(false)
+  const fav = item.UserData?.IsFavorite,
+    played = item.UserData?.Played
+  async function mark(favorite: boolean) {
+    if (
+      !favorite &&
+      item.IsFolder &&
+      !confirm(t('Change watched status for all titles?', 'Gesehen-Status für alle Titel ändern?'))
+    )
+      return
+    wait(true)
+    try {
+      const apiClient = getUserDataApi(api)
+      const params = { itemId: item.Id!, userId }
+      if (favorite) {
+        if (fav) await apiClient.unmarkFavoriteItem(params)
+        else await apiClient.markFavoriteItem(params)
+      } else if (played) await apiClient.markUnplayedItem(params)
+      else await apiClient.markPlayedItem(params)
+      ctx.refresh()
+    } catch {
+      ctx.notify(t('Change failed', 'Änderung fehlgeschlagen'))
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <button disabled={busy} aria-pressed={!!fav} onClick={() => void mark(true)}>
+        <Heart fill={fav ? 'currentColor' : 'none'} />
+        {t('Favorite', 'Favorit')}
+      </button>
+      {item.Type !== 'Person' && (
+        <button disabled={busy} aria-pressed={!!played} onClick={() => void mark(false)}>
+          <Check />
+          {played ? t('Watched', 'Gesehen') : t('Mark watched', 'Als gesehen markieren')}
+        </button>
+      )}
+    </>
+  )
+}
+
+export function Detail({ ctx }: { ctx: Context }) {
+  const {
+    session: { api, userId },
+    route,
+    t,
+  } = ctx
+  const itemId = route.id!
+  const [item, setItem] = useState<Item>()
+  const [error, fail] = useState(false)
+  const [extras, bonus] = useState<Item[]>([])
+  const [similar, recommend] = useState<Item[]>([])
+  const [trailers, offer] = useState<Item[]>([])
+  const [seasons, tabs] = useState<Item[]>([])
+  const [seasonId, choose] = useState<string>()
+  const [queue, fill] = useState<Item[]>([])
+  const [next, setNext] = useState<Item>()
+  const [sourceId, version] = useState<string>()
+  const [order, sort] = useState('original')
+  const [filter, filterBy] = useState('')
+  const library = getLibraryApi(api)
+  const show = getShowApi(api)
+  const seriesId = item?.Type === 'Series' ? item.Id : item?.SeriesId
+  const playlist = item?.Type === 'Playlist'
+  const collection =
+    !!item &&
+    (playlist ||
+      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Folder', 'Genre', 'Studio'].includes(
+        item.Type ?? '',
+      ))
+  useEffect(() => {
+    const controller = new AbortController()
+    const opts = { signal: controller.signal }
+    const args = { itemId, userId }
+    fail(false)
+    void library
+      .getItem(args, opts)
+      .then(({ data }) => {
+        if (controller.signal.aborted) return
+        setItem(data)
+        if (data.Type === 'Series' || data.SeriesId) {
+          const seriesId = data.SeriesId || itemId
+          void Promise.all([
+            show.getSeasons({ seriesId, userId, isMissing: false }, opts),
+            show.getNextUp({ seriesId, userId, enableResumable: true, limit: 1 }, opts).catch(() => null),
+          ])
+            .then(([all, nextUp]) => {
+              if (controller.signal.aborted) return
+              const rows = all.data.Items ?? []
+              const first = nextUp?.data.Items?.[0]
+              setNext(first)
+              tabs(rows)
+              choose(
+                (old) =>
+                  old ??
+                  (data.Type === 'Season'
+                    ? itemId
+                    : (data.SeasonId ??
+                      first?.SeasonId ??
+                      rows.find((r) => r.IndexNumber !== 0)?.Id ??
+                      rows[0]?.Id)),
+              )
+            })
+            .catch(() => {
+              if (!controller.signal.aborted) fail(true)
+            })
+        }
+        if (data.SpecialFeatureCount)
+          void library
+            .getSpecialFeatures(args, opts)
+            .then((r) => bonus(r.data))
+            .catch(() => {})
+        if (data.Type === 'Movie' || data.Type === 'Series') {
+          void library
+            .getSimilarItems({ ...args, limit: 18 }, opts)
+            .then((r) => recommend(r.data.Items ?? []))
+            .catch(() => {})
+          void library
+            .getLocalTrailers(args, opts)
+            .then((r) => offer(r.data))
+            .catch(() => {})
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true)
+      })
+    return () => controller.abort()
+  }, [api, userId, itemId, ctx.revision])
+  useEffect(() => {
+    if (!item) return
+    const controller = new AbortController()
+    const opts = { signal: controller.signal }
+    async function load() {
+      if (seriesId && seasonId)
+        return show.getEpisodes({ seriesId, seasonId, userId, isMissing: false }, opts)
+      if (playlist) return getPlaylistApi(api).getPlaylistItems({ playlistId: itemId, userId }, opts)
+      if (collection)
+        return library.getItems(
+          {
+            userId,
+            sortBy: ['ParentIndexNumber', 'IndexNumber', 'SortName'],
+            ...(item?.Type === 'Person'
+              ? { personIds: [itemId], recursive: true }
+              : item?.Type === 'MusicArtist'
+                ? { artistIds: [itemId], recursive: true }
+                : item?.Type === 'Genre'
+                  ? { genreIds: [itemId], recursive: true }
+                  : item?.Type === 'Studio'
+                    ? { studioIds: [itemId], recursive: true }
+                    : { parentId: itemId }),
+          },
+          opts,
+        )
+    }
+    void load()
+      .then((r) => {
+        if (!controller.signal.aborted) fill(r?.data.Items ?? [])
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true)
+      })
+    return () => controller.abort()
+  }, [item, seriesId, seasonId, collection, playlist, userId, api, itemId])
+  if (error)
+    return (
+      <button onClick={ctx.refresh}>
+        {t('Loading failed. Retry', 'Laden fehlgeschlagen. Erneut versuchen')}
+      </button>
+    )
+  if (!item) return <p role="status">{t('Loading…', 'Laden…')}</p>
+  const playable = (i: Item) => !i.IsFolder && ['Audio', 'Video'].includes(i.MediaType ?? '')
+  const rows = queue.filter(
+    (i) => !filter || i.Name?.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
+  )
+  if (order === 'title') rows.sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? ''))
+  if (order === 'reverse') rows.reverse()
+  const tracks = rows.filter(playable)
+  const target = playable(item)
+    ? item
+    : item.Type === 'Series'
+      ? (next ?? tracks[0])
+      : item.Type === 'Season'
+        ? (tracks.find((i) => i.UserData?.PlaybackPositionTicks || !i.UserData?.Played) ?? tracks[0])
+        : playlist || item.Type === 'MusicAlbum'
+          ? tracks[0]
+          : undefined
+  const position = target ? resumeSeconds(ctx.session, target) : 0
+  const start = (entry: Item, index?: number, seconds?: number) => {
+    ctx.play({
+      item: entry,
+      seconds,
+      sourceId: entry === item ? sourceId : undefined,
+      ...(collection && index !== undefined ? { queue: tracks, index } : {}),
+    })
+  }
+  const meta = [
+    episode(item),
+    item.ProductionYear,
+    item.OfficialRating,
+    item.RunTimeTicks && Math.round(item.RunTimeTicks / 6e8) + ' min',
+    item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1),
+  ].filter(Boolean)
+  async function removeEntry(entry: Item) {
+    if (!entry.PlaylistItemId || !confirm(t('Remove from this playlist?', 'Aus dieser Playlist entfernen?')))
+      return
+    try {
+      await getPlaylistApi(api).removeItemFromPlaylist({
+        playlistId: itemId,
+        entryIds: [entry.PlaylistItemId],
+      })
+      ctx.refresh()
+    } catch {
+      ctx.notify(t('Could not remove item', 'Entfernen fehlgeschlagen'))
+    }
+  }
+  return (
+    <section className="detail">
+      <div className="summary">
+        <Art ctx={ctx} item={item} kind="Backdrop" className="backdrop" />
+        <Art ctx={ctx} item={item} className={'poster' + (item.Type === 'Episode' ? ' still' : '')} />
+        <div>
+          {item.SeriesId && (
+            <button onClick={() => ctx.go({ page: 'detail', id: item.SeriesId! })}>{item.SeriesName}</button>
+          )}
+          <h1>{item.Name}</h1>
+          <p>{meta.join(' · ')}</p>
+          <div className="actions">
+            {target && (
+              <button className="primary" onClick={() => start(target, 0)}>
+                <Play fill="currentColor" />
+                {position
+                  ? t('Resume', 'Fortsetzen') + ' · ' + Math.floor(position / 60) + ' min'
+                  : t('Play', 'Abspielen')}{' '}
+                {target !== item && episode(target)}
+              </button>
+            )}
+            {target && position > 0 && (
+              <button onClick={() => start(target, 0, 0)}>
+                <RotateCcw />
+                {t('From start', 'Von vorne')}
+              </button>
+            )}
+            {tracks.length > 1 && (
+              <button
+                onClick={() => {
+                  const q = [...tracks]
+                  for (let i = q.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1))
+                    ;[q[i], q[j]] = [q[j], q[i]]
+                  }
+                  ctx.play({ item: q[0], queue: q, index: 0 })
+                }}
+              >
+                <Shuffle />
+                {t('Shuffle', 'Zufällig')}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="actions">
+        <Marks ctx={ctx} item={item} />
+        {playable(item) && (
+          <>
+            <DownloadButton ctx={ctx} item={item} sourceId={sourceId} />
+            <CastButton ctx={ctx} item={item} />
+            <PlaylistButton ctx={ctx} item={item} />
+          </>
+        )}
+        {trailers.map((trailer) => (
+          <button key={trailer.Id} onClick={() => ctx.play({ item: trailer })}>
+            Trailer
+          </button>
+        ))}
+      </div>
+      <div className="chips">
+        {[...(item.GenreItems ?? []), ...(item.Studios ?? [])]
+          .filter((i) => i.Id)
+          .map((i) => (
+            <button key={i.Id} onClick={() => ctx.go({ page: 'detail', id: i.Id })}>
+              {i.Name}
+            </button>
+          ))}
+      </div>
+      <p className="overview">{item.Overview}</p>
+      {(item.MediaSources?.length ?? 0) > 1 && (
+        <select aria-label="Version" onChange={(e) => version(e.target.value)}>
+          {item.MediaSources?.map((s) => (
+            <option key={s.Id} value={s.Id ?? ''}>
+              {s.Name}
+            </option>
+          ))}
+        </select>
+      )}
+      {!!item.MediaSources?.length && (
+        <details>
+          <summary>{t('Media information', 'Medieninformationen')}</summary>
+          {item.MediaSources.map((s) => (
+            <div key={s.Id}>
+              <h3>{s.Name}</h3>
+              {s.MediaStreams?.map((m) => (
+                <p key={m.Index}>
+                  {m.DisplayTitle || m.Title || m.Language} · {m.Codec}{' '}
+                  {m.Width && m.Width + ' × ' + m.Height}
+                </p>
+              ))}
+            </div>
+          ))}
+        </details>
+      )}
+      {playable(item) && item.MediaType === 'Video' && (
+        <>
+          <SubtitleSearch ctx={ctx} itemId={itemId} />
+          {!!item.Chapters?.length && (
+            <details>
+              <summary>{t('Chapters', 'Kapitel')}</summary>
+              <div className="actions">
+                {item.Chapters.map((chapter, i) => (
+                  <button
+                    key={i}
+                    onClick={() => start(item, undefined, (chapter.StartPositionTicks ?? 0) / 1e7)}
+                  >
+                    {chapter.Name || i + 1}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+      {seasons.length > 0 && (
+        <div className="chips">
+          {seasons.map((s) => (
+            <button
+              key={s.Id}
+              className={seasonId === s.Id ? 'primary' : ''}
+              onClick={() => {
+                if (s.Id !== seasonId) {
+                  fill([])
+                  choose(s.Id)
+                }
+              }}
+            >
+              {s.Name}
+            </button>
+          ))}
+        </div>
+      )}
+      {playlist && (
+        <div className="actions">
+          <input
+            type="search"
+            placeholder={t('Filter playlist', 'Playlist filtern')}
+            value={filter}
+            onChange={(e) => filterBy(e.target.value)}
+          />
+          <select value={order} onChange={(e) => sort(e.target.value)}>
+            <option value="original">Original</option>
+            <option value="title">{t('Title', 'Titel')}</option>
+            <option value="reverse">{t('Reverse', 'Umgekehrt')}</option>
+          </select>
+        </div>
+      )}
+      {seriesId || playlist || item.Type === 'MusicAlbum' ? (
+        <div className="episodes">
+          {rows.map((entry, i) => (
+            <div
+              className={'chapter' + (entry.Id === item.Id ? ' here' : '')}
+              key={entry.PlaylistItemId ?? entry.Id + ':' + i}
+            >
+              <button className="entry" onClick={() => ctx.go({ page: 'detail', id: entry.Id })}>
+                <span className="frame">
+                  <Art ctx={ctx} item={entry} kind="Thumb" />
+                  <Progress item={entry} />
+                </span>
+                <span>
+                  {entry.IndexNumber != null && entry.IndexNumber + '. '}
+                  {entry.Name}
+                  <small>{entry.RunTimeTicks ? Math.ceil(entry.RunTimeTicks / 6e8) + ' min' : ''}</small>
+                </span>
+                {entry.UserData?.Played && <Check />}
+              </button>
+              {playable(entry) && (
+                <button
+                  aria-label={t('Play', 'Abspielen') + ' ' + entry.Name}
+                  onClick={() => start(entry, rows.slice(0, i).filter(playable).length)}
+                >
+                  <Play />
+                </button>
+              )}
+              {playlist && entry.PlaylistItemId && (
+                <button onClick={() => void removeEntry(entry)}>{t('Remove', 'Entfernen')}</button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Row ctx={ctx} title={t('Titles', 'Titel')} items={rows} />
+      )}
+      <Row ctx={ctx} title={t('Extras', 'Extras')} items={extras} wide />
+      <Row
+        ctx={ctx}
+        title={t('Cast and crew', 'Besetzung und Team')}
+        items={(item.People ?? [])
+          .filter((p) => p.Id)
+          .map((p) => ({
+            Id: p.Id,
+            Name: p.Name,
+            Type: 'Person',
+            AlbumArtist: p.Role,
+            ImageTags: p.PrimaryImageTag ? { Primary: p.PrimaryImageTag } : undefined,
+          }))}
+      />
+      <Row ctx={ctx} title={t('Similar titles', 'Ähnliche Titel')} items={similar} />
+    </section>
+  )
+}

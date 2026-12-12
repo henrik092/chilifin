@@ -1,6 +1,6 @@
 # ChiliFin
 
-Henrik's Jellyfin client for Fire TV, Android phones and PCs. Your server holds the library,
+Henrik's Jellyfin client for Fire TV, Android phones, PCs and browsers. Your server holds the library,
 accounts and viewing history. ChiliFin provides the interface and player.
 
 ## Status on 2026-12-12
@@ -13,7 +13,10 @@ accounts and viewing history. ChiliFin provides the interface and player.
 - **PC** uses Compose Desktop and mpv. The Linux app supports library filters, favorites, playback
   settings, subtitles, episode transitions and resume. The Windows ZIP played a local video
   under Wine. Native Windows and a physical desktop still need testing.
-- **Colors** follow the same Jellyfin account across phone, TV and PC once you pick a theme.
+- **Browser** runs as a [standalone web app](docs/browser.md). From a fresh checkout with
+  Node.js 22, run `cd browser && npm ci && npm run build && npm start` and open the local
+  address printed by Vite. Enter the Jellyfin server address at sign-in.
+- **Colors** follow the same Jellyfin account across phone, TV, PC and browser once you pick a theme.
   Choose it under Settings → Appearance on the phone, Settings → Interface → Application
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
@@ -65,7 +68,7 @@ server's metadata settings.
 | 1 | Fire TV (bedroom, stick AFTKRT) | Wholphin 1.1.2 taken over completely: Kotlin, Compose for TV |
 | 2 | Android phone (Samsung S25 Ultra) | Kotlin, Compose, touch; same logic as on the TV |
 | 3 | PC application (Linux Mint, Windows) | Kotlin Multiplatform, Compose Desktop, player mpv |
-| 4 | Browser | Jellyfin Web for now |
+| 4 | Browser | [React, TypeScript, Jellyfin SDK, HTML video and HLS](docs/browser.md) |
 
 ## Base and license
 

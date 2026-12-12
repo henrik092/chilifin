@@ -13,7 +13,7 @@ Status on 2026-12-12. Henrik set the approach, order and scope on 2026-12-06. Th
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI, remote control and offline playback | Built through 2.8. Earlier builds checked in emulators and remote control on the stick. Latest fixes covered by local tests. S25 acceptance open |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux on the T3 Box. Windows and a physical desktop open. Android adoption of shared code follows Wholphin 1.2.0 |
-| 4 Browser | Jellyfin Web | Deferred by design |
+| 4 Browser | Responsive web app for desktop and touch | Local production build and Chromium checks, [coverage and limitations](browser.md) |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
 rebuild it instead of rewriting it.
@@ -978,8 +978,9 @@ Open: Henrik on the S25 and on his PC (if `ufw` is active there, discovery needs
 
 ## Phase 4: Browser
 
-Use Jellyfin Web. The decision to defer a separate browser client is documented in
-[`decisions.md`](decisions.md#2026-12-06--order-android-pc-browser).
+Henrik requested the standalone browser client on 2026-12-12. It runs from `browser/` and
+connects directly to Jellyfin. [Build, comparison with phone and Linux, acceptance and
+remaining device checks](browser.md). No public hosting or deployment is part of this phase.
 
 ## Feedback, self-update and crash reports (2026-12-08)
 
