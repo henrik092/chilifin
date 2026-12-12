@@ -34,6 +34,12 @@ every asset before updating the private phone link and both browser origins. Pre
 the old assets so open tabs keep working. If site verification fails, restore the entry
 points. Do not silently downgrade an already published Android build.
 
+**Android CI before release (2026-12-13).** The combined Gradle step ran for over
+80 minutes on build 2193. The previous nine successful runs on main each spent under
+nine minutes on that step. Run unit tests and build debug APKs in separate steps so
+GitHub shows which command is still running. Keep both in one job to reuse compiled
+files and apply a single 20-minute limit to setup, tests and packaging.
+
 F-Droid and F-Droid Basic installations skip the automatic GitHub check to avoid duplicate
 prompts. Direct installations keep their updater, and everyone can check GitHub manually.
 The signed repository is staged and verified before a directory exchange. Compare the

@@ -35,6 +35,7 @@ jobs:
   android:
     name: Android app (unit tests and debug APKs)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,5 +49,7 @@ jobs:
         with:
           packages: platforms;android-37.0 build-tools;36.0.0 platform-tools
       - uses: gradle/actions/setup-gradle@v6
-      - name: Unit tests and debug APKs
-        run: ./gradlew :app:testDefaultDebugUnitTest :app:assembleDefaultDebug
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDefaultDebugUnitTest
+      - name: Build debug APKs
+        run: ./gradlew :app:assembleDefaultDebug
