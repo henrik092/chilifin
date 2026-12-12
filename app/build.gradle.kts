@@ -42,8 +42,8 @@ val isBuildingBundle =
         gradle.startParameter.taskNames.any { it.lowercase().contains("bundle") }
     }
 
-// ChiliFin: Fassungsnummer ohne Git-Tags (repo-sync überträgt keine Tags).
-// wholphinBase bei jedem eingespielten Wholphin-Update anheben. Siehe docs/wholphin-base.md.
+val chiliVersion = rootProject.file("gradle/chilifin-version.txt").readText().trim()
+// Raise this only when merging a new Wholphin base (docs/wholphin-base.md).
 val wholphinBase = "1.1.2"
 
 val gitCommitCount =
@@ -90,12 +90,11 @@ configure<ApplicationExtension> {
         applicationId = "app.chilifin"
         minSdk = libs.versions.minSdk.getInt()
         targetSdk = libs.versions.targetSdk.getInt()
-        // ChiliFin: versionCode steigt mit jedem Commit. versionName bleibt im Muster von
-        // Wholphin (N.N.N-0-g<commit>), damit AppUpgradeHandler ChiliFin wie die
-        // Wholphin-Fassung behandelt, auf der es aufbaut.
         // -PchiliVersionCode=N overrides it, only to test the phone's self-update with an older number.
         versionCode = providers.gradleProperty("chiliVersionCode").orNull?.toInt() ?: gitCommitCount.toInt()
-        versionName = "$wholphinBase-0-g$gitShortHash"
+        versionName = chiliVersion
+        // Keep the existing migration history independent of ChiliFin's public version.
+        buildConfigField("String", "WHOLPHIN_VERSION", "\"$wholphinBase-0-g$gitShortHash\"")
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())

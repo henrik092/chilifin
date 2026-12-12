@@ -148,9 +148,9 @@ nightly build (over 10 GB RAM, 3.4 GB swapped out; homelab repo, `services/t3-bo
 On the main PC the script does no harm. There `./gradlew` directly also works; then run
 `export ANDROID_HOME=~/Android/Sdk` first.
 
-The version number comes from the number of commits and the commit itself, no longer from Git
-tags (`wholphin-base.md` → "Version number"). A clone without tags therefore builds (checked).
-Only the full history is needed: a shallow clone (`--depth`) counts too few commits.
+Android and desktop read the public version from `gradle/chilifin-version.txt`. Both use
+`git rev-list --count HEAD` for the build number. Build from full history because a shallow
+clone counts too few commits. No tags are required (see `wholphin-base.md` → "Version number").
 
 ### Logo
 
@@ -439,12 +439,18 @@ release is visible to the phone updater and the nightly Fire TV updater.
 Before preparing a release, run `python3 tools/check-wholphin.py` and review any new changes
 or stable release following the [Wholphin checklist](wholphin-review.md).
 
+For a new public version, update `gradle/chilifin-version.txt` (major.minor.patch) before
+building. Use the same commit for all platforms. Leave `wholphinBase` alone unless merging
+Wholphin.
+
 1. Build on `main` with the native extensions in `app/libs/`:
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
    `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.
 2. Check the APKs with `apksigner verify --print-certs` (fingerprint under "Signing") and
-   `aapt2 dump badging` (package `app.chilifin`, versionCode).
-3. Tag `chilifin-<versionCode>` on the built commit, title "ChiliFin <versionCode>". Files:
+   `aapt2 dump badging` (package `app.chilifin`, versionName and versionCode). Compare them
+   with `chilifin-version.properties` in the desktop app JAR.
+3. Tag `chilifin-<versionCode>` on the built commit and use the title
+   `ChiliFin <versionName> (Build <versionCode>)`. Keep the following file names for the updaters:
    `chilifin-<code>-firetv-armeabi-v7a.apk`, `chilifin-<code>-phone-arm64-v8a.apk`,
    `chilifin-<code>-universal.apk`, `chilifin-desktop-<code>-linux-x64.tar.gz` (the `stage`
    folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip` and `SHA256SUMS`.

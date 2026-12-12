@@ -13,7 +13,22 @@ plugins {
 }
 
 group = "app.chilifin"
-version = "0.2.0"
+version = file("../gradle/chilifin-version.txt").readText().trim()
+
+val buildNumber = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+}.standardOutput.asText.get().trim()
+
+// Both launchers put this JAR first, even if an old versioned JAR remains after unpacking.
+tasks.jar {
+    archiveFileName.set("chilifin-desktop.jar")
+}
+
+tasks.processResources {
+    val metadata = mapOf("version" to project.version.toString(), "buildNumber" to buildNumber)
+    inputs.properties(metadata)
+    filesMatching("chilifin-version.properties") { expand(metadata) }
+}
 
 kotlin {
     jvmToolchain(21)

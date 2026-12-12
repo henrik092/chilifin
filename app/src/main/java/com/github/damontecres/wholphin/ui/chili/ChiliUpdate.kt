@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -42,6 +43,7 @@ import javax.inject.Singleton
 /** A release that is newer than the installed app, with the APK that fits this phone. */
 data class ChiliRelease(
     val versionCode: Int,
+    val versionLabel: String,
     val apkName: String,
     val apkUrl: String,
     /** Expected SHA-256 of the APK in hex, from GitHub's asset digest or SHA256SUMS. */
@@ -106,7 +108,7 @@ class ChiliUpdate
                     if (release != null) {
                         zustandFlow.value = Zustand.Angebot(release)
                     } else {
-                        showToast(context, context.getString(R.string.chili_update_none, BuildConfig.VERSION_CODE))
+                        showToast(context, context.getString(R.string.chili_update_none, chiliVersionLabel))
                     }
                 } catch (ex: CancellationException) {
                     throw ex
@@ -296,7 +298,14 @@ internal fun waehleRelease(
             ?.get("browser_download_url")
             ?.jsonPrimitive
             ?.contentOrNull
-    return ChiliRelease(code, name(apk)!!, url, digest, summen)
+    // A title is only a label. Older releases have just the numeric tag as a reliable source.
+    val title = (objekt["name"] as? JsonPrimitive)?.contentOrNull
+    val label =
+        title
+            ?.removePrefix("ChiliFin ")
+            ?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+ \(Build $code\)""")) }
+            ?: "Build $code"
+    return ChiliRelease(code, label, name(apk)!!, url, digest, summen)
 }
 
 /** Finds the hash for [name] in a `sha256sum` style list ("<hex>  <name>" per line). */

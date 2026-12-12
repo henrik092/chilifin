@@ -18,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Desktop now displays the same commit count as Android.
+          fetch-depth: 0
       - name: Feedback collector tests
         run: python3 -m unittest discover -s tools/tests
       - uses: actions/setup-java@v6

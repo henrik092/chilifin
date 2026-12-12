@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.handy.HandyThema
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,7 +50,7 @@ fun ChiliUpdateHost(viewModel: ChiliUpdateViewModel = hiltViewModel()) {
             title = { Text(stringResource(R.string.chili_update_title)) },
             text = {
                 Column {
-                    Text(stringResource(R.string.chili_update_text, release.versionCode, BuildConfig.VERSION_CODE))
+                    Text(stringResource(R.string.chili_update_text, release.versionLabel, chiliVersionLabel))
                     if (laedt != null) {
                         LinearProgressIndicator(progress = { laedt.anteil }, modifier = Modifier.fillMaxWidth())
                     }

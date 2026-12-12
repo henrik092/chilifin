@@ -80,9 +80,20 @@ class ChiliTest {
     fun `phone with 64-bit ARM gets the phone APK and its digest`() {
         val r = waehleRelease(release("chilifin-2090", *alle), listOf("arm64-v8a", "armeabi-v7a"))!!
         assertEquals(2090, r.versionCode)
+        assertEquals("Build 2090", r.versionLabel)
         assertEquals("chilifin-2090-phone-arm64-v8a.apk", r.apkName)
         assertEquals("abcchilifin-2090-phone-arm64-v8a.apk", r.sha256)
         assertEquals("https://x/SHA256SUMS", r.sha256SummenUrl)
+    }
+
+    @Test
+    fun `only show a release title matching the actual build`() {
+        fun label(build: Int): String {
+            val json = release("chilifin-2090", *alle).replaceFirst("{", """{"name":"ChiliFin 1.2.3 (Build $build)",""")
+            return waehleRelease(json, listOf("arm64-v8a"))!!.versionLabel
+        }
+        assertEquals("1.2.3 (Build 2090)", label(2090))
+        assertEquals("Build 2090", label(2091))
     }
 
     @Test

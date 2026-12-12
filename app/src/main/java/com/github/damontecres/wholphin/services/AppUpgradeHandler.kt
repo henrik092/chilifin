@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.core.content.edit
 import androidx.datastore.core.DataStore
 import androidx.preference.PreferenceManager
+import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.data.CurrentUser
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
@@ -68,14 +69,14 @@ class AppUpgradeHandler
         private val seriesTrackChoiceDao: SeriesTrackChoiceDao,
     ) {
         val pkgInfo: PackageInfo get() = context.packageManager.getPackageInfo(context.packageName, 0)
-        val currentVersion: Version get() = Version.fromString(pkgInfo.versionName!!)
+        val currentVersion: Version get() = Version.fromString(BuildConfig.WHOLPHIN_VERSION)
 
         fun needUpgrade(): Boolean {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val previousVersion = prefs.getString(VERSION_NAME_CURRENT_KEY, null)
             val previousVersionCode = prefs.getLong(VERSION_CODE_CURRENT_KEY, -1)
 
-            val newVersion = pkgInfo.versionName!!
+            val newVersion = BuildConfig.WHOLPHIN_VERSION
             val newVersionCode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     pkgInfo.longVersionCode
@@ -94,7 +95,7 @@ class AppUpgradeHandler
             val previousVersion = prefs.getString(VERSION_NAME_CURRENT_KEY, null)
             val previousVersionCode = prefs.getLong(VERSION_CODE_CURRENT_KEY, -1)
 
-            val newVersion = pkgInfo.versionName!!
+            val newVersion = BuildConfig.WHOLPHIN_VERSION
             val newVersionCode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     pkgInfo.longVersionCode

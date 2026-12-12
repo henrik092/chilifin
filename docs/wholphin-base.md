@@ -73,7 +73,7 @@ In the code:
 | Build variant | `default` with update check on | keep `default` (does not require a TV, needed for the phone), `UPDATING_ENABLED` off |
 | Release notes | loads Wholphin's notes from GitHub | off: the dialog behind "Installed version" only opens when the update check is on |
 | "Continue watching" tiles in the launcher (`TvProviderWorker`) | always on, no switch | off, via a build switch like `UPDATING_ENABLED`. Otherwise Wholphin, the official app and ChiliFin write into the same row. A visible setting for it would mean changing Wholphin's settings files and is listed as a candidate in `wishes.md` |
-| Version number | `versionCode` = number of Git tags `v*`/`p*`, `versionName` from `git describe` | from the number of commits, without tags (see below) |
+| Version number | `versionCode` = number of Git tags `v*`/`p*`, `versionName` from `git describe` | ChiliFin version and commit count, separate internal Wholphin version (see below) |
 | Signing | only intended for Wholphin's CI | own signing configuration `chilifin` for release builds. It applies when `~/.config/chillfin/keystore.properties` exists |
 | Permission `REQUEST_INSTALL_PACKAGES` | present in the variant `default` (for Wholphin's self-update) | removed, via the own file `app/src/default/AndroidManifest.xml`, as Wholphin does in `firetv` and `appstore` |
 
@@ -102,20 +102,21 @@ transfer tags. That has two consequences as long as step 1.5 is not done:
 - With only the one fetched tag `v1.1.2`, `versionCode` is 1. Wholphin's own version has 63.
   That does not matter, because ChiliFin has a different package ID.
 
-Implemented on 2026-12-06 in `app/build.gradle.kts` (step 1.5):
+Implemented in `app/build.gradle.kts` (step 1.5, updated 2026-12-12):
 
 - `versionCode` = number of commits (`git rev-list --count HEAD`). The same on all machines and
   always increasing on `main`. Android thus lets every newer version be installed over an older
   one (checked). Two limits: a build from a branch with more commits has a higher number than a
   later build from `main`. Android then rejects it (`VERSION_DOWNGRADE`); nothing breaks
   silently. And a shallow clone (`--depth`) counts too few commits.
-- `versionName` = `<Wholphin version>-0-g<commit>`, e.g. `1.1.2-0-gc53e4911`. The Wholphin version
+- `versionName` is the public ChiliFin version from `gradle/chilifin-version.txt`.
+- `BuildConfig.WHOLPHIN_VERSION` = `<Wholphin version>-0-g<commit>`, e.g. `1.1.2-0-gc53e4911`. The Wholphin version
   is in the build file as `wholphinBase` and is raised with every merged update.
 - The middle number stays **0**. Reason: `AppUpgradeHandler` uses this number to decide which
   adjustments run after an update (thresholds like `1.0.2-8-g0`). With 0, ChiliFin behaves exactly
   like the Wholphin version it is based on. A large number would skip adjustments that Wholphin
   added after the tag.
-- The pattern must stay: `Version.fromString` requires `N.N.N` or `N.N.N-n-ghash`.
+- The internal pattern must stay: `Version.fromString` requires `N.N.N` or `N.N.N-n-ghash`.
 
 Correction to the first plan: it gave `1.1.2-1975-gabc1234` as an example, i.e. the number of
 commits in the middle. That would have skipped adjustments when merging Wholphin 1.2.0.
@@ -155,12 +156,12 @@ git fetch --no-tags wholphin refs/tags/v1.2.0:refs/tags/v1.2.0
 git merge v1.2.0          # resolve conflicts, keep own changes
 ```
 
-Then raise the Wholphin version in the version number (`wholphinBase`), build, start in the
+Then raise the internal `wholphinBase`, build, start in the
 emulator, measure on the stick (see `development.md`). Each time, also check:
 
 - **New thresholds in `AppUpgradeHandler`.** If there is a threshold with exactly the new version
   and a zero in the middle (pattern `X.Y.Z-0-g0`, Wholphin uses it), this adjustment would run
-  again on every ChiliFin update. Then raise the middle number in `versionName` for this version.
+  again on every ChiliFin update. Then raise the middle number in `WHOLPHIN_VERSION` for this version.
 - **New version of the native extensions** (`gradle/libs.versions.toml`): enter the commit of the
   new tag in `tools/zusatzbausteine-bauen.sh` and rebuild.
 - **New external calls and new places that bypass the switch `UPDATING_ENABLED`.**
