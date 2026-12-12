@@ -1,0 +1,418 @@
+"""Package a tested ChiliFin commit and deliver the exact stable release to existing sites."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import runpy
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+from urllib.request import urlopen
+
+HOME = Path.home()
+DIST = Path("browser/dist")
+WEB = HOME / "chilifin-web/web-2178"
+PHONE = HOME / "chillfin-public"
+SHELL = ("icon.svg", "manifest.webmanifest", "index.html", "sw.js")
+ABIS = {
+    "armeabi-v7a": "firetv-armeabi-v7a",
+    "arm64-v8a": "phone-arm64-v8a",
+    "": "universal",
+}
+FDROID = runpy.run_path(str(Path(__file__).with_name("fdroid-sync.py")))
+GITHUB = "https://api.github.com/repos/henrik092/chilifin"
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def checksum(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def browser_files(dist):
+    files = {}
+    for path in sorted(dist.rglob("*")):
+        name = path.relative_to(dist).as_posix()
+        check(not path.is_symlink(), "Unexpected link in browser build")
+        if path.is_dir():
+            continue
+        check(
+            name in SHELL or re.fullmatch(r"assets/[\w-]+\.(?:js|css|woff2)", name),
+            "Unknown browser file",
+        )
+        files[name] = path.read_bytes()
+    check(set(SHELL) < files.keys(), "Incomplete browser build")
+    return files
+
+
+def verify_apk(apk, code, version, abi):
+    sdk = FDROID["SDK"]
+    certs = command(sdk / "apksigner", "verify", "--print-certs", apk)
+    check(
+        re.findall(
+            r"^Signer #\d+ certificate SHA-256 digest: (.+)$", certs, re.MULTILINE
+        )
+        == [FDROID["SIGNER"]],
+        "Wrong signer",
+    )
+    info = command(sdk / "aapt2", "dump", "badging", apk)
+    check(
+        info.startswith(
+            f"package: name='app.chilifin' versionCode='{code}' versionName='{version}'"
+        )
+        and "application-debuggable" not in info,
+        "Not a matching release APK",
+    )
+    with zipfile.ZipFile(apk) as archive:
+        targets = {abi} if abi else {"armeabi-v7a", "arm64-v8a", "x86_64"}
+        names = set(archive.namelist())
+        # Some dependencies also ship x86 libraries in the universal APK.
+        bundled = {n.split("/")[1] for n in names if n.startswith("lib/")}
+        allowed = targets if abi else targets | {"x86"}
+        check(targets <= bundled <= allowed, "Wrong ABI")
+        for arch in targets:
+            for lib in ("mpv", "ffmpegJNI", "dav1dJNI"):
+                check(f"lib/{arch}/lib{lib}.so" in names, f"Missing {lib} for {arch}")
+        for member in names:
+            content = archive.read(member)
+            if member.endswith(".so"):
+                # Upstream libass embeds its public GitHub Actions checkout path.
+                if member.endswith("/libass.so"):
+                    content = content.replace(b"/home/runner/work/libass-android/", b"")
+                check(b"/home/" not in content, "Home path in a native library")
+            for encoding in ("utf-8", "utf-16le"):
+                check(
+                    "192.168.178.".encode(encoding) not in content,
+                    "Private network in release",
+                )
+
+
+def package(output, code, version):
+    check(not output.exists(), "Use a fresh output directory")
+    output.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        stage = Path(temp) / "release"
+        stage.mkdir(mode=0o700)
+        for abi, label in ABIS.items():
+            suffix = "-" + abi if abi else ""
+            (apk,) = Path("app/build/outputs/apk/default/release").glob(
+                f"*-{version}-{code}{suffix}.apk"
+            )
+            verify_apk(apk, code, version, abi)
+            shutil.copyfile(apk, stage / f"chilifin-{code}-{label}.apk")
+
+        desktop = Path("desktop/build")
+        jar = desktop / "stage/lib/chilifin-desktop.jar"
+        with zipfile.ZipFile(jar) as app:
+            meta = app.read("chilifin-version.properties").decode().splitlines()
+            check(
+                f"version={version}" in meta and f"buildNumber={code}" in meta,
+                "Wrong desktop version",
+            )
+        win = stage / f"chilifin-desktop-{code}-windows-x64.zip"
+        shutil.copyfile(desktop / "distributions/chilifin-desktop-windows-x64.zip", win)
+        with zipfile.ZipFile(win) as archive:
+            check(
+                not archive.testzip()
+                and "chilifin-desktop/chilifin-desktop.bat" in archive.namelist(),
+                "Invalid Windows ZIP",
+            )
+            check(
+                archive.read("chilifin-desktop/lib/" + jar.name) == jar.read_bytes(),
+                "Windows JAR differs",
+            )
+        check(
+            os.access(desktop / "stage/chilifin-desktop.sh", os.X_OK),
+            "Linux launcher not executable",
+        )
+        with tarfile.open(
+            stage / f"chilifin-desktop-{code}-linux-x64.tar.gz", "w:gz", compresslevel=3
+        ) as archive:
+            archive.add(desktop / "stage", arcname="chilifin-desktop")
+        files = browser_files(DIST)
+        check(
+            any(
+                version.encode() in blob
+                for name, blob in files.items()
+                if name.endswith(".js")
+            ),
+            "Stale browser build",
+        )
+        with zipfile.ZipFile(
+            stage / f"chilifin-browser-{code}.zip", "w", zipfile.ZIP_DEFLATED
+        ) as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        sums = "".join(
+            f"{FDROID['digest'](p)}  {p.name}\n" for p in sorted(stage.iterdir())
+        )
+        (stage / "SHA256SUMS").write_text(sums)
+        stage.rename(output)
+    print("Verified packages in", output)
+
+
+def fetch(url):
+    check(url.startswith("https://"), "HTTPS required")
+    with urlopen(url, timeout=40) as response:
+        check(response.geturl().startswith("https://"), "Unexpected redirect")
+        return response.read()
+
+
+def released(output, code, version, commit):
+    tag = f"chilifin-{code}"
+    remote = command(
+        "git", "ls-remote", "origin", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"
+    )
+    check(
+        remote and remote.splitlines()[-1].split()[0] == commit,
+        "Tag does not point to this commit",
+    )
+    release = json.loads(fetch(GITHUB + "/releases/latest"))
+    found, _, apk, sha = FDROID["latest"](release)
+    check(
+        tag == found and release["name"] == f"ChiliFin {version} (Build {code})",
+        "Different latest release",
+    )
+    hashes = {a["name"]: a["digest"] for a in release["assets"]}
+    names = {
+        *(f"chilifin-{code}-{label}.apk" for label in ABIS.values()),
+        f"chilifin-browser-{code}.zip",
+        f"chilifin-desktop-{code}-linux-x64.tar.gz",
+        f"chilifin-desktop-{code}-windows-x64.zip",
+        "SHA256SUMS",
+    }
+    local = {p.name: "sha256:" + FDROID["digest"](p) for p in output.iterdir()}
+    check(
+        local == hashes
+        and set(local) == names
+        and len(release["assets"]) == len(names),
+        "Release assets differ from local packages",
+    )
+    verify_apk(output / apk, code, version, "arm64-v8a")
+    files = browser_files(DIST)
+    with zipfile.ZipFile(output / f"chilifin-browser-{code}.zip") as archive:
+        check(
+            sorted(archive.namelist()) == sorted(files),
+            "Browser archive contents differ",
+        )
+        check(
+            all(archive.read(name) == data for name, data in files.items()),
+            "Browser files differ",
+        )
+    return files, apk, sha
+
+
+def phone_link(page):
+    primary = page.partition("<details")[0]
+    return re.search(
+        r'<a class="k" href="(chilifin-([0-9]+)-phone-arm64-v8a\.apk)"', primary
+    )
+
+
+def current_phone(page, apk, version, code):
+    link = phone_link(page)
+    return (
+        link is not None
+        and link[1] == apk
+        and f"<p><b>ChiliFin {version} (Build {code})" in page.partition("<details")[0]
+    )
+
+
+def phone_page(old, apk, size, version, code):
+    previous = phone_link(old)
+    check(
+        previous and int(previous[2]) <= code, "Unexpected phone download or rollback"
+    )
+    if previous[1] == apk:
+        check(
+            current_phone(old, apk, version, code),
+            "Phone page has a different version",
+        )
+        return old
+    prefix = old[: old.index("<p><b>ChiliFin ")]
+    suffix = old[old.index("<p>Öffne die APK") :]
+    history = f'<p><a href="{previous[1]}">Handyversion {previous[2]}</a></p>'
+    check("</summary>" in suffix, "Missing phone download history")
+    return (
+        prefix + f"<p><b>ChiliFin {version} (Build {code}) für Android</b></p>\n"
+        "<p>Für das Galaxy S25 Ultra und andere ARM64-Handys. Wenn du ChiliFin über F-Droid aktualisierst, "
+        "brauchst du die APK hier nicht herunterzuladen.</p>\n"
+        f'<a class="k" href="{apk}" download>ChiliFin {version} herunterladen ({size / 1e6:.1f} MB)</a>\n'
+        + suffix.replace("</summary>", "</summary>\n" + history, 1)
+    )
+
+
+def replace(path, data, private):
+    check(not path.is_symlink(), "Refusing to overwrite a link")
+    with tempfile.NamedTemporaryFile(dir=private, delete=False) as tmp:
+        tmp.write(data)
+        os.fchmod(tmp.fileno(), 0o644)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    Path(tmp.name).replace(path)
+
+
+def deliver(web, phone, files, apk, blob, code, version, commit, verify):
+    # The server bind-mounts the web directory. Keep old hashed assets for existing tabs.
+    base = web.parent
+    check(
+        all(p.resolve() == p for p in (web, web / "assets", phone)),
+        "Unexpected site link",
+    )
+    manifest = base / f"release-{code}.sha256"
+    readme = base / "README.md"
+    intro, separator, details = readme.read_text().partition("On the home LAN")
+    current = re.search(r"release-([0-9]+)\.sha256", intro)
+    check(
+        separator and current and int(current[1]) <= code,
+        "Unknown deployment or rollback",
+    )
+    for line in (base / current[0]).read_text().splitlines():
+        sha, name = line.split("  ./")
+        check(
+            name in SHELL or re.fullmatch(r"assets/[\w.-]+", name),
+            "Invalid deployed file name",
+        )
+        check(FDROID["digest"](web / name) == sha, "Browser files have local changes")
+    old = (phone / "index.html").read_text()
+    page = phone_page(old, apk, len(blob), version, code).encode()
+    immutable = [(web / n, b) for n, b in files.items() if n not in SHELL] + [
+        (phone / apk, blob)
+    ]
+    for path, data in immutable:
+        check(
+            not path.is_symlink() and (not path.exists() or path.read_bytes() == data),
+            "Immutable file changed",
+        )
+    if current[0] == manifest.name and old.encode() == page:
+        verify()
+        return
+    backup = Path(tempfile.mkdtemp(prefix=f"backup-before-{code}-", dir=base))
+    shutil.copytree(web, backup / web.name)
+    shutil.copy2(readme, backup / readme.name)
+    shutil.copy2(phone / "index.html", backup / "phone-index.html")
+    note = (
+        f"# ChiliFin browser service\n\nChiliFin {version} ({code}, {commit[:8]}). "
+        f"Run `(cd {web.name} && sha256sum -c ../{manifest.name})` to check the active files.\n"
+        f"Previous files and phone page are in `{backup.name}`. Restore assets first, index.html and sw.js last. "
+        "Retain older assets for open tabs. Close all tabs after the service worker update, then reopen.\n\n"
+    )
+    sums = "".join(f"{checksum(b)}  ./{n}\n" for n, b in sorted(files.items()))
+    with tempfile.TemporaryDirectory(dir=base) as temp:
+        private = Path(temp)
+        for path, data in immutable:
+            if not path.exists():
+                replace(path, data, private)
+        try:
+            for name in SHELL:
+                replace(web / name, files[name], private)
+            replace(phone / "index.html", page, private)
+            replace(manifest, sums.encode(), private)
+            replace(readme, (note + separator + details).encode(), private)
+            verify()
+        except BaseException:
+            for name in SHELL:
+                replace(web / name, (backup / web.name / name).read_bytes(), private)
+            replace(
+                phone / "index.html",
+                (backup / "phone-index.html").read_bytes(),
+                private,
+            )
+            replace(readme, (backup / readme.name).read_bytes(), private)
+            raise
+    print("Rollback files in", backup)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["package", "check", "deploy"])
+    parser.add_argument("--commit", required=True, help="Full approved commit ID")
+    parser.add_argument("--site", action="append", default=[])
+    parser.add_argument("--phone")
+    args = parser.parse_args()
+    check(
+        command("git", "rev-parse", "HEAD") == args.commit
+        and not command("git", "status", "--porcelain"),
+        "Expected the approved clean checkout",
+    )
+    version = Path("gradle/chilifin-version.txt").read_text().strip()
+    check(
+        version == json.loads(Path("browser/package.json").read_text())["version"]
+        and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version),
+        "Versions disagree",
+    )
+    code = int(command("git", "rev-list", "--count", "HEAD"))
+    output = HOME / "Downloads" / f"ChiliFin-{code}-{args.commit[:8]}"
+    if args.action == "package":
+        package(output, code, version)
+        return
+    check(
+        len(set(args.site)) == 2 and args.phone,
+        "Supply both browser origins and the private phone URL",
+    )
+    files, apk, sha = released(output, code, version, args.commit)
+    if args.action == "deploy":
+        subprocess.run(
+            ["systemctl", "--user", "start", "chilifin-fdroid.service"], check=True
+        )
+    receipt = json.loads((FDROID["ROOT"] / "published-files.json").read_text())
+    check(
+        receipt["code"] == code and receipt["files"][f"app.chilifin_{code}.apk"] == sha,
+        "F-Droid did not publish this release",
+    )
+    for name in ("entry.jar", "index-v2.json", f"app.chilifin_{code}.apk"):
+        check(
+            checksum(fetch(FDROID["ADDRESS"] + "/" + name)) == receipt["files"][name],
+            "Public F-Droid mismatch",
+        )
+
+    def verify():
+        for site in args.site:
+            base = site.rstrip("/") + "/"
+            for name, data in files.items():
+                check(fetch(base + name) == data, "Browser asset mismatch")
+            check(
+                fetch(base) == files["index.html"]
+                and fetch(base + "System/Ping").strip(b'"\r\n') == b"Jellyfin Server",
+                "Browser or Jellyfin unavailable",
+            )
+        base = args.phone.rstrip("/") + "/"
+        check(
+            current_phone(fetch(base).decode(), apk, version, code)
+            and checksum(fetch(base + apk)) == sha,
+            "Phone download mismatch",
+        )
+
+    if args.action == "deploy":
+        deliver(
+            WEB,
+            PHONE,
+            files,
+            apk,
+            (output / apk).read_bytes(),
+            code,
+            version,
+            args.commit,
+            verify,
+        )
+    else:
+        verify()
+    print(
+        f"Verified GitHub, F-Droid, phone and both browser origins for {version} ({code})"
+    )
+
+
+if __name__ == "__main__":
+    main()
