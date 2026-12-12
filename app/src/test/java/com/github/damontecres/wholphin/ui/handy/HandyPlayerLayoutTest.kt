@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -64,6 +65,24 @@ class HandyPlayerLayoutTest {
     @Test
     fun `landscape keeps skip and the seek bar independently operable at large font size`() {
         checkControls(landscape = true)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w780dp-h360dp-land-mdpi")
+    fun `German speed heading fits on one line in landscape with larger text`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                MaterialTheme {
+                    TempoKnopf(SpielerTempo(1f, true) {}, offen = true, onOffen = {})
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Wiedergabegeschwindigkeit").assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val heading = layouts.single()
+        assertEquals(1, heading.lineCount)
+        assertTrue("Speed heading is clipped", !heading.hasVisualOverflow)
     }
 
     @Test

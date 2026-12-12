@@ -22,12 +22,13 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
-- **December 12, phone controls.** In the emulator, the speed picker showed all eight
+- **December 12–13, phone controls.** In the emulator, the speed picker showed all eight
   rates in portrait and landscape. At 2×, a stream advanced 19 seconds in 9.4 seconds.
   At 1.5×, the next episode advanced 14 seconds in 9.5 seconds. A download in airplane
   mode advanced 16 seconds in 9.1 seconds at 1.75× in landscape. The 30-second button
   still jumped exactly 30 seconds. Recordings of the back arrow and edge swipes show
-  the page shrinking and fading to the center. Reversing the gesture kept the film open.
+  the page shrinking and fading to the center. The playing video and its controls
+  shrank together in landscape. Reversing even a wide swipe kept the film open.
 - **December 12, Fire TV Stick with 1.0.3 candidate 2193.** With the TV awake, Direct
   Play saved episode six at 5:16 through a paused switch, resumed seven at 7:00 and
   reopened six at 5:16. With the TV in standby the player stalled after ten seconds

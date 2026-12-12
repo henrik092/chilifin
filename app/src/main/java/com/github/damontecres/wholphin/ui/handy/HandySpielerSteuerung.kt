@@ -542,7 +542,7 @@ private fun PlayKnopf(
 
 /** Keep all eight speeds within thumb reach, even in landscape. */
 @Composable
-private fun TempoKnopf(
+internal fun TempoKnopf(
     tempo: SpielerTempo,
     offen: Boolean,
     onOffen: (Boolean) -> Unit,
@@ -569,11 +569,12 @@ private fun TempoKnopf(
             TempoText(wert, Color.White.copy(alpha = if (tempo.erlaubt) 1f else 0.45f))
         }
         DropdownMenu(expanded = offen && tempo.erlaubt, onDismissRequest = { onOffen(false) }) {
-            Column(Modifier.width(256.dp).padding(horizontal = 8.dp).selectableGroup()) {
-                Text(
-                    titel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = farben.onSurfaceVariant,
+            Column(Modifier.widthIn(min = 256.dp, max = 360.dp).padding(horizontal = 8.dp).selectableGroup()) {
+                BasicText(
+                    text = titel,
+                    style = MaterialTheme.typography.labelLarge.copy(color = farben.onSurfaceVariant),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
                     modifier = Modifier.padding(8.dp),
                 )
                 SPIELER_GESCHWINDIGKEITEN.chunked(4).forEach { zeile ->
