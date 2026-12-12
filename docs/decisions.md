@@ -2,6 +2,82 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Rehearse the first shared Android query separately
+
+The stable upstream release is still 1.1.2. Keep the two current builds independent until the
+upstream SDK update. Use history for the [first integration test](wholphin-base.md#first-shared-query-in-the-isolated-copy)
+because the two platforms use the same paging and sorting but need different artwork and
+metadata. Passing the signed-in client into the query keeps account handling with each app.
+This avoids introducing a second session manager on Android.
+
+## 2026-12-12 – Send the last known position for the right playback
+
+- On Android, sample the item, position and pause state on the player thread, before reusing the
+  player. The old implementation could read the next episode's position on a later coroutine.
+  Tests against the previous code reproduced that race, duplicate stops and progress arriving
+  after a stop. A single ordered queue of reports per player now spans stream changes. A
+  failed start is retried and an unresponsive request has a four-second budget. Retrying an
+  ambiguous stop could overwrite the state of a newer playback.
+- If playback never started, close any opened live stream, remux or transcode by its own ID. Once
+  playback started, a stop with no reliable position carries `failed = true`. Jellyfin 12.4
+  [treats a successful stop without a position as completion](https://github.com/jellyfin/jellyfin/blob/v12.4/Emby.Server.Implementations/Session/SessionManager.cs#L1176-L1203).
+  A deliberate seek to zero after a positive position still counts. While the player reports
+  the end of the file, keep its duration even if a later callback reads zero. The test
+  account retained 5:06 on a failed stop. The original Direct Play incident on the Stick
+  remains unconfirmed.
+- On the PC, include in-flight progress in the same lock as start and stop. Release the lock
+  on an IO thread so a synchronous window close can finish. When changing tracks or episodes,
+  stop mpv before reporting the old stream's end. Otherwise an HLS segment request can restart
+  the old encoder. A live test with external subtitles left it working for at least 15 seconds
+  after shutdown. With the new order the session was clear at each check.
+
+## 2026-12-12 – Date offline progress on the server clock
+
+The latest change still wins. Store elapsed time and Android's boot count alongside each new
+unsent progress entry, including remainders after deleting a download. During sync, ask Jellyfin
+for UTC once per server with a pending timestamp. Within one boot, subtract the age of the
+change and use that time for both conflict resolution and the write. A ten-minute phone clock
+error in either direction used to select the wrong change.
+
+Keep the original timestamp for differences up to five seconds to avoid network jitter. A slow
+or unavailable time request, a clock sample in a repeated local hour, an older record, a reboot
+or an unavailable boot counter also falls back to the original timestamp. Inferring an age
+across reboots would be unreliable. Persist the timestamp before sending so a worker restarted
+between upload and acknowledgement cannot mistake its own write for a newer server change.
+Only clear the pending write if the snapshot still matches. A positive server position also
+resumes a rewatch when Jellyfin has retained the watched flag.
+
+## 2026-12-12 – Account changes, library results and touch controls
+
+- Validate Seerr credentials and settings on a separate client with its own cookies. Replace
+  the login in one Room transaction for the Jellyfin account selected at submit time. Serialize
+  activation with account changes. A late save can finish for its owner without replacing the
+  active account. The phone page binds request IDs to the Jellyfin account, Seerr server and
+  Seerr user that supplied the details. This allows a new client after sign-in is restored.
+  Sending or cancelling uses the checked client throughout.
+  An HTTP test uses a loopback service because a live request can initiate downloads.
+- Publish library filters immediately, cancel obsolete loads and serialize preference writes.
+  Only the latest result or error may reach the screen. A dirty home editor uses the same
+  save/discard decision for back and tab navigation. Both queues use occurrence indices because
+  a media ID can repeat.
+- Reuse TV chapter images and the TV genre backdrop preset on phones. A chapter without a tag
+  can have a trickplay tile. With neither source, keep the placeholder without a network request.
+  Keep the skip action clear of the measured controls, give the time labels stable widths,
+  and let next-episode actions wrap at large text sizes.
+
+## 2026-12-12 – PC library and playback preferences
+
+Jellyfin sorts and filters the whole library. Each query owns its pagination and a refresh
+replaces the loaded range in bounded pages. This prevents a late response from changing a
+different filter and keeps the scroll position after a favorite is removed.
+
+Keep auto-play, episode limit, skip duration, bitrate and subtitle space in the local settings
+file. Defaults preserve unlimited quality and the full video area. The episode prompt follows
+Android, including the first episode in the count. Mouse motion alone does not reset it. Read
+speed from mpv since hiding the controls removes the menu and its local state. Moving plain
+subtitles cannot move positioned ASS text, so an optional setting reserves the measured space
+for controls and the next episode card.
+
 ## 2026-12-11 – Resume position: undo ExoPlayer's jump to 0, progress timer independent of the start report
 
 Henrik lost the resume position of an episode he was re-watching (2026-12-10). Checking it in the

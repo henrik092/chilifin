@@ -168,9 +168,58 @@ emulator, measure on the stick (see `development.md`). Each time, also check:
   rebuilds merges during sync (`rebase --rebase-merges`), and conflicts resolved by hand get lost
   in the process (checked with an experiment). The procedure is in `plan.md` below the table of
   Phase 1.
-- Expected conflicts: `README.md` and `.gitignore` (we replaced both), plus every Wholphin file we
-  changed. Remove workflows that came along again.
-- **Unchecked:** how much effort such a merge really is. Only the first run will show.
+
+### Rehearsal on 2026-12-12
+
+The latest stable tag was still `v1.1.2`. Wholphin's
+[development commit 3a51d229](https://github.com/damontecres/Wholphin/commit/3a51d229f64d2ce1240514c367ae70f451558db6)
+had 27 more commits. A trial merge into the source including the December 12 fixes produced
+six conflicts. Repeat `git merge-tree --write-tree HEAD v1.2.0` once the release exists.
+
+| Conflict | What to keep at the merge |
+|---|---|
+| `.github/actions/setup/action.yml` | Keep the local deletion and review incoming workflows separately |
+| `SeerrServerRepository.kt` | Add the upstream settings refresh with an account and client check. Retain the separate login probe and transaction |
+| `CollectionFolderView.kt` | Preserve cancellation propagation and the latest library selection alongside the upstream letter search |
+| `PlaybackViewModel.kt` | Keep the remote start offset below one second and use the new library API |
+| `PlaybackViewModelTests.kt` | Keep the parameterized queue fixture and update its API mock |
+| `TrackActivityPlaybackListener.kt` | Keep the ordered reporting and per-item position snapshot. The new SDK uses `sessionApi` for playback reports |
+
+Also check code outside the conflict markers. This revision uses Gradle 9.9.3, AGP 9.5.3,
+Android platform 37.1, minSdk 24 and Jellyfin SDK 1.9.4. The native extensions remain at
+0.2.4. The new upgrade threshold is `1.1.2-23-g0`. Verify card settings during the first
+upgrade. Update the CI platform package from 37.0 to 37.1 when adopting this build.
+
+An isolated copy with the conflicts resolved built all four debug APKs with the native
+extensions and passed 773 Android tests. This was a build rehearsal with development sources.
+Keep the stable base and the current CI configuration until the release is available.
+
+- SDK 1.9.4 moves library, user data, show, video, trickplay, media segment, system and session
+  calls. Check phone-only sources, feedback, history and tests even when Git reports a clean
+  merge. Trickplay can contain null resolution maps. Pass the language list on every socket
+  reconnect.
+- The new SDK keeps the connection during the five seconds after the last listener leaves.
+  The old tests expected an immediate disconnect. The rehearsal checked a quick resubscription,
+  a real idle disconnect and a new connection after that interval. Keep the existing listener
+  for longer background periods and token changes.
+- The SDK no longer exposes `stopEncodingProcess`. The rehearsal used a failed stop with the
+  play session or live stream ID and no position for early cancellation. Verify encoder cleanup
+  and resume on a real device after integration.
+
+### First shared query in the isolated copy
+
+A second run aligned both builds on SDK 1.9.4 and used `shared/` for the history query.
+The query accepts a signed-in client and an explicit user ID. Android still selects the fields
+for its cards and chooses between episode and series artwork. No extra sign-in or settings
+store is needed. The PC build also needs the SLF4J API at runtime with this SDK. Media stream
+test fixtures now need `IsOriginal`.
+
+The copy built four Android debug APKs, the shared Android library, the Linux distribution
+folder and the Windows ZIP. All 774 Android, 19 desktop and 46 shared JVM tests passed.
+A read-only check on Jellyfin 12.4.0 with page sizes of 7 and 17 found the same 27 history
+entries in the same order with identical dates. Library filters, sorting and lookup of items,
+seasons and episodes also worked. The two patches reproduced the tested sources in a new
+directory. Repeat these checks with the final upstream tag before adopting the query in the app.
 
 ## Native extensions
 

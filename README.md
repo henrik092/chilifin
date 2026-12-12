@@ -1,18 +1,21 @@
 # ChiliFin
 
-Henrik's own Jellyfin client. Goal: an app that feels as smooth on the Fire TV as Wholphin, plus
-a touch view for the phone and later a PC application. Content, accounts and watched state stay
-on the own Jellyfin server; the app is only the interface and the player.
+Henrik's Jellyfin client for Fire TV, Android phones and PCs. Your server holds the library,
+accounts and viewing history. ChiliFin provides the interface and player.
 
-**Status 2026-12-06:** Wholphin 1.1.2 has been taken over with its history and runs under its
-own name (since 2026-12-06 ChiliFin, package `app.chilifin`) in the emulator and on the Fire TV
-Stick next to Wholphin: sign in, browse, play. Measured on the stick, ChiliFin is as smooth as
-Wholphin (60 frames per second). Phase 2 is built: the same build shows its own touch UI on
-phones (sign in, home page, libraries, movie and series pages, search, player, remote control of
-the TV, downloads for offline; English and German), checked in the emulator and, for remote
-control, on the stick; the test on Henrik's phone is open. Builds run on the T3 Box and on the
-main PC. Phase 3: a PC application (Compose Desktop, mpv) signs in, browses and plays with
-progress on Linux; Windows and a real desktop are not tried yet (`docs/plan.md`, phase 3).
+## Status on 2026-12-12
+
+- **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
+  second when scrolling on the Stick. The latest playback changes still need a run on the device.
+- **Android phones** use the same APK with a touch interface in English and German, offline
+  downloads, playback quality by network and a remote for the TV. Galaxy S25 Ultra testing is open.
+- **PC** uses Compose Desktop and mpv. The Linux app supports library filters, favorites, playback
+  settings, subtitles, episode transitions and resume. The Windows ZIP played a local video
+  under Wine. Native Windows and a physical desktop still need testing.
+
+For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
+This source tree includes changes since [build 2153](https://github.com/henrik092/chilifin/releases/tag/chilifin-2153).
+See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo
 
@@ -32,7 +35,7 @@ In landscape the bottom bar moves to the left:
 
 ![Home page in landscape with side bar](docs/images/phone-landscape.jpg)
 
-TV UI (Wholphin's interface, unchanged), from the Android TV emulator:
+TV UI based on Wholphin, from the Android TV emulator:
 
 ![TV home page with hero and continue watching row](docs/images/tv-home.jpg)
 
@@ -57,7 +60,7 @@ server's metadata settings.
 | 1 | Fire TV (bedroom, stick AFTKRT) | Wholphin 1.1.2 taken over completely: Kotlin, Compose for TV |
 | 2 | Android phone (Samsung S25 Ultra) | Kotlin, Compose, touch; same logic as on the TV |
 | 3 | PC application (Linux Mint, Windows) | Kotlin Multiplatform, Compose Desktop, player mpv |
-| 4 | Browser | open; until then Jellyfin Web |
+| 4 | Browser | Jellyfin Web for now |
 
 ## Base and license
 

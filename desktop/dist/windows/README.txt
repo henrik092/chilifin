@@ -3,16 +3,17 @@ ChiliFin for Windows x64 (PC app, plan step 3.3)
 
 ChiliFin is a Jellyfin client: sign in to your Jellyfin server, browse, and play with mpv.
 
-Built on Linux and NOT yet tried on Windows. Everything below is what should work.
+The ZIP contains the app and its Java libraries. Install Java and add libmpv separately.
+Startup and local playback were tested under Wine on Linux. Native Windows testing is pending.
 
 1. Java 21 (64-bit). For example Eclipse Temurin 21 JRE from https://adoptium.net
    (installer option "Set JAVA_HOME"). Check in a terminal: java -version
 
-2. libmpv for Windows. Download "mpv-dev-x86_64-<date>-git-<hash>.7z" (not the -v3 variant if
-   the CPU is older than about 2015) from
-   https://sourceforge.net/projects/mpv-player-windows/files/libmpv/
-   Unpack it (7-Zip) and copy libmpv-2.dll into this folder, next to chilifin-desktop.bat.
-   Note: these builds contain GPL parts; that is fine for ChiliFin (GPL-2.0) for private use.
+2. Download "mpv-dev-x86_64-<date>-git-<hash>.7z" from the Windows builds by shinchiro
+   listed at https://mpv.io/installation/
+   https://github.com/shinchiro/mpv-winbuild-cmake/releases
+   Choose the regular x86_64 build for wide CPU compatibility. Unpack it with 7-Zip
+   and copy libmpv-2.dll into this folder, next to chilifin-desktop.bat.
 
 3. Start: double-click chilifin-desktop.bat, or from a terminal in this folder:
 
@@ -32,9 +33,10 @@ Built on Linux and NOT yet tried on Windows. Everything below is what should wor
    --hwdec=auto-copy (default) uses the GPU for decoding; --hwdec=no turns it off
    --mute          no sound at all
 
-What to check and tell the agent:
+Checks on a Windows PC
 - Sign-in, home, a series with its episode list, a movie, search.
 - Playback: does the video play with the controls ON the video, does the progress show up in
   Jellyfin (continue watching) after closing the player?
 - --stats shows the renderer line; is it renderer=gl? CPU use of java.exe in the Task Manager.
-- If it does not start: the text in the terminal window.
+- If startup fails, check the terminal message. Remove tokens, server URLs and personal
+  details before sharing an error report.
