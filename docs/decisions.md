@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Public F-Droid repository for phone updates
+
+Henrik wants to install updates without repeated browser downloads or a VPN. A dedicated
+[public repository](development.md#f-droid) mirrors stable ARM64 phone releases with
+their original APK signature so Android can update existing release installs in place.
+A separate key signs the F-Droid index. Only the repository directory is public.
+The Fire TV keeps its existing nightly updater for the 32-bit APK.
+
 ## 2026-12-12 – Browser version for 1.0.1 and later
 
 The browser uses its package version for both Jellyfin sessions and feedback. Separate

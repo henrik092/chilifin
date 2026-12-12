@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify and publish stable ChiliFin phone releases to F-Droid
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/chilifin-fdroid
+ExecStart=%h/.local/share/chilifin-fdroid/venv/bin/python %h/.local/share/chilifin-fdroid/fdroid-sync.py
+TimeoutStartSec=10min

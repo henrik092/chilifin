@@ -458,6 +458,38 @@ Wholphin.
    folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip`, `chilifin-browser-<code>.zip` and `SHA256SUMS`.
    The x86_64 APK is left out (emulator only).
 
+### F-Droid
+
+Open the [ChiliFin repository](https://t3-box.tail04634c.ts.net:8443/fdroid/repo/)
+and scan its QR code in F-Droid. Compare the repository fingerprint before adding it.
+
+`646CA3E9ACF96AEC7B843BE5D11B6D606B50F7D3A49C723DE8E26858897114EB`
+
+The hourly user timer on the T3 Box checks the latest stable GitHub release. The service
+verifies the asset digest, Android signing certificate, package, version and ARM64 ABI
+before indexing the APK. The app's own update check remains enabled. A phone already
+running the current release will see an update when a higher version code is published.
+
+The installation lives in `~/.local/share/chilifin-fdroid`. The user service runs a copy
+of `tools/fdroid-sync.py` with Python 3.12 and fdroidserver 2.4.6 in `venv/`. It requires
+Android build tools 36.0.0, a JDK, curl and rsync. Tailscale Funnel on port 8443 serves
+only `public/`. Keep `source/config.yml` and `source/keystore.p12` private and preserve
+both in protected backups. Reinitializing the key breaks trust for existing clients.
+The file `fingerprint` pins the repository certificate. The APK signer is pinned separately.
+
+After an approved change, install the script in the installation directory and the two
+`tools/systemd/chilifin-fdroid.*` units in `~/.config/systemd/user/`. Reload user units
+and check the service and timer with the commands below. Failures are logged locally.
+The next timer run retries. Published builds are retained, so monitor disk usage.
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now chilifin-fdroid.timer
+systemctl --user start chilifin-fdroid.service
+systemctl --user list-timers chilifin-fdroid.timer
+journalctl --user -u chilifin-fdroid.service -n 20
+```
+
 ## PC application (steps 3.1 to 3.3)
 
 `desktop/` is a separate Gradle build (own `settings.gradle.kts` and wrapper), not part of the
