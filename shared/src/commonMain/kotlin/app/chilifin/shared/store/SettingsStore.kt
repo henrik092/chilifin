@@ -28,6 +28,7 @@ data class AppSettings(
     val user: StoredUser? = null,
     val lastAddress: String? = null,
     val volume: Int = 100,
+    val themes: Map<String, String> = emptyMap(),
 )
 
 /**

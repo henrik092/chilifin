@@ -17,6 +17,7 @@ import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.browse.BrowseService
+import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.shared.model.ImageUrls
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.Library
@@ -148,6 +149,8 @@ class AppState(
 
     var session by mutableStateOf<Session?>(sessions.session.value)
         private set
+    internal var themeSettings by mutableStateOf<DesktopThemeSettings?>(null)
+        private set
     var browse: BrowseService? = null
         private set
     var images: ImageUrls? = null
@@ -173,6 +176,7 @@ class AppState(
     }
 
     fun onSession(s: Session?) {
+        if (session !== s || themeSettings == null) themeSettings = s?.let { DesktopThemeSettings(it, store) }
         session = s
         roots.clear()
         stack.clear()

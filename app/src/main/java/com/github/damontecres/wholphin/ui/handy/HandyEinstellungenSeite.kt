@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +97,7 @@ fun HandyEinstellungenSeite() {
             add(Bereich(R.string.handy_settings_quality, R.string.handy_settings_quality_text, Icons.Default.Settings, HandyQualitaetEinstellungenZiel))
             add(Bereich(R.string.handy_settings_subtitles_audio, R.string.handy_settings_subtitles_audio_text, Icons.Default.Create, HandyUntertitelEinstellungenZiel))
             add(Bereich(R.string.handy_settings_player, R.string.handy_settings_player_text, Icons.Default.Build, HandySpielerEinstellungenZiel))
+            add(Bereich(R.string.handy_theme_title, R.string.handy_theme_description, Icons.Default.Star, HandyDesignZiel))
             add(Bereich(R.string.handy_settings_home, R.string.handy_settings_home_text, Icons.Default.Home, HandyStartseiteAnpassenZiel))
             add(Bereich(R.string.handy_settings_account, R.string.handy_settings_account_text, Icons.Default.Lock, HandyKontoEinstellungenZiel))
             if (BuildConfig.DISCOVER_ENABLED) {

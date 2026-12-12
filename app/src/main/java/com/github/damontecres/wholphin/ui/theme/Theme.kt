@@ -34,10 +34,9 @@ fun getThemeColors(appThemeColors: AppThemeColors): ThemeColors =
 fun WholphinTheme(
     darkTheme: Boolean = true,
     appThemeColors: AppThemeColors = AppThemeColors.PURPLE,
+    themeColors: ThemeColors = getThemeColors(appThemeColors),
     content: @Composable () -> Unit,
 ) {
-    val themeColors = getThemeColors(appThemeColors)
-
     val colorScheme =
         when {
             darkTheme -> themeColors.darkScheme

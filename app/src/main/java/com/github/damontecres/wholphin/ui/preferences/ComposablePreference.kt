@@ -36,6 +36,7 @@ import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.ChiliThemePreference
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
 import java.io.File
@@ -68,6 +69,8 @@ fun <T> ComposablePreference(
     }
 
     when (preference) {
+        AppPreference.ThemeColors -> ChiliThemePreference(modifier, interactionSource)
+
         AppPreference.MpvConfFile -> {
             ClickPreference(
                 title = title,

@@ -24,11 +24,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +47,10 @@ import app.chilifin.desktop.ui.screens.MovieScreen
 import app.chilifin.desktop.ui.screens.SearchScreen
 import app.chilifin.desktop.ui.screens.SeriesScreen
 import app.chilifin.desktop.ui.screens.SignInScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 private data class TabInfo(val tab: Tab, val icon: ImageVector, val label: (Strings) -> String)
 
@@ -64,8 +73,33 @@ fun App(app: AppState, strings: Strings) {
             }
         }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalStrings provides strings) {
-        ChillTheme {
+    val themeSettings = app.themeSettings
+    val theme = key(themeSettings) {
+        themeSettings?.theme?.collectAsState()?.value ?: DefaultPlayerTheme
+    }
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(themeSettings, windowInfo) {
+        if (themeSettings == null) return@LaunchedEffect
+        launch {
+            // A movie can stay visible on another monitor while a different app has focus.
+            snapshotFlow { app.windowState.isMinimized }.collectLatest { minimized ->
+                if (!minimized) {
+                    while (true) {
+                        themeSettings.requestRefresh()
+                        delay(60_000)
+                    }
+                }
+            }
+        }
+        launch {
+            snapshotFlow { windowInfo.isWindowFocused }.drop(1).collect { focused ->
+                if (focused && !app.windowState.isMinimized) themeSettings.requestRefresh()
+            }
+        }
+        themeSettings.refreshOnRequest()
+    }
+    CompositionLocalProvider(LocalStrings provides strings) {
+        ChillTheme(theme) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val request = app.playRequest
                 when {

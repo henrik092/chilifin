@@ -1,5 +1,6 @@
 package app.chilifin.desktop.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,12 +31,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +55,8 @@ import app.chilifin.desktop.player.RendererChoice
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
+import app.chilifin.desktop.ui.DefaultPlayerTheme
+import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
@@ -50,6 +69,7 @@ import app.chilifin.desktop.ui.components.WideCard
 import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.theme.PlayerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,7 +172,7 @@ private fun Hint(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = ChillColors.text2, fontSize = 16.sp) }
 }
 
-/** Server, user, version and sign-out. */
+/** Server, user, version, color theme and sign-out. */
 @Composable
 fun AccountScreen(app: AppState) {
     val s = LocalStrings.current
@@ -160,7 +180,7 @@ fun AccountScreen(app: AppState) {
     val session = app.session ?: return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val m = metricsFor(maxWidth)
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             PageHeader(s.account, onBack = null, horizontalPadding = m.margin)
             Surface(
                 color = ChillColors.surface, shape = RoundedCornerShape(16.dp),
@@ -188,6 +208,10 @@ fun AccountScreen(app: AppState) {
                         RendererChoice.EGL -> "OpenGL (EGL)"
                         RendererChoice.SW -> "software"
                     } + if (!app.playerOptions.audio) " · audio off (--mute)" else "")
+                    app.themeSettings?.let { settings ->
+                        Spacer(Modifier.height(20.dp))
+                        key(settings) { ThemePicker(settings) }
+                    }
                     Spacer(Modifier.height(20.dp))
                     OutlinedButton(onClick = { scope.launch { app.signOut() } }) {
                         Icon(ChillIcons.Logout, null, Modifier.size(20.dp))
@@ -198,6 +222,63 @@ fun AccountScreen(app: AppState) {
             }
             Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun ThemePicker(settings: DesktopThemeSettings) {
+    val s = LocalStrings.current
+    val theme = settings.theme.collectAsState().value ?: DefaultPlayerTheme
+    val failed by settings.failed.collectAsState()
+    val cacheFailed by settings.cacheFailed.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+
+    Text(s.colorTheme, color = ChillColors.text2)
+    Box {
+        OutlinedButton(onClick = { expanded = true }) {
+            ThemeSwatch(theme)
+            Spacer(Modifier.width(8.dp))
+            Text(s.colorThemeName(theme))
+            Spacer(Modifier.width(8.dp))
+            Icon(ChillIcons.ChevronRight, null, Modifier.size(18.dp).rotate(90f))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PlayerTheme.entries.forEach { option ->
+                val isSelected = option == theme
+                DropdownMenuItem(
+                    text = { Text(s.colorThemeName(option)) },
+                    onClick = {
+                        expanded = false
+                        settings.select(option)
+                    },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    leadingIcon = { ThemeSwatch(option) },
+                    trailingIcon = if (isSelected) {
+                        { Icon(ChillIcons.Check, null, tint = ChillColors.accent) }
+                    } else null,
+                )
+            }
+        }
+    }
+    if (!failed && !cacheFailed) {
+        Text(s.colorThemeSync, color = ChillColors.text2, style = MaterialTheme.typography.bodySmall)
+    } else {
+        Text(
+            if (cacheFailed) s.colorThemeUnsaved else s.colorThemeLocal,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatch(theme: PlayerTheme) {
+    Box(
+        Modifier.size(20.dp).background(Color(theme.background), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(12.dp).background(Color(theme.accent), CircleShape))
     }
 }
 
