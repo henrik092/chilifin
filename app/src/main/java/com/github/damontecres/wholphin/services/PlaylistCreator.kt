@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.ui.DetailItemFields
 import com.github.damontecres.wholphin.ui.components.baseItemKinds
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
+import com.github.damontecres.wholphin.ui.data.playlistOrder
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.playable
@@ -89,6 +90,7 @@ class PlaylistCreator
             sortAndDirection: SortAndDirection,
             filter: GetItemsFilter,
         ): Playlist {
+            val order = sortAndDirection.playlistOrder()
             val request =
                 filter.applyTo(
                     GetItemsRequest(
@@ -97,8 +99,8 @@ class PlaylistCreator
                         fields = DetailItemFields,
                         startIndex = startIndex,
                         limit = Playlist.MAX_SIZE,
-                        sortBy = listOf(sortAndDirection.sort),
-                        sortOrder = listOf(sortAndDirection.direction),
+                        sortBy = order.map { it.sort },
+                        sortOrder = order.map { it.direction },
                         excludeLocationTypes = listOf(LocationType.VIRTUAL),
                     ),
                 )

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.services.MusicService
+import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.successQueryResult
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
@@ -34,7 +35,7 @@ import org.junit.Test
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AudioPlaylistPlaybackTest {
+class PlaylistPlaybackTest {
     private val dispatcher = StandardTestDispatcher()
     private val api = mockk<ApiClient>()
     private val music = mockk<MusicService>(relaxed = true)
@@ -93,5 +94,22 @@ class AudioPlaylistPlaybackTest {
             assertEquals(listOf(ItemSortBy.SORT_NAME), query.sortBy)
             assertEquals(listOf(SortOrder.DESCENDING), query.sortOrder)
             assertEquals(listOf(BaseItemKind.AUDIO), query.includeItemTypes)
+        }
+
+    @Test
+    fun equalPlayCountsUseTheSameAscendingTitleOrderAsTheGrid() =
+        runTest(dispatcher) {
+            val order = SortAndDirection(ItemSortBy.PLAY_COUNT, SortOrder.DESCENDING)
+            model.play(item = playlist, sortAndDirection = order)
+            advanceUntilIdle()
+            val audioQuery = request.captured
+            request.clear()
+            val video = PlaylistCreator(mockk(), api, mockk(relaxed = true))
+            video.createFrom(playlist.data, sortAndDirection = order)
+            val videoQuery = request.captured
+            for (query in listOf(audioQuery, videoQuery)) {
+                assertEquals(listOf(ItemSortBy.PLAY_COUNT, ItemSortBy.SORT_NAME), query.sortBy)
+                assertEquals(listOf(SortOrder.DESCENDING, SortOrder.ASCENDING), query.sortOrder)
+            }
         }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.ui.DetailItemFields
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
+import com.github.damontecres.wholphin.ui.data.playlistOrder
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import org.jellyfin.sdk.api.client.ApiClient
@@ -59,6 +60,7 @@ suspend fun ViewModel.getPagerForPlaylist(
     filter: GetItemsFilter = GetItemsFilter(),
     sortAndDirection: SortAndDirection? = null,
 ): ApiRequestPager<GetItemsRequest> {
+    val order = sortAndDirection?.playlistOrder()
     val request =
         filter.applyTo(
             GetItemsRequest(
@@ -66,14 +68,8 @@ suspend fun ViewModel.getPagerForPlaylist(
                 recursive = false, // must be false to fetch playlist order aka Default
                 includeItemTypes = listOf(BaseItemKind.AUDIO),
                 fields = DetailItemFields,
-                sortBy =
-                    sortAndDirection?.let {
-                        listOf(sortAndDirection.sort)
-                    } ?: listOf(ItemSortBy.DEFAULT),
-                sortOrder =
-                    sortAndDirection?.let {
-                        listOf(sortAndDirection.direction)
-                    },
+                sortBy = order?.map { it.sort } ?: listOf(ItemSortBy.DEFAULT),
+                sortOrder = order?.map { it.direction },
             ),
             // The filter's item types are normally null. Keep this queue audio-only.
             overwriteIncludeTypes = false,
