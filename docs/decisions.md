@@ -2,6 +2,12 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Defer submission to the official F-Droid catalog
+
+Henrik is currently the only user. ChiliFin's own signed repository covers his update
+needs, so the extra work of maintaining an official listing has little benefit for now.
+Revisit submission only if other users express interest.
+
 ## 2026-12-12 – Keep private machine details out of Android packages
 
 The phone server field uses a reserved example domain. FFmpeg and mpv record absolute
