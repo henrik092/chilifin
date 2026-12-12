@@ -436,6 +436,9 @@ Publishing a GitHub release from `main` is a separate manual step. CI runs the c
 and builds debug APKs. The first release was `chilifin-2083` on 2026-12-08. A published
 release is visible to the phone updater and the nightly Fire TV updater.
 
+Before preparing a release, run `python3 tools/check-wholphin.py` and review any new changes
+or stable release following the [Wholphin checklist](wholphin-review.md).
+
 1. Build on `main` with the native extensions in `app/libs/`:
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
    `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.

@@ -33,6 +33,9 @@ These are dated observations. The step reports below describe earlier builds.
   Play incident on the Stick still needs a device log to establish its cause.
   The account, library, queue and touch fixes are listed under step 2.8. The PC changes are
   under step 3.3.
+- **Early Wholphin fixes.** The [December 12 review](wholphin-review.md#verification)
+  covers the Fire TV hardware decoder check, cancelling discarded home requests and the
+  playlist tests against an isolated Jellyfin 12.4.0 server.
 - **Direct Play check on Jellyfin 12.4.0.** The compiled Android listener ran on the JVM
   against the test account with simulated Media3 callbacks. Pause episode six at 5:06,
   switch immediately to seven and start six again with a zero reading. The server reported
@@ -984,9 +987,13 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 
 ## Ongoing
 
+- **[Review Wholphin weekly](wholphin-review.md)** during active development and before
+  releases. The first review covered all 27 commits through `3a51d229`. Three early fixes
+  cover decoder limits, cancellation of discarded home loads and playlist playback.
 - **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 12. The
-  [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) resolved six conflicts against
-  development commit `3a51d229` in isolation, built debug APKs and passed 774 Android tests.
+  [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) with the early fixes resolved
+  seven conflicts against development commit `3a51d229` in isolation, built four debug APKs
+  and passed 781 Android tests.
   A [second run](wholphin-base.md#first-shared-query-in-the-isolated-copy) used one history
   query on all three platforms. This covers the first part of step 3.4 in an isolated copy.
   Recheck against the actual release before adopting it in the Android app.

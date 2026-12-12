@@ -49,6 +49,7 @@ server's metadata settings.
 | [`docs/plan.md`](docs/plan.md) | Phases, steps, acceptance, risks, what is open on Henrik's side |
 | [`docs/decisions.md`](docs/decisions.md) | what has been decided and why |
 | [`docs/wholphin-base.md`](docs/wholphin-base.md) | Analysis of Wholphin: structure, what changes, merging updates, licenses |
+| [`docs/wholphin-review.md`](docs/wholphin-review.md) | Last upstream review, early fixes and changes to check before a release |
 | [`docs/development.md`](docs/development.md) | Build environment, emulator, Fire TV, measuring, signing |
 | [`docs/wishes.md`](docs/wishes.md) | Wish list |
 | [`docs/jellyfin-connection.md`](docs/jellyfin-connection.md) | how an app talks to Jellyfin |

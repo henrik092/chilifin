@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Review Wholphin weekly and take independent fixes early
+
+Henrik wants useful improvements before the next stable release. Review the
+[development branch and stable release](wholphin-review.md) separately, once a week during
+active work and before each ChiliFin release. The comparison reads GitHub and leaves the
+checkpoint for the person reviewing the changes. A failed or partial lookup must never
+hide unreviewed work. There is no background job.
+
+Keep the source IDs in Git. Small, independent fixes can go into the current Android base
+after testing. Take SDK changes, migrations and related build changes together in an isolated
+trial first. Continue to merge complete releases with their history. This lets a fix reach
+ChiliFin without importing unrelated development work or changing the upgrade version.
+
 ## 2026-12-12 – Rehearse the first shared Android query separately
 
 The stable upstream release is still 1.1.2. Keep the two current builds independent until the
