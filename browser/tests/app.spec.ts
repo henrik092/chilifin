@@ -184,6 +184,63 @@ test('PIN locks saved credentials across restarts', async ({ page }) => {
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.locator('.feature h1')).toHaveText('River')
 })
+test('history and library keep poster owners separate from playback items', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const episode = {
+    Id: 'ep',
+    Name: 'The source',
+    Type: 'Episode',
+    SeriesName: 'Rivers',
+    SeriesId: 'show',
+    SeriesPrimaryImageTag: 'poster',
+    ParentPrimaryImageItemId: 'season',
+    ParentPrimaryImageTag: 'season-tag',
+    ParentIndexNumber: 1,
+    IndexNumber: 3,
+    ImageTags: { Primary: 'scene' },
+    RunTimeTicks: 60e7,
+    UserData: { LastPlayedDate: '2026-01-01T10:00:00Z', PlaybackPositionTicks: 30e7 },
+  }
+  const items = [
+    episode,
+    { ...episode, Id: 'ep2', SeriesId: 'missing', IndexNumber: 4 },
+    { ...episode, Id: 'ep3', SeriesId: null, SeriesName: null, ParentPrimaryImageTag: null },
+    { ...movie, UserData: episode.UserData },
+  ]
+  await page.route(origin + '/Items?**', (route) =>
+    route.fulfill({ json: { Items: items }, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  )
+  await page.route(origin + '/Items/missing/Images/**', (route) => route.fulfill({ status: 404 }))
+  if (await page.locator('.dock').isVisible())
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'History' }).click()
+  const cards = page.locator('.grid button')
+  const first = cards.first()
+  await expect(first.locator('strong')).toHaveText('Rivers')
+  await expect(first.locator('small')).toHaveText('S1 · E3 · The source')
+  await expect(first.locator('img:not(.matte)')).toHaveAttribute(
+    'src',
+    /\/show\/Images\/Primary\?.*tag=poster/,
+  )
+  await expect(first.locator('.watch-progress i')).toHaveAttribute('style', /50%/)
+  await expect(cards.nth(1).locator('img:not(.matte)')).toHaveAttribute(
+    'src',
+    /\/season\/Images\/Primary\?.*tag=season-tag/,
+  )
+  await expect(cards.nth(2).locator('img:not(.matte)')).toHaveCSS('object-fit', 'contain')
+  await expect(cards.nth(2).locator('small')).toHaveText('S1 · E3')
+  await expect(cards.nth(3).locator('img:not(.matte)')).toHaveAttribute('src', /\/m1\/Images\/Primary/)
+  await expect(first.locator('.cover')).toHaveCSS('aspect-ratio', '2 / 3')
+  const detail = page.waitForRequest((req) => new URL(req.url()).pathname === '/Items/ep')
+  await first.click()
+  await detail
+  await page.getByRole('button', { name: 'Libraries' }).first().click()
+  await expect(first.locator('.cover')).toHaveCSS('aspect-ratio', '16 / 9')
+  await first.click()
+  await expect(first.locator('img:not(.matte)')).toHaveAttribute('src', /\/show\/Images\/Primary/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
 test('library filters reach Jellyfin, favorite and history use the active account', async ({ page }) => {
   await mock(page)
   await login(page)

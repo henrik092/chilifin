@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.services
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.posterUrl
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.api.client.extensions.trickplayApi
@@ -200,7 +201,12 @@ class ImageUrlService
             fillHeight: Int? = null,
             useSeriesForPrimary: Boolean? = null,
         ): String? =
-            if (item != null) {
+            if (item != null && item.type == BaseItemKind.EPISODE && imageType == ImageType.PRIMARY &&
+                (useSeriesForPrimary ?: item.useSeriesForPrimary)
+            ) {
+                // Both TV rows and grids request series artwork through this overload.
+                posterUrl(item, fillWidth, fillHeight, useSeries = true).url
+            } else if (item != null) {
                 getItemImageUrl(
                     itemId = item.id,
                     itemType = item.type,

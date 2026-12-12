@@ -279,7 +279,7 @@ export function Detail({ ctx }: { ctx: Context }) {
     })
   }
   const meta = [
-    episode(item),
+    episode(item, t),
     item.ProductionYear,
     item.OfficialRating,
     item.RunTimeTicks && Math.round(item.RunTimeTicks / 6e8) + ' min',
@@ -316,7 +316,7 @@ export function Detail({ ctx }: { ctx: Context }) {
                 {position
                   ? t('Resume', 'Fortsetzen') + ' · ' + Math.floor(position / 60) + ' min'
                   : t('Play', 'Abspielen')}{' '}
-                {target !== item && episode(target)}
+                {target !== item && episode(target, t)}
               </button>
             )}
             {target && position > 0 && (

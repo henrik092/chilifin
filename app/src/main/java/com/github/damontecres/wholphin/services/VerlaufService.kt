@@ -35,8 +35,6 @@ class VerlaufService
             userId: UUID,
             max: Int = 200,
             seite: Int = 50,
-            /** The series' poster for episodes, as Wholphin's home rows ([BaseItem] constructor). */
-            serieAlsBild: Boolean = true,
         ): List<BaseItem> {
             val ergebnis = mutableListOf<BaseItem>()
             var start = 0
@@ -58,7 +56,7 @@ class VerlaufService
                             ),
                         ).content.items
                 val gespielt = dtos.filter { it.userData?.lastPlayedDate != null }
-                ergebnis += gespielt.map { BaseItem(it, serieAlsBild) }
+                ergebnis += gespielt.map { BaseItem(it, useSeriesForPrimary = true) }
                 if (gespielt.isEmpty() || dtos.size < seite) break
                 start += seite
             }

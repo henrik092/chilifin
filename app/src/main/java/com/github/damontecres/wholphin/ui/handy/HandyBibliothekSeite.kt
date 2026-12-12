@@ -13,17 +13,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -40,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -48,22 +51,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.DefaultFilterOptions
 import com.github.damontecres.wholphin.data.filter.DefaultPlaylistItemsOptions
 import com.github.damontecres.wholphin.data.filter.DefaultTvFilterOptions
 import com.github.damontecres.wholphin.data.filter.FavoriteFilter
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
+import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.data.VideoSortOptions
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.util.DataLoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
+import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemSortBy
 import java.util.UUID
 
@@ -99,32 +107,67 @@ fun HandyBibliothekenSeite(
             }
 
             is DataLoadingState.Success -> {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(148.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize().padding(innen),
                 ) {
-                    item(key = "favoriten") {
+                    item(key = "favoriten", span = { GridItemSpan(maxLineSpan) }) {
                         BibliothekEintrag(
                             stringResource(R.string.favorites),
                             rememberVectorPainter(Icons.Default.Favorite),
                         ) { navigator.hinzufuegen(HandyFavoritenZiel) }
                     }
                     // ChiliFin: history (Henrik 2026-12-07)
-                    item(key = "verlauf") {
+                    item(key = "verlauf", span = { GridItemSpan(maxLineSpan) }) {
                         BibliothekEintrag(
                             stringResource(R.string.chilifin_history),
                             painterResource(R.drawable.chilifin_history),
                         ) { navigator.hinzufuegen(HandyVerlaufZiel) }
                     }
                     items(bibliotheken.data, key = { it.itemId }) { bib ->
-                        BibliothekEintrag(bib.name, bib.collectionType.symbol()) {
+                        BibliothekKachel(bib) {
                             navigator.rasterOeffnen(bib.itemId, bib.name, bib.collectionType)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Jellyfin library art is a landscape collage. Keep the name legible below it. */
+@Composable
+private fun BibliothekKachel(
+    bib: Library,
+    onClick: () -> Unit,
+) {
+    val urls = LocalImageUrlService.current
+    val url = remember(urls, bib.itemId) { urls.getItemImageUrl(bib.itemId, ImageType.PRIMARY, maxWidth = 640) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.clip(shape).clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(bib.collectionType.symbol(), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Text(
+            text = bib.name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 4.dp),
+        )
     }
 }
 
@@ -167,7 +210,7 @@ private fun CollectionType.symbol(): Painter =
         CollectionType.TVSHOWS -> rememberVectorPainter(Icons.AutoMirrored.Filled.List)
         CollectionType.BOXSETS -> rememberVectorPainter(Icons.Default.Star)
         CollectionType.PLAYLISTS -> painterResource(R.drawable.handy_browse_playlist)
-        else -> rememberVectorPainter(Icons.Default.Face)
+        else -> painterResource(R.drawable.handy_browse_grid)
     }
 
 /** Tabs of a library page, as on the TV. */

@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Film, Heart } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
 import { getImageApi } from '@jellyfin/sdk/lib/utils/api/image-api'
 import type { Context, Item } from './contracts'
+
+type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
 
 export function Art({
   ctx,
@@ -11,44 +13,65 @@ export function Art({
 }: {
   ctx: Context
   item: Item
-  kind?: 'Primary' | 'Backdrop' | 'Thumb'
+  kind?: 'Primary' | 'Backdrop' | CardArt
   className?: string
 }) {
   const images = getImageApi(ctx.session.api)
-  const wide = kind !== 'Primary'
+  const wide = kind !== 'Primary' && kind !== 'Poster'
   const back = images.getItemBackdropImageUrls(item, { maxWidth: kind === 'Backdrop' ? 1600 : 560 })[0]
   const primary = images.getItemImageUrl(item, 'Primary', { maxWidth: wide ? 720 : 360 })
-  const thumb = item.ImageTags?.Thumb && images.getItemImageUrl(item, 'Thumb', { maxWidth: 640 })
-  const sources = [
-    ...new Set(
-      (kind === 'Backdrop'
-        ? [back, thumb, primary]
-        : kind === 'Thumb'
-          ? [thumb, item.Type === 'Episode' ? primary : back, back, primary]
-          : [primary, back]
-      ).filter(Boolean),
-    ),
-  ]
+  const thumb = item.ImageTags?.Thumb ? images.getItemImageUrl(item, 'Thumb', { maxWidth: 640 }) : undefined
+  let sources = [primary, back]
+  if (kind === 'Backdrop') sources = [back, thumb, primary]
+  if (kind === 'Thumb') sources = item.Type === 'Episode' ? [thumb, primary, back] : [thumb, back, primary]
+  if (kind === 'Library' || kind === 'Landscape') sources = [primary, thumb, back]
+  if (kind === 'Poster' && item.Type === 'Episode') {
+    // Episode Primary is a still. Jellyfin supplies the poster owners and tags on the episode.
+    const poster = (id?: string | null, tag?: string | null) =>
+      id && tag ? images.getItemImageUrlById(id, 'Primary', { tag, maxWidth: 360 }) : undefined
+    sources.unshift(
+      poster(item.SeriesId, item.SeriesPrimaryImageTag),
+      poster(item.ParentPrimaryImageItemId, item.ParentPrimaryImageTag),
+    )
+    sources.push(thumb)
+  }
   const [failed, setFailed] = useState<string[]>([])
+  const [fit, setFit] = useState<string>()
   const src = sources.find((s) => s && !failed.includes(s))
   return src ? (
-    <img
-      alt=""
-      className={className}
-      loading={kind === 'Backdrop' ? 'eager' : 'lazy'}
-      src={src}
-      onError={() => setFailed((old) => [...old, src])}
-    />
+    <>
+      {fit === src && <img className="matte" alt="" src={src} />}
+      <img
+        alt=""
+        className={fit === src ? 'fit' : className}
+        loading={kind === 'Backdrop' ? 'eager' : 'lazy'}
+        src={src}
+        onLoad={({ currentTarget: img }) => {
+          // Keep a landscape fallback intact, even when the server omits its aspect ratio.
+          const ratio = img.naturalWidth / img.naturalHeight
+          if (
+            (kind === 'Poster' && ratio >= 1) ||
+            ((kind === 'Library' || kind === 'Landscape') && ratio < 1.4)
+          )
+            setFit(src)
+        }}
+        onError={() => setFailed((old) => [...old, src])}
+      />
+    </>
   ) : (
     <span className={'placeholder ' + (className ?? '')}>
-      <Film />
+      {kind === 'Library' ? <LibraryBig /> : <Film />}
     </span>
   )
 }
-export function episode(item: Item) {
-  return item.Type === 'Episode'
-    ? 'S' + (item.ParentIndexNumber ?? '–') + ' · E' + (item.IndexNumber ?? '–')
-    : ''
+export function episode(item: Item, t: Context['t']) {
+  if (item.Type !== 'Episode') return ''
+  return [
+    item.ParentIndexNumber != null && 'S' + item.ParentIndexNumber,
+    item.IndexNumber != null && t('E', 'F') + item.IndexNumber,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 export function Progress({ item }: { item: Item }) {
   const pct = item.RunTimeTicks ? ((item.UserData?.PlaybackPositionTicks ?? 0) / item.RunTimeTicks) * 100 : 0
@@ -58,21 +81,31 @@ export function Progress({ item }: { item: Item }) {
     </span>
   ) : null
 }
-export function Card({ ctx, item, wide = false }: { ctx: Context; item: Item; wide?: boolean }) {
+export function Card({ ctx, item, kind = 'Poster' }: { ctx: Context; item: Item; kind?: CardArt }) {
+  const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
+  const number = episode(item, ctx.t)
+  const series = item.Type === 'Episode' && item.SeriesName?.trim()
+  const title = series || item.Name
+  const subtitle =
+    item.Type === 'Episode'
+      ? [number, series && item.Name?.toLowerCase() !== series.toLowerCase() && item.Name]
+          .filter(Boolean)
+          .join(' · ')
+      : (item.ProductionYear ?? item.AlbumArtist ?? '')
   return (
     <button
-      className={'media-card' + (wide ? ' wide' : '')}
+      className={'media-card' + (kind !== 'Poster' ? ' wide' : '')}
       onClick={() =>
         ctx.go({
-          page: item.Type === 'CollectionFolder' ? 'library' : 'detail',
+          page: library ? 'library' : 'detail',
           id: item.Id,
           title: item.Name ?? '',
         })
       }
-      title={item.Name ?? ''}
+      title={series ? title + ' · ' + subtitle : (title ?? '')}
     >
       <span className="cover">
-        <Art ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Primary'} />
+        <Art ctx={ctx} item={item} kind={kind} />
         {item.UserData?.Played && (
           <span className="watched" title={ctx.t('Watched', 'Gesehen')}>
             <Check size={16} />
@@ -81,10 +114,8 @@ export function Card({ ctx, item, wide = false }: { ctx: Context; item: Item; wi
         {item.UserData?.IsFavorite && <Heart className="liked" fill="currentColor" size={16} />}
         <Progress item={item} />
       </span>
-      <strong>{(wide && item.SeriesName) || item.Name}</strong>
-      <small>
-        {episode(item) ? episode(item) + ' · ' + item.Name : (item.ProductionYear ?? item.AlbumArtist ?? '')}
-      </small>
+      <strong>{title}</strong>
+      {kind !== 'Library' && <small>{subtitle}</small>}
     </button>
   )
 }
@@ -125,7 +156,7 @@ export function Row({
       </header>
       <div ref={ref} className="strip">
         {items.map((item, i) => (
-          <Card key={item.Id + ':' + i} ctx={ctx} item={item} wide={wide} />
+          <Card key={item.Id + ':' + i} ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Poster'} />
         ))}
       </div>
     </section>

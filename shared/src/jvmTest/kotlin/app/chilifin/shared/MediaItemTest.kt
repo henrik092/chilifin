@@ -1,10 +1,14 @@
 package app.chilifin.shared
 
 import app.chilifin.shared.model.ImageUrls
+import app.chilifin.shared.model.ItemImages
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.model.cardImage
 import app.chilifin.shared.model.toMediaItem
 import org.jellyfin.sdk.api.client.util.ApiSerializer
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.ImageType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,5 +58,57 @@ class MediaItemTest {
         assertTrue(urls.landscape(movie)!!.contains("/Images/Thumb"))
         // Image URLs never carry the access token.
         assertFalse(poster.contains("test-token"))
+    }
+
+    @Test
+    fun `cards show the series poster for episodes, then the season poster, a scene only as fitted fallback`() {
+        val episode = decode(Fixtures.episode(Ids.EP1, 1)).toMediaItem()
+        val series = assertNotNull(cardImage(episode))
+        assertEquals(Ids.SERIES, series.itemId)
+        assertEquals(ImageType.PRIMARY, series.type)
+        assertFalse(series.wide)
+
+        // Jellyfin's ParentPrimaryImage* fields are mapped and used when the series has no poster.
+        val withSeason = decode(
+            Fixtures.episode(Ids.EP1, 1).replace(
+                "\"SeriesPrimaryImageTag\":\"sp\"",
+                "\"ParentPrimaryImageItemId\":\"${Ids.SEASON1}\",\"ParentPrimaryImageTag\":\"s1\"",
+            ),
+        ).toMediaItem()
+        assertEquals(Ids.SEASON1, withSeason.images.parentPrimaryItemId)
+        val season = assertNotNull(cardImage(withSeason))
+        assertEquals(Ids.SEASON1, season.itemId)
+        assertFalse(season.wide)
+
+        val bare = episode.copy(images = ItemImages(primaryTag = "ep1"))
+        val scene = assertNotNull(cardImage(bare))
+        assertEquals(Ids.EP1, scene.itemId)
+        assertTrue(scene.wide)
+
+        val url = assertNotNull(ImageUrls(FakeApiClient()).card(episode))
+        assertTrue(url.url.contains("/Items/${Ids.SERIES}/Images/Primary"), url.url)
+        assertFalse(url.wide)
+    }
+
+    @Test
+    fun `cards keep posters of movies and mark wide folder and video pictures`() {
+        val movie = decode(Fixtures.movie).toMediaItem()
+        val poster = assertNotNull(cardImage(movie))
+        assertEquals(ImageType.PRIMARY, poster.type)
+        assertFalse(poster.wide)
+
+        fun item(kind: ItemKind, ratio: Double?, images: ItemImages = ItemImages(primaryTag = "p")) =
+            MediaItem("66666666-6666-6666-6666-666666666601", "x", kind, primaryAspectRatio = ratio, images = images)
+        assertTrue(cardImage(item(ItemKind.FOLDER, 1.78))!!.wide)
+        assertTrue(cardImage(item(ItemKind.FOLDER, null))!!.wide)
+        assertFalse(cardImage(item(ItemKind.FOLDER, 0.67))!!.wide)
+        assertTrue(cardImage(item(ItemKind.VIDEO, 1.78))!!.wide)
+        // No poster: the backdrop is the fallback and must be fitted, not cropped.
+        val backdropOnly = cardImage(item(ItemKind.MOVIE, null, ItemImages(backdropTag = "b")))!!
+        assertEquals(ImageType.BACKDROP, backdropOnly.type)
+        assertTrue(backdropOnly.wide)
+        // A season without its own poster borrows the series poster.
+        val season = item(ItemKind.SEASON, null, ItemImages(seriesPrimaryTag = "sp")).copy(seriesId = Ids.SERIES)
+        assertEquals(Ids.SERIES, cardImage(season)!!.itemId)
     }
 }

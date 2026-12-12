@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.ui.AppState
@@ -53,9 +55,14 @@ import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.PosterCard
+import app.chilifin.desktop.ui.components.WideCard
+import app.chilifin.desktop.ui.components.cardLines
 import app.chilifin.shared.browse.LibraryQuery
 import app.chilifin.shared.browse.LibrarySort
 import app.chilifin.shared.browse.WatchedFilter
+import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.model.cardImage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -80,8 +87,7 @@ fun LibrariesScreen(app: AppState, page: Page.Libraries) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(st.value, key = { it.id }) { lib ->
-                        // Jellyfin's library images usually contain the name already, so the
-                        // name goes below the tile, and into it only when there is no image.
+                        // Keep the title below the wide image even when only the icon is available.
                         val url = app.images?.library(lib, 800)
                         Column(Modifier.clickable { app.openLibrary(lib) }.pointerHoverIcon(PointerIcon.Hand)) {
                             Box(
@@ -90,10 +96,10 @@ fun LibrariesScreen(app: AppState, page: Page.Libraries) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (url != null) NetImage(url, Modifier.fillMaxSize())
-                                else Text(lib.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ChillColors.text2)
+                                else Icon(ChillIcons.Library, null, Modifier.size(44.dp), tint = ChillColors.accent)
                             }
                             Text(
-                                lib.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                lib.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                             )
                         }
@@ -104,7 +110,23 @@ fun LibrariesScreen(app: AppState, page: Page.Libraries) {
     }
 }
 
-/** A library, collection or folder as a poster grid; the next page loads near the end. */
+/** How many of the first items decide between poster and wide tiles. */
+private const val TILE_SAMPLE = 24
+
+/**
+ * True when the first items of a grid all have landscape pictures, for example the folders of a
+ * folder library: they get 16:9 tiles instead of being squeezed into posters. A grid with any
+ * poster keeps poster cells and fits its few wide pictures into them.
+ */
+fun prefersWideTiles(items: List<MediaItem>): Boolean {
+    val sample = items.take(TILE_SAMPLE)
+    return sample.isNotEmpty() && sample.all { cardImage(it)?.wide ?: (it.kind == ItemKind.FOLDER) }
+}
+
+/**
+ * A library, collection or folder as a poster grid, or as 16:9 tiles when its items have only
+ * landscape pictures ([prefersWideTiles]); the next page loads near the end.
+ */
 @Composable
 fun GridScreen(app: AppState, page: Page.Grid) {
     val s = LocalStrings.current
@@ -147,24 +169,33 @@ fun GridScreen(app: AppState, page: Page.Grid) {
                 results.items.isEmpty() && results.total == 0 && !results.loading ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.nothingHere, color = ChillColors.text2) }
                 results.items.isEmpty() -> Loading()
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(m.poster),
-                    state = results.grid,
-                    contentPadding = PaddingValues(start = m.margin, end = m.margin, top = 8.dp, bottom = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    items(results.items, key = { it.id }) { item ->
-                        PosterCard(
-                            item, app.images?.poster(item, 400), null,
-                            onOpen = { app.open(item) },
-                            onPlay = if (item.isPlayable) ({ app.play(item) }) else null,
-                        )
-                    }
-                    if (results.loading) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
+                else -> {
+                    val wideTiles = prefersWideTiles(results.items)
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(if (wideTiles) m.wide else m.poster),
+                        state = results.grid,
+                        contentPadding = PaddingValues(start = m.margin, end = m.margin, top = 8.dp, bottom = 32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        items(results.items, key = { it.id }) { item ->
+                            val onPlay = if (item.isPlayable) ({ app.play(item) }) else null
+                            if (wideTiles) {
+                                val image = app.images?.card(item, 640)
+                                val (title, second) = s.cardLines(item)
+                                WideCard(
+                                    item, image?.url, null, title, second,
+                                    onOpen = { app.open(item) }, onPlay = onPlay, fitImage = image != null && !image.wide,
+                                )
+                            } else {
+                                PosterCard(item, app.images?.card(item, 400), null, onOpen = { app.open(item) }, onPlay = onPlay)
+                            }
+                        }
+                        if (results.loading) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
                             }
                         }
                     }

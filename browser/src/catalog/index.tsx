@@ -170,6 +170,7 @@ function Browse({ ctx }: { ctx: Context }) {
                     parentId: library ? id : undefined,
                     limit,
                     enableUserData: true,
+                    fields: library ? ['PrimaryImageAspectRatio'] : undefined,
                     isMissing: false,
                     ...(letter && { nameStartsWith: letter }),
                     ...(text && { searchTerm: text }),
@@ -289,6 +290,19 @@ function Browse({ ctx }: { ctx: Context }) {
       ))}
     </select>
   )
+  // Use a stable sample so loading another page never changes the column count.
+  const landscape =
+    library &&
+    items
+      .slice(0, 24)
+      .every(
+        (item) =>
+          item.Type !== 'Episode' &&
+          (item.PrimaryImageAspectRatio != null
+            ? item.PrimaryImageAspectRatio >= 1.2
+            : item.Type === 'Folder' || item.Type === 'CollectionFolder'),
+      )
+  const cardArt = page === 'libraries' ? 'Library' : landscape ? 'Landscape' : 'Poster'
   const groups = new Map<string, Item[]>()
   for (const item of items) {
     const group = historyPage
@@ -451,9 +465,9 @@ function Browse({ ctx }: { ctx: Context }) {
           {[...groups].map(([group, rows]) => (
             <div key={group}>
               {group && <h2>{group}</h2>}
-              <div className="grid" onClickCapture={storeSearch}>
+              <div className={cardArt === 'Poster' ? 'grid' : 'grid landscape'} onClickCapture={storeSearch}>
                 {rows.map((item) => (
-                  <Card ctx={ctx} key={item.Id} item={item} />
+                  <Card ctx={ctx} key={item.Id} item={item} kind={cardArt} />
                 ))}
               </div>
             </div>

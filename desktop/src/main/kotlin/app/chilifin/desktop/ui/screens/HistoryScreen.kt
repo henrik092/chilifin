@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,14 +48,14 @@ import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.components.ArtImage
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.Loading
-import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.ProgressLine
+import app.chilifin.desktop.ui.components.cardLines
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
-import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.launch
@@ -142,22 +143,16 @@ private fun HistoryEntry(app: AppState, item: MediaItem) {
             .hoverable(hover).clickable { app.open(item) }.pointerHoverIcon(PointerIcon.Hand).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(160.dp).height(90.dp).clip(RoundedCornerShape(8.dp))) {
-            NetImage(urls.landscape(item, 320), Modifier.fillMaxSize())
-            progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(6.dp)) }
+        // Poster like in the libraries: episodes show their series (or season) poster, a wide
+        // picture only when there is none, fitted instead of cropped.
+        val image = urls.card(item, 200)
+        Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))) {
+            ArtImage(image?.url, fit = image?.wide == true, modifier = Modifier.fillMaxSize())
+            progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(4.dp)) }
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            val episode = item.kind == ItemKind.EPISODE
-            Text(
-                if (episode) item.seriesName ?: item.name else item.name,
-                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            val second = if (episode) {
-                val se = if (item.parentIndexNumber != null && item.indexNumber != null) s.seasonEpisode(item.parentIndexNumber!!, item.indexNumber!!) else null
-                listOfNotNull(se, item.name).joinToString(" · ")
-            } else {
-                item.productionYear?.toString()
-            }
+            val (title, second) = s.cardLines(item)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!second.isNullOrBlank()) Text(second, color = ChillColors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
             HistoryStatus(item, s)

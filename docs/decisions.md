@@ -2,6 +2,24 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Posters in History and Library
+
+Henrik wants to recognize titles in History and Library as easily as in Movies and Series.
+An episode's primary image is usually a landscape still. Cropping it to a 2:3 poster can
+remove both the subject and the setting. Changing the window size cannot recover them.
+
+- Use the movie or series poster in portrait cards. For an episode prefer its series
+  poster, then the season poster when available. Keep a wide fallback image whole.
+  Library overview tiles use a 16:9 frame for Jellyfin's wide library artwork.
+- Keep the episode as the click target and source of progress and watched state.
+  Show the series name and identify the episode by season, number and title. This keeps
+  consecutive episodes distinguishable even when they share a poster.
+- Use the artwork identifiers in the list response. Fetching the series details for
+  every episode would delay scrolling. Keep dedicated episode lists and playback
+  previews in landscape, where individual scenes help users pick an episode.
+- Keep platform navigation and history grouping. A remote control, a touch screen and
+  a mouse use different controls even when the artwork matches.
+
 ## 2026-12-12 – Standalone browser client
 
 Henrik brought phase 4 forward and wants the phone and Linux workflows in the browser.

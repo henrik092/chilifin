@@ -82,6 +82,12 @@ data class ItemImages(
     val parentBackdropItemId: String? = null,
     val parentBackdropTag: String? = null,
     val seriesPrimaryTag: String? = null,
+    /**
+     * Nearest parent with a primary image (for episodes usually the season). Jellyfin sends it
+     * with the item, so it costs no extra request; it is not always present.
+     */
+    val parentPrimaryItemId: String? = null,
+    val parentPrimaryTag: String? = null,
 )
 
 /** A library ("user view") such as Movies or Shows. */
@@ -151,6 +157,8 @@ fun BaseItemDto.toMediaItem(): MediaItem = MediaItem(
         parentBackdropItemId = parentBackdropItemId?.toString(),
         parentBackdropTag = parentBackdropImageTags?.firstOrNull(),
         seriesPrimaryTag = seriesPrimaryImageTag,
+        parentPrimaryItemId = parentPrimaryImageItemId,
+        parentPrimaryTag = parentPrimaryImageTag,
     ),
     primaryAspectRatio = primaryImageAspectRatio,
     isFolder = isFolder ?: false,

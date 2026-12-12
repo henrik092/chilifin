@@ -148,7 +148,7 @@ fun SearchScreen(app: AppState, page: Page.Search) {
                                                     )
                                                 } else {
                                                     PosterCard(
-                                                        item, urls?.poster(item, 400), m.poster,
+                                                        item, urls?.card(item, 400), m.poster,
                                                         onOpen = { app.open(item) },
                                                         onPlay = if (item.isPlayable) ({ app.play(item) }) else null,
                                                     )

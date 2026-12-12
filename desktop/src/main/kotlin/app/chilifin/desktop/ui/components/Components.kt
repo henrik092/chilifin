@@ -3,6 +3,7 @@ package app.chilifin.desktop.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,10 +64,12 @@ import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.shared.model.CardImage
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.TICKS_PER_SECOND
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.launch
 
 /** Image from the server with a dark placeholder; [url] null shows only the placeholder. */
@@ -76,6 +80,42 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentS
             AsyncImage(model = url, contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize())
         }
     }
+}
+
+/**
+ * Card image in a box of any shape. A picture of the box's own shape fills it ([fit] false); a
+ * picture of another shape ([fit] true) is shown whole and undistorted over a blurred, darkened
+ * copy of itself, so nothing important is cut off and the box has no empty bars.
+ */
+@Composable
+fun ArtImage(url: String?, fit: Boolean, modifier: Modifier = Modifier) {
+    if (url == null || !fit) {
+        NetImage(url, modifier)
+        return
+    }
+    Box(modifier.background(ChillColors.surface2)) {
+        val painter = rememberAsyncImagePainter(url)
+        Image(painter, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(18.dp))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        Image(painter, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** Title and second line of a card: series, then "S1 · E3 · Episode title"; else name and year. */
+fun Strings.cardLines(item: MediaItem): Pair<String, String?> {
+    if (item.kind != ItemKind.EPISODE) return item.name to item.productionYear?.toString()
+    val series = item.seriesName?.takeIf { it.isNotBlank() }
+    val season = item.parentIndexNumber
+    val episode = item.indexNumber
+    val number = when {
+        season != null && episode != null -> seasonEpisode(season, episode)
+        episode != null -> episodeShort(episode)
+        else -> null
+    }
+    if (series == null) return item.name to number
+    // Do not repeat the series name when the episode has no title of its own.
+    val episodeTitle = item.name.takeIf { it.isNotBlank() && !it.equals(series, ignoreCase = true) }
+    return series to listOfNotNull(number, episodeTitle).joinToString(" · ").ifEmpty { null }
 }
 
 /** Shared share of [item], null if not started. */
@@ -160,7 +200,7 @@ fun HoverPlayButton(visible: Boolean, onPlay: () -> Unit, modifier: Modifier = M
 @Composable
 fun PosterCard(
     item: MediaItem,
-    imageUrl: String?,
+    image: CardImage?,
     /** null: as wide as the grid cell. */
     width: Dp?,
     onOpen: () -> Unit,
@@ -177,16 +217,17 @@ fun PosterCard(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
                 .then(if (hovered) Modifier.border(2.dp, ChillColors.accent, RoundedCornerShape(10.dp)) else Modifier),
         ) {
-            NetImage(imageUrl, Modifier.fillMaxSize())
+            ArtImage(image?.url, fit = image?.wide == true, modifier = Modifier.fillMaxSize())
             WatchedBadge(item)
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(6.dp)) }
             if (onPlay != null) HoverPlayButton(hovered, onPlay, Modifier.align(Alignment.Center))
         }
+        val (title, defaultSecond) = LocalStrings.current.cardLines(item)
         Text(
-            item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
+            title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
-        val second = subtitle ?: item.productionYear?.toString()
+        val second = subtitle ?: defaultSecond
         if (second != null) {
             Text(second, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ChillColors.text2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 2.dp))
         }
@@ -198,20 +239,23 @@ fun PosterCard(
 fun WideCard(
     item: MediaItem,
     imageUrl: String?,
-    width: Dp,
+    /** null: as wide as the grid cell. */
+    width: Dp?,
     title: String,
     subtitle: String?,
     onOpen: () -> Unit,
     onPlay: (() -> Unit)?,
+    /** The picture is not landscape: show it whole instead of cropping it to 16:9. */
+    fitImage: Boolean = false,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    Column(Modifier.width(width).hoverable(hover).clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)) {
+    Column((if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()).hoverable(hover).clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpen).pointerHoverIcon(PointerIcon.Hand)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
                 .then(if (hovered) Modifier.border(2.dp, ChillColors.accent, RoundedCornerShape(10.dp)) else Modifier),
         ) {
-            NetImage(imageUrl, Modifier.fillMaxSize())
+            ArtImage(imageUrl, fit = fitImage, modifier = Modifier.fillMaxSize())
             WatchedBadge(item)
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
             if (onPlay != null) HoverPlayButton(hovered, onPlay, Modifier.align(Alignment.Center))

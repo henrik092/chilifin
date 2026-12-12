@@ -31,7 +31,10 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.episodePosterArt
+import com.github.damontecres.wholphin.ui.hasWidePrimary
 import kotlinx.coroutines.delay
+import org.jellyfin.sdk.model.api.BaseItemKind
 
 /**
  * Card for use in [com.github.damontecres.wholphin.ui.detail.CardGrid]
@@ -51,6 +54,19 @@ fun GridCard(
     fillHeight: Int? = null,
 ) {
     val dto = item?.data
+    // A wide fallback still must not be stretched into a tall poster.
+    val fitLandscape =
+        remember(item, imageAspectRatio, imageType, imageContentScale) {
+            if (item == null || imageAspectRatio >= 1f || imageType != ViewOptionImageType.PRIMARY ||
+                imageContentScale != ContentScale.FillBounds
+            ) {
+                false
+            } else if (item.type == BaseItemKind.EPISODE && item.useSeriesForPrimary) {
+                episodePosterArt(item.data)?.wide == true
+            } else {
+                hasWidePrimary(item.data)
+            }
+        }
     val focused by interactionSource.collectIsFocusedAsState()
     var focusedAfterDelay by remember { mutableStateOf(false) }
 
@@ -94,7 +110,7 @@ fun GridCard(
                 watchedPercent = dto?.userData?.playedPercentage,
                 numberOfVersions = dto?.mediaSourceCount ?: 0,
                 useFallbackText = false,
-                contentScale = imageContentScale,
+                contentScale = if (fitLandscape) ContentScale.Fit else imageContentScale,
                 fillWidth = fillWidth,
                 fillHeight = fillHeight,
                 modifier =

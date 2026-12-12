@@ -35,14 +35,12 @@ export function Home({ ctx }: { ctx: Context }) {
       if (controller.signal.aborted) return
       views(all)
       const tasks: Promise<Shelf>[] = [
-        library
-          .getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts)
-          .then((r) => ({
-            id: 'resume',
-            title: t('Continue watching', 'Weiterschauen'),
-            items: r.data.Items ?? [],
-            wide: true,
-          })),
+        library.getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts).then((r) => ({
+          id: 'resume',
+          title: t('Continue watching', 'Weiterschauen'),
+          items: r.data.Items ?? [],
+          wide: true,
+        })),
         getShowApi(api)
           .getNextUp(common, opts)
           .then((r) => ({
@@ -54,13 +52,11 @@ export function Home({ ctx }: { ctx: Context }) {
         ...all
           .filter((l) => !parentId || l.Id === parentId)
           .map((l) =>
-            library
-              .getLatestMedia({ ...common, parentId: l.Id, groupItems: true }, opts)
-              .then((r) => ({
-                id: l.Id!,
-                title: t('Recently added in ', 'Neu in ') + l.Name,
-                items: r.data,
-              })),
+            library.getLatestMedia({ ...common, parentId: l.Id, groupItems: true }, opts).then((r) => ({
+              id: l.Id!,
+              title: t('Recently added in ', 'Neu in ') + l.Name,
+              items: r.data,
+            })),
           ),
       ]
       const results = await Promise.allSettled(tasks)
@@ -165,7 +161,7 @@ export function Home({ ctx }: { ctx: Context }) {
             <h1>{hero.SeriesName || hero.Name}</h1>
             <div>
               {[
-                episode(hero),
+                episode(hero, t),
                 hero.SeriesName && hero.Name,
                 hero.ProductionYear,
                 hero.RunTimeTicks &&
@@ -232,6 +228,7 @@ export function ShelfPage({ ctx }: { ctx: Context }) {
     session: { api, userId },
     t,
   } = ctx
+  const wide = route.id === 'resume' || route.id === 'next'
   const [items, set] = useState<Item[]>([])
   const [limit, more] = useState(60)
   const [error, fail] = useState(false)
@@ -264,9 +261,9 @@ export function ShelfPage({ ctx }: { ctx: Context }) {
   return (
     <section>
       <h1>{route.title}</h1>
-      <div className="grid">
+      <div className={wide ? 'grid landscape' : 'grid'}>
         {items.map((item) => (
-          <Card ctx={ctx} item={item} key={item.Id} wide={item.Type === 'Episode'} />
+          <Card ctx={ctx} item={item} key={item.Id} kind={wide ? 'Thumb' : 'Poster'} />
         ))}
       </div>
       {loading ? (

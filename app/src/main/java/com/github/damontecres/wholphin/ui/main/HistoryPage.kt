@@ -5,6 +5,9 @@ package com.github.damontecres.wholphin.ui.main
 // "Saturday, December 5"). Built from the home page's rows (HomePageContent), so it looks and
 // scrolls like the home page. Opened from the nav drawer below "Favorites". The phone has the
 // same page (HandyVerlaufSeite), the PC app in its side bar.
+// Pictures (Henrik 2026-12-12): posters, an episode shows the poster of its series; without one
+// the season's poster or its own still (PosterArt.kt). Landscape pictures (stills, home videos)
+// are shown whole in the 2:3 card instead of stretched.
 
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -20,6 +23,8 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
+import com.github.damontecres.wholphin.preferences.PrefContentScale
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -50,6 +55,14 @@ data class HistoryState(
     val rows: List<HomeRowLoadingState> = emptyList(),
 )
 
+/** Poster cards as on the home page, but pictures keep their shape: a landscape one is not stretched to 2:3. */
+private val historyViewOptions =
+    HomeRowViewOptions(
+        showTitles = true,
+        contentScale = PrefContentScale.FIT,
+        episodeContentScale = PrefContentScale.FIT,
+    )
+
 @HiltViewModel
 class HistoryViewModel
     @Inject
@@ -76,6 +89,7 @@ class HistoryViewModel
                             HomeRowLoadingState.Success(
                                 title = StringStringProvider(verlaufTagText(context, day.tag, today)),
                                 items = day.eintraege,
+                                viewOptions = historyViewOptions,
                                 showViewMore = false,
                             )
                         }

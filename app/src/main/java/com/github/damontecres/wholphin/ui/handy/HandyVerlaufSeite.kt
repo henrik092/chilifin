@@ -4,6 +4,9 @@ package com.github.damontecres.wholphin.ui.handy
 // History page (Henrik 2026-12-07): everything played, also finished titles, grouped by day,
 // the last played first. Opened from the library tab below "Favorites". The TV has the same page
 // in its nav drawer (HistoryPage), the PC app in its side bar.
+// Pictures (Henrik 2026-12-12): posters as in the movie and series grids, an episode shows the
+// poster of its series (PosterArt.kt) with the series' name, "S1 · E3 · episode title" and the
+// time on own lines. Home and music videos keep their landscape picture.
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +83,7 @@ class HandyVerlaufViewModel
             viewModelScope.launchIO {
                 try {
                     val nutzer = serverRepository.currentUser?.id ?: error("no user")
-                    _zustand.value = VerlaufZustand.Fertig(verlaufService.laden(nutzer, serieAlsBild = false))
+                    _zustand.value = VerlaufZustand.Fertig(verlaufService.laden(nutzer))
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
@@ -143,13 +146,12 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
                         }
                         items(tag.eintraege, key = { "e" + tag.tag + it.id }, contentType = { "eintrag" }) { item ->
                             val folge = if (item.type == BaseItemKind.EPISODE) folgenTitelText(item) else null
-                            val zeit = zuletztGespielt(item)?.let { verlaufZeitText(it) }
                             HandyListenZeile(
                                 item = item,
                                 onClick = { navigator.oeffnen(it) },
-                                // The time first: long episode titles are cut at the end.
-                                untertitel = listOfNotNull(zeit, folge ?: item.data.productionYear?.toString()).joinToString(" · "),
-                                breit = true,
+                                untertitel = folge ?: item.data.productionYear?.toString(),
+                                zusatz = zuletztGespielt(item)?.let { verlaufZeitText(it) },
+                                breit = item.type == BaseItemKind.VIDEO || item.type == BaseItemKind.MUSIC_VIDEO,
                             )
                         }
                     }

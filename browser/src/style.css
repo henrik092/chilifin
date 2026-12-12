@@ -412,7 +412,11 @@ nav button.current {
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  align-items: start;
   gap: 20px 14px;
+}
+.grid.landscape {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
 }
 .media-card {
   flex: 0 0 clamp(146px, 12vw, 220px);
@@ -447,6 +451,23 @@ nav button.current {
   object-fit: cover;
   transition: transform 0.22s;
 }
+.cover > img.fit {
+  position: relative;
+  object-fit: contain;
+}
+.cover > img.matte {
+  position: absolute;
+  inset: 0;
+  filter: blur(16px) brightness(0.55);
+}
+.landscape .cover > .placeholder {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--panel)), var(--panel));
+  color: var(--accent);
+}
+.landscape .placeholder svg {
+  width: 26%;
+  height: 40%;
+}
 .placeholder,
 .cover > .placeholder {
   display: grid;
@@ -468,6 +489,13 @@ nav button.current {
   margin-top: 4px;
   font-weight: 420;
   min-height: 1.25em;
+}
+.grid .media-card small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .watched,
 .liked {
@@ -561,7 +589,7 @@ nav button.current {
   .shelf header button:hover {
     background: #ffffff10;
   }
-  .media-card:hover img {
+  .media-card:hover img:not(.fit, .matte) {
     transform: scale(1.035);
   }
   .media-card:hover strong {
@@ -699,8 +727,11 @@ nav button.current {
     gap: 11px;
   }
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     gap: 15px 10px;
+  }
+  .grid.landscape {
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
   }
   .media-card {
     flex-basis: clamp(106px, 28vw, 156px);
@@ -722,9 +753,6 @@ nav button.current {
 @media (max-width: 380px) {
   .shell {
     --gutter: 12px;
-  }
-  .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .mobile-brand img {
     display: none;

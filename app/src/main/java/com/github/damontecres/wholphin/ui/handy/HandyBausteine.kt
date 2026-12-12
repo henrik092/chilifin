@@ -63,6 +63,8 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.PosterUrl
+import com.github.damontecres.wholphin.ui.posterUrl
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.extensions.ticks
@@ -105,6 +107,20 @@ fun posterBild(
 ): String? {
     val urls = LocalImageUrlService.current
     return remember(item, breite) { urls.getItemImageUrl(item, ImageType.PRIMARY, fillWidth = breite) }
+}
+
+/**
+ * The picture of a 2:3 poster tile (rule: PosterArt.kt): an episode shows the poster of its
+ * series, then of its season, then its own still. A [PosterUrl.wide] picture is to be shown whole
+ * ([ContentScale.Fit]) instead of cropped.
+ */
+@Composable
+fun posterKachelBild(
+    item: BaseItem?,
+    breite: Int = 300,
+): PosterUrl? {
+    val urls = LocalImageUrlService.current
+    return remember(item, breite) { item?.let { urls.posterUrl(it, fillWidth = breite) } }
 }
 
 /** "S1 · E3 · 14 min left" for episodes, "2019 · 112 min" otherwise. */
@@ -276,12 +292,15 @@ fun HandyKachel(
     favoritZeigen: Boolean = false,
     /** Long press; default opens the item menu. */
     onLongClick: ((BaseItem) -> Unit)? = null,
+    /** Lines of [untertitel], e.g. two for "S1 · E3 · episode title" below a narrow poster. */
+    untertitelZeilen: Int = 1,
 ) {
+    val poster = if (breit) null else posterKachelBild(item)
     val bild =
         when {
             item == null -> null
             breit -> breitesBild(item)
-            else -> posterBild(item)
+            else -> poster?.url
         }
     val bildAnfrage =
         if (breit) {
@@ -313,7 +332,8 @@ fun HandyKachel(
                 AsyncImage(
                     model = bildAnfrage,
                     contentDescription = item.title ?: item.name,
-                    contentScale = ContentScale.Crop,
+                    // Landscape pictures in a poster tile stay whole (PosterArt.kt).
+                    contentScale = if (poster?.wide == true) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
                 fortschritt(item)?.let {
@@ -346,7 +366,7 @@ fun HandyKachel(
                 untertitel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = untertitelZeilen,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -428,7 +448,8 @@ fun KachelMarke(
 
 /**
  * Row for list views: small image, title, [untertitel], watched mark. Tap [onClick], long press
- * opens the item menu. [rechts] adds own buttons at the end (e.g. playlist editing).
+ * opens the item menu. [zusatz] is a further line below [untertitel] (e.g. when it was played).
+ * [rechts] adds own buttons at the end (e.g. playlist editing).
  */
 @Composable
 fun HandyListenZeile(
@@ -438,14 +459,16 @@ fun HandyListenZeile(
     untertitel: String? = null,
     breit: Boolean = false,
     onLongClick: ((BaseItem) -> Unit)? = null,
+    zusatz: String? = null,
     rechts: @Composable RowScope.() -> Unit = {},
 ) {
     val aktionen = handyAktionen()
+    val poster = if (breit) null else posterKachelBild(item, 160)
     val bild =
         when {
             item == null -> null
             breit -> breitesBild(item, 320)
-            else -> posterBild(item, 160)
+            else -> poster?.url
         }
     val bildAnfrage =
         if (breit) {
@@ -482,7 +505,7 @@ fun HandyListenZeile(
                 AsyncImage(
                     model = bildAnfrage,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (poster?.wide == true) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
                 fortschritt(item)?.let {
@@ -505,6 +528,15 @@ fun HandyListenZeile(
             if (untertitel != null) {
                 Text(
                     untertitel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (zusatz != null) {
+                Text(
+                    zusatz,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

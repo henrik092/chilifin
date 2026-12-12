@@ -473,7 +473,7 @@ private fun RasterListe(
                     HandyListenZeile(
                         item = item,
                         onClick = onItem,
-                        untertitel = item?.let { jahrOderAnzahl(it) },
+                        untertitel = item?.let { rasterUntertitel(it) },
                         breit = breit,
                     )
                 }
@@ -494,7 +494,9 @@ private fun RasterListe(
                         item = item,
                         breit = breit,
                         onClick = onItem,
-                        untertitel = item?.let { jahrOderAnzahl(it) },
+                        untertitel = item?.let { rasterUntertitel(it) },
+                        // Room for the episode title below a narrow poster.
+                        untertitelZeilen = if (!breit && item?.type == BaseItemKind.EPISODE) 2 else 1,
                     )
                 }
             }
@@ -594,6 +596,14 @@ fun HandyBuchstabenLeiste(
         }
     }
 }
+
+/**
+ * Below a tile or row of a grid: an episode shows "S1 · E3 · episode title", because its title
+ * line is the series' name and its poster the series' poster; everything else [jahrOderAnzahl].
+ */
+@Composable
+private fun rasterUntertitel(item: BaseItem): String? =
+    if (item.type == BaseItemKind.EPISODE) folgenTitelText(item) else jahrOderAnzahl(item)
 
 /** Year for movies and shows, number of items for folders and collections. */
 @Composable

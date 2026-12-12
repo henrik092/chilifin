@@ -120,7 +120,7 @@ private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metr
     val urls = app.images ?: return
     val playable = item.isPlayable
     if (kind == HomeRow.Kind.LATEST && item.kind != ItemKind.EPISODE) {
-        PosterCard(item, urls.poster(item, 400), m.poster, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+        PosterCard(item, urls.card(item, 400), m.poster, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
     } else {
         val title = if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
         val sub = if (item.kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item)
