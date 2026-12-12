@@ -6,7 +6,7 @@ accounts and viewing history. ChiliFin provides the interface and player.
 ## Status on 2026-12-12
 
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
-  second when scrolling on the Stick. The latest playback changes still need a run on the device.
+  second when scrolling on the Stick. The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
 - **Android phones** use the same APK with a touch interface in English and German, offline
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.
@@ -21,8 +21,9 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.2 uses a fictional server address and removes home directory paths from
-the Android native libraries. ARM64 phones can also get [updates via F-Droid](docs/development.md#f-droid).
+Version 1.0.3 improves offline resume and episode transitions. ARM64 phones can get
+[updates via F-Droid](docs/development.md#f-droid). Once F-Droid installs ChiliFin or
+an update, it takes over automatic checks. The manual GitHub check stays available.
 See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo

@@ -422,16 +422,51 @@ uninstall it and sign in again.
   read by the build file. It is never in the repo, in the docs or in the chat. If the file is
   missing, the release version stays unsigned according to the build file and then cannot be
   installed (read that way, not tried).
-- Before public distribution, put a recoverable encrypted backup of the signing key in a
-  separate location approved by the owner. Keep its credentials in an independent password
-  vault. To check a restore, use an isolated account and a private configuration directory
-  (mode 700, files 600). Build a local release from a known commit and verify its APK with
-  `apksigner verify --print-certs`. Both the fingerprint above and the application ID
-  `app.chilifin` must match. Record the date and result without recording any credentials.
-  The two working copies can both be lost or overwritten.
 - Wholphin's build file only signs release versions in its own CI (environment variables
   `CI` and `KEY_ALIAS`). For ChiliFin there is the signing configuration `chilifin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.
+
+### Back up and recover the signing files
+
+Keep the private age identity on a separate machine. Give the signing machine only its
+public recipient. Use a new destination each time a key or password changes. Keep an
+encrypted copy on a second, backed-up system. The private runbook next to the backup
+and on the recovery machine lists the locations and the isolated test command.
+
+```bash
+umask 077
+python3 -I tools/signing-backup.py create --recipient "$AGE_RECIPIENT" "$ARCHIVE"
+sha256sum "$ARCHIVE"
+```
+
+Check the copy's digest and test it from the second location. Use a separate account
+without production home access or a network, a private RAM-based temporary directory
+and a trusted copy of the script, Android build tools, a known release APK, a JDK,
+OpenSSL and Python with PyYAML. Feed the decrypted stream directly to the test process.
+Never write an unencrypted archive or put a password on a command line.
+
+```bash
+set -o pipefail
+age --decrypt -i "$IDENTITY" "$ARCHIVE" | python3 -I tools/signing-backup.py test \
+  --build-tools "$BUILD_TOOLS" "$KNOWN_APK"
+```
+
+On December 12, 2026 both restored keys produced fresh signatures in an isolated
+account. The Android package and certificate matched, as did the repository certificate
+on a new JAR. This tested the second encrypted copy directly.
+
+For recovery, first repeat the test. Use the script's `unpack` function on a fresh
+stream in an empty private directory on tmpfs. Restore only these paths relative to
+the service user's home, with directories 700 and files 600.
+
+- `.config/chillfin/chillfin-release.jks` and `.config/chillfin/keystore.properties`
+- `.local/share/chilifin-fdroid/source/keystore.p12` and
+  `.local/share/chilifin-fdroid/source/config.yml`
+
+Stop publication during recovery, keep any existing files separately and check the
+repository URL, metadata and fingerprint before enabling sync. The archive covers
+signing material only. Rebuild the environment and restore the original signed APKs
+from verified releases. Compare the signed index with the pinned fingerprint below.
 
 ## Releases
 
@@ -448,18 +483,39 @@ in `browser/`. Run `npm ci && npm run build && npm test && npm run e2e && npm ru
 there and archive the contents of `dist/` at the ZIP root. Use the same commit for all platforms. Leave `wholphinBase` alone unless merging
 Wholphin.
 
-1. Build on `main` with the native extensions in `app/libs/`:
+1. Use a clean checkout of the exact commit intended for `main`. Run
+   `tools/zusatzbausteine-bauen.sh` to populate `app/libs/` before building. Run
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
    `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.
-2. Check the APKs with `apksigner verify --print-certs` (fingerprint under "Signing") and
-   `aapt2 dump badging` (package `app.chilifin`, versionName and versionCode). Compare them
-   with `chilifin-version.properties` in the desktop app JAR.
+2. Set `commit=$(git rev-parse HEAD)`. Run `python3 tools/release.py package --commit "$commit"`.
+   It checks the three APKs, signer, package, version, native libraries and both desktop
+   packages. It creates the six downloads and their `SHA256SUMS` under
+   `~/Downloads/ChiliFin-<code>-<short-commit>/`. Check the hashes before publishing.
+   Verify the commit on `main` and wait for CI before releasing it.
 3. Tag `chilifin-<versionCode>` on the built commit and use the title
    `ChiliFin <versionName> (Build <versionCode>)`. Keep the following file names for the updaters:
    `chilifin-<code>-firetv-armeabi-v7a.apk`, `chilifin-<code>-phone-arm64-v8a.apk`,
    `chilifin-<code>-universal.apk`, `chilifin-desktop-<code>-linux-x64.tar.gz` (the `stage`
    folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip`, `chilifin-browser-<code>.zip` and `SHA256SUMS`.
    The x86_64 APK is left out (emulator only).
+4. With deployment approval, publish the verified draft as the latest stable release.
+   Use the operator's two browser origins and private phone URL over HTTPS.
+
+```bash
+python3 tools/release.py deploy --commit "$commit" --phone "$PHONE_URL" \
+  --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
+python3 tools/release.py check --commit "$commit" --phone "$PHONE_URL" \
+  --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
+```
+
+Both commands compare the tag, GitHub asset names and digests, the public F-Droid files,
+the primary phone download and all active browser files. They also check the Jellyfin
+proxy on both origins. Only `deploy` starts the existing F-Droid service and changes the
+sites. It keeps older immutable assets for open tabs, installs the service worker last
+and saves a private snapshot next to the web directory. Failed site verification restores
+both pages and the previous browser entry points. GitHub and F-Droid stay on the signed
+release. Fix the site problem and repeat deployment from the same commit and artifacts.
+Close all tabs and reopen the web app to pick up a waiting service worker.
 
 ### F-Droid
 
@@ -470,26 +526,38 @@ and scan its QR code in F-Droid. Compare the repository fingerprint before addin
 
 The hourly user timer on the T3 Box checks the latest stable GitHub release. The service
 verifies the asset digest, Android signing certificate, package, version and ARM64 ABI
-before indexing the APK. The app's own update check remains enabled. A phone already
-running the current release will see an update when a higher version code is published.
+before indexing the APK. Starting with 1.0.3, the phone skips automatic GitHub checks
+when Android reports F-Droid or F-Droid Basic as the installer. Direct installations keep
+automatic checks. The manual GitHub check stays available. A current installation sees
+an update when a higher version code is published. Android may still ask for installation
+permission or a Play Protect scan. The repository signature authenticates the index.
 
 The installation lives in `~/.local/share/chilifin-fdroid`. The user service runs a copy
 of `tools/fdroid-sync.py` with Python 3.12 and fdroidserver 2.4.6 in `venv/`. It requires
-Android build tools 36.0.0, a JDK, curl and rsync. Tailscale Funnel on port 8443 serves
+Android build tools 36.0.0, a JDK, curl and Linux with `renameat2`. Tailscale Funnel on port 8443 serves
 only `public/`. Keep `source/config.yml` and `source/keystore.p12` private and preserve
 both in protected backups. Reinitializing the key breaks trust for existing clients.
 The file `fingerprint` pins the repository certificate. The APK signer is pinned separately.
 
-If the sync unit fails or times out, systemd starts `chilifin-fdroid-alert.service`.
-It posts a fixed German warning to the local ntfy topic `homelab-updates` using the
-existing `~/.config/prox-sync/ntfy-token`. The LAN endpoint uses HTTP. No exception
-text or logs are forwarded. The alert service tries up to three times in five minutes.
-A persistent sync failure can trigger another alert each hour. This does not monitor
-Funnel availability, a stopped timer or installations on individual devices.
+The service stages a complete repository on the same filesystem, checks all three
+signed indexes, APKs and diff hashes, then exchanges the repository directories in
+one operation. Each hourly check compares every published file to the private
+`published-files.json` receipt. A mismatch triggers a rebuild. A lower version code
+or changed digest for the published build is rejected.
+
+Systemd starts `chilifin-fdroid-alert.service` after success, failure or timeout. It
+sends one fixed German warning per incident and one recovery after a confirmed warning.
+Healthy runs stay silent. The locked state under `~/.local/state/chilifin-fdroid-alert/`
+changes only after ntfy confirms the expected topic. The service retries failed delivery
+up to three attempts in five minutes and checks the current sync result each time.
+It uses the existing LAN HTTP endpoint, topic `homelab-updates` and
+`~/.config/prox-sync/ntfy-token`. No logs or exception text are forwarded. The alert
+covers the sync job. Funnel outages, a stopped timer and individual installations
+need separate checks.
 
 After an approved change, install both `tools/fdroid-sync.py` and `tools/fdroid-alert.py`
 in the installation directory and the three
-`tools/systemd/chilifin-fdroid.*` units in `~/.config/systemd/user/`. Reload user units
+`tools/systemd/chilifin-fdroid*` units in `~/.config/systemd/user/`. Reload user units
 and check the service and timer with the commands below. Detailed errors stay local.
 The next timer run retries. Published builds are retained, so monitor disk usage.
 
@@ -498,6 +566,8 @@ systemctl --user daemon-reload
 systemctl --user enable --now chilifin-fdroid.timer
 systemctl --user start chilifin-fdroid.service
 systemctl --user list-timers chilifin-fdroid.timer
+systemctl --user show chilifin-fdroid-alert.service -p Result
+test -f "$HOME/.local/state/chilifin-fdroid-alert/lock"
 journalctl --user -u chilifin-fdroid.service -n 20
 ```
 

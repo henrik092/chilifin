@@ -2,6 +2,46 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Protect offline playback and episode progress in 1.0.3
+
+A paused ExoPlayer can adjust its last reported time slightly. In the emulator, closing a
+paused download wrote 5:35 back to Jellyfin after the sync had accepted 10:00. Accept
+changes after actual playback, an explicit seek or the end of playback. Serialize saves
+and match the account, item and download instance before writing. Give new downloads
+their own storage directory so cancelling a worker cannot remove its replacement.
+Existing downloads keep their paths. Discard old bytes before committing a new validator
+when a server restarts a partial transfer. Retry failed refreshes up to three times.
+Keep retrying unsent progress with backoff.
+
+The TV player reports the selected Direct Play streams after a track change. When
+changing the source of the same playing item, sample the position after the server
+responds. Use an episode's own saved position when advancing to it. This preserves a
+partial viewing of the next episode. Music and other queue entries keep starting at zero.
+
+Converting an already small file can increase its size. A synthetic 8.4 MB source grew
+to 18 MB with MPEG-TS overhead. Keep the one-track conversion available, explain the
+trade-off and hide the estimate when it promises little or no saving.
+
+## 2026-12-12 – Keep release channels and signing identities consistent
+
+Use the same tested commit for every download. A GitHub release is still an explicit
+publication step. The [delivery command](development.md#releases) checks the tag and
+every asset before updating the private phone link and both browser origins. Preserve
+the old assets so open tabs keep working. If site verification fails, restore the entry
+points. Do not silently downgrade an already published Android build.
+
+F-Droid and F-Droid Basic installations skip the automatic GitHub check to avoid duplicate
+prompts. Direct installations keep their updater, and everyone can check GitHub manually.
+The signed repository is staged and verified before a directory exchange. Compare the
+public bytes with the last private receipt on every run. Alert once per confirmed
+incident and once on recovery to avoid hourly duplicates.
+
+Both Android and repository signing keys are needed to keep installing updates without
+changing trust. Encrypt both sets of signing files together, keep two archive copies
+and store the decryption identity separately. Verify recovery with fresh signatures
+in a separate account. Keep hosts, private paths and the recovery procedure for those
+machines in the private runbook.
+
 ## 2026-12-12 – Defer submission to the official F-Droid catalog
 
 Henrik is currently the only user. ChiliFin's own signed repository covers his update

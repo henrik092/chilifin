@@ -2,7 +2,7 @@
 
 | Checked on | Reviewed main commit | Latest stable release seen |
 |---|---|---|
-| 2026-12-12 | `3a51d229f64d2ce1240514c367ae70f451558db6` | `v1.1.2` |
+| 2026-12-12 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
 
 This row records what we have **reviewed**. The app's integrated release is
 `wholphinBase` in [app/build.gradle.kts](../app/build.gradle.kts). Those can differ.
@@ -37,6 +37,10 @@ This row records what we have **reviewed**. The app's integrated release is
 [27 commits since 1.1.2](https://github.com/damontecres/Wholphin/compare/v1.1.2...3a51d229f64d2ce1240514c367ae70f451558db6).
 Five changes also shipped on the release branch. The merge itself contributes another entry.
 
+The [three additional commits](https://github.com/damontecres/Wholphin/compare/3a51d229...9a63c016)
+reviewed for 1.0.3 leave the release base at 1.1.2. The URL intent tests failed for both
+play and search before the backport. The updated intent suite passed.
+
 ### Included early in ChiliFin
 
 | Wholphin change | Decision and checks to keep |
@@ -44,6 +48,7 @@ Five changes also shipped on the release branch. The merge itself contributes an
 | [460fd6a6](https://github.com/damontecres/Wholphin/commit/460fd6a6490f2e37274e80710ef9b0be039e587b) | Prefer hardware decoder dimensions on Android 10 and later. Fall back to software when hardware cannot report a size. Check the AFTKRT HEVC limits in `DecoderResolutionTest`. |
 | [d963549d](https://github.com/damontecres/Wholphin/commit/d963549dd4aa21534f77f84702aabdbdd0769852) | Cancel row requests with a discarded home load. Keep the pager alive after a successful load. See `TestHomeRowJobs`. |
 | [101b853c](https://github.com/damontecres/Wholphin/commit/101b853c4aede5676f4284a81fe8a3b899670df9) | Honor playlist order, filters and sorting on Play All. Keep `overwriteIncludeTypes = false` in the audio pager. The original filter clears the audio restriction. For equal sort values, order by title as in the playlist view. See `PlaylistPlaybackTest`. |
+| [9a63c016](https://github.com/damontecres/Wholphin/commit/9a63c0169465e4e842245f0cacb385a0add0a1ab) | Handle Android VIEW links for `chilifin://play` and `chilifin://search`. Keep explicit actions and unrelated URLs unchanged. See `IntentServiceTest`. |
 
 ### Already included in 1.1.2
 
@@ -62,6 +67,8 @@ already in the integrated release. `0e32298c` merged that release back into Whol
 | Playback options | `bdd0ea6d`, `0ba9bfd6` | Experimental Dolby Vision and manual decoder override options need real media and device tests. |
 | Launcher images | `fddbe79a` | Review the new image provider and access control before exposing images to a launcher. |
 | Seerr | `3a51d229` | Changes API models, permissions, server settings and the preview grid. Preserve account isolation on both Android interfaces. |
+| Home and playback | `f8eae965` | Check invalid home row options, pending indicators, remote playback URLs and translations with the TV navigation changes. |
+| Playlists | `d2e41228` | Verify concurrent permission lookups and shared add-to-playlist dialogs with the intended user and retain ChiliFin's playback ordering. |
 
 ### Verification
 

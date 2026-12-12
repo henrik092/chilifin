@@ -22,6 +22,26 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
+- **December 12, 1.0.3 on Android.** An isolated Jellyfin 12.4.0 server served generated
+  media to phone and TV emulators. F-Droid upgraded the signed 1.0.2 phone installation
+  in place using a temporary signed x86_64 repository. Its original download survived
+  the update. Offline playback continued in picture-in-picture and synced at 5:34.
+  After the pause fix, a newer 10:00 server position survived closing the player and
+  an offline cold start. A failed sync retried after one minute and accepted 12:00
+  without an app restart. Both original and converted downloads played offline.
+  Conversion reduced a 102 MB clip to 34 MB. A very low bitrate clip grew instead.
+  An interrupted original download requested a range after 2 MiB. The test server
+  answered with a new validator and HTTP 200. After an immediate app restart the
+  next request began at zero. A second interruption resumed the new file at 4 MiB
+  with HTTP 206. The complete file played and supported seeking offline.
+- **December 12, TV emulator.** In Direct Play, ExoPlayer kept episode six at 5:05
+  after switching while paused. Episode seven resumed at 7:00. The server session
+  reported the changed audio track and disabled subtitles. MPV kept 5:04 on six,
+  resumed seven and preserved progress on stop. At the natural end of six, the
+  countdown started seven at its own saved position and Jellyfin marked six played.
+  These tests used generated files and the test account. Physical hardware and
+  Samsung's background restrictions require separate checks.
+
 - **December 12, joint release candidate.** The phone build 2167 changes (`6066d727`)
   and account themes from [PR #39](https://github.com/henrik092/chilifin/pull/39) are now
   together. On Linux, a test server supplied green. Selecting red uploaded that choice
@@ -995,13 +1015,13 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | Crash reports without the question | checked in the emulator 2026-12-08: a forced crash (`am crash`) sends the report without a dialog within a second, the collector files it as a crash |
 | Collector timer on the T3 Box (`tools/systemd/`) | active since 2026-12-08 18:43, every 15 minutes; first run found nothing new (the test documents were marked as seen) |
 | TV update over ADB at night | Active since December 8. The journal confirms an installation from 2075 to 2088. The Stick reported 2149 on the evening of December 11. |
-| Release | [Build 2153](https://github.com/henrik092/chilifin/releases/tag/chilifin-2153) at `92423588` was the latest release checked before this work. Local commits here require a separate release. |
+| Release | Use the [latest stable release](https://github.com/henrik092/chilifin/releases/latest) and the [release checklist](development.md#releases) to compare GitHub, F-Droid, the phone link and both web origins. |
 
 ## Ongoing
 
 - **[Review Wholphin weekly](wholphin-review.md)** during active development and before
-  releases. The first review covered all 27 commits through `3a51d229`. Three early fixes
-  cover decoder limits, cancellation of discarded home loads and playlist playback.
+  releases. The December 12 review covered 30 commits through `9a63c016`. Early fixes
+  cover decoder limits, discarded home loads, playlist order and Android URL handling.
 - **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 12. The
   [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) with the early fixes resolved
   seven conflicts against development commit `3a51d229` in isolation, built four debug APKs
@@ -1030,7 +1050,7 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | What | When needed |
 |---|---|
 | Try it out on the TV and give a verdict | Step 1.13 |
-| Check the installed version on the phone. For a fresh install use the arm64 APK from the [latest release](https://github.com/henrik092/chilifin/releases/latest). The old tailnet page on `t3-box` still linked release 2072 and debug 2144 on December 12. | Phase 2 |
+| Check the [signed F-Droid source](development.md#f-droid) on the S25. The ARM64 APK from the [latest stable release](https://github.com/henrik092/chilifin/releases/latest) uses the same app signature. | Phase 2 |
 | Try the phone app on the S25: browsing, player, remote control of the stick, downloads (Original and Smaller), also on mobile data over Tailscale (unchecked for Jellyfin so far) | Phase 2 |
 | Try the PC application on Linux Mint (installed on the main PC on 2026-12-06: start menu → "ChiliFin") and on Windows (`development.md` → "PC application") | Phase 3 |
 | Decide whether to secure `chilifin.app` and `chilifin.de` and check trademark registers | Before a public product launch |
