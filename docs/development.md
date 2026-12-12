@@ -477,9 +477,17 @@ only `public/`. Keep `source/config.yml` and `source/keystore.p12` private and p
 both in protected backups. Reinitializing the key breaks trust for existing clients.
 The file `fingerprint` pins the repository certificate. The APK signer is pinned separately.
 
-After an approved change, install the script in the installation directory and the two
+If the sync unit fails or times out, systemd starts `chilifin-fdroid-alert.service`.
+It posts a fixed German warning to the local ntfy topic `homelab-updates` using the
+existing `~/.config/prox-sync/ntfy-token`. The LAN endpoint uses HTTP. No exception
+text or logs are forwarded. The alert service tries up to three times in five minutes.
+A persistent sync failure can trigger another alert each hour. This does not monitor
+Funnel availability, a stopped timer or installations on individual devices.
+
+After an approved change, install both `tools/fdroid-sync.py` and `tools/fdroid-alert.py`
+in the installation directory and the three
 `tools/systemd/chilifin-fdroid.*` units in `~/.config/systemd/user/`. Reload user units
-and check the service and timer with the commands below. Failures are logged locally.
+and check the service and timer with the commands below. Detailed errors stay local.
 The next timer run retries. Published builds are retained, so monitor disk usage.
 
 ```bash

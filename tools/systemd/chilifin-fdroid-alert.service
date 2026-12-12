@@ -1,0 +1,15 @@
+[Unit]
+Description=Notify the homelab about a failed ChiliFin F-Droid sync
+StartLimitIntervalSec=5min
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ExecStart=/usr/bin/python3 -I %h/.local/share/chilifin-fdroid/fdroid-alert.py
+TimeoutStartSec=30s
+Restart=on-failure
+RestartSec=30s

@@ -2,6 +2,12 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Notify Henrik when the F-Droid sync fails
+
+Use systemd's OnFailure handler so a missing interpreter or a timeout also triggers
+a warning. Send only a fixed message to the existing homelab ntfy topic. Keep logs
+on the box to avoid disclosing request details in phone notifications.
+
 ## 2026-12-12 – Public F-Droid repository for phone updates
 
 Henrik wants to install updates without repeated browser downloads or a VPN. A dedicated
