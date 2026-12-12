@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -344,7 +345,7 @@ fun PreferencesContent(
                                         onLongClick = {
                                             viewModel.navigationManager.navigateTo(Destination.Debug)
                                         },
-                                        summary = installedVersion.toString(),
+                                        summary = "ChiliFin $chiliVersionLabel",
                                         interactionSource = interactionSource,
                                         modifier = focusModifier,
                                     )

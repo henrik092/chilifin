@@ -61,6 +61,7 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedbackHost
 import com.github.damontecres.wholphin.ui.chili.ChiliUpdateHost
+import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.handy.HandyInhalt
@@ -606,7 +607,7 @@ class MainActivityViewModel
                 showToast(
                     context,
                     // ChiliFin: own name and build number instead of "Wholphin updated to v1.1.2"
-                    context.getString(R.string.chili_updated_toast, BuildConfig.VERSION_CODE),
+                    context.getString(R.string.chili_updated_toast, chiliVersionLabel),
                 )
                 appUpgradeHandler.run()
             }

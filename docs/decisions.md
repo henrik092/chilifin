@@ -2,6 +2,23 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – ChiliFin has its own public version
+
+Henrik approved `ChiliFin 1.0.0 (Build <code>)` for phone, TV and desktop. The public version
+comes from `gradle/chilifin-version.txt` in both builds. Android exposes it as `versionName`,
+and both Jellyfin clients report it. The build number still counts commits, so two builds of
+the same release can be distinguished.
+
+- Keep Wholphin's `<base>-0-g<hash>` in `BuildConfig.WHOLPHIN_VERSION`. The upgrade handler
+  reads and writes this value under the existing preference keys. Using ChiliFin's 1.0.0
+  there would put existing installations below old migration thresholds again.
+- Use the public label as the GitHub release title. Keep numeric tags and asset names so
+  installed clients can still find updates. The phone only displays a title whose build
+  matches the tag. Otherwise it shows the build number alone.
+- Give the desktop JAR a stable name and load it first on Linux and Windows. Extracting a
+  new release over an older one can leave a versioned JAR in the same folder, where a
+  wildcard classpath alone might load the old app.
+
 ## 2026-12-12 – One color theme per Jellyfin account
 
 Use the eight Wholphin themes plus ChiliFin turquoise. The TV keeps its existing device

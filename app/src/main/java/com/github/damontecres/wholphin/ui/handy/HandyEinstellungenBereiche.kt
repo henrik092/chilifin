@@ -46,7 +46,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
-import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreference
@@ -56,6 +55,7 @@ import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.chili.ChiliUpdate
+import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
@@ -605,7 +605,7 @@ private fun HandyUeberSeite(
         item(key = "version") {
             HandyWertZeile(
                 titel = stringResource(R.string.installed_version),
-                wert = "ChiliFin ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                wert = "ChiliFin $chiliVersionLabel",
                 onClick = null,
             )
         }

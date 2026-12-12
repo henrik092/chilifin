@@ -33,9 +33,16 @@ import javax.imageio.ImageIO
 import okio.Path.Companion.toOkioPath
 import java.awt.Dimension
 import java.nio.file.Path
+import java.util.Properties
 import kotlin.system.exitProcess
 
-const val APP_VERSION = "0.2.0"
+internal object AppVersion {
+    private val metadata = Properties().apply {
+        checkNotNull(AppVersion::class.java.getResourceAsStream("/chilifin-version.properties")).use { load(it) }
+    }
+    val version: String = metadata.getProperty("version")
+    val label = "$version (Build ${metadata.getProperty("buildNumber").toInt()})"
+}
 
 private const val USAGE = """ChiliFin for the PC
 
@@ -79,7 +86,7 @@ fun main(args: Array<String>) {
 
     val store = JsonFileSettingsStore(JsonFileSettingsStore.defaultDir())
     val settings = store.loadOrCreateSettings()
-    val jellyfin = createDesktopJellyfin(settings.deviceId, APP_VERSION)
+    val jellyfin = createDesktopJellyfin(settings.deviceId, AppVersion.version)
     val sessions = SessionManager(jellyfin, store)
     sessions.restore()
 
@@ -93,7 +100,7 @@ fun main(args: Array<String>) {
                 .build()
         }
         val windowState = rememberWindowState(size = DpSize(w.dp, h.dp), position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center))
-        val app = remember { AppState(sessions, store, options, windowState, APP_VERSION) }
+        val app = remember { AppState(sessions, store, options, windowState, AppVersion.label) }
         flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
         Window(
             onCloseRequest = {

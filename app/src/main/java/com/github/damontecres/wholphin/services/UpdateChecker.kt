@@ -122,10 +122,7 @@ class UpdateChecker
         /**
          * Get the currently installed version
          */
-        fun getInstalledVersion(): Version {
-            val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            return Version.fromString(pkgInfo.versionName!!)
-        }
+        fun getInstalledVersion(): Version = Version.fromString(BuildConfig.WHOLPHIN_VERSION)
 
         suspend fun getRelease(version: Version): Release? {
             val url =
