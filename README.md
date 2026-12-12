@@ -21,7 +21,7 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-This source tree includes changes since [build 2153](https://github.com/henrik092/chilifin/releases/tag/chilifin-2153).
+Version 1.0.1 brings series posters to History and keeps wide library artwork visible.
 See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo

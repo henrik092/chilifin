@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
 import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api'
 import { Check, LogOut, Users } from 'lucide-react'
+import { version } from '../package.json'
 import type { Context, Settings as Preferences } from './contracts'
 import { colors, type Color, type useTheme } from './theme'
 import { protect } from './session'
@@ -59,7 +60,7 @@ export function Settings({
     try {
       const text = [
         'ChiliFin feedback',
-        'clientInfo=ChiliFin Browser 1.0',
+        `clientInfo=ChiliFin Browser ${version}`,
         'page=Browser',
         'user=' + session.name.replace(/[\r\n]/g, ' '),
         '=== message ===',

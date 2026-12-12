@@ -440,7 +440,9 @@ Before preparing a release, run `python3 tools/check-wholphin.py` and review any
 or stable release following the [Wholphin checklist](wholphin-review.md).
 
 For a new public version, update `gradle/chilifin-version.txt` (major.minor.patch) before
-building. Use the same commit for all platforms. Leave `wholphinBase` alone unless merging
+building. Match the browser package and lockfile version with `npm version <version> --no-git-tag-version`
+in `browser/`. Run `npm ci && npm run build && npm test && npm run e2e && npm run engines`
+there and archive the contents of `dist/` at the ZIP root. Use the same commit for all platforms. Leave `wholphinBase` alone unless merging
 Wholphin.
 
 1. Build on `main` with the native extensions in `app/libs/`:
@@ -453,7 +455,7 @@ Wholphin.
    `ChiliFin <versionName> (Build <versionCode>)`. Keep the following file names for the updaters:
    `chilifin-<code>-firetv-armeabi-v7a.apk`, `chilifin-<code>-phone-arm64-v8a.apk`,
    `chilifin-<code>-universal.apk`, `chilifin-desktop-<code>-linux-x64.tar.gz` (the `stage`
-   folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip` and `SHA256SUMS`.
+   folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip`, `chilifin-browser-<code>.zip` and `SHA256SUMS`.
    The x86_64 APK is left out (emulator only).
 
 ## PC application (steps 3.1 to 3.3)

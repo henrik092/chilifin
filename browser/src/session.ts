@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { Api } from '@jellyfin/sdk'
+import { version } from '../package.json'
 import type { AuthenticationResult } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Session } from './contracts'
 
@@ -12,7 +13,7 @@ export function address(input: string) {
 export function client(server: string, device = crypto.randomUUID() as string, token = '') {
   return new Api(
     address(server),
-    { name: 'ChiliFin Browser', version: '1.0.0' },
+    { name: 'ChiliFin Browser', version },
     { name: 'Web browser', id: device, languages: [...navigator.languages] },
     token,
     // Let the browser supply its own user agent. Axios fetch otherwise adds a CORS header in Firefox.

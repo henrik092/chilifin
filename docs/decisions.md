@@ -2,6 +2,13 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Browser version for 1.0.1 and later
+
+The browser uses its package version for both Jellyfin sessions and feedback. Separate
+strings had different precision and could identify a new build as an older release.
+Keep the browser independently buildable and check its version against the native apps
+when packaging a release.
+
 ## 2026-12-12 – Posters in History and Library
 
 Henrik wants to recognize titles in History and Library as easily as in Movies and Series.
