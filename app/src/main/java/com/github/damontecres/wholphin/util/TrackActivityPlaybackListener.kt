@@ -47,6 +47,19 @@ class TrackActivityPlaybackListener(
     private var timer: Job? = null
     private var lastSample: Sample? = null
     private var positivePositionItem: UUID? = null
+    private var selectedTracks: PlaybackItemState? = null
+
+    /** Direct Play switches tracks without replacing the listener or its playback session. */
+    internal fun streamsChanged(audioIndex: Int?, subtitleIndex: Int?) {
+        val state = getState() ?: return
+        if (released || state.playMethod != PlayMethod.DIRECT_PLAY) return
+        selectedTracks =
+            state.copy(
+                audioStreamIndex = audioIndex?.takeIf { it >= 0 },
+                subtitleStreamIndex = subtitleIndex?.takeIf { it >= 0 },
+            )
+        if (timer != null) sample()?.let(::saveActivity)
+    }
 
     private data class Sample(val state: PlaybackItemState, val position: Long, val paused: Boolean)
 
@@ -74,7 +87,8 @@ class TrackActivityPlaybackListener(
     // Both backends are queried on the player thread. A temporarily unavailable player must
     // not terminate the periodic job or prevent the final report for the last known position.
     private fun sample(ended: Boolean = false): Sample? {
-        val state = getState() ?: return null
+        val session = getState() ?: return null
+        val state = selectedTracks?.takeIf { it.sameSessionAs(session) } ?: session
         return try {
             // Some backends return zero after the end event. A subsequent pause callback
             // or release must keep the actual end until the player leaves STATE_ENDED.
@@ -137,7 +151,7 @@ class TrackActivityPlaybackListener(
             return
         }
         sample()
-        val position = lastSample?.takeIf { it.state == state }?.position
+        val position = lastSample?.takeIf { it.state.sameSessionAs(state) }?.position
         // Jellyfin treats a successful stop without a position as completion. Until the first
         // positive sample a zero is also ambiguous. Still close the session in either case.
         val failed = position == null || (position == 0L && positivePositionItem != state.itemId)
@@ -234,6 +248,10 @@ data class PlaybackItemState(
     val playSessionId: String? = null,
     val liveStreamId: String? = null,
 ) {
+    internal fun sameSessionAs(other: PlaybackItemState): Boolean =
+        itemId == other.itemId && playMethod == other.playMethod &&
+            playSessionId == other.playSessionId && liveStreamId == other.liveStreamId
+
     constructor(
         playback: CurrentPlayback,
     ) : this(

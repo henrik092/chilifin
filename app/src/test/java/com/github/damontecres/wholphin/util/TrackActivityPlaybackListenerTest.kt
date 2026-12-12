@@ -154,6 +154,30 @@ class TrackActivityPlaybackListenerTest {
     }
 
     @Test
+    fun `direct track selection is reported immediately and persists across timer samples`() = testPlayback {
+        every { player.currentPosition } returns 120_000L
+        listener.onIsPlayingChanged(true)
+        testScheduler.runCurrent()
+        listener.streamsChanged(2, 3)
+        testScheduler.runCurrent()
+        testScheduler.advanceTimeBy(5_001)
+        coVerify(exactly = 2) {
+            playStateApi.reportPlaybackProgress(match { it.audioStreamIndex == 2 && it.subtitleStreamIndex == 3 })
+        }
+        listener.streamsChanged(1, -1)
+        testScheduler.runCurrent()
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackProgress(match { it.audioStreamIndex == 1 && it.subtitleStreamIndex == null })
+        }
+        every { player.currentPosition } returns androidx.media3.common.C.TIME_UNSET
+        listener.release()
+        testScheduler.runCurrent()
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackStopped(match { it.failed == false && it.positionTicks == 1_200_000_000L })
+        }
+    }
+
+    @Test
     fun `closing before the first frame does not erase the existing resume point`() = testPlayback {
         every { player.currentPosition } returns 0L
         listener.release()

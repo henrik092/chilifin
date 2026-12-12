@@ -35,6 +35,7 @@ import com.github.damontecres.wholphin.services.StreamChoiceResult
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.test.TestTracks
+import com.github.damontecres.wholphin.test.episode
 import com.github.damontecres.wholphin.test.movie
 import com.github.damontecres.wholphin.test.playlist
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -68,6 +69,7 @@ import org.jellyfin.sdk.api.operations.VideosApi
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaSegmentDtoQueryResult
 import org.jellyfin.sdk.model.api.MediaSegmentType
@@ -419,6 +421,48 @@ class PlaybackViewModelTests {
             )
         } returns PlaylistCreationResult.Success(items)
     }
+
+    @Test
+    fun `next episode keeps a saved resume position even when the previous item is still playing`() =
+        runTest(testDispatcher) {
+            val next = episode(seriesId = UUID.randomUUID())
+            val data =
+                UserItemDataDto(
+                    played = false,
+                    playbackPositionTicks = 1_200_000_000L,
+                    playCount = 0,
+                    isFavorite = false,
+                    key = next.id.toString(),
+                    itemId = next.id,
+                )
+            setupForPlaylist(Playlist.fromMedia(listOf(BaseItem(movie), BaseItem(next.copy(userData = data)))))
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.playbackState } returns Player.STATE_READY
+            every { mockPlayer.currentPosition } returns 275_000L
+            viewModel.playNextUp()
+            testScheduler.advanceUntilIdle()
+            verify { mockPlayer.setMediaItem(match { it.mediaId == next.id.toString() }, 120_000L) }
+        }
+
+    @Test
+    fun `changing bitrate resumes from the position at handoff`() =
+        runTest(testDispatcher) {
+            setupForPlaylist()
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.playbackState } returns Player.STATE_READY
+            every { mockPlayer.currentPosition } returns 183_000L
+            val playback = requireNotNull(viewModel.state.value.currentPlayback)
+            viewModel.changeStreams(
+                item = playback.item,
+                sourceId = playback.mediaSourceInfo.id,
+                audioIndex = playback.audioIndex,
+                subtitleIndex = playback.subtitleIndex,
+                positionMs = 180_000L,
+                maxBitrate = 3_000_000L,
+            )
+            testScheduler.advanceUntilIdle()
+            verify { mockPlayer.setMediaItem(match { it.mediaId == movie.id.toString() }, 183_000L) }
+        }
 
     @Test
     fun `Play next up`() =

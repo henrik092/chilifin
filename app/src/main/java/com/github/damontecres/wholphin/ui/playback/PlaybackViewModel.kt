@@ -840,6 +840,16 @@ class PlaybackViewModel
                             }
                     }
                     withContext(WholphinDispatchers.Main) {
+                        // A track/bitrate lookup can take seconds while the old stream keeps playing.
+                        // A new item has no currentPlayback yet and must use its own start position.
+                        val startPosition =
+                            if (state.value.currentPlayback?.itemId == itemId &&
+                                (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+                            ) {
+                                player.currentPosition.takeIf { it >= 0 } ?: positionMs
+                            } else {
+                                positionMs
+                            }
                         // TODO, don't need to release & recreate when switching streams
                         this@PlaybackViewModel.activityListener?.let {
                             it.release()
@@ -865,7 +875,7 @@ class PlaybackViewModel
                         }
                         player.setMediaItem(
                             mediaItem,
-                            positionMs,
+                            startPosition,
                         )
                         val onFailure: () -> Unit = {
                             if (player is MpvPlayer && externalSubtitle != null) {
@@ -959,7 +969,10 @@ class PlaybackViewModel
                             )
                         }
                     if (result.bothSelected) {
-                        onMain { player.trackSelectionParameters = result.trackSelectionParameters }
+                        onMain {
+                            player.trackSelectionParameters = result.trackSelectionParameters
+                            activityListener?.streamsChanged(audioIndex, subtitleIndex)
+                        }
                         Timber.d("Changes tracks audio=$audioIndex, subtitle=$subtitleIndex")
                         _state.update {
                             it.copy(
@@ -1370,7 +1383,8 @@ class PlaybackViewModel
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
-                                val played = play(item, 0)
+                                val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
+                                val played = play(item, position)
                                 if (!played) {
                                     playNextUp()
                                 }
