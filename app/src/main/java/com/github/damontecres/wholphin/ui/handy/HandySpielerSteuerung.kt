@@ -66,7 +66,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import app.chilifin.shared.theme.PlayerTheme
@@ -540,6 +542,16 @@ private fun PlayKnopf(
     }
 }
 
+/** Let labels grow with the system font until they reach the fixed icon or chip bounds. */
+@Composable
+private fun spielerSchrift(
+    normal: TextUnit,
+    grenze: Dp,
+): TextUnit = with(LocalDensity.current) {
+    val maximal = grenze.toSp()
+    if (normal > maximal) maximal else normal
+}
+
 /** Keep all eight speeds within thumb reach, even in landscape. */
 @Composable
 internal fun TempoKnopf(
@@ -572,9 +584,9 @@ internal fun TempoKnopf(
             Column(Modifier.widthIn(min = 256.dp, max = 360.dp).padding(horizontal = 8.dp).selectableGroup()) {
                 BasicText(
                     text = titel,
-                    style = MaterialTheme.typography.labelLarge.copy(color = farben.onSurfaceVariant),
+                    style = MaterialTheme.typography.labelLarge.copy(color = farben.onSurfaceVariant, lineHeight = 1.2.em),
                     maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
+                    autoSize = TextAutoSize.StepBased(minFontSize = spielerSchrift(9.sp, 14.dp), maxFontSize = 14.sp),
                     modifier = Modifier.padding(8.dp),
                 )
                 SPIELER_GESCHWINDIGKEITEN.chunked(4).forEach { zeile ->
@@ -611,9 +623,9 @@ private fun TempoText(
 ) {
     BasicText(
         text = wert,
-        style = MaterialTheme.typography.labelLarge.copy(color = farbe, fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.labelLarge.copy(color = farbe, fontWeight = FontWeight.SemiBold, lineHeight = 1.2.em),
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = spielerSchrift(9.sp, 12.dp), maxFontSize = 15.sp),
     )
 }
 
@@ -655,7 +667,8 @@ private fun SprungKnopf(
             Text(
                 zahl.toString(),
                 color = Color.White,
-                fontSize = if (zahl >= 100) 7.sp else 8.sp,
+                fontSize = if (zahl >= 100) spielerSchrift(7.sp, 8.dp) else spielerSchrift(8.sp, 10.dp),
+                lineHeight = 1.em,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -708,6 +721,8 @@ private fun SpurMenue(
                         aufschrift,
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
+                        fontSize = spielerSchrift(14.sp, 21.dp),
+                        lineHeight = 1.2.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -68,6 +69,7 @@ class HandyPlayerLayoutTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "de-w780dp-h360dp-land-mdpi")
     fun `German speed heading fits on one line in landscape with larger text`() {
         compose.setContent {
@@ -77,12 +79,30 @@ class HandyPlayerLayoutTest {
                 }
             }
         }
+        assertSingleLine("Wiedergabegeschwindigkeit")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "de-w360dp-h780dp-port-mdpi")
+    fun `speed shortcut keeps its decimal separator and multiplication sign at accessibility size`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2.5f)) {
+                MaterialTheme {
+                    TempoKnopf(SpielerTempo(1.75f, true) {}, offen = false, onOffen = {})
+                }
+            }
+        }
+        assertSingleLine("1,75×")
+    }
+
+    private fun assertSingleLine(text: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Wiedergabegeschwindigkeit").assertIsDisplayed()
+        compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val heading = layouts.single()
-        assertEquals(1, heading.lineCount)
-        assertTrue("Speed heading is clipped", !heading.hasVisualOverflow)
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        assertTrue("$text is clipped", !layout.hasVisualOverflow)
     }
 
     @Test
