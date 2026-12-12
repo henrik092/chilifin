@@ -62,6 +62,7 @@ interface Strings {
     val colorTheme: String
     val colorThemeSync: String
     val colorThemeLocal: String
+    val colorThemeUnsaved: String
     fun colorThemeName(theme: PlayerTheme): String
 
     // Errors
@@ -185,6 +186,7 @@ object EnglishStrings : Strings {
     override val colorTheme = "Color theme"
     override val colorThemeSync = "Syncs across ChiliFin devices using this Jellyfin account."
     override val colorThemeLocal = "Using the local theme. Sync failed."
+    override val colorThemeUnsaved = "Could not save this theme on this device. ChiliFin will retry."
     override fun colorThemeName(theme: PlayerTheme) = when (theme) {
         PlayerTheme.PURPLE -> "Purple"
         PlayerTheme.BLUE -> "Blue"
@@ -308,6 +310,7 @@ object GermanStrings : Strings {
     override val colorTheme = "Farbschema"
     override val colorThemeSync = "Gilt auf allen ChiliFin-Geräten mit diesem Jellyfin-Konto."
     override val colorThemeLocal = "Lokales Farbschema aktiv. Synchronisierung fehlgeschlagen."
+    override val colorThemeUnsaved = "Das Farbschema konnte auf diesem Gerät nicht gespeichert werden. ChiliFin versucht es erneut."
     override fun colorThemeName(theme: PlayerTheme) = when (theme) {
         PlayerTheme.PURPLE -> "Lila"
         PlayerTheme.BLUE -> "Blau"

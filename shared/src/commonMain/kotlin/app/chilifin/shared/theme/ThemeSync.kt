@@ -62,7 +62,7 @@ class ThemeSync(
             val serverTheme = PlayerTheme.parse(prefs[COLOR])
             val changed = prefs[CHANGED]?.toLongOrNull() ?: 0L
             lastObservedChange = changed
-            if (selected != null && (serverTheme == null || selected.time >= changed)) {
+            if (selected != null && (prefs[COLOR] == null || selected.time >= changed)) {
                 val updates = mapOf(COLOR to selected.theme.name, CHANGED to selected.time.toString())
                 api.displayPreferencesApi.updateDisplayPreferences(
                     ID, userId, CLIENT, remote.copy(customPrefs = prefs + updates),
@@ -72,6 +72,11 @@ class ThemeSync(
                     pending = null
                     cache(CachedTheme(selected.theme))
                 }
+            } else if (selected != null && serverTheme == null) {
+                // A newer client chose a color we cannot render. Keep our local fallback,
+                // but discard the stale upload, including its on-disk retry marker.
+                pending = null
+                cache(CachedTheme(selected.theme))
             } else if (serverTheme != null) {
                 pending = null
                 if (selected != null || current.value != serverTheme) {

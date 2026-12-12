@@ -5,4 +5,6 @@
     <string name="handy_theme_sync">Your theme syncs across ChiliFin devices signed in to the same Jellyfin account.</string>
     <string name="handy_theme_sync_failed">Sync failed. This device is using its locally saved theme.</string>
     <string name="handy_theme_turquoise">Turquoise</string>
+    <string name="handy_theme_oled">OLED Black</string>
+    <string name="chili_theme_account">All devices on this account</string>
 </resources>

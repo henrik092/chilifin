@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,7 +49,7 @@ fun ChiliThemeHost(
     val current by repository.current.collectAsState()
     val prefs = remember { context.getSharedPreferences("chilifin-themes", Context.MODE_PRIVATE) }
     val sync =
-        remember(current) {
+        remember(current?.server?.id, current?.server?.url, current?.user?.id, current?.user?.accessToken) {
             current?.let { (server, user) ->
                 val key = "${server.id}:${user.id}"
                 // Never use the mutable global client for an upload across a user switch.
@@ -95,7 +94,7 @@ fun ChiliThemeHost(
         when (state.theme) {
             null -> appThemeColors
             PlayerTheme.TURQUOISE -> AppThemeColors.GREEN
-            else -> AppThemeColors.valueOf(state.theme.name)
+            else -> AppThemeColors.entries.firstOrNull { it.name == state.theme.name } ?: appThemeColors
         }
     CompositionLocalProvider(LocalChiliTheme provides state) {
         WholphinTheme(
@@ -106,15 +105,29 @@ fun ChiliThemeHost(
     }
 }
 
+internal val PlayerTheme.labelRes: Int
+    get() =
+        when (this) {
+            PlayerTheme.PURPLE -> R.string.purple
+            PlayerTheme.BLUE -> R.string.blue
+            PlayerTheme.GREEN -> R.string.green
+            PlayerTheme.ORANGE -> R.string.orange
+            PlayerTheme.BOLD_BLUE -> R.string.bold_blue
+            PlayerTheme.OLED_BLACK -> R.string.handy_theme_oled
+            PlayerTheme.RED -> R.string.red
+            PlayerTheme.BROWN -> R.string.brown
+            PlayerTheme.TURQUOISE -> R.string.handy_theme_turquoise
+        }
+
 @Composable
 fun ChiliThemePreference(
     modifier: Modifier,
     interactionSource: MutableInteractionSource,
 ) {
     val state = LocalChiliTheme.current
-    val names = stringArrayResource(R.array.app_theme_colors).toList()
+    val names = PlayerTheme.entries.map { stringResource(it.labelRes) }
     val index = (state.theme ?: PlayerTheme.parse(LocalTheme.current.name) ?: PlayerTheme.PURPLE).ordinal
-    val hint = if (state.failed) R.string.handy_theme_sync_failed else R.string.handy_theme_sync
+    val hint = if (state.failed) R.string.handy_theme_sync_failed else R.string.chili_theme_account
     ChoicePreference(
         title = stringResource(R.string.app_theme),
         summary = names[index] + " · " + stringResource(hint),
@@ -137,9 +150,15 @@ private object TurquoiseColors : ThemeColors by GreenThemeColors {
             primary = accent,
             onPrimary = onAccent,
             primaryContainer = container,
+            onPrimaryContainer = Color(0xFFA8F5EA),
             secondary = accent,
             onSecondary = onAccent,
             secondaryContainer = Color(0xFF203839),
+            onSecondaryContainer = Color(0xFFD4ECEA),
+            tertiary = Color(0xFF7EDFCC),
+            inversePrimary = Color(0xFF007065),
+            surfaceVariant = Color(0xFF384544),
+            onSurfaceVariant = Color(0xFFC1CBCB),
             background = background,
             surface = background,
             // PlaybackButtons draw light onSurface icons on the focused border color.
@@ -150,9 +169,15 @@ private object TurquoiseColors : ThemeColors by GreenThemeColors {
             primary = accent,
             onPrimary = onAccent,
             primaryContainer = container,
+            onPrimaryContainer = Color(0xFFA8F5EA),
             secondary = accent,
             onSecondary = onAccent,
             secondaryContainer = Color(0xFF203839),
+            onSecondaryContainer = Color(0xFFD4ECEA),
+            tertiary = Color(0xFF7EDFCC),
+            inversePrimary = Color(0xFF007065),
+            surfaceVariant = Color(0xFF384544),
+            onSurfaceVariant = Color(0xFFC1CBCB),
             background = background,
             surface = background,
         )

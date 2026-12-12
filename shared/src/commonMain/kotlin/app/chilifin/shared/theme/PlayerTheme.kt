@@ -1,7 +1,7 @@
 package app.chilifin.shared.theme
 
 /**
- * The names are the wire format. Keep the order aligned with Android's app_theme_colors.
+ * The names are the wire format. All except TURQUOISE also identify Wholphin TV palettes.
  * Phone and desktop use bright accents on dark surfaces, including for the TV themes
  * whose primary color is itself a dark button background.
  */

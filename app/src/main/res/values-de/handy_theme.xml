@@ -5,4 +5,6 @@
     <string name="handy_theme_sync">Deine Farbauswahl wird zwischen ChiliFin-Geräten mit demselben Jellyfin-Konto synchronisiert.</string>
     <string name="handy_theme_sync_failed">Die Synchronisierung ist fehlgeschlagen. Dieses Gerät verwendet die lokal gespeicherte Farbauswahl.</string>
     <string name="handy_theme_turquoise">Türkis</string>
+    <string name="handy_theme_oled">OLED-Schwarz</string>
+    <string name="chili_theme_account">Alle Geräte dieses Kontos</string>
 </resources>

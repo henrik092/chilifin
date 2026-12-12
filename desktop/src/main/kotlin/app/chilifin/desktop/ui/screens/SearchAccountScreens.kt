@@ -56,7 +56,7 @@ import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.DefaultPlayerTheme
-import app.chilifin.desktop.ui.DesktopThemeSettings
+import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
@@ -230,6 +230,7 @@ private fun ThemePicker(settings: DesktopThemeSettings) {
     val s = LocalStrings.current
     val theme = settings.theme.collectAsState().value ?: DefaultPlayerTheme
     val failed by settings.failed.collectAsState()
+    val cacheFailed by settings.cacheFailed.collectAsState()
     var expanded by remember { mutableStateOf(false) }
 
     Text(s.colorTheme, color = ChillColors.text2)
@@ -259,11 +260,11 @@ private fun ThemePicker(settings: DesktopThemeSettings) {
             }
         }
     }
-    if (!failed) {
+    if (!failed && !cacheFailed) {
         Text(s.colorThemeSync, color = ChillColors.text2, style = MaterialTheme.typography.bodySmall)
     } else {
         Text(
-            s.colorThemeLocal,
+            if (cacheFailed) s.colorThemeUnsaved else s.colorThemeLocal,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

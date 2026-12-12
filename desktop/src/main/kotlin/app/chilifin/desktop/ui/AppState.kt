@@ -17,6 +17,7 @@ import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.browse.BrowseService
+import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.shared.model.ImageUrls
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.Library

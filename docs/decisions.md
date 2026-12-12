@@ -17,7 +17,10 @@ styles are independent of the controls.
   for the same preferences document. Only the theme name and change time are added to
   `CustomPrefs`. Server and user identify the local cache. No new server or plugin is needed.
 - **Timing.** Refresh on sign-in, on returning to the foreground and every minute in the
-  foreground. Upload explicit choices immediately and keep an unsent change across restarts.
+  foreground. A desktop window stays active for polling until minimized so a video on a
+  second monitor still picks up color changes. Upload explicit choices immediately and
+  keep an unsent change across restarts. A newer unknown theme retires a stale queued edit
+  while older clients continue to show their local color.
   A newer server choice wins over an older queued edit by device time. This assumes clocks
   agree. Simultaneous writes can still race because the API has no compare-and-set.
 - **Builds.** Both Gradle builds compile the same theme sources in `shared/`. The rest of

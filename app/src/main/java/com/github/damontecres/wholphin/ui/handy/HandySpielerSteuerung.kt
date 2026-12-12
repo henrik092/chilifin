@@ -3,7 +3,7 @@ package com.github.damontecres.wholphin.ui.handy
 // ChiliFin: own file for the phone UI, not from Wholphin.
 // Controls of the phone player (streaming and offline), design "A · Klar" chosen by Henrik on
 // 2026-12-09 (docs/decisions.md): same places as before (bottom left, nothing in the middle of the
-// picture), play/pause as a white circle, times at both ends of the time bar, audio and subtitles
+// picture), play/pause in the accent color, times at both ends of the time bar, audio and subtitles
 // as small labels with the current language. In portrait the controls sit right above and below
 // the picture instead of at the screen edges.
 

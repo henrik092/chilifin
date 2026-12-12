@@ -1,5 +1,10 @@
 package app.chilifin.shared
 
+import app.chilifin.shared.auth.Session
+import app.chilifin.shared.desktop.DesktopThemeSettings
+import app.chilifin.shared.store.AppSettings
+import app.chilifin.shared.store.MemorySettingsStore
+import app.chilifin.shared.store.SettingsStore
 import app.chilifin.shared.theme.CachedTheme
 import app.chilifin.shared.theme.PlayerTheme
 import app.chilifin.shared.theme.ThemeSync
@@ -30,6 +35,56 @@ class ThemeSyncTest {
     }
 
     @Test
+    fun `desktop pending edits stay with their original user and server`() = runTest {
+        val a = testSession(api)
+        val b = Session(a.server, a.user.copy(id = Ids.MOVIE), FakeApiClient())
+        val c = Session(a.server.copy(id = "server-2"), a.user, FakeApiClient())
+        val original = AppSettings("test", server = a.server, user = a.user, volume = 37)
+        val store = MemorySettingsStore(original)
+        DesktopThemeSettings(a, store).apply {
+            select(PlayerTheme.RED)
+            refresh()
+            assertTrue(failed.value)
+        }
+        for (other in listOf(b, c)) {
+            val otherSettings = DesktopThemeSettings(other, store)
+            assertNull(otherSettings.theme.value)
+            val client = other.api as FakeApiClient
+            server()
+            client.routes.putAll(api.routes)
+            otherSettings.refresh()
+            assertNull(otherSettings.theme.value)
+            assertNull(client.calls.single().body)
+        }
+        val restored = DesktopThemeSettings(a, store)
+        assertEquals(PlayerTheme.RED, restored.theme.value)
+        restored.refresh()
+        assertTrue(api.calls.last().body!!.contains(""""theme":"RED""""))
+        assertEquals(original.copy(themes = mapOf("${a.server.id}:${a.user.id}" to "RED")), store.loadSettings())
+    }
+
+    @Test
+    fun `desktop retries failed local writes even if the server is offline`() = runTest {
+        val memory = MemorySettingsStore(AppSettings("device"))
+        val store = object : SettingsStore by memory {
+            var locked = true
+            override fun saveSettings(settings: AppSettings) {
+                check(!locked)
+                memory.saveSettings(settings)
+            }
+        }
+        val session = testSession(api)
+        val settings = DesktopThemeSettings(session, store)
+        settings.select(PlayerTheme.GREEN)
+        assertTrue(settings.cacheFailed.value)
+        store.locked = false
+        settings.refresh()
+        assertFalse(settings.cacheFailed.value)
+        assertTrue(settings.failed.value)
+        assertEquals(PlayerTheme.GREEN, DesktopThemeSettings(session, store).theme.value)
+    }
+
+    @Test
     fun `defaults and unknown themes never trigger writes`() = runTest {
         server()
         val sync = client()
@@ -40,6 +95,20 @@ class ThemeSyncTest {
         sync.refresh()
         assertNull(cache)
         assertEquals(2, api.calls.size)
+    }
+
+    @Test
+    fun `a newer unknown theme retires an older offline edit without overwriting the server`() = runTest {
+        cache = CachedTheme(PlayerTheme.RED, 100L).encode()
+        server(""""theme":"FUTURE","changedAt":"200"""")
+        val sync = client()
+        sync.refresh()
+        assertFalse(sync.failed.value)
+        assertEquals(PlayerTheme.RED, sync.theme.value)
+        assertEquals("RED", cache)
+        client().refresh()
+        assertEquals(2, api.calls.size)
+        assertTrue(api.calls.all { it.body == null })
     }
 
     @Test

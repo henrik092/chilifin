@@ -49,6 +49,7 @@ import app.chilifin.desktop.ui.screens.SeriesScreen
 import app.chilifin.desktop.ui.screens.SignInScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private data class TabInfo(val tab: Tab, val icon: ImageVector, val label: (Strings) -> String)
@@ -80,16 +81,19 @@ fun App(app: AppState, strings: Strings) {
     LaunchedEffect(themeSettings, windowInfo) {
         if (themeSettings == null) return@LaunchedEffect
         launch {
-            var first = true
-            snapshotFlow { windowInfo.isWindowFocused && !app.windowState.isMinimized }.collectLatest { foreground ->
-                if (first || foreground) themeSettings.requestRefresh()
-                first = false
-                if (foreground) {
+            // A movie can stay visible on another monitor while a different app has focus.
+            snapshotFlow { app.windowState.isMinimized }.collectLatest { minimized ->
+                if (!minimized) {
                     while (true) {
-                        delay(60_000)
                         themeSettings.requestRefresh()
+                        delay(60_000)
                     }
                 }
+            }
+        }
+        launch {
+            snapshotFlow { windowInfo.isWindowFocused }.drop(1).collect { focused ->
+                if (focused && !app.windowState.isMinimized) themeSettings.requestRefresh()
             }
         }
         themeSettings.refreshOnRequest()

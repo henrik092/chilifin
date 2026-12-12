@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.chilifin.shared.theme.PlayerTheme
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
+import com.github.damontecres.wholphin.ui.theme.labelRes
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -40,7 +40,6 @@ data object HandyDesignZiel : HandyZiel.EigeneSeite {
     override fun Inhalt() {
         val auswahl = LocalChiliTheme.current
         val aktuell = auswahl.theme ?: PlayerTheme.TURQUOISE
-        val namen = stringArrayResource(R.array.app_theme_colors)
 
         HandyEinstellungenRahmen(stringResource(R.string.handy_theme_title)) {
             item(key = "sync") {
@@ -62,7 +61,7 @@ data object HandyDesignZiel : HandyZiel.EigeneSeite {
                     PlayerTheme.entries.forEach { thema ->
                         HandyDesignZeile(
                             thema = thema,
-                            name = namen[thema.ordinal],
+                            name = stringResource(thema.labelRes),
                             ausgewaehlt = thema == aktuell,
                             onClick = { auswahl.select(thema) },
                         )
