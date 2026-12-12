@@ -92,7 +92,7 @@ fun PlaybackOverlay(
     modifier: Modifier = Modifier,
     trickplayInfo: TrickplayInfo? = null,
     trickplayUrlFor: (Int) -> String? = { null },
-    onClickPlaylist: (BaseItem) -> Unit = {},
+    onClickPlaylist: (Int) -> Unit = {},
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()

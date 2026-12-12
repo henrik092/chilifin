@@ -501,7 +501,8 @@ fun PlaybackPageContent(
                 trickplayInfo = state.currentMediaInfo.trickPlayInfo,
                 trickplayUrlFor = viewModel::getTrickplayUrl,
                 queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
-                onClickPlaylist = viewModel::playItemInPlaylist,
+                // ChiliFin: the TV row starts after the current item, the phone shows all items.
+                onClickPlaylist = { viewModel.playItemInPlaylist(state.playlistIndex + 1 + it) },
                 currentSegment = state.currentSegment?.segment,
                 showClock = preferences.appPreferences.interfacePreferences.showClock,
                 analyticsState = state.analyticsState,

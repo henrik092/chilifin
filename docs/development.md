@@ -195,7 +195,14 @@ every change to code taken over and compare with the baseline (above under "Chec
 GitHub Actions (`.github/workflows/ci.yml`) runs Android unit tests and builds the default debug
 APKs, including DEX generation and APK packaging. The fresh checkout uses the MPV stub without
 the optional native extensions; this does not verify playback or release signing. The separate
-desktop job runs `test :shared:jvmTest` from `desktop/`.
+desktop job runs `test :shared:jvmTest` from `desktop/` and
+`python3 -m unittest discover -s tools/tests` from the repository root.
+
+`HandyPlayerLayoutTest` uses Robolectric and Compose to check skip, seek and cancel on a
+narrow phone with enlarged text. `HandySeerrRequestTest` binds to an ephemeral port on
+loopback. It exercises local sign-in and the generated Seerr API, including cookies, timeouts,
+creating film and series requests and updating only the user's pending season request.
+It needs no Seerr installation or credentials.
 
 **Build and emulator not at the same time.** The T3 Box has 15 GB RAM, the build needs almost
 7 GB of it. When the emulator started during the build, it aborted ("hanging thread 'QEMU2 main
@@ -244,8 +251,10 @@ adb -s emulator-5584 emu kill                               # shut down
 - **Not for:** performance (the emulator renders in software) and playback formats (different
   decoders than the stick). Both only count on the real stick.
 - The emulator has Android 16, the stick Android 11. A TV image for `x86_64` only exists from
-  Android 16; the older ones (Android 11 too) are 32-bit (`x86`), and Wholphin builds no native
-  libraries for that. What only goes wrong on the old system shows up only on the stick.
+  Android 16. The older ones (including Android 11) use 32-bit `x86`. The universal APK
+  contains some decoder and support libraries for that architecture but lacks the native
+  mpv player. Only `armeabi-v7a`, `arm64-v8a` and `x86_64` include all three extensions.
+  Repeat checks that depend on the older operating system on the Stick.
 - Before starting, check with `adb devices` whether an emulator of another thread is already
   running. Shut it down after the work.
 - The `adb` from the system (34.0.4) and the one from the SDK (37.0.3) get along: both use the
@@ -410,17 +419,25 @@ uninstall it and sign in again.
   read by the build file. It is never in the repo, in the docs or in the chat. If the file is
   missing, the release version stays unsigned according to the build file and then cannot be
   installed (read that way, not tried).
-- If the key is lost, ChiliFin can no longer be updated: uninstall once, reinstall, sign in
-  again. For private use that is annoying, nothing more. The two copies (T3 Box, main PC) are
-  enough for that. Before a publication the key needs a proper backup.
+- Before public distribution, put a recoverable encrypted backup of the signing key in a
+  separate location approved by the owner. Keep its credentials in an independent password
+  vault. To check a restore, use an isolated account and a private configuration directory
+  (mode 700, files 600). Build a local release from a known commit and verify its APK with
+  `apksigner verify --print-certs`. Both the fingerprint above and the application ID
+  `app.chilifin` must match. Record the date and result without recording any credentials.
+  The two working copies can both be lost or overwritten.
 - Wholphin's build file only signs release versions in its own CI (environment variables
   `CI` and `KEY_ALIAS`). For ChiliFin there is the signing configuration `chilifin` in
   `app/build.gradle.kts` for that, which reads the key from outside the repo.
 
 ## Releases
 
-GitHub releases of `main`, by hand from the T3 Box (no CI). First one: `chilifin-2083` on
-2026-12-08.
+Publishing a GitHub release from `main` is a separate manual step. CI runs the checks above
+and builds debug APKs. The first release was `chilifin-2083` on 2026-12-08. A published
+release is visible to the phone updater and the nightly Fire TV updater.
+
+Before preparing a release, run `python3 tools/check-wholphin.py` and review any new changes
+or stable release following the [Wholphin checklist](wholphin-review.md).
 
 1. Build on `main` with the native extensions in `app/libs/`:
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
@@ -482,6 +499,14 @@ Include both tasks when checking the PC application, as the CI desktop job does.
 - The start script sets `-Xmx768m`; `CHILIFIN_JAVA_OPTS` adds JVM options.
 - Keys in the player: Space or K play/pause, ←/→ ±10 s, ↑/↓ volume, M mute, F or double-click
   fullscreen, Esc leaves fullscreen and then the player, S skip intro, N next episode.
+- Account → Playback controls automatic transitions, the episode limit, skip button duration,
+  a bitrate cap and space for ASS subtitles. Changes apply when opening the player. The speed
+  menu changes the current mpv session. The defaults are automatic playback, a question after
+  three episodes, five seconds for skip, original quality and the full video area.
+- A useful check for HLS is to set 2 Mbit/s, start a higher bitrate title with external
+  subtitles, select one, close and inspect the test session after a few seconds. Check both
+  the now-playing item and the transcoder. An old encoder can keep running after the item
+  disappears from the dashboard.
 - Measuring without a window (frames per second and CPU of the whole process):
   `java -cp 'build/stage/lib/*' app.chilifin.desktop.BenchKt <file> <sw|gl|egl> 1920x1080 10 [hwdec]`.
 - **On the T3 Box** the app only runs in an own agent display (`agent-desktop` MCP server,
@@ -501,6 +526,45 @@ were already there. Update: run `stage` on the T3 Box and copy it again
 without a window over SSH: `--help`, and the bench with `sw` and `egl` (AMD RX 6800 XT, VA-API:
 30 fps, 8 % of one core with `egl`). The window itself is checked by Henrik.
 
-**Windows** (built on Linux, not tried on Windows yet): unpack the zip, add Java 21 and
-`libmpv-2.dll` (SourceForge, `mpv-player-windows/libmpv`), start `chilifin-desktop.bat`.
-Details in `desktop/dist/windows/README.txt`, which is part of the zip.
+**Windows x64.** Unpack the ZIP and use a 64-bit [Java 21 runtime](https://adoptium.net/temurin/releases/?version=21&os=windows&arch=x64&package=jre).
+Copy `libmpv-2.dll` from the regular `mpv-dev-x86_64` build by
+[shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake/releases), listed by
+[mpv](https://mpv.io/installation/), next to `chilifin-desktop.bat`. The ZIP includes
+[`README.txt`](../desktop/dist/windows/README.txt) with the launch instructions.
+For a local test, use `chilifin-desktop.bat --mute --stats --play=test.mp4`. This path
+does not need a server. See the [December Windows package check](plan.md#step-33-follow-up-on-2026-12-12)
+for the scope of the Wine test.
+
+## Device checklist
+
+Record the build, backend, connection and result. Use the test account for playback. Keep
+tokens, server addresses and media details out of shared screenshots and logs.
+
+| Device | Check | Expected result |
+|---|---|---|
+| Fire TV Stick with TV on | Resume episode six at five minutes, pause and jump to episode seven from the queue. Close and reopen six. Repeat with a duplicate title in the queue, then try the second player backend. | The original episode resumes at the paused position and the selected queue occurrence plays. If a position disappears, capture the app log immediately with the time and backend. |
+| Fire TV Stick | Set "Still watching?" to two and let two short episodes finish without touching the remote. Open feedback with the menu key and cancel. Check scrolling as described under [Measuring](#measuring). | The third episode waits for input. Feedback can be dismissed. Compare frame timing with Wholphin on the same evening. |
+| Galaxy S25 Ultra | Fling a library at 120 Hz, change two filters quickly, open a series and check watched badges, chapter and genre cards. Edit a home row and switch tabs. | The latest selection wins. Cancel preserves the draft. Save or discard opens the chosen tab. |
+| Galaxy S25 Ultra | Check portrait, landscape, fill, enlarged fonts, TalkBack and picture-in-picture. Seek across one hour with the skip button visible. Cancel the next episode. | Controls remain reachable, the seek target stays put and cancelling stops auto-play. |
+| Galaxy S25 Ultra | Play continuous dialogue. Lock with the power button in the full player, then repeat from picture-in-picture. Leave it locked for several minutes. Try pause and play on the lock screen. Repeat with a download in airplane mode, and with an already paused player. | No audible gap or rewind on lock or unlock. The screen stays off. The picture catches up to the sound. A paused video stays paused. Closing the pop-out or dismissing the task stops playback. |
+| Galaxy S25 Ultra | Lock before the next episode card appears. Test an automatic transition and a "Still watching?" boundary. Repeat with MPV and disconnect headphones. | Auto-play respects the delay and waits at the episode limit. No sound switches to the speaker when Android reports the headphone disconnect. |
+| Galaxy S25 Ultra | Try original and smaller downloads, airplane mode and reconnection. Make a newer server change before reconnecting. Test mobile playback over Tailscale, phone self-update and remote control over real Wi-Fi. | Newer progress wins. Check actual bitrate, audio and decoder behavior. A long Android 15+ transfer also needs a check against the background work limit. |
+| Linux Mint and Windows x64 | Discover the server, play with sound, try fullscreen, a 4K file, track and speed changes, the optional ASS margin and closing mid-stream. | Check hardware decoding in stats, correct sound, subtitle position and clean exit on a real desktop. |
+
+Only send feedback or a real Seerr request with approval. Seerr can trigger external downloads.
+After a Stick test, return to the original account and leave the device in its initial state.
+
+## Machine-local names
+
+The original `chillfin` spelling is still used by both T3 projects, sync configuration, linked
+worktrees, emulator names, the signing configuration, build lock, test account and a download
+directory. A partial rename can break a linked checkout or let two Gradle builds run at once.
+
+1. In a coordinated maintenance window, inventory both machines with `git worktree list` and
+   check the paths used by T3, repo-sync, feedback pickup, build scripts and the download page.
+2. Verify a recoverable, protected backup of the signing material with the certificate fingerprint
+   under [Signing](#signing). Keep the key and its password out of the repository and logs.
+3. Keep both machines on a single build lock while moving the affected references together.
+   Preserve the Jellyfin test account identity, application ID, user data and signing alias.
+4. Verify each linked checkout, the sync configuration, feedback collection in dry-run mode,
+   the release signature and the launchers before retiring any old path.

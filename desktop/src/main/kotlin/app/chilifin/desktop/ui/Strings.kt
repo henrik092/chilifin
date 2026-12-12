@@ -1,6 +1,8 @@
 package app.chilifin.desktop.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.chilifin.shared.browse.LibrarySort
+import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.theme.PlayerTheme
 import java.util.Locale
 
@@ -33,6 +35,33 @@ interface Strings {
     fun items(n: Int): String
     val watched: String
 
+    // Library controls and favorite actions
+    val libraryName: String
+    val libraryDateAdded: String
+    val libraryRating: String
+    val libraryAscending: String
+    val libraryDescending: String
+    val libraryUnwatched: String
+    val libraryFavorites: String
+    fun librarySortBy(sort: String): String
+    fun libraryWatchedStatus(status: String): String
+    val addFavorite: String
+    val removeFavorite: String
+    val savingFavorite: String
+    val errorFavorite: String
+
+    fun librarySortLabel(sort: LibrarySort): String = when (sort) {
+        LibrarySort.NAME -> libraryName
+        LibrarySort.DATE_ADDED -> libraryDateAdded
+        LibrarySort.RATING -> libraryRating
+    }
+
+    fun libraryWatchedLabel(filter: WatchedFilter): String = when (filter) {
+        WatchedFilter.ALL -> all
+        WatchedFilter.WATCHED -> watched
+        WatchedFilter.UNWATCHED -> libraryUnwatched
+    }
+
     // Sign-in
     val welcome: String
     val whichServer: String
@@ -64,6 +93,19 @@ interface Strings {
     val colorThemeLocal: String
     val colorThemeUnsaved: String
     fun colorThemeName(theme: PlayerTheme): String
+    val autoRenderer: String
+    val audioOff: String
+    val playbackSettings: String
+    val autoPlayNext: String
+    val stillWatching: String
+    val askAfter: String
+    fun episodeLimit(count: Int): String
+    val skipDuration: String
+    val qualityLimit: String
+    val originalQuality: String
+    val reserveAssSpace: String
+    val cannotSave: String
+    val playbackSpeed: String
 
     // Errors
     val errorHome: String
@@ -158,6 +200,19 @@ object EnglishStrings : Strings {
     override fun seasons(n: Int) = if (n == 1) "1 season" else "$n seasons"
     override fun items(n: Int) = if (n == 1) "1 item" else "$n items"
     override val watched = "Watched"
+    override val libraryName = "Name"
+    override val libraryDateAdded = "Date added"
+    override val libraryRating = "Rating"
+    override val libraryAscending = "↑ Ascending"
+    override val libraryDescending = "↓ Descending"
+    override val libraryUnwatched = "Unwatched"
+    override val libraryFavorites = "Favorites only"
+    override fun librarySortBy(sort: String) = "Sort by $sort"
+    override fun libraryWatchedStatus(status: String) = "Status · $status"
+    override val addFavorite = "Add to favorites"
+    override val removeFavorite = "Remove from favorites"
+    override val savingFavorite = "Saving favorite…"
+    override val errorFavorite = "Couldn't confirm the favorite change"
 
     override val welcome = "Welcome to ChiliFin"
     override val whichServer = "Which Jellyfin server do you want to connect to?"
@@ -198,6 +253,19 @@ object EnglishStrings : Strings {
         PlayerTheme.BROWN -> "Brown"
         PlayerTheme.TURQUOISE -> "Turquoise"
     }
+    override val autoRenderer = "Automatic (OpenGL or software)"
+    override val audioOff = "Audio off"
+    override val playbackSettings = "Playback"
+    override val autoPlayNext = "Play the next episode automatically"
+    override val stillWatching = "Still watching?"
+    override val askAfter = "Ask “Still watching?”"
+    override fun episodeLimit(count: Int) = if (count == 0) "Never" else "After $count episodes"
+    override val skipDuration = "Show the skip button for"
+    override val qualityLimit = "Streaming bitrate limit"
+    override val originalQuality = "No limit"
+    override val reserveAssSpace = "Keep controls below the picture for ASS subtitles"
+    override val cannotSave = "Could not save your settings."
+    override val playbackSpeed = "Playback speed"
 
     override val errorHome = "Couldn't load the home page"
     override val errorRow = "Couldn't load this row"
@@ -282,6 +350,19 @@ object GermanStrings : Strings {
     override fun seasons(n: Int) = if (n == 1) "1 Staffel" else "$n Staffeln"
     override fun items(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
     override val watched = "Gesehen"
+    override val libraryName = "Name"
+    override val libraryDateAdded = "Hinzugefügt"
+    override val libraryRating = "Bewertung"
+    override val libraryAscending = "↑ Aufsteigend"
+    override val libraryDescending = "↓ Absteigend"
+    override val libraryUnwatched = "Ungesehen"
+    override val libraryFavorites = "Nur Favoriten"
+    override fun librarySortBy(sort: String) = "Sortieren · $sort"
+    override fun libraryWatchedStatus(status: String) = "Status · $status"
+    override val addFavorite = "Zu Favoriten hinzufügen"
+    override val removeFavorite = "Aus Favoriten entfernen"
+    override val savingFavorite = "Favorit wird gespeichert…"
+    override val errorFavorite = "Favoritenänderung konnte nicht bestätigt werden"
 
     override val welcome = "Willkommen bei ChiliFin"
     override val whichServer = "Mit welchem Jellyfin-Server möchtest du dich verbinden?"
@@ -322,6 +403,19 @@ object GermanStrings : Strings {
         PlayerTheme.BROWN -> "Braun"
         PlayerTheme.TURQUOISE -> "Türkis"
     }
+    override val autoRenderer = "Automatisch (OpenGL oder Software)"
+    override val audioOff = "Ton aus"
+    override val playbackSettings = "Wiedergabe"
+    override val autoPlayNext = "Nächste Folge automatisch abspielen"
+    override val stillWatching = "Schaust du noch?"
+    override val askAfter = "„Schaust du noch?“ fragen"
+    override fun episodeLimit(count: Int) = if (count == 0) "Nie" else "Nach $count Folgen"
+    override val skipDuration = "Überspringen-Knopf anzeigen für"
+    override val qualityLimit = "Maximale Streaming-Bitrate"
+    override val originalQuality = "Unbegrenzt"
+    override val reserveAssSpace = "Bei ASS-Untertiteln Bedienelemente unter dem Bild anzeigen"
+    override val cannotSave = "Die Einstellungen konnten nicht gespeichert werden."
+    override val playbackSpeed = "Geschwindigkeit"
 
     override val errorHome = "Startseite konnte nicht geladen werden"
     override val errorRow = "Diese Reihe konnte nicht geladen werden"

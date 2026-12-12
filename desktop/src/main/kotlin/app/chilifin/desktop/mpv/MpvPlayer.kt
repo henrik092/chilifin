@@ -21,6 +21,7 @@ data class PlaybackState(
     /** Reached the end; with `keep-open` the last frame stays visible. */
     val ended: Boolean = false,
     val volume: Double = 100.0,
+    val speed: Double = 1.0,
     val muted: Boolean = false,
     /** mpv's current audio and subtitle track numbers, null = none. */
     val aid: Long? = null,
@@ -101,6 +102,7 @@ class MpvPlayer(
         observe(ID_HWDEC, "hwdec-current", LibMpv.FORMAT_STRING)
         observe(ID_EOF, "eof-reached", LibMpv.FORMAT_FLAG)
         observe(ID_VOLUME, "volume", LibMpv.FORMAT_DOUBLE)
+        observe(ID_SPEED, "speed", LibMpv.FORMAT_DOUBLE)
         observe(ID_MUTE, "mute", LibMpv.FORMAT_FLAG)
         observe(ID_AID, "aid", LibMpv.FORMAT_INT64)
         observe(ID_SID, "sid", LibMpv.FORMAT_INT64)
@@ -134,7 +136,11 @@ class MpvPlayer(
         command("loadfile", url, "replace")
     }
 
-    fun stop() = command("stop")
+    fun stop() = withHandle(Unit) {
+        generation++
+        command("stop")
+        _state.update { it.copy(loaded = false, ended = false, error = null) }
+    }
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
     fun togglePause() = command("cycle", "pause")
     fun seekTo(seconds: Double) = command("seek", "%.3f".format(java.util.Locale.ROOT, seconds.coerceAtLeast(0.0)), "absolute")
@@ -252,7 +258,7 @@ class MpvPlayer(
         val data = p.data
         val none = p.format == LibMpv.FORMAT_NONE || data == null
         // Read the native value now, on the event thread; update{} may run its lambda again.
-        val double = if (!none && (id == ID_TIME_POS || id == ID_DURATION || id == ID_VOLUME)) data!!.getDouble(0) else 0.0
+        val double = if (!none && (id == ID_TIME_POS || id == ID_DURATION || id == ID_VOLUME || id == ID_SPEED)) data!!.getDouble(0) else 0.0
         val flag = !none && (id == ID_PAUSE || id == ID_EOF || id == ID_MUTE || id == ID_BUFFERING) && data!!.getInt(0) != 0
         val long = if (!none && (id == ID_WIDTH || id == ID_HEIGHT || id == ID_AID || id == ID_SID)) data!!.getLong(0) else null
         val text = if (!none && id == ID_HWDEC) data!!.getPointer(0)?.getString(0).orEmpty() else ""
@@ -267,6 +273,7 @@ class MpvPlayer(
                 ID_HWDEC -> s.copy(hwdec = text)
                 ID_EOF -> s.copy(ended = flag)
                 ID_VOLUME -> if (none) s else s.copy(volume = double)
+                ID_SPEED -> if (none) s else s.copy(speed = double)
                 ID_MUTE -> s.copy(muted = flag)
                 ID_AID -> s.copy(aid = long)
                 ID_SID -> s.copy(sid = long)
@@ -308,6 +315,7 @@ class MpvPlayer(
         private const val ID_AID = 10L
         private const val ID_SID = 11L
         private const val ID_BUFFERING = 12L
+        private const val ID_SPEED = 13L
         private const val END_FILE_REASON_ERROR = 4
 
         /** Result of a call after [close]; not one of mpv's error codes. */

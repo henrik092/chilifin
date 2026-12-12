@@ -32,10 +32,10 @@ fun HandySpielerListe(
     LaunchedEffect(ziel) { startViewModel.vorbereitenListe() }
     val start by startViewModel.start.collectAsState()
     val navigator = handyNavigator()
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val wert = start
         if (wert == null) {
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else {
             val destination = remember(ziel, wert) { listenZiel(ziel, wert.limit) }

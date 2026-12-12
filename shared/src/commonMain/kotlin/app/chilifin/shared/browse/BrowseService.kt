@@ -37,8 +37,8 @@ data class HomeRow(
 fun Library.isBrowsable(): Boolean = type != LibraryType.OTHER
 
 /**
- * Read-only browsing: home rows, libraries, library grids with paging, series with seasons and
- * episodes, search. All calls run as the signed-in user of [session].
+ * Home rows, libraries, series with seasons and episodes, search and favorite changes.
+ * All calls run as the signed-in user of [session].
  */
 class BrowseService(private val session: Session) {
     private val api get() = session.api
@@ -95,14 +95,24 @@ class BrowseService(private val session: Session) {
     }
 
     /**
-     * One page of a library, sorted by name. Movie and show libraries list their movies or
+     * One sorted and filtered page of a library. Movie and show libraries list their movies or
      * shows across all folders; other libraries show their folder structure.
      */
-    suspend fun libraryPage(library: Library, startIndex: Int, limit: Int = 60): Page<MediaItem> =
-        folderPage(library.id, library.type, startIndex, limit)
+    suspend fun libraryPage(
+        library: Library,
+        startIndex: Int,
+        limit: Int = 60,
+        query: LibraryQuery = LibraryQuery(),
+    ): Page<MediaItem> = folderPage(library.id, library.type, startIndex, limit, query)
 
     /** Contents of a folder or collection, same rules as [libraryPage]. */
-    suspend fun folderPage(parentId: String, type: LibraryType, startIndex: Int, limit: Int = 60): Page<MediaItem> {
+    suspend fun folderPage(
+        parentId: String,
+        type: LibraryType,
+        startIndex: Int,
+        limit: Int = 60,
+        query: LibraryQuery = LibraryQuery(),
+    ): Page<MediaItem> {
         val types = when (type) {
             LibraryType.MOVIES -> listOf(BaseItemKind.MOVIE)
             LibraryType.SHOWS -> listOf(BaseItemKind.SERIES)
@@ -110,13 +120,26 @@ class BrowseService(private val session: Session) {
             LibraryType.MUSIC_VIDEOS -> listOf(BaseItemKind.MUSIC_VIDEO)
             else -> emptyList()
         }
+        val sort = when (query.sort) {
+            LibrarySort.NAME -> ItemSortBy.SORT_NAME
+            LibrarySort.DATE_ADDED -> ItemSortBy.DATE_CREATED
+            LibrarySort.RATING -> ItemSortBy.COMMUNITY_RATING
+        }
+        val direction = if (query.ascending) SortOrder.ASCENDING else SortOrder.DESCENDING
+        val played = when (query.watched) {
+            WatchedFilter.ALL -> null
+            WatchedFilter.WATCHED -> true
+            WatchedFilter.UNWATCHED -> false
+        }
         val r = api.itemsApi.getItems(
             userId = userId,
             parentId = parentId.toUUID(),
             recursive = types.isNotEmpty(),
             includeItemTypes = types,
-            sortBy = listOf(ItemSortBy.SORT_NAME),
-            sortOrder = listOf(SortOrder.ASCENDING),
+            sortBy = if (sort == ItemSortBy.SORT_NAME) listOf(sort) else listOf(sort, ItemSortBy.SORT_NAME),
+            sortOrder = if (sort == ItemSortBy.SORT_NAME) listOf(direction) else listOf(direction, SortOrder.ASCENDING),
+            isPlayed = played,
+            isFavorite = if (query.favoritesOnly) true else null,
             startIndex = startIndex,
             limit = limit,
             fields = LIST_FIELDS,
@@ -129,6 +152,17 @@ class BrowseService(private val session: Session) {
     /** One item with everything a detail page shows (overview, genres, user data). */
     suspend fun item(id: String): MediaItem =
         api.userLibraryApi.getItem(itemId = id.toUUID(), userId = userId).content.toMediaItem()
+
+    /** Set the favorite flag and return the value confirmed by Jellyfin. */
+    suspend fun setFavorite(id: String, favorite: Boolean): Boolean {
+        val itemId = id.toUUID()
+        val response = if (favorite) {
+            api.userLibraryApi.markFavoriteItem(itemId = itemId, userId = userId)
+        } else {
+            api.userLibraryApi.unmarkFavoriteItem(itemId = itemId, userId = userId)
+        }
+        return response.content.isFavorite
+    }
 
     suspend fun seasons(seriesId: String): List<MediaItem> =
         api.tvShowsApi.getSeasons(

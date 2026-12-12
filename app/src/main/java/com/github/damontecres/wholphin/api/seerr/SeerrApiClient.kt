@@ -9,6 +9,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.util.concurrent.TimeUnit
 
 class SeerrApiClient(
     val baseUrl: String,
@@ -21,15 +22,22 @@ class SeerrApiClient(
         okHttpClient
             .newBuilder()
             .cookieJar(cookieJar)
-            .addInterceptor {
-                Timber.d("SeerrApiClient: ${it.request().method} ${it.request().url}")
-                it.proceed(
-                    it
-                        .request()
-                        .newBuilder()
-                        .apply {
-                            if (apiKey.isNotNullOrBlank()) header("X-Api-Key", apiKey)
-                        }.build(),
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val path = request.url.encodedPath
+                // Setup may try four addresses. Keep its short timeouts without shortening
+                // requests for other Seerr data once this authenticated client becomes active.
+                val connection =
+                    if (path.endsWith("/auth/me") || path.endsWith("/auth/local") ||
+                        path.endsWith("/auth/jellyfin") || path.endsWith("/settings/public")
+                    ) {
+                        chain.withConnectTimeout(2, TimeUnit.SECONDS).withReadTimeout(6, TimeUnit.SECONDS)
+                    } else {
+                        chain
+                    }
+                Timber.d("SeerrApiClient: %s %s", request.method, path)
+                connection.proceed(
+                    if (apiKey.isNotNullOrBlank()) request.newBuilder().header("X-Api-Key", apiKey).build() else request,
                 )
             }.build()
 

@@ -4,6 +4,9 @@ import app.chilifin.shared.model.toMediaItem
 import app.chilifin.shared.playback.PlaybackService
 import app.chilifin.shared.playback.PlayerSnapshot
 import app.chilifin.shared.playback.ProgressReporter
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.util.ApiSerializer
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -51,6 +54,36 @@ class ProgressReporterTest {
         assertFalse(r.tick(PlayerSnapshot(1600.0, paused = false)), "nothing after stop")
         r.stop(1600.0)
         assertEquals(1, a.callsTo("/Sessions/Playing/Stopped").size)
+    }
+
+    @Test
+    fun `a pending progress update cannot reach the server after the final stop`() = runTest {
+        val (a, r) = setup()
+        val gate = CompletableDeferred<Unit>()
+        val completed = mutableListOf<String>()
+        a.beforeResponse = { request ->
+            if (request.path.endsWith("/Progress")) gate.await()
+            completed += request.path
+        }
+        r.start(PlayerSnapshot(1200.0, paused = false))
+        val progress = async(start = CoroutineStart.UNDISPATCHED) { r.tick(PlayerSnapshot(1205.0, paused = true)) }
+        val stop = async(start = CoroutineStart.UNDISPATCHED) { r.stop(1210.0) }
+        gate.complete(Unit)
+        assertTrue(progress.await())
+        stop.await()
+        assertEquals(listOf("/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped"), completed)
+        assertTrue(a.callsTo("/Sessions/Playing/Stopped").single().body!!.contains("\"PositionTicks\":12100000000"))
+        assertFalse(r.tick(PlayerSnapshot(1215.0, paused = false)))
+    }
+
+    @Test
+    fun `closing a stream that never loaded tells Jellyfin to keep the saved position`() = runTest {
+        val (a, r) = setup()
+        r.start(PlayerSnapshot(0.0, paused = false))
+        r.stop(0.0, failed = true)
+        val stop = a.callsTo("/Sessions/Playing/Stopped").single().body!!
+        assertTrue(stop.contains("\"Failed\":true"), stop)
+        assertTrue(stop.contains("\"PlaySessionId\":\"session-1\""), stop)
     }
 
     @Test

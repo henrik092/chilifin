@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.github.damontecres.wholphin.MainActivity
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
 
@@ -33,8 +34,11 @@ class PlaybackLifecycleObserver
         }
 
         override fun onPause(owner: LifecycleOwner) {
-            // ChiliFin: the video keeps playing in the pop-out window (PopOut.kt)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (owner as? Activity)?.isInPictureInPictureMode == true) {
+            // The phone page decides on STOP, once the lock state is known. A pause here
+            // would interrupt sound before the screen goes dark and again on unlocking.
+            if ((owner as? MainActivity)?.phoneVideo?.owns(playerFactory.currentPlayer) == true ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (owner as? Activity)?.isInPictureInPictureMode == true)
+            ) {
                 themeSongPlayer.stop()
                 wasPlaying = null
                 return

@@ -177,6 +177,15 @@ class HandyNavigator(
     /** true if the item is downloaded completely (step 2.7): then it plays from the phone. */
     private val heruntergeladen: (UUID) -> Boolean = { false },
 ) {
+    private var onHomeEditorTabSelection: ((HandyReiter) -> Boolean)? = null
+
+    internal fun interceptHomeEditorTabs(intercept: (HandyReiter) -> Boolean): () -> Unit {
+        onHomeEditorTabSelection = intercept
+        return {
+            if (onHomeEditorTabSelection === intercept) onHomeEditorTabSelection = null
+        }
+    }
+
     /** The tab the topmost page belongs to. */
     val aktuellerReiter: HandyReiter
         get() {
@@ -205,6 +214,22 @@ class HandyNavigator(
      * pushed on top. The home page always stays at the very bottom.
      */
     fun reiterWaehlen(reiter: HandyReiter) {
+        if (stapel.lastOrNull() == HandyStartseiteAnpassenZiel &&
+            onHomeEditorTabSelection?.invoke(reiter) == true
+        ) {
+            return
+        }
+        selectTab(reiter)
+    }
+
+    /** A confirmed exit removes the editor even when the requested tab is new to the stack. */
+    internal fun leaveHomeEditor(tab: HandyReiter?) {
+        if (stapel.lastOrNull() != HandyStartseiteAnpassenZiel) return
+        zurueck()
+        if (tab != null) selectTab(tab)
+    }
+
+    private fun selectTab(reiter: HandyReiter) {
         val index = stapel.lastIndexOf(reiter.wurzel)
         if (index >= 0) {
             while (stapel.size > index + 1) stapel.removeAt(stapel.lastIndex)
@@ -316,10 +341,7 @@ class HandyNavigator(
         if (fernAbspielen(item)) return
         if (heruntergeladen(item.id)) {
             // Downloaded items play from the phone, also when online (no streaming needed).
-            val serverAm =
-                item.data.userData
-                    ?.lastPlayedDate
-                    ?.let { sdkZeitInMs(it) }
+            val serverAm = item.data.userData?.lastPlayedMs()
             hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
         } else {
             hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr(), fortsetzen = true))

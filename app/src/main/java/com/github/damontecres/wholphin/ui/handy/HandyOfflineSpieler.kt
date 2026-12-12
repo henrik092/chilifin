@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,11 +33,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.datastore.core.DataStore
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -45,6 +48,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
@@ -116,6 +120,8 @@ class HandyOfflineSpielerViewModel
         val ende: StateFlow<Boolean> = _ende
 
         private var player: Player? = null
+        private var mediaSession: MediaSession? = null
+        private var visible = true
         private var laufzeitMs: Long? = null
         private var resources: Resources? = null
         private var fehlgeschlagen = false
@@ -172,6 +178,7 @@ class HandyOfflineSpielerViewModel
                     .Builder()
                     .setUri(Uri.fromFile(datei))
                     .setMediaId(d.itemId.toString())
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(d.titel).build())
                     .setSubtitleConfigurations(untertitel)
                     .build()
             val start = startPosition(d.positionMs, d.gesehen, d.fortschrittAm, ziel.serverPositionMs, ziel.serverAm)
@@ -179,8 +186,9 @@ class HandyOfflineSpielerViewModel
             p.addListener(this)
             p.setMediaItem(mediaItem, start)
             p.prepare()
-            p.playWhenReady = true
-            _laden.value = OfflineLaden.Bereit(PlayerInstance(p, PlayerBackend.EXO_PLAYER, erzeugt.assHandler), prefs, d)
+            mediaSession = playerFactory.createOfflineSession(p)
+            p.playWhenReady = visible
+            _laden.value = OfflineLaden.Bereit(PlayerInstance(p, PlayerBackend.EXO_PLAYER, erzeugt.assHandler, mediaSession), prefs, d)
             // Keep the position every 10 s while playing, in case the app is killed.
             viewModelScope.launch {
                 while (isActive) {
@@ -351,14 +359,21 @@ class HandyOfflineSpielerViewModel
                 }
         }
 
-        /** Leaving the app pauses (the position is stored by [onIsPlayingChanged]). */
+        fun sichtbar() {
+            visible = true
+        }
+
+        /** Leaving without a screen lock pauses and stores the position via [onIsPlayingChanged]. */
         fun pausieren() {
+            visible = false
             player?.pause()
         }
 
         override fun onCleared() {
             player?.let { p ->
                 if (p.playbackState != Player.STATE_ENDED) sichern(senden = true)
+                mediaSession?.release()
+                mediaSession = null
                 p.removeListener(this)
                 p.release()
             }
@@ -382,8 +397,10 @@ fun HandyOfflineSpieler(
     val laden by viewModel.laden.collectAsState()
     val ende by viewModel.ende.collectAsState()
     LaunchedEffect(ende) { if (ende) onSchliessen() }
-    LifecycleStartEffect(ziel) {
-        onStopOrDispose { viewModel.pausieren() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.sichtbar() }
+    PhoneVideoLifecycle((laden as? OfflineLaden.Bereit)?.instanz, offline = true) { viewModel.pausieren() }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.pausieren() }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {

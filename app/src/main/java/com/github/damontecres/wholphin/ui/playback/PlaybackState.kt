@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.playback
 import androidx.compose.ui.text.intl.Locale
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
+import androidx.media3.session.MediaSession
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.ItemPlayback
 import com.github.damontecres.wholphin.data.model.Playlist
@@ -42,6 +43,7 @@ data class PlayerInstance(
     val player: Player,
     val backend: PlayerBackend,
     val assHandler: AssHandler?,
+    val mediaSession: MediaSession? = null,
 )
 
 data class MediaSegmentState(

@@ -1,0 +1,170 @@
+package com.github.damontecres.wholphin.ui.handy
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
+import com.github.damontecres.wholphin.ui.playback.PlaybackState
+import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
+import com.github.damontecres.wholphin.ui.playback.StillWatching
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.MediaSegmentDto
+import org.jellyfin.sdk.model.api.MediaSegmentType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "en-w900dp-h950dp-mdpi")
+class HandyPlayerLayoutTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun `portrait fill keeps skip above controls and seeking across one hour keeps its target`() {
+        checkControls(landscape = false)
+    }
+
+    @Test
+    fun `landscape keeps skip and the seek bar independently operable at large font size`() {
+        checkControls(landscape = true)
+    }
+
+    @Test
+    fun `cancelling on a narrow phone prevents the next episode even after the timer expires`() {
+        val viewModel = mockk<PlaybackViewModel>(relaxUnitFun = true)
+        every { viewModel.nextUpStart() } returns StillWatching.NextUpStart.AUTO_PLAY
+        every { viewModel.preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds } returns 3L
+        val episode = BaseItem(BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.EPISODE, name = "Test"))
+        val images = mockk<ImageUrlService>(relaxed = true)
+        every { viewModel.state } returns MutableStateFlow(PlaybackState(nextUp = episode))
+        val nextUp = PhoneNextUp()
+        var cancelled = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalImageUrlService provides images, LocalDensity provides Density(1f, 1.5f)) {
+                MaterialTheme {
+                    Box(Modifier.requiredSize(300.dp, 400.dp)) {
+                        LaunchedEffect(nextUp) { nextUp.observe(viewModel) }
+                        nextUp.card.collectAsState().value?.let {
+                            NaechsteFolge(it, viewModel, onDismiss = nextUp::dismiss, onAbbrechen = { cancelled++ })
+                        }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Starts in 3 s").assertIsDisplayed()
+        compose.onNodeWithText("Play now").assertHasClickAction().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertHasClickAction().assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(4_000)
+        assertEquals(1, cancelled)
+        verify(exactly = 0) { viewModel.playNextUpAutomatically() }
+    }
+
+    private fun checkControls(landscape: Boolean) {
+        val player = mockk<Player>()
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        val intro = MediaSegmentDto(UUID.randomUUID(), UUID.randomUUID(), MediaSegmentType.INTRO, 0, 60_000_000L)
+        val position = mutableLongStateOf(3_599_000L)
+        val preview = mutableStateOf<Float?>(null)
+        var skipped = 0
+        var seek = 0f
+        var done = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                MaterialTheme {
+                    Box(Modifier.requiredSize(if (landscape) 780.dp else 360.dp, if (landscape) 360.dp else 780.dp)) {
+                        SteuerungMitSegment(
+                            segmentKnopf = {
+                                SegmentKnopf(MediaSegmentState(intro, true), 5.seconds, { skipped++ }, {})
+                            },
+                            steuerungSichtbar = true,
+                            popOut = false,
+                        ) {
+                            Steuerung(
+                                player = player,
+                                anzeige = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, true),
+                                zeigePlay = false,
+                                puffert = false,
+                                position = position.longValue,
+                                dauer = 7_200_000L,
+                                quer = landscape,
+                                bild = BildLage(16f / 9f, fuellt = true),
+                                spruenge = SpielerSpruenge.STANDARD,
+                                ziehenAnteil = preview.value,
+                                kapitel = emptyList(),
+                                vorschau = { Text("Preview") },
+                                menue = null,
+                                onMenue = {},
+                                onMehr = null,
+                                onPlayPause = {},
+                                onSprung = {},
+                                onZiehen = { seek = it },
+                                onZiehenFertig = { done++ },
+                                onTon = {},
+                                onUntertitel = {},
+                                onNaechste = {},
+                                onVorherige = {},
+                                onWarteschlange = null,
+                                onZurueck = {},
+                                onVollbild = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val skip = compose.onNodeWithText("Skip intro").assertHasClickAction().assertIsDisplayed()
+        val bar = compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+        val button = skip.fetchSemanticsNode().boundsInRoot
+        val before = bar.fetchSemanticsNode().boundsInRoot
+        assertTrue("Skip target is too small: $button", button.height >= 48f)
+        assertTrue("Skip overlaps the controls: $button, $before", button.bottom + 8f <= before.top)
+        skip.performClick()
+        bar.performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
+        compose.runOnIdle {
+            assertEquals(1, skipped)
+            assertEquals(0.75f, seek, 0f)
+            assertEquals(1, done)
+            preview.value = 0.5f
+            position.longValue = 3_600_000L
+        }
+        compose.onNodeWithText("1:00:00").assertIsDisplayed()
+        assertEquals(before, bar.fetchSemanticsNode().boundsInRoot)
+    }
+}

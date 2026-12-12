@@ -172,7 +172,7 @@ private fun Hint(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = ChillColors.text2, fontSize = 16.sp) }
 }
 
-/** Server, user, version, color theme and sign-out. */
+/** Server, user, version, color theme, playback preferences and sign-out. */
 @Composable
 fun AccountScreen(app: AppState) {
     val s = LocalStrings.current
@@ -203,11 +203,11 @@ fun AccountScreen(app: AppState) {
                     Fact(s.server, "${session.server.name} · ${session.server.address}")
                     Fact(s.version, "ChiliFin ${app.version}")
                     Fact(s.player, "mpv · " + when (app.playerOptions.renderer) {
-                        RendererChoice.AUTO -> "auto (OpenGL, fallback software)"
+                        RendererChoice.AUTO -> s.autoRenderer
                         RendererChoice.GL -> "OpenGL"
                         RendererChoice.EGL -> "OpenGL (EGL)"
-                        RendererChoice.SW -> "software"
-                    } + if (!app.playerOptions.audio) " · audio off (--mute)" else "")
+                        RendererChoice.SW -> "Software"
+                    } + if (!app.playerOptions.audio) " · ${s.audioOff} (--mute)" else "")
                     app.themeSettings?.let { settings ->
                         Spacer(Modifier.height(20.dp))
                         key(settings) { ThemePicker(settings) }
@@ -220,7 +220,8 @@ fun AccountScreen(app: AppState) {
                     }
                 }
             }
-            Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 8.dp))
+            PlaybackPreferences(app, Modifier.padding(horizontal = m.margin).widthIn(max = 640.dp).fillMaxWidth())
+            Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 16.dp))
         }
     }
 }

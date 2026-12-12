@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
+import app.chilifin.desktop.ui.FavoriteSave
 import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.Loader
 import app.chilifin.desktop.ui.LocalStrings
@@ -71,6 +72,7 @@ import app.chilifin.desktop.ui.components.duration
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.shared.browse.firstRegularSeason
+import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.launch
 
@@ -171,8 +173,37 @@ private fun PlayButtons(app: AppState, item: MediaItem) {
                 Text(s.playFromStart)
             }
         }
+        if (item.kind == ItemKind.MOVIE) FavoriteButton(app, item)
     }
     progressOf(item)?.let { Spacer(Modifier.height(12.dp)); ProgressLine(it, Modifier.width(300.dp)) }
+}
+
+@Composable
+private fun FavoriteButton(app: AppState, item: MediaItem) {
+    val s = LocalStrings.current
+    val save = app.favoriteSave(item.id)
+    Column {
+        OutlinedButton(
+            onClick = { app.setFavorite(item) },
+            enabled = save != FavoriteSave.SAVING,
+            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+        ) {
+            if (item.isFavorite && save != FavoriteSave.SAVING) {
+                Icon(ChillIcons.Check, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                when {
+                    save == FavoriteSave.SAVING -> s.savingFavorite
+                    item.isFavorite -> s.removeFavorite
+                    else -> s.addFavorite
+                },
+            )
+        }
+        if (save == FavoriteSave.FAILED) {
+            Text(s.errorFavorite, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 /**
@@ -253,16 +284,19 @@ private fun ColumnScope.SeriesHeader(app: AppState, page: Page.Series, series: M
             Text(facts, color = ChillColors.text2)
             Spacer(Modifier.height(16.dp))
             val next = page.toPlay.value
-            if (next != null) {
-                Button(onClick = { app.play(next) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Icon(ChillIcons.Play, null, Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
-                    val season = next.parentIndexNumber ?: 1
-                    val ep = next.indexNumber ?: 1
-                    Text(if (next.isResumable) s.resumeEpisode(season, ep) else s.playEpisode(season, ep), fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (next != null) {
+                    Button(onClick = { app.play(next) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                        Icon(ChillIcons.Play, null, Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        val season = next.parentIndexNumber ?: 1
+                        val ep = next.indexNumber ?: 1
+                        Text(if (next.isResumable) s.resumeEpisode(season, ep) else s.playEpisode(season, ep), fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (page.toPlay.state is Load.Loading) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
                 }
-            } else if (page.toPlay.state is Load.Loading) {
-                CircularProgressIndicator(Modifier.size(28.dp))
+                FavoriteButton(app, series)
             }
         }
     }

@@ -1,6 +1,6 @@
 # Plan
 
-Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the reasons are in
+Status on 2026-12-12. Henrik set the approach, order and scope on 2026-12-06. The reasons are in
 [`decisions.md`](decisions.md). The analysis of the base is in
 [`wholphin-base.md`](wholphin-base.md), building and measuring in
 [`development.md`](development.md).
@@ -11,12 +11,49 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 |---|---|---|
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
-| 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | built: 2.1 done, 2.2 to 2.7 and the review fixes checked in the emulator, remote control also on the stick (incl. pause/resume and user switch); all open on the S25 |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 to 3.3 checked on Linux (T3 Box, own agent display); Windows and a real desktop open |
-| 4 Browser | open, until then Jellyfin Web | open |
+| 2 Phone app | Touch UI, remote control and offline playback | Built through 2.8. Earlier builds checked in emulators and remote control on the stick. Latest fixes covered by local tests. S25 acceptance open |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux on the T3 Box. Windows and a physical desktop open. Android adoption of shared code follows Wholphin 1.2.0 |
+| 4 Browser | Jellyfin Web | Deferred by design |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
 rebuild it instead of rewriting it.
+
+### Changes since the first device tests
+
+These are dated observations. The step reports below describe earlier builds.
+
+- **December 12, joint release candidate.** The phone build 2167 changes (`6066d727`)
+  and account themes from [PR #39](https://github.com/henrik092/chilifin/pull/39) are now
+  together. On Linux, a test server supplied green. Selecting red uploaded that choice
+  and preserved an unrelated server preference. After disabling auto-play and restarting,
+  red appeared on the seek and volume sliders during muted local H.264 playback.
+  The account page still showed auto-play off and the original 8 Mbit/s limit.
+  Check a theme change during playback on Android, including a return from picture-in-picture.
+  Physical device checks and publication are separate from building these packages.
+
+- **December 9–11, through [build 2153](https://github.com/henrik092/chilifin/releases/tag/chilifin-2153).**
+  CI runs tests and builds debug APKs. Android added the "Still watching?" prompt, a notice after
+  an update, the "A · Klar" phone player, scrolling improvements and protection against an
+  unintended jump to the beginning during subtitle loading. A failed start report no longer
+  disables position updates.
+- **December 12, local source changes.** Android now takes the final player position before
+  switching items and orders the reports sent to Jellyfin. A slow report could previously write
+  a different episode's position. Regression tests reproduced this failure. The original Direct
+  Play incident on the Stick still needs a device log to establish its cause.
+  The account, library, queue and touch fixes are listed under step 2.8. The PC changes are
+  under step 3.3.
+- **Early Wholphin fixes.** The [December 12 review](wholphin-review.md#verification)
+  covers the Fire TV hardware decoder check, cancelling discarded home requests and the
+  playlist tests against an isolated Jellyfin 12.4.0 server.
+- **Direct Play check on Jellyfin 12.4.0.** The compiled Android listener ran on the JVM
+  against the test account with simulated Media3 callbacks. Pause episode six at 5:06,
+  switch immediately to seven and start six again with a zero reading. The server reported
+  seven active and kept 5:06 on six across both transitions. Position, played flag, play count
+  and last-played date were restored and checked for both items. This checks reporting only.
+  The [PC test](#step-33-follow-up-on-2026-12-12) also played the video.
+- **Next checks.** Use the [device checklist](development.md#device-checklist) with a build that
+  contains these changes. The signed release, the code in this branch and the installed build
+  on a particular device may differ.
 
 ## Rename to ChiliFin
 
@@ -29,9 +66,9 @@ ran with the old names (`app.chillfin`, `chillfin://`, `app.chillfin.PLAYBACK`, 
 | Name, package ID, scheme, action, client name, icon resource names, docs in the repo | done on the branch, debug build checked |
 | GitHub repository `henrik092/chilifin`, remotes on T3 Box and main PC, `remote-chillfin.env` | done and checked on 2026-12-06 (`git ls-remote` on both machines; GitHub forwards the old address) |
 | Icon and banner | done on 2026-12-06: Henrik chose the coloured chili, assets built with `tools/logo-bauen.py`, debug build checked |
-| Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | open, only when no other thread builds with them |
+| Machine-local names (`~/git/chillfin`, T3 projects, emulators, `~/.config/chillfin/`, cache and data folders, build lock, test account `chillfin-test`, `~/chillfin-public`) | Kept for compatibility pending a coordinated maintenance window on both machines. See [development](development.md#machine-local-names) |
 | Stick: install `app.chilifin`, sign in, copy the "Continue watching" removals, uninstall `app.chillfin` | done on 2026-12-06 after the merge: release 2029 installed, test account and Henrik's account signed in (Henrik's active), backdrop style "Image only" as before; the removal list was empty under "Wholphin", "chillfin" and "ChiliFin", so nothing to copy; `app.chillfin` uninstalled, Wholphin untouched. The settings of the old app could not be compared: signing Henrik in to `app.chilifin` ended his sign-in in `app.chillfin` (both apps send the same device ID, the server keeps one sign-in per user and device) |
-| Phone: install `app.chilifin`, sign in with Henrik's account | Henrik, from the download page |
+| Phone installation | Use the signed arm64 APK from the [latest release](https://github.com/henrik092/chilifin/releases/latest) |
 
 ## Phase 0: Preparation
 
@@ -45,7 +82,7 @@ Done and checked (2026-12-06):
   slowed down.
 - Henrik approved on 2026-12-06: the preparation to `main`, the test account in Jellyfin, the
   start of Phase 1 including the push of the Wholphin import to the private GitHub repo. GitHub
-  Actions has been turned off in the repo since then.
+  Actions was disabled for the import. The project added its own CI on December 9.
 - Main PC (2026-12-06, as soon as it was on): the repo came by itself (`repo-sync-remote@chillfin`),
   the build tools with the script, plus the prebuilt native extensions and the copy of the
   signing key. In T3 Code, `~/git/chillfin` is registered there as project "chillfin".
@@ -443,13 +480,21 @@ Observations, not fixed in this step:
   on the T3 Box (`UncompletedCoroutinesError`, load average about 28) and passed on the rerun; not
   touched by this step.
 
+**Offline progress check on December 12.** The worker uses the elapsed time since playback
+and a Jellyfin clock sample from the same boot. Tests cover a ten-minute clock error and
+interrupted writes. A separate JVM check read an existing episode from the test account,
+changed the process time zone to Kathmandu, wrote 5:06 with the app's offline update function,
+then read the item again in Honolulu. Jellyfin 12.4.0 returned 5:06 with zero milliseconds of
+timestamp drift. The original state was restored and verified. This did not exercise the
+phone's background scheduler.
+
 Open:
 
 - Henrik on the S25: touch feel, download and offline playback with the real decoders (in the emulator some codecs are missing).
 - Android 15+ limit of 6 hours per day for `dataSync` foreground work: only matters for very
   long queues, not tested.
-- A phone clock that is minutes off can decide the sync wrongly (rule in `decisions.md`); not
-  tested.
+- **Clock fallback.** A reboot, older downloads, Android 6 or an unavailable time source
+  still leave conflict resolution dependent on the saved wall clock.
 - Downloading on the go over Tailscale and real mobile data (the emulator's mobile network is
   simulated).
 - TV: not affected by design (no TV page changed, the TV never starts the download service);
@@ -670,13 +715,29 @@ State on 2026-12-07:
   marked `chillfin:`), a Seerr server change that leaving the page could cut in half, and a
   request sheet reopening by itself. Not a bug: playlist move/remove with the media id (on
   Jellyfin 12.4.0 `PlaylistItemId` equals the item id; tried on a test playlist, deleted again).
-- **Open:** Henrik's test on the Galaxy S25; a real Seerr request (not sent on purpose, it starts
-  real downloads); chapter tiles and Discover genre cards have no images yet. Small follow-ups
-  from the review: two quick sort/filter changes within one load can show the older result
-  (Wholphin's `CollectionFolderViewModel.loadResults`, also on the TV); a tab tap leaves "customize
-  home" without asking about unsaved changes; the same title twice in a queue jumps to the first
-  one; a Jellyfin account switch during a failing Seerr save is not coordinated with the shared
-  Seerr client.
+
+### Step 2.8 follow-up on 2026-12-12
+
+- The phone keeps a started video across screen lock in the full player and picture-in-picture.
+  This includes downloads. Test audible continuity, lock screen controls and unlocking on the S25.
+- Rapid sort or filter changes on TV and phone keep only the latest result or error. Selecting
+  a repeated title in either queue uses the selected occurrence. Leaving "Customize home" via
+  another tab offers to save, discard or stay.
+- The phone uses the TV chapter image helper, including trickplay when no chapter image is
+  tagged. A title with 21 chapters and no tags returned a JPEG sheet on the test server.
+  Discover uses the same 1280 × 720 genre image preset on both devices. For each of two
+  public TMDB images the phone's previous 780 × 439 URL returned HTTP 400. The new URL
+  returned HTTP 200 with a JPEG. The Seerr proxy path has a separate unit test.
+- Seerr sign-in on both devices validates a separate client before replacing the account's
+  login. A stale phone request page cannot send a request through a newly selected login.
+- The phone's skip button clears the controls, the time bar keeps its width during a seek and
+  the next episode card has a cancel button. Compose tests exercise two screen orientations
+  with enlarged text. The [episode examples](wishes.md#episode-status-in-the-current-ui)
+  show the phone and TV components with synthetic data. The emulator agent failed to start
+  on both hosts for this round.
+- **Open on devices.** Verify the cards, dialogs, player controls and TalkBack on the S25 and
+  repeat the TV flows on the Stick. A live Seerr request can start a download and requires an
+  intended title and approval.
 
 ## Phase 3: PC application
 
@@ -799,15 +860,14 @@ server in the English track menu, the next episode starting paused and without t
 subtitles, leaving fullscreen with a wrong window size, subtitles hidden under the bar, rating
 texts like "DE:FSK 0 / DE:FSK-0", library names shown twice.
 
-Open:
+Open at the end of the December 6 run, with later results below:
 
-- **Windows and Linux Mint on a real desktop:** nothing of it has run there; GPU path, audio,
-  4K and windows larger than 1280×800 are only reachable there. Henrik tests it himself.
-- **Transcoding** was not exercised live; every file tried played directly.
+- **Windows and Linux Mint on a real desktop** still need a run with a monitor and audio.
+- **Transcoding** could not be forced in that build. The December 12 run used a bitrate limit.
 - **Closing the app** hung the JVM 4 times in 8 tries (20 s to more than a minute) before the
   review fixes below; cause not proven. After them it ended in under a second in 6 of 6 tries
   (see "Review of the PC application"); the 5 s watchdog stays as a safety net.
-- ASS subtitles with their own position can overlap the control bar (only plain lines move up).
+- Positioned ASS subtitles can overlap the control bar. An optional setting now reserves space.
 - The Android app does not use `shared/` yet (step 3.4).
 
 ### Review of the PC application, 2026-12-06
@@ -837,8 +897,7 @@ five players opened and closed in quick succession, the last one showed video; t
 showed the new position after closing ("19 min left" → "13 min left"); the server listed no
 running playback afterwards; closing the window during playback ended the process in under a
 second, 6 of 6 times (1 with the server, 5 with `--play`). Desktop and shared tests: 39 green.
-Closing while the server is still answering the load could not be timed by hand; it is covered
-by the code path only.
+Closing while the server is still answering the load was later tested with a six-second delay.
 
 A second review of these fixes (Claude Opus, 7/10) found one more blocker, also fixed: the exit
 watchdog started only after the now synchronous native teardown, so a hanging teardown would
@@ -856,7 +915,7 @@ forget the stored token and return the PC app to sign-in. HTTP 403 keeps the ses
 session's late response cannot sign out a newer one. Covered by JVM tests. Checked in the app
 on the T3 Box on 2026-12-10 (agent display, test account): after `POST /Sessions/Logout` with
 the app's token, the next click returns to sign-in and `session.json` is gone; signing in again
-works. That a non-401 error keeps the session is not checked in the GUI.
+works. The December 12 run also covered HTTP 403 in the GUI.
 
 Fixed on 2026-12-10: external subtitles load through mpv's asynchronous command API; a
 cancelled selection cannot override the latest choice. Shutdown rejects new native work before
@@ -866,15 +925,30 @@ so a previously burned-in subtitle is removed. Checked in the app on the T3 Box 
 (Direct Play, two series with external German and English SRT files): both external subtitles
 render with the server's text, "off" hides them, two quick changes end on the last choice, Esc
 right after a selection closes the player without restarting playback, and the controls stay
-responsive. Real transcoding remains unchecked (the PC app cannot force it).
+responsive.
 
-Left open from the review (minor): `unsigned long` is
-mapped as `Long` in an unused binding.
+### Step 3.3 follow-up on 2026-12-12
 
-Deliberately left after the audit of 2026-12-10 (fixes were larger than the problem, PRs #24
-and #30 closed): the volume is written to `settings.json` on the UI thread at most once per
-500 ms tick (about 1 KB); a progress report still in flight exactly when playback stops can
-leave the server's position up to 10 s stale.
+The PC app now offers library sorting by name, date added and rating, watched and favorite
+filters and a toggle on movie and series pages. Account settings cover auto-play, the episode
+limit for "Still watching?", skip button duration, bitrate and space for positioned subtitles.
+The speed menu reads the current mpv value. The unused native version binding was removed.
+
+| Check on the T3 Box | Result |
+|---|---|
+| Isolated Linux window with a local test library | In a narrow window, changing filters during loading and going back immediately after removing a favorite left the correct three results. The speed display kept 1.5× after the controls reappeared. |
+| English window at 1360 × 868, simulated HTTP 403 | The session remained on disk. "Try again" loaded the library of 150 items without signing in again. |
+| Closing during requests | With a six-second delay on playback info the window closed before the response, without starting a stream. With a 1.1 s delay on pause the final stop arrived last at the same position. |
+| Generated episodes with positioned ASS subtitles | At a limit of two, episode two started automatically and the question stopped episode three. Cancelling the countdown also stopped the transition. Reserving space kept text above both the skip button and next episode card. |
+| Jellyfin 12.4.0, test account, muted mpv | Direct Play from 5:00 in episode six, pause at 5:06, switch to episode seven and close. The server retained 5:06. A failed stop without a position kept the same value. The original test positions were restored. |
+| Bitrate and subtitle switch on the same server | A 34 Mbit/s source played at 1280 × 720 with the 2 Mbit/s limit. Reloading with an external subtitle selected the track in mpv. After closing, no encoding remained at the 15 s check. |
+| GPU without a window | A generated 3840 × 2160 H.264 clip at 24 fps rendered at 24 fps with EGL and VA-API copy over eight measured seconds. This covers the renderer only. |
+| Windows distribution built on Linux | ZIP integrity, main class, shared module, JNA, LWJGL and Skiko Windows x64 libraries checked. |
+| Windows ZIP under Wine 9 in an isolated Linux display | Windows Temurin 21.0.13.1 and libmpv from the December 10 x64 build. Ran the batch file in a path containing spaces, played a generated H.264 file with an umlaut in its name and checked pause, seek, fullscreen, 1.5× after the controls reappeared, return to sign-in and exit during playback. Software rendering, audio muted and network disabled. Native Windows, its graphics drivers and audio still need a test. |
+
+After the December 10 review the 500 ms volume save (about 1 KB) remains on the UI thread.
+The separate progress issue now has a regression test. The final stop waits for a pending
+progress report within the existing shutdown budget. Losing the network can still prevent a save.
 
 ## Henrik's findings of 2026-12-07 (all three apps)
 
@@ -904,7 +978,8 @@ Open: Henrik on the S25 and on his PC (if `ufw` is active there, discovery needs
 
 ## Phase 4: Browser
 
-Open. Until then Jellyfin Web (reasons in `decisions.md`).
+Use Jellyfin Web. The decision to defer a separate browser client is documented in
+[`decisions.md`](decisions.md#2026-12-06--order-android-pc-browser).
 
 ## Feedback, self-update and crash reports (2026-12-08)
 
@@ -918,22 +993,21 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | Phone self-update from GitHub releases | checked in the emulator 2026-12-08: a release build 2000 offers `chilifin-2083`, downloads it, checks the SHA-256, Android asks once for "Install unknown apps", then installs; afterwards 2083 is installed. Not yet on the S25 |
 | Crash reports without the question | checked in the emulator 2026-12-08: a forced crash (`am crash`) sends the report without a dialog within a second, the collector files it as a crash |
 | Collector timer on the T3 Box (`tools/systemd/`) | active since 2026-12-08 18:43, every 15 minutes; first run found nothing new (the test documents were marked as seen) |
-| TV update over ADB at night | active since 2026-12-08 (prox-controll `firetv-chilifin-update.timer`, 05:40, 24 tests green); dry run found `chilifin-2088` and waits for the 1-hour grace period. First real install on the stick: night to 2026-12-09 |
-| Release | `chilifin-2088` on 2026-12-08, built on the main PC from `main` (0a4e8676) |
+| TV update over ADB at night | Active since December 8. The journal confirms an installation from 2075 to 2088. The Stick reported 2149 on the evening of December 11. |
+| Release | [Build 2153](https://github.com/henrik092/chilifin/releases/tag/chilifin-2153) at `92423588` was the latest release checked before this work. Local commits here require a separate release. |
 
 ## Ongoing
 
-- **Merge Wholphin updates**, first 1.2.0 (announced for December 2026, switch to
-  Jellyfin 12). Procedure in `wholphin-base.md`. Not released on 2026-12-08 (latest tag
-  `v1.1.2`). Trial merge of Wholphin's `main` that day (26 commits since `v1.1.2`, nothing
-  kept): only 2 conflicts, `ui/playback/PlaybackViewModel.kt` (our remote-start line next to
-  `userLibraryApi` → `libraryApi`) and `.github/actions/setup/action.yml` (deleted here). The work
-  is elsewhere: Jellyfin SDK 1.7.1 → 1.9.4 renames API extensions (`userLibraryApi` →
-  `libraryApi`, `videosApi` → `videoApi`, `tvShowsApi` → `showApi`, `playlistsApi` →
-  `playlistApi`, `clientLogApi` moves to `systemApi`), which hits about 10 files in `ui/handy/`,
-  3 in `shared/` (its own pinned SDK version) and the new `ui/chili/ChiliFeedback.kt`; Gradle,
-  AGP and Kotlin go up and minSdk to 24. Estimate: 3 to 5 hours of agent work plus a stick
-  measurement. The Wholphin updater's ntfy message about 1.2.0 on the stick is the cue.
+- **[Review Wholphin weekly](wholphin-review.md)** during active development and before
+  releases. The first review covered all 27 commits through `3a51d229`. Three early fixes
+  cover decoder limits, cancellation of discarded home loads and playlist playback.
+- **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 12. The
+  [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) with the early fixes resolved
+  seven conflicts against development commit `3a51d229` in isolation, built four debug APKs
+  and passed 781 Android tests.
+  A [second run](wholphin-base.md#first-shared-query-in-the-isolated-copy) used one history
+  query on all three platforms. This covers the first part of step 3.4 in an isolated copy.
+  Recheck against the actual release before adopting it in the Android app.
 - **Measure** on every visible change to the TV UI, on the stick.
 - Maintain the **wish list**.
 
@@ -943,7 +1017,7 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 |---|---|---|
 | mpv in the Compose window on the PC | Phase 3 gets expensive or needs another player | 3.1 to 3.3 done 2026-12-06: the PC application plays on Linux with Compose UI over the video. Still open: Windows, and the GPU path on a real desktop |
 | Distance to Wholphin grows | Merging updates gets tedious | Move Wholphin files as little as possible, own code in own files |
-| Download for offline | large effort without a template in Wholphin | last in Phase 2, define scope beforehand |
+| Offline playback | Long background transfers and clock changes can affect downloads and sync | See step 2.7 and the device checklist |
 | Google's TV components are partly pre-releases (`tv-material` 1.1.0-alpha01) | Behavior can change with updates | Only raise versions together with Wholphin |
 | Native extensions from a third-party package source | Build depends on a third-party account | build from source (1.7) |
 | The import brings foreign things along (workflows, `.gitignore`, tags) | unwanted Actions runs, silently ignored docs | Steps 1.1 and 1.2 |
@@ -955,7 +1029,7 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | What | When needed |
 |---|---|
 | Try it out on the TV and give a verdict | Step 1.13 |
-| Get the app onto the phone: download page in the tailnet exists since 2026-12-06 (`https://t3-box.tail04634c.ts.net:10006/`, folder `~/chillfin-public` on the T3 Box). Since step 2.2 with the phone UI. ADB pairing (code from the phone) only for debugging | Phase 2 |
+| Check the installed version on the phone. For a fresh install use the arm64 APK from the [latest release](https://github.com/henrik092/chilifin/releases/latest). The old tailnet page on `t3-box` still linked release 2072 and debug 2144 on December 12. | Phase 2 |
 | Try the phone app on the S25: browsing, player, remote control of the stick, downloads (Original and Smaller), also on mobile data over Tailscale (unchecked for Jellyfin so far) | Phase 2 |
 | Try the PC application on Linux Mint (installed on the main PC on 2026-12-06: start menu → "ChiliFin") and on Windows (`development.md` → "PC application") | Phase 3 |
-| Secure domains `chillfin.app` and `chillfin.de`, check trademark registers | only if it is to be published |
+| Decide whether to secure `chilifin.app` and `chilifin.de` and check trademark registers | Before a public product launch |

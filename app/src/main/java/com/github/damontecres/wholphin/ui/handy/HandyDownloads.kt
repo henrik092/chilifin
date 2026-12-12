@@ -9,7 +9,10 @@ package com.github.damontecres.wholphin.ui.handy
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.StatFs
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.util.AtomicFile
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -61,6 +64,17 @@ class HandyDownloads
                 encodeDefaults = false
             }
         private val mutex = Mutex()
+        private val bootCount by lazy {
+            if (Build.VERSION.SDK_INT < 24) return@lazy null
+            try {
+                Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+
+        internal fun offlineClock(): OfflineClock? = bootCount?.let { OfflineClock(it, SystemClock.elapsedRealtime()) }
+
         private val listenDatei = File(context.filesDir, "chilifin/downloads.json")
 
         /** Written with fsync and a rename; a write cut off by a crash leaves the old list. */
@@ -314,7 +328,7 @@ class HandyDownloads
             senden: Boolean,
         ) {
             scope.launch {
-                val neu = aendern(itemId) { it.mitFortschritt(positionMs, gesehen, System.currentTimeMillis()) }
+                val neu = aendern(itemId) { it.mitFortschritt(positionMs, gesehen, System.currentTimeMillis(), offlineClock()) }
                 if (senden && neu?.syncOffen == true) syncAnstossen()
             }
         }

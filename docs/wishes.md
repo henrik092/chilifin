@@ -10,12 +10,13 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
-| 2026-12-06 | Phone | Watch on the go | Plan, step 2.5 |
-| 2026-12-06 | Phone | Download for offline | Plan, step 2.7 |
-| 2026-12-06 | Phone | Remote-control the TV | Plan, step 2.6 |
-| 2026-12-06 | Phone | "The same functions as on the Fire TV, only organized, arranged and usable for the phone"; the phone app works but is rudimentary | Plan, step 2.8 |
+| 2026-12-06 | Phone | Watch on the go | Network quality settings implemented in step 2.5. Mobile data over Tailscale on the S25 is open |
+| 2026-12-12 | Phone | Keep listening without a cut when locking the screen with the power button, in the player or in picture-in-picture | Implemented for streams, queues and downloads. Check audible continuity and the lock screen controls on the S25. |
+| 2026-12-06 | Phone | Download for offline | Implemented in step 2.7. Pending progress now accounts for a fast or slow phone clock within the same boot. S25 acceptance open |
+| 2026-12-06 | Phone | Remote-control the TV | Step 2.6 and later remote fixes checked with emulators and earlier Stick builds. Real Wi-Fi and MPV on the Stick still need a run |
+| 2026-12-06 | Phone | "The same functions as on the Fire TV, only organized, arranged and usable for the phone"; the phone app works but is rudimentary | Step 2.8 implemented. See the [December follow-up](plan.md#step-28-follow-up-on-2026-12-12) for the review fixes and open device checks |
 | 2026-12-06 | Phone and TV | Pop-out playback: "Pop-out-Wiedergabe, wenn ich die App raustappe" (picture-in-picture when leaving the app) | Phone: built 2026-12-07 and checked in the emulator (`decisions.md`). TV: does not work on the Fire TV Stick. Fire OS kills the app as soon as it goes into the background ("mem pressure detected"), so no window appears; behavior there is unchanged. The TV emulator has no picture-in-picture at all |
-| 2026-12-06 | Phone and TV | "Ich würde ganz gerne sehen, welche Folgen gesehen wurden und welche noch nicht" | Per the code already there: on the phone a check mark on watched episodes since step 2.3, on the TV Wholphin's watched icon on the cards. Unclear what Henrik is missing; ask him with a screenshot of the place |
+| 2026-12-06 | Phone and TV | "Ich würde ganz gerne sehen, welche Folgen gesehen wurden und welche noch nicht" | The phone episode row and TV card both show watched and partially played states. See the [rendered examples](#episode-status-in-the-current-ui). Henrik still needs to identify the view or indication he misses. |
 | 2026-12-06 | Phone | "Wenn ich in einem Serien-Submenü bin und auf Zurück gehe, dass ich erstmal zu der Hauptseite komme" (on the phone home page: back from a library chip goes to "All" first) | Henrik explained on 2026-12-07: on the phone home page with a library chip ("Serien") back closed the app; he wants "All" first. Built 2026-12-07 and checked in the phone emulator |
 | 2026-12-06 | Phone and TV | "Sortieren, wie die einzelnen Verzeichnisse angezeigt werden auf der Hauptseite" (order of the home rows) | TV: exists in Wholphin (Settings → Home). Phone: exists since build 2058 ("Customize home" with up/down); the recording was made before that. Henrik checks whether it is enough |
 | 2026-12-07 | PC | Server search: "Gefundene Server im Netz werden nicht angezeigt. Die Handy-App zeigt sie direkt an." | Built 2026-12-07 (`decisions.md`), checked in the PC app |
@@ -29,6 +30,22 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-08 | Phone, TV | Theme music on series pages is too loud: "Standardmäßig soll die Musik ausgeschaltet sein in der App, wenn man das Ganze neu installiert" (noticed on the Fire TV) | Built 2026-12-08: "Play theme music" defaults to off on a fresh install, checked in the TV emulator; existing installs keep their setting (`decisions.md`) |
 | 2026-12-10 | Phone, TV | After a night on the Fire TV (11 episodes from 21:59 to 01:58, last key press around 23:50) Henrik wants playback to stop after e.g. 2 episodes without a key press, like "Still watching" in Jellyfin for Android TV | Built 2026-12-10: setting "Ask \"Still watching?\"" (off, 2, 3, 5 episodes, default 3) next to pass out protection; at the limit the next up card asks "Still watching?" instead of counting down (`decisions.md`) |
 | 2026-12-12 | Phone, TV, PC | Personalize player colors as in Wholphin and apply one change across all my apps | Implemented for the same Jellyfin account, including the app interface (see `decisions.md`) |
+| 2026-12-12 | Android, project maintenance | Review Wholphin regularly for useful improvements and important changes, including before a release. | [First review and three early fixes](wholphin-review.md). Manual weekly and pre-release check. No background schedule. |
+
+## Episode status in the current UI
+
+These examples use the phone row and TV card from the app. A local Compose test rendered
+them on December 12, 2026 with three fictional 24-minute episodes and no artwork.
+Episode 1 has been watched, episode 2 is halfway through and episode 3 is untouched.
+
+The phone shows a check mark for the first episode. The second has a progress bar and
+12 minutes left. The third shows the full duration without a check mark or progress bar.
+
+![Phone episode list with a watched check mark, remaining time and an unplayed episode](images/phone-episode-status.png)
+
+TV cards use the upper right for the watched icon and the bottom edge for progress.
+
+![TV cards with a watched check mark, a half-filled progress bar and an unplayed episode](images/tv-episode-status.png)
 
 ## What Henrik likes about Wholphin (must stay)
 

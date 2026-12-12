@@ -13,6 +13,10 @@ is written in English; the phone UI has German translations in values-de. Goal a
   New Wholphin versions are merged in with `git merge`. Therefore: the folder `app/` and the
   Kotlin package `com.github.damontecres.wholphin` stay; do not move, rename or reformat Wholphin
   files without need; own code goes into own files. Externally the app is called `app.chilifin`.
+- Review Wholphin on the first development session after seven days and before a ChiliFin
+  release. Follow `docs/wholphin-review.md` and run `python3 tools/check-wholphin.py`.
+  Independent, tested fixes may be backported before a release. Record the source commit
+  and preserve the full merge for released versions.
 - Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
   (Compose for TV), phone with regular Compose, PC with Compose Desktop. The PC uses the
   `shared/` module through the separate Gradle build in `desktop/`; the Android app does not

@@ -142,6 +142,9 @@ Every moved or reformatted file makes the next merge more expensive.
 
 ## Merging Wholphin updates
 
+For individual fixes before a release see the [weekly review and backport list](wholphin-review.md).
+Check those changes again during a full merge, especially the audio filter and title ordering.
+
 Wholphin 1.2.0 is announced for December 2026 and switches to the SDK for Jellyfin 12
 ([discussion #1640](https://github.com/damontecres/Wholphin/discussions/1640)). Henrik's server
 runs 12.4.0. We want this update.
@@ -162,15 +165,72 @@ emulator, measure on the stick (see `development.md`). Each time, also check:
   new tag in `tools/zusatzbausteine-bauen.sh` and rebuild.
 - **New external calls and new places that bypass the switch `UPDATING_ENABLED`.**
 
-- **Always as a real merge, always in the worktree, directly to GitHub.** The import and every
-  update must arrive on `main` as a merge commit. A squash or rebase cuts the shared history with
+- **Merge every full release in a worktree.** The import and each full update must arrive
+  on `main` as a merge commit after approval to publish. A squash or rebase cuts the shared history with
   Wholphin, after that `git merge` no longer works. `repo-sync` is not suitable for this: it
   rebuilds merges during sync (`rebase --rebase-merges`), and conflicts resolved by hand get lost
   in the process (checked with an experiment). The procedure is in `plan.md` below the table of
   Phase 1.
-- Expected conflicts: `README.md` and `.gitignore` (we replaced both), plus every Wholphin file we
-  changed. Remove workflows that came along again.
-- **Unchecked:** how much effort such a merge really is. Only the first run will show.
+
+### Rehearsal on 2026-12-12
+
+The latest stable tag was still `v1.1.2`. Wholphin's
+[development commit 3a51d229](https://github.com/damontecres/Wholphin/commit/3a51d229f64d2ce1240514c367ae70f451558db6)
+had 27 more commits. The first trial against ChiliFin `df87a84c` produced six conflicts.
+After the [three early fixes](wholphin-review.md) and the playlist tie-breaker, the trial
+against `9a0fe061` produced seven. Repeat `git merge-tree --write-tree HEAD v1.2.0` when
+the release exists.
+
+| Conflict | What to keep at the merge |
+|---|---|
+| `.github/actions/setup/action.yml` | Keep the local deletion and review incoming workflows separately |
+| `SeerrServerRepository.kt` | Add the upstream settings refresh with an account and client check. Retain the separate login probe and transaction |
+| `CollectionFolderView.kt` | Preserve cancellation propagation and the latest library selection alongside the upstream letter search |
+| `ui/detail/music/Utils.kt` | Keep the local audio restriction and title tie-breaker. Also check the playlist order in the automatically merged `PlaylistCreator.kt` |
+| `PlaybackViewModel.kt` | Keep the remote start offset below one second and use the new library API |
+| `PlaybackViewModelTests.kt` | Keep the parameterized queue fixture and update its API mock |
+| `TrackActivityPlaybackListener.kt` | Keep the ordered reporting and per-item position snapshot. The new SDK uses `sessionApi` for playback reports |
+
+Also check code outside the conflict markers. This revision uses Gradle 9.9.3, AGP 9.5.3,
+Android platform 37.1, minSdk 24 and Jellyfin SDK 1.9.4. The native extensions remain at
+0.2.4. The new upgrade threshold is `1.1.2-23-g0`. Verify card settings during the first
+upgrade. Update the CI platform package from 37.0 to 37.1 when adopting this build.
+
+The first trial passed 774 Android tests. The repeat with the backports passed 781 and
+built all four debug APKs with the native extensions. Keep the stable base and the current
+CI configuration until the release is available.
+
+- SDK 1.9.4 moves library, user data, show, video, trickplay, media segment, system and session
+  calls. Check phone-only sources, feedback, history and tests even when Git reports a clean
+  merge. Trickplay can contain null resolution maps. Pass the language list on every socket
+  reconnect.
+- The new SDK keeps the connection during the five seconds after the last listener leaves.
+  The old tests expected an immediate disconnect. The rehearsal checked a quick resubscription,
+  a real idle disconnect and a new connection after that interval. Keep the existing listener
+  for longer background periods and token changes.
+- SDK 1.9.4 no longer exposes `stopEncodingProcess`. The trial sent a failed stop with the
+  play session or live stream ID and no position for early cancellation. On an isolated
+  Jellyfin 12.4.0 server, opening the first HLS segment of a synthetic 30-minute video
+  started FFmpeg. It was still running after 6.8 seconds. Releasing the Android listener
+  before playback stopped that process. The 10-minute resume point, watched flag, play
+  count and last played date stayed intact with both SDKs. Check live TV and real playback
+  on the Stick after integration.
+
+### First shared query in the isolated copy
+
+A second run aligned both builds on SDK 1.9.4 and used `shared/` for the history query.
+The query accepts a signed-in client and an explicit user ID. Android still selects the fields
+for its cards and chooses between episode and series artwork. No extra sign-in or settings
+store is needed. The PC build also needs the SLF4J API at runtime with this SDK. Media stream
+test fixtures now need `IsOriginal`.
+
+After the early fixes, the combined source built four Android debug APKs, the shared Android
+library, the Linux distribution folder and the Windows ZIP. The repeat passed 782 Android,
+19 desktop and 46 shared JVM tests. The original run passed 775 Android tests. Its read-only
+check on Jellyfin 12.4.0 with page sizes of 7 and 17 found the same 27 history
+entries in the same order with identical dates. Library filters, sorting and lookup of items,
+seasons and episodes also worked. The two patches reproduced the tested sources in a new
+directory. Repeat these checks with the final upstream tag before adopting the query in the app.
 
 ## Native extensions
 

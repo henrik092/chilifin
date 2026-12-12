@@ -17,6 +17,7 @@ import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.browse.BrowseService
+import app.chilifin.shared.browse.LibraryQuery
 import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.shared.model.ImageUrls
 import app.chilifin.shared.model.ItemKind
@@ -47,12 +48,14 @@ sealed interface Load<out T> {
 class Loader<T>(private val block: suspend () -> T) {
     var state by mutableStateOf<Load<T>>(Load.Loading)
         private set
+    private var valueRevision = 0
 
     val value: T? get() = (state as? Load.Ready<T>)?.value
 
     suspend fun refresh() {
+        val revision = valueRevision
         if (state !is Load.Ready) state = Load.Loading
-        state = try {
+        val result = try {
             Load.Ready(block())
         } catch (e: CancellationException) {
             throw e
@@ -60,15 +63,25 @@ class Loader<T>(private val block: suspend () -> T) {
             if (state is Load.Ready) return
             Load.Failed(e)
         }
+        if (revision == valueRevision) state = result
     }
 
     suspend fun reload() {
         state = Load.Loading
         refresh()
     }
+
+    /** Publish a confirmed edit without letting an earlier read replace it. */
+    internal fun updateValue(transform: (T) -> T) {
+        valueRevision++
+        val ready = state as? Load.Ready<T> ?: return
+        state = Load.Ready(transform(ready.value))
+    }
 }
 
 enum class Tab { HOME, SEARCH, LIBRARY, HISTORY, ACCOUNT }
+
+internal enum class FavoriteSave { SAVING, FAILED }
 
 /** A page in the back stack. It keeps its scroll position and data while the user goes deeper. */
 sealed class Page(val tab: Tab) {
@@ -84,11 +97,13 @@ sealed class Page(val tab: Tab) {
 
     /** A library, collection or folder as a grid with paging. */
     class Grid(val id: String, val title: String, val type: LibraryType, tab: Tab) : Page(tab) {
-        val items = mutableStateListOf<MediaItem>()
-        var total by mutableIntStateOf(-1)
-        var loading by mutableStateOf(false)
-        var error by mutableStateOf<Throwable?>(null)
-        val grid = LazyGridState()
+        internal var results by mutableStateOf(LibraryGridResults())
+            private set
+
+        internal fun changeQuery(transform: (LibraryQuery) -> LibraryQuery) {
+            val query = transform(results.query)
+            if (query != results.query) results = LibraryGridResults(query)
+        }
     }
 
     class Movie(val itemId: String, browse: BrowseService, tab: Tab) : Page(tab) {
@@ -164,9 +179,47 @@ class AppState(
     /** The running player, to report the stop when the window closes. */
     var player: PlayerController? = null
 
-    /** Increases when pages should reload their data (e.g. after playback). */
+    /** Increases when pages should reload their data after changes to the user's items. */
     var refreshTick by mutableIntStateOf(0)
         private set
+
+    private val favoriteSaves = mutableStateMapOf<String, FavoriteSave>()
+
+    internal fun favoriteSave(itemId: String): FavoriteSave? = favoriteSaves[itemId]
+
+    internal fun setFavorite(item: MediaItem) {
+        val service = browse ?: return
+        if (favoriteSave(item.id) == FavoriteSave.SAVING) return
+        favoriteSaves[item.id] = FavoriteSave.SAVING
+        background {
+            var result: Result<Boolean>? = null
+            try {
+                result = runCatchingCancellable { service.setFavorite(item.id, !item.isFavorite) }
+            } finally {
+                val completed = result
+                javax.swing.SwingUtilities.invokeLater {
+                    if (browse !== service) return@invokeLater
+                    if (completed?.isFailure == true) {
+                        favoriteSaves[item.id] = FavoriteSave.FAILED
+                    } else {
+                        favoriteSaves.remove(item.id)
+                    }
+                    completed?.getOrNull()?.let { favorite ->
+                        stack.forEach { page ->
+                            val detail = when (page) {
+                                is Page.Movie -> page.item.takeIf { page.itemId == item.id }
+                                is Page.Series -> page.series.takeIf { page.itemId == item.id }
+                                else -> null
+                            }
+                            detail?.updateValue { it.copy(isFavorite = favorite) }
+                        }
+                    }
+                    // Reconcile visible and back-stack data, including an uncertain write after a connection loss.
+                    refreshTick++
+                }
+            }
+        }
+    }
 
     /** Key handler of the open player page. */
     var playerKeys: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
@@ -178,6 +231,7 @@ class AppState(
     fun onSession(s: Session?) {
         if (session !== s || themeSettings == null) themeSettings = s?.let { DesktopThemeSettings(it, store) }
         session = s
+        favoriteSaves.clear()
         roots.clear()
         stack.clear()
         if (s != null) {

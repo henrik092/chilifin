@@ -35,10 +35,8 @@ class ProgressReporter(
     private val now: () -> Long,
     private val intervalMillis: Long = 10_000,
 ) {
-    // start() and stop() run on different threads (UI and the closing thread). [state] makes
-    // their check-and-set atomic; [order] lets a stop wait for a start that is still being sent,
-    // so the server never gets the stop before the start.
-    private val state = Mutex()
+    // Closing the window and advancing to the next episode may race an outstanding request.
+    // Check state and send under the same lock so the stop is always the last report.
     private val order = Mutex()
     private var started = false
     private var stopped = false
@@ -48,8 +46,8 @@ class ProgressReporter(
 
     suspend fun start(s: PlayerSnapshot): Unit = order.withLock {
         // Stopped before it started (the player closed while loading): send nothing at all.
-        val go = state.withLock { if (started || stopped) false else { started = true; true } }
-        if (!go) return@withLock
+        if (started || stopped) return@withLock
+        started = true
         remember(s)
         runCatchingCancellable {
             api.playStateApi.reportPlaybackStart(
@@ -73,9 +71,8 @@ class ProgressReporter(
     }
 
     /** Call regularly (e.g. every second); sends only when due. Returns true if it sent. */
-    suspend fun tick(s: PlayerSnapshot): Boolean {
-        if (!started || stopped) return false
-        if (!isDue(s)) return false
+    suspend fun tick(s: PlayerSnapshot): Boolean = order.withLock {
+        if (!started || stopped || !isDue(s)) return@withLock false
         remember(s)
         runCatchingCancellable {
             api.playStateApi.reportPlaybackProgress(
@@ -96,11 +93,11 @@ class ProgressReporter(
                 ),
             )
         }
-        return true
+        true
     }
 
     /** Due after the interval, on a pause change, or after a jump of more than 5 s. */
-    internal fun isDue(s: PlayerSnapshot): Boolean {
+    private fun isDue(s: PlayerSnapshot): Boolean {
         val t = now()
         if (lastReportAt == Long.MIN_VALUE || t - lastReportAt >= intervalMillis) return true
         if (lastPaused != s.paused) return true
@@ -115,13 +112,10 @@ class ProgressReporter(
         lastPosition = s.positionSeconds
     }
 
-    suspend fun stop(positionSeconds: Double, failed: Boolean = false) {
-        val send = state.withLock { if (stopped) false else { stopped = true; started } }
-        if (!send) return
-        order.withLock { sendStop(positionSeconds, failed) }
-    }
-
-    private suspend fun sendStop(positionSeconds: Double, failed: Boolean) {
+    suspend fun stop(positionSeconds: Double, failed: Boolean = false) = order.withLock {
+        if (stopped) return@withLock
+        stopped = true
+        if (!started) return@withLock
         runCatchingCancellable {
             api.playStateApi.reportPlaybackStopped(
                 PlaybackStopInfo(
@@ -133,5 +127,6 @@ class ProgressReporter(
                 ),
             )
         }
+        Unit
     }
 }

@@ -4,16 +4,22 @@ package com.github.damontecres.wholphin.ui.handy
 
 import androidx.media3.common.MimeTypes
 import androidx.work.ListenableWorker
+import com.github.damontecres.wholphin.ui.successResponse
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.timeSyncApi
 import org.jellyfin.sdk.api.operations.ItemsApi
+import org.jellyfin.sdk.api.operations.TimeSyncApi
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.UserItemDataDto
+import org.jellyfin.sdk.model.api.UtcTimeResponse
 import org.jellyfin.sdk.model.serializer.DateTimeSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -356,6 +362,86 @@ class HandyDownloadLogikTest {
     }
 
     // --- Sync rule ---
+
+    @Test
+    fun `a pending change keeps its age after deletion and a new download but not across boots`() {
+        val saved = download(DownloadZustand.FERTIG).mitFortschritt(100_000, false, 1_000_000, OfflineClock(4, 110_000))
+        val restored = Json.decodeFromString<HandyDownload>(Json.encodeToString(saved.alsRest()))
+        val copy = saved.copy(offlineClock = null).mitFortschrittVon(restored)
+        assertTrue(copy.sameProgressAs(saved))
+        assertEquals(600_000L, copy.syncTime(ServerClock(OfflineClock(4, 510_000), 1_000_000)))
+        assertEquals(1_000_000L, copy.syncTime(ServerClock(OfflineClock(5, 510_000), 1_000_000)))
+        assertEquals(1_000_000L, copy.syncTime(ServerClock(OfflineClock(4, 10_000), 2_000_000)))
+        assertEquals(1_000_000L, copy.syncTime(null))
+        val old = Json.decodeFromString<HandyDownload>(Json.encodeToString(saved.copy(offlineClock = null)))
+        assertEquals(1_000_000L, old.syncTime(ServerClock(OfflineClock(4, 510_000), 1_000_000)))
+        assertFalse(saved.sameProgressAs(saved.mitFortschritt(110_000, false, 1_000_000, OfflineClock(4, 120_000))))
+    }
+
+    @Test
+    fun `one server clock fixes fast and slow phone clocks without overwriting newer progress`() =
+        runTest {
+            val now = 1_700_000_000_000L
+            val playedAt = now - 60_000
+            val stamp = OfflineClock(4, 100_000)
+            val first = download(DownloadZustand.FERTIG).mitFortschritt(200_000, false, playedAt + 600_000, stamp)
+            val second = first.copy(itemId = UUID.randomUUID(), fortschrittAm = playedAt - 600_000)
+            val downloads = mockk<HandyDownloads>()
+            val api = mockk<ApiClient>()
+            val items = mockk<ItemsApi>()
+            val time = mockk<TimeSyncApi>()
+            val stored = mutableListOf<HandyDownload>()
+            every { api.itemsApi } returns items
+            every { api.timeSyncApi } returns time
+            every { downloads.zumAbgleich() } returns listOf(first, second)
+            every { downloads.apiFuer(first.serverId, first.userId) } returns (api to "test-token")
+            every { downloads.offlineClock() } returns OfflineClock(4, 160_000)
+            coEvery { time.getUtcTime() } returns successResponse(UtcTimeResponse(msInSdkZeit(now), msInSdkZeit(now)))
+            fun serverData(id: UUID, date: Long) =
+                UserItemDataDto(
+                    played = false,
+                    playbackPositionTicks = 3_000_000_000,
+                    playCount = 0,
+                    isFavorite = false,
+                    key = id.toString(),
+                    itemId = id,
+                    lastPlayedDate = msInSdkZeit(date),
+                )
+            coEvery { items.getItemUserData(first.itemId, first.userId) } returns
+                successResponse(serverData(first.itemId, now - 10_000).copy(played = true))
+            coEvery { items.getItemUserData(second.itemId, second.userId) } returns successResponse(serverData(second.itemId, now - 120_000))
+            coEvery { items.updateItemUserData(any(), any(), any()) } returns successResponse(serverData(second.itemId, playedAt))
+            coEvery { downloads.nachAbgleich(any(), any()) } coAnswers {
+                stored += secondArg<(HandyDownload) -> HandyDownload>()(firstArg())
+            }
+            val worker = HandySyncWorker(mockk(relaxed = true), mockk(relaxed = true), downloads)
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            coVerify(exactly = 1) { time.getUtcTime() }
+            coVerify(exactly = 0) { items.updateItemUserData(first.itemId, any(), any()) }
+            coVerify(exactly = 1) {
+                items.updateItemUserData(second.itemId, second.userId, match { it.lastPlayedDate == msInSdkZeit(playedAt) })
+            }
+            assertEquals(listOf(300_000L, 200_000L, 200_000L), stored.map { it.positionMs })
+            assertEquals(listOf(now - 10_000, playedAt, playedAt), stored.map { it.fortschrittAm })
+            assertEquals(listOf(false, true, false), stored.map { it.syncOffen })
+            assertTrue(stored.all { !it.gesehen && it.offlineClock == null })
+
+            // Simulate cancellation after Jellyfin accepted the request but before local
+            // acknowledgement. A new clock sample would otherwise be one millisecond earlier.
+            val pending = stored[1]
+            val retryClock = ServerClock(OfflineClock(4, 160_000), now - 1)
+            assertEquals(playedAt - 1, second.syncTime(retryClock))
+            assertEquals(playedAt, pending.syncTime(retryClock))
+            every { downloads.zumAbgleich() } returns listOf(pending)
+            coEvery { items.getItemUserData(second.itemId, second.userId) } returns
+                successResponse(serverData(second.itemId, playedAt).copy(played = true))
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            coVerify(exactly = 1) { time.getUtcTime() }
+            coVerify(exactly = 2) {
+                items.updateItemUserData(second.itemId, second.userId, match { it.lastPlayedDate == msInSdkZeit(playedAt) })
+            }
+            assertEquals(pending.copy(syncOffen = false), stored.last())
+        }
 
     @Test
     fun `local change newer than the server is sent`() {

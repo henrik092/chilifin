@@ -1,8 +1,11 @@
 package app.chilifin.shared
 
+import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.shared.desktop.JsonFileSettingsStore
+import app.chilifin.shared.store.PlaybackSettings
 import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
+import app.chilifin.shared.theme.PlayerTheme
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -16,6 +19,42 @@ import kotlin.test.assertTrue
 class JsonFileSettingsStoreTest {
     private val root: Path = Files.createTempDirectory("chilifin-store-test")
     private val dir = root.resolve("config/chilifin")
+
+    @Test
+    fun `changing playback preferences preserves a pending theme and vice versa across restarts`() {
+        val session = testSession(FakeApiClient())
+        val store = JsonFileSettingsStore(dir)
+        val playback = PlaybackSettings(bitrateMbps = 8, autoPlayNext = false)
+        store.saveSettings(store.loadOrCreateSettings().copy(playback = playback))
+        DesktopThemeSettings(session, store).select(PlayerTheme.RED)
+
+        val reopened = JsonFileSettingsStore(dir)
+        val settings = reopened.loadOrCreateSettings()
+        assertEquals(playback, settings.playback)
+        assertEquals(PlayerTheme.RED, DesktopThemeSettings(session, reopened).theme.value)
+        reopened.saveSettings(settings.copy(playback = playback.copy(bitrateMbps = 12)))
+
+        val finalStore = JsonFileSettingsStore(dir)
+        assertEquals(settings.themes, finalStore.loadOrCreateSettings().themes)
+        assertEquals(12, finalStore.loadOrCreateSettings().playback.bitrateMbps)
+    }
+
+    @Test
+    fun `upgrading preserves the device and volume and remembers playback choices`() {
+        Files.createDirectories(dir)
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"existing","volume":63}""")
+        val store = JsonFileSettingsStore(dir)
+        val previous = store.loadOrCreateSettings()
+        assertEquals("existing", previous.deviceId)
+        assertEquals(63, previous.volume)
+        assertEquals(PlaybackSettings(), previous.playback)
+        val playback = PlaybackSettings(stillWatchingEpisodes = 2, bitrateMbps = 8, skipButtonSeconds = 12, reserveAssSpace = true)
+        store.saveSettings(previous.copy(playback = playback))
+        assertEquals(playback, JsonFileSettingsStore(dir).loadSettings()?.playback)
+        assertEquals(8_000_000, playback.maxBitrate)
+        assertNull(playback.copy(bitrateMbps = Int.MAX_VALUE).maxBitrate)
+        assertEquals(3, playback.copy(stillWatchingEpisodes = -1).normalized().stillWatchingEpisodes)
+    }
 
     @Test
     fun `settings and token survive a restart, token file is owner-only`() {

@@ -184,13 +184,10 @@ class HandyEinstellungenTest {
     fun `home settings count as saved after a save on the page`() {
         val a = HomePageSettings(listOf(HomeRowConfig.ContinueWatching()), 1)
         val b = HomePageSettings(listOf(HomeRowConfig.NextUp()), 1)
-        // Nothing saved here yet: Wholphin's comparison with the start decides.
-        assertTrue(startseiteUngespeichert(true, a, null))
-        assertFalse(startseiteUngespeichert(false, a, null))
-        // Saved a: no question on Back, although it still differs from the start.
-        assertFalse(startseiteUngespeichert(true, a, a))
-        // Changed again after the save (even back to the start): unsaved.
-        assertTrue(startseiteUngespeichert(true, b, a))
-        assertTrue(startseiteUngespeichert(false, b, a))
+        assertFalse(startseiteUngespeichert(null, b))
+        assertFalse(startseiteUngespeichert(b, b))
+        assertTrue(startseiteUngespeichert(a, b))
+        assertFalse(startseiteUngespeichert(a, a))
+        assertTrue(startseiteUngespeichert(b, a))
     }
 }

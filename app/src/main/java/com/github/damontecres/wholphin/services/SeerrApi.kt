@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 class SeerrApi(
     private val okHttpClient: OkHttpClient,
 ) {
+    @Volatile
     var api: SeerrApiClient =
         SeerrApiClient(
             baseUrl = "",
@@ -26,6 +27,15 @@ class SeerrApi(
         baseUrl: String,
         apiKey: String?,
     ) {
-        api = SeerrApiClient(createSeerrApiUrl(baseUrl), apiKey, okHttpClient)
+        activate(newClient(baseUrl, apiKey))
+    }
+
+    internal fun newClient(
+        baseUrl: String,
+        apiKey: String?,
+    ): SeerrApiClient = SeerrApiClient(createSeerrApiUrl(baseUrl), apiKey, okHttpClient)
+
+    internal fun activate(client: SeerrApiClient) {
+        api = client
     }
 }
