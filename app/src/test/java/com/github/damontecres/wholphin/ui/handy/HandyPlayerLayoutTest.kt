@@ -11,27 +11,41 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.VideoSize
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
 import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
+import com.github.damontecres.wholphin.ui.playback.PlayerInstance
 import com.github.damontecres.wholphin.ui.playback.StillWatching
 import io.mockk.every
 import io.mockk.mockk
@@ -57,6 +71,109 @@ import kotlin.time.Duration.Companion.seconds
 class HandyPlayerLayoutTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "en-w900dp-h500dp-land-mdpi")
+    fun `dragging the picture previews a relative jump and seeks once on release`() {
+        val player = showPlayer()
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(center)
+            moveBy(Offset(128f, 0f))
+        }
+        compose.onNodeWithText("+20 s").assertIsDisplayed()
+        compose.onAllNodesWithText("1:20")[0].assertIsDisplayed()
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        every { player.currentPosition } returns 62_000L
+        picture.performTouchInput {
+            moveBy(Offset(-64f, 0f))
+        }
+        compose.onNodeWithText("+10 s").assertIsDisplayed()
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        picture.performTouchInput { up() }
+        compose.onNodeWithText("+10 s").assertDoesNotExist()
+        verify(exactly = 1) { player.seekTo(70_000L) }
+        picture.performTouchInput { swipe(center, center - Offset(128f, 0f)) }
+        verify(exactly = 1) { player.seekTo(42_000L) }
+        verify(exactly = 2) { player.seekTo(any<Long>()) }
+        compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+    }
+
+    @Test
+    fun `pinch and cancelled or vertical drags do not seek and taps still work`() {
+        var scale: ContentScale? = null
+        val player = showPlayer { scale = it }
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(center)
+            moveBy(Offset(64f, 0f))
+            cancel()
+        }
+        compose.onNodeWithText("+10 s").assertDoesNotExist()
+        picture.performTouchInput {
+            swipe(center, center + Offset(16f, 80f))
+            down(0, center)
+            moveBy(0, Offset(32f, 0f))
+            down(1, center - Offset(32f, 0f))
+            moveBy(1, Offset(-48f, 0f))
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle { assertEquals(ContentScale.Crop, scale) }
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        picture.performTouchInput { doubleClick(center + Offset(40f, 0f)) }
+        verify(exactly = 1) { player.seekTo(70_000L) }
+        picture.performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Playback position").assertDoesNotExist()
+        every { player.currentPosition } returns 3_000L
+        picture.performTouchInput { swipe(center, center - Offset(64f, 0f)) }
+        verify(exactly = 1) { player.seekTo(0L) }
+        compose.onNodeWithContentDescription("Playback position").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the time bar still seeks absolutely and unseekable videos ignore swipes`() {
+        val player = showPlayer()
+        compose.onNodeWithContentDescription("Playback position").performTouchInput {
+            swipe(center, percentOffset(0.75f, 0.5f))
+        }
+        verify(exactly = 1) { player.seekTo(range(89_000L, 93_000L)) }
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns false
+        compose.onNodeWithTag("picture").performTouchInput { swipe(center, center + Offset(64f, 0f)) }
+        verify(exactly = 1) { player.seekTo(any<Long>()) }
+    }
+
+    private fun showPlayer(onZoom: (ContentScale) -> Unit = {}): Player {
+        val player = mockk<Player>(relaxed = true)
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.applicationLooper } returns android.os.Looper.getMainLooper()
+        every { player.currentTimeline } returns Timeline.EMPTY
+        every { player.currentMediaItem } returns MediaItem.EMPTY
+        every { player.videoSize } returns VideoSize(1280, 720)
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        every { player.currentPosition } returns 60_000L
+        every { player.duration } returns 120_000L
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(760.dp, 360.dp).testTag("picture")) {
+                    SpielerFlaeche(
+                        instanz = PlayerInstance(player, PlayerBackend.EXO_PLAYER, null),
+                        tempo = rememberSpielerTempo(player, true),
+                        anzeige = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, false),
+                        onTon = {},
+                        onUntertitel = {},
+                        onNaechste = {},
+                        onZurueck = {},
+                        onInteraktion = {},
+                        untertitel = { _, _ -> },
+                        onSkalierung = onZoom,
+                    )
+                }
+            }
+        }
+        return player
+    }
 
     @Test
     fun `portrait fill keeps skip above controls and seeking across one hour keeps its target`() {

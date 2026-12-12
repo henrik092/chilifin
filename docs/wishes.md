@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Phone | Swipe across the video like in Samsung Video Player. A longer swipe should skip more seconds. | Implemented for streams and downloads. Sensitivity on the S25 is still open. |
 | 2026-12-12 | Phone | Let the page shrink away completely when going back, without the abrupt cutoff | The back gesture and back arrow use the same shrinking and fading transition. |
 | 2026-12-12 | Phone | Show playback speed directly to the right of the forward skip button | Tap the speed in the controls to choose a rate for a stream or a download. The More menu shows the same choice. |
 | 2026-12-12 | Releases | Publish 1.0.3 across the existing channels after successful checks | [Release workflow](development.md#releases) checks all packages and both browser origins. |

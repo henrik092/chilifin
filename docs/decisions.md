@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Swipe across the video to seek on phones
+
+A horizontal drag on the picture previews the target time and the change in seconds.
+Use 6.4 dp per second (roughly a millimetre) so the same motion works across orientations
+and movie lengths. The time bar still covers the entire video. Keep the starting position
+fixed while dragging and seek once on release to avoid repeatedly buffering a stream.
+A second finger cancels the preview and allows pinch zoom. Streams and downloads share
+the gesture. The existing tap and double tap actions keep their settings.
+
 ## 2026-12-12 – Finish the phone's back animation
 
 The default predictive back gesture removed an opaque page at 70% of its original

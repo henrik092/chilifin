@@ -6,9 +6,6 @@ package com.github.damontecres.wholphin.ui.handy
 // next up, progress reports to the server). Only the page around it is new.
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -706,6 +703,7 @@ internal fun SpielerFlaeche(
     var beruehrt by remember { mutableIntStateOf(0) }
     var menue by remember { mutableStateOf<Menue?>(null) }
     var ziehen by remember { mutableStateOf<Float?>(null) }
+    var swipe by remember(player) { mutableStateOf<SwipeSeek?>(null) }
     val interaktion = {
         beruehrt++
         onInteraktion()
@@ -713,8 +711,8 @@ internal fun SpielerFlaeche(
     LaunchedEffect(tempo.erlaubt) {
         if (!tempo.erlaubt && menue == Menue.TEMPO) menue = null
     }
-    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen, festhalten) {
-        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null && !festhalten) {
+    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen, festhalten, swipe != null) {
+        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null && swipe == null && !festhalten) {
             delay(AUSBLENDEN_NACH)
             sichtbar = false
         }
@@ -753,24 +751,21 @@ internal fun SpielerFlaeche(
                         interaktion()
                     },
                 )
-            }.pointerInput(Unit) {
-                // Pinch: spread = fill the screen, pinch = fit (only where the scale can change)
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var faktor = 1f
-                    do {
-                        val ereignis = awaitPointerEvent()
-                        if (skalierungAendern != null && ereignis.changes.count { it.pressed } >= 2) {
-                            faktor *= ereignis.calculateZoom()
-                            ereignis.changes.forEach { it.consume() }
-                        }
-                    } while (ereignis.changes.any { it.pressed })
+            }.playerDrags(
+                player = player,
+                enabled = !popOut && !festhalten && !verbergen && menue == null,
+                onPreview = { swipe = it },
+                onSeek = {
+                    position = it
+                    interaktion()
+                },
+                onZoom = { faktor ->
                     skalierungNachZoom(faktor, aktuelleSkalierung)?.let { neu ->
                         skalierungAendern?.invoke(neu)
                         interaktion()
                     }
-                }
-            },
+                },
+            ),
     ) {
         // Picture and subtitles share the area of the video (letterboxed in portrait)
         Box(
@@ -807,7 +802,7 @@ internal fun SpielerFlaeche(
                 tempo = tempo,
                 zeigePlay = playPause.showPlay,
                 puffert = puffert,
-                position = ziehen?.let { (it * dauer).toLong() } ?: position,
+                position = swipe?.targetMs ?: ziehen?.let { (it * dauer).toLong() } ?: position,
                 dauer = dauer,
                 quer = quer,
                 bild = bildLage,
@@ -875,6 +870,8 @@ internal fun SpielerFlaeche(
                 onZurueck = onZurueck,
             )
         }
+
+        if (!popOut) swipe?.let { SwipeSeekPreview(it, Modifier.align(Alignment.Center)) }
 
         // Hide overlays in picture-in-picture. The player session owns the countdown.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {
