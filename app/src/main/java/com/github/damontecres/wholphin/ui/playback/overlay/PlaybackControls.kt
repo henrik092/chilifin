@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -58,6 +59,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
@@ -66,7 +68,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
@@ -81,7 +82,7 @@ import com.github.damontecres.wholphin.ui.playback.ResumeSkipBack
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.skipStringRes
-import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -465,6 +466,21 @@ fun PlaybackButtons(
 }
 
 @Composable
+private fun playbackButtonColors(): ClickableSurfaceColors {
+    val theme = LocalChiliTheme.current.theme
+    val accent = theme?.let { Color(it.accent) } ?: MaterialTheme.colorScheme.border.copy(alpha = 1f)
+    val foreground = theme?.let { Color(it.onAccent) } ?: if (accent.luminance() > 0.18f) Color.Black else Color.White
+    return ClickableSurfaceDefaults.colors(
+        containerColor = AppColors.TransparentBlack25,
+        contentColor = Color.White,
+        focusedContainerColor = accent,
+        focusedContentColor = foreground,
+        pressedContainerColor = accent,
+        pressedContentColor = foreground,
+    )
+}
+
+@Composable
 fun PlaybackButton(
     @DrawableRes iconRes: Int,
     onClick: () -> Unit,
@@ -473,16 +489,10 @@ fun PlaybackButton(
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
 ) {
-    val selectedColor = MaterialTheme.colorScheme.border
     Button(
         enabled = enabled,
         onClick = onClick,
-//        shape = ButtonDefaults.shape(CircleShape),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
-            ),
+        colors = playbackButtonColors(),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
         modifier =
@@ -494,12 +504,7 @@ fun PlaybackButton(
             modifier = Modifier.fillMaxSize(),
             painter = painterResource(iconRes),
             contentDescription = "",
-            tint =
-                if (LocalTheme.current == AppThemeColors.OLED_BLACK) {
-                    LocalContentColor.current
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+            tint = LocalContentColor.current,
         )
     }
 }
@@ -514,16 +519,10 @@ fun PlaybackFaButton(
     interactionSource: MutableInteractionSource? = null,
     textColor: Color = Color.Unspecified,
 ) {
-    val selectedColor = MaterialTheme.colorScheme.border
     Button(
         enabled = enabled,
         onClick = onClick,
-//        shape = ButtonDefaults.shape(CircleShape),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
-            ),
+        colors = playbackButtonColors(),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
         modifier =
@@ -536,14 +535,7 @@ fun PlaybackFaButton(
             fontSize = 18.sp,
             fontFamily = FontAwesome,
             textAlign = TextAlign.Center,
-            color =
-                if (textColor.isSpecified) {
-                    textColor
-                } else if (LocalTheme.current == AppThemeColors.OLED_BLACK) {
-                    LocalContentColor.current
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+            color = if (textColor.isSpecified) textColor else LocalContentColor.current,
             modifier =
                 Modifier
                     .fillMaxWidth()

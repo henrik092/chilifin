@@ -23,6 +23,9 @@ enum class PlayerTheme(
     ;
 
     companion object {
+        // Opaque so a bright video frame cannot wash out the played portion of a slider.
+        const val TRACK = 0xFF464C55
+
         fun parse(name: String?): PlayerTheme? = entries.find { it.name == name }
     }
 }

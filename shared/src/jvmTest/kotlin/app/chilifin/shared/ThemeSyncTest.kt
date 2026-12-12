@@ -180,6 +180,26 @@ class ThemeSyncTest {
     }
 
     @Test
+    fun `a lost acknowledgement only needs a read on reconnect`() = runTest {
+        cache = "RED:123"
+        server(""""theme":"RED","changedAt":"123"""")
+        client().refresh()
+        assertEquals("RED", cache)
+        assertNull(api.calls.single().body)
+    }
+
+    @Test
+    fun `after restart a new choice beats a previous in-flight edit even with clock rollback`() = runTest {
+        cache = "RED:4102444800000"
+        val restored = client()
+        restored.select(PlayerTheme.BLUE)
+        server(""""theme":"RED","changedAt":"4102444800000"""")
+        restored.refresh()
+        assertEquals("BLUE", cache)
+        assertTrue(api.calls.last().body!!.contains(""""changedAt":"4102444800001""""))
+    }
+
+    @Test
     fun `session cancellation propagates`() = runTest {
         api.routes["GET $path"] = { throw CancellationException("session closed") }
         assertFailsWith<CancellationException> { client().refresh() }

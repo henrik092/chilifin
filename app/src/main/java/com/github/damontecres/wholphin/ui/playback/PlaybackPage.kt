@@ -91,6 +91,7 @@ import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackOverlay
 import com.github.damontecres.wholphin.ui.playback.overlay.SkipIndicator
 import com.github.damontecres.wholphin.ui.playback.overlay.SkipSegmentButton
 import com.github.damontecres.wholphin.ui.playback.overlay.rememberSeekBarState
+import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.applyTo
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.calculateEdgeSize
 import com.github.damontecres.wholphin.ui.seasonEpisode
@@ -449,7 +450,7 @@ fun PlaybackPageContent(
                                 modifier =
                                     Modifier
                                         .align(Alignment.BottomStart)
-                                        .background(MaterialTheme.colorScheme.border)
+                                        .background(LocalChiliTheme.current.theme?.let { Color(it.accent) } ?: MaterialTheme.colorScheme.border)
                                         .clip(RectangleShape)
                                         .height(3.dp)
                                         .fillMaxWidth(percent),

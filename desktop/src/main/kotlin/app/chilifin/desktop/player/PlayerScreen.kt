@@ -270,7 +270,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                 // Top: back, title, tracks
                 Row(
                     Modifier.fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(ChillColors.background.copy(alpha = 0.8f), Color.Transparent)))
+                        .background(Brush.verticalGradient(0.8f to ChillColors.background.copy(alpha = 0.82f), 1f to Color.Transparent))
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -362,7 +362,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     val fraction = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, ChillColors.background.copy(alpha = 0.85f))))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to ChillColors.background.copy(alpha = 0.85f)))
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 10.dp),
     ) {
         SlimSlider(
@@ -373,7 +373,6 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
                 dragValue = null
                 onDrag(false)
             },
-            color = ChillColors.accent,
             label = s.position,
             modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
         )
@@ -392,7 +391,6 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
             SlimSlider(
                 value = if (state.muted) 0f else (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
                 onValueChange = { controller.mpv.setVolume(it * 100.0); if (state.muted) controller.mpv.setMuted(false) },
-                color = ChillColors.accent,
                 label = s.volume,
                 modifier = Modifier.width(96.dp).pointerHoverIcon(PointerIcon.Hand),
             )

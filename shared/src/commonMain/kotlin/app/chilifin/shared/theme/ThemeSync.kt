@@ -1,6 +1,8 @@
 package app.chilifin.shared.theme
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -43,12 +45,14 @@ class ThemeSync(
     private class Selection(val theme: PlayerTheme, val time: Long)
     private var pending = initial?.pendingAt?.let { Selection(initial.theme, it) }
     private val mutex = Mutex()
-    private var lastObservedChange = 0L
+    private var lastObservedChange = initial?.pendingAt ?: 0L
 
     /** Explicit choices are the only source of writes, even when choosing the current default. */
     fun select(value: PlayerTheme) {
         // An explicit choice after seeing a remote edit supersedes it even on a slower clock.
-        val time = maxOf(Clock.System.now().toEpochMilliseconds(), lastObservedChange)
+        val next = if (lastObservedChange == Long.MAX_VALUE) Long.MAX_VALUE else lastObservedChange + 1
+        val time = maxOf(Clock.System.now().toEpochMilliseconds(), next)
+        lastObservedChange = time
         pending = Selection(value, time)
         current.value = value
         cache(CachedTheme(value, time))
@@ -57,16 +61,22 @@ class ThemeSync(
     suspend fun refresh() = mutex.withLock {
         try {
             val remote = api.displayPreferencesApi.getDisplayPreferences(ID, userId, CLIENT).content
+            currentCoroutineContext().ensureActive()
             val prefs = remote.customPrefs
             val selected = pending
             val serverTheme = PlayerTheme.parse(prefs[COLOR])
             val changed = prefs[CHANGED]?.toLongOrNull() ?: 0L
-            lastObservedChange = changed
-            if (selected != null && (prefs[COLOR] == null || selected.time >= changed)) {
+            lastObservedChange = maxOf(lastObservedChange, changed)
+            if (selected != null && selected.theme == serverTheme && selected.time == changed) {
+                // A previous POST succeeded but its response never reached this device.
+                pending = null
+                cache(CachedTheme(selected.theme))
+            } else if (selected != null && (prefs[COLOR] == null || selected.time >= changed)) {
                 val updates = mapOf(COLOR to selected.theme.name, CHANGED to selected.time.toString())
                 api.displayPreferencesApi.updateDisplayPreferences(
                     ID, userId, CLIENT, remote.copy(customPrefs = prefs + updates),
                 )
+                currentCoroutineContext().ensureActive()
                 // A new selection made while this POST was running still needs its own upload.
                 if (pending === selected) {
                     pending = null

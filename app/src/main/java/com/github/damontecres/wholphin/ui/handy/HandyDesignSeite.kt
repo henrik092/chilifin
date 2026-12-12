@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.chilifin.shared.theme.PlayerTheme
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
-import com.github.damontecres.wholphin.ui.theme.labelRes
+import com.github.damontecres.wholphin.ui.theme.label
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -61,7 +61,7 @@ data object HandyDesignZiel : HandyZiel.EigeneSeite {
                     PlayerTheme.entries.forEach { thema ->
                         HandyDesignZeile(
                             thema = thema,
-                            name = stringResource(thema.labelRes),
+                            name = thema.label(),
                             ausgewaehlt = thema == aktuell,
                             onClick = { auswahl.select(thema) },
                         )

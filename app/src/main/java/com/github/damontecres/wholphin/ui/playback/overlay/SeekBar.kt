@@ -45,10 +45,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import app.chilifin.shared.theme.PlayerTheme
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.calculateSeekAccelerationMultiplier
 import com.github.damontecres.wholphin.ui.playback.isDpadLeft
 import com.github.damontecres.wholphin.ui.playback.isDpadRight
+import com.github.damontecres.wholphin.ui.theme.LocalChiliTheme
 import kotlinx.coroutines.FlowPreview
 import timber.log.Timber
 import kotlin.time.Duration
@@ -200,7 +202,8 @@ private fun SeekBarDisplay(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val color = MaterialTheme.colorScheme.border
+    val theme = LocalChiliTheme.current.theme
+    val color = theme?.let { Color(it.accent) } ?: MaterialTheme.colorScheme.border
     val onSurface = MaterialTheme.colorScheme.onSurface
 
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -288,14 +291,14 @@ private fun SeekBarDisplay(
             onDraw = {
                 val yOffset = size.height.div(2)
                 drawLine(
-                    color = onSurface.copy(alpha = 0.25f),
+                    color = if (theme == null) onSurface.copy(alpha = 0.25f) else Color(0xFF282C32),
                     start = Offset(x = 0f, y = yOffset),
                     end = Offset(x = size.width, y = yOffset),
                     strokeWidth = size.height,
                     cap = StrokeCap.Round,
                 )
                 drawLine(
-                    color = onSurface.copy(alpha = .65f),
+                    color = if (theme == null) onSurface.copy(alpha = .65f) else Color(PlayerTheme.TRACK),
                     start = Offset(x = 0f, y = yOffset),
                     end =
                         Offset(

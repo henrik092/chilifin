@@ -104,7 +104,8 @@ class WholphinDreamService :
                                 debugLogging = false,
                                 enableCache = true,
                             )
-                            ChiliThemeHost(serverRepository, prefs.interfacePreferences.appThemeColors) {
+                            // The activity owns pending uploads. The dream only displays the cached palette.
+                            ChiliThemeHost(serverRepository, prefs.interfacePreferences.appThemeColors, syncWhileVisible = false) {
                                 ProvideLocalClock {
                                     val screensaverPrefs = prefs.interfacePreferences.screensaverPreference
                                     val currentItem by itemFlow.collectAsState(null)

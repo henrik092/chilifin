@@ -16,13 +16,21 @@ styles are independent of the controls.
   `ChiliFin.Theme`, ID `default`. A separate client avoids competing with the home screen
   for the same preferences document. Only the theme name and change time are added to
   `CustomPrefs`. Server and user identify the local cache. No new server or plugin is needed.
-- **Timing.** Refresh on sign-in, on returning to the foreground and every minute in the
-  foreground. A desktop window stays active for polling until minimized so a video on a
-  second monitor still picks up color changes. Upload explicit choices immediately and
-  keep an unsent change across restarts. A newer unknown theme retires a stale queued edit
-  while older clients continue to show their local color.
+- **Visibility.** Refresh on sign-in, on return and every minute while visible. An
+  unfocused desktop window and a paused Android activity can still show video on a second
+  monitor or in split screen. Stop polling when minimized or stopped. The Android dream
+  reads the cache so it cannot retry the activity's pending upload independently.
+- **Offline.** The last account supplies the color for downloads on cold start. After a
+  sign-out, discard that fallback even if the stored session has yet to clear. Upload
+  explicit choices immediately and keep an unsent change across restarts. If the server
+  already has that color and timestamp, clear the retry marker without a second write.
+  A newer unknown theme retires a stale queued edit while older clients keep their local color.
   A newer server choice wins over an older queued edit by device time. This assumes clocks
   agree. Simultaneous writes can still race because the API has no compare-and-set.
+- **Player contrast.** Once the account has a theme, use its accent and matching icon
+  color on focused TV controls. The original orange border gave a light icon only 2:1
+  contrast. Opaque slider tracks keep all nine accents distinguishable over bright video.
+  The TV retains its existing device palette until an explicit choice.
 - **Builds.** Both Gradle builds compile the same theme sources in `shared/`. The rest of
   the shared module remains outside the Wholphin build. Keeping two copies of the sync code
   would make it easy to break the wire format or the offline rule on one platform.

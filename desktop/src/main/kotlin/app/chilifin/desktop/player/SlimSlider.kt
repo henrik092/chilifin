@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.chilifin.desktop.ui.ChillColors
+import app.chilifin.shared.theme.PlayerTheme
 
 /**
  * A thin slider for the player (time bar and volume): a 4 dp line with a small round thumb. Both
@@ -41,8 +43,8 @@ fun SlimSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: () -> Unit = {},
-    color: Color,
-    trackColor: Color = Color(0x47FFFFFF),
+    color: Color = ChillColors.accent,
+    trackColor: Color = Color(PlayerTheme.TRACK),
     thumbColor: Color = color,
     height: Dp = 20.dp,
     label: String? = null,
