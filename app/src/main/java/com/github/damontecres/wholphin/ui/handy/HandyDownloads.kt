@@ -26,6 +26,8 @@ import com.github.damontecres.wholphin.services.KeyValueService
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
@@ -64,6 +67,7 @@ class HandyDownloads
                 encodeDefaults = false
             }
         private val mutex = Mutex()
+        private val playbackSaves = Mutex()
         private val bootCount by lazy {
             if (Build.VERSION.SDK_INT < 24) return@lazy null
             try {
@@ -178,9 +182,10 @@ class HandyDownloads
         private suspend fun verwaisteEntfernen() {
             if (!geladen || File(listenDatei.parentFile, listenDatei.name + ".bad").exists()) return
             mutex.withLock {
+                val active = _alle.value.values.mapTo(mutableSetOf()) { it.storageId }
                 wurzel.listFiles()?.forEach { ordner ->
                     val id = ordner.name.toUUIDOrNull()
-                    if (id == null || id !in _alle.value) {
+                    if (id == null || id !in active) {
                         Timber.i("chillfin: removing orphaned download folder %s", ordner.name)
                         ordner.deleteRecursively()
                     }
@@ -193,7 +198,7 @@ class HandyDownloads
         /** true if the item is downloaded completely and its video file is there. */
         fun fertig(itemId: UUID): Boolean {
             val d = _alle.value[itemId] ?: return false
-            return d.zustand == DownloadZustand.FERTIG && d.datei != null && datei(itemId, d.datei).exists()
+            return d.zustand == DownloadZustand.FERTIG && d.datei != null && datei(d, d.datei).exists()
         }
 
         /**
@@ -201,12 +206,13 @@ class HandyDownloads
          * the file is written with the next change that is saved.
          */
         suspend fun aendern(
-            itemId: UUID,
+            original: HandyDownload,
             sichern: Boolean = true,
             aenderung: (HandyDownload) -> HandyDownload,
         ): HandyDownload? =
             mutex.withLock {
-                val alt = _alle.value[itemId] ?: return@withLock null
+                val itemId = original.itemId
+                val alt = _alle.value[itemId]?.takeIf { it.sameDownloadAs(original) } ?: return@withLock null
                 val neu = aenderung(alt)
                 if (neu == alt) return@withLock alt
                 _alle.value += (itemId to neu)
@@ -222,15 +228,14 @@ class HandyDownloads
         suspend fun hinzufuegen(neue: List<HandyDownload>) {
             val anzahl =
                 mutex.withLock {
-                    val gueltig = neue.filter { darfErsetzen(_alle.value[it.itemId]) }
+                    val gueltig =
+                        neue.distinctBy { it.itemId }
+                            .filter { darfErsetzen(_alle.value[it.itemId]) }
+                            .map { it.copy(folderId = UUID.randomUUID()) }
                     if (gueltig.isEmpty()) return@withLock 0
-                    // A failed download leaves a part file. The new entry knows nothing about it (no
-                    // size, no date to check it against), so it is not continued: deleted under the
-                    // lock, before a worker can start the new download. "Try again" keeps it.
-                    gueltig
-                        .filter { _alle.value[it.itemId] != null }
-                        .forEach { ordner(it.itemId).deleteRecursively() }
-                    gueltig.forEach { ordner(it.itemId).mkdirs() }
+                    // Replacing a failed download discards its part. "Try again" keeps it.
+                    gueltig.mapNotNull { _alle.value[it.itemId] }.forEach { ordner(it).deleteRecursively() }
+                    gueltig.forEach { ordner(it).mkdirs() }
                     // Only a remainder of the same account is taken over (and then gone).
                     _alle.value += gueltig.associate { it.itemId to it.mitFortschrittVon(_reste.value[it.restSchluessel]) }
                     _reste.value -= gueltig.map { it.restSchluessel }.toSet()
@@ -246,20 +251,20 @@ class HandyDownloads
          * progress was not sent yet, a remainder without files stays until the sync is done.
          */
         suspend fun loeschen(itemId: UUID) {
-            val restBleibt =
+            val removed =
                 mutex.withLock {
-                    val alt = _alle.value[itemId] ?: return@withLock false
+                    val alt = _alle.value[itemId] ?: return
                     _alle.value -= itemId
                     if (alt.syncOffen) _reste.value += (alt.restSchluessel to alt.alsRest())
                     schreiben()
-                    alt.syncOffen
+                    alt
                 }
-            ordner(itemId).deleteRecursively()
-            if (restBleibt) syncAnstossen()
+            ordner(removed).deleteRecursively()
+            if (removed.syncOffen) syncAnstossen()
         }
 
         suspend fun wiederholen(itemId: UUID) {
-            aendern(itemId) { it.mit(DownloadEreignis.Wiederholen) }
+            aendern(eintrag(itemId) ?: return) { it.mit(DownloadEreignis.Wiederholen) }
             anstossen()
         }
 
@@ -277,14 +282,14 @@ class HandyDownloads
             mutex.withLock {
                 if (von.rest) {
                     val schluessel = von.restSchluessel
-                    val rest = _reste.value[schluessel] ?: return@withLock
+                    val rest = _reste.value[schluessel]?.takeIf { it.sameDownloadAs(von) } ?: return@withLock
                     val neu = aenderung(rest)
                     if (neu == rest) return@withLock
                     _reste.value = if (neu.syncOffen) _reste.value + (schluessel to neu) else _reste.value - schluessel
                 } else {
                     // The download may have been deleted and replaced by one of another account
                     // meanwhile; the sync result belongs only to the account it was sent for.
-                    val sichtbar = _alle.value[von.itemId]?.takeIf { it.gleichesKonto(von) } ?: return@withLock
+                    val sichtbar = _alle.value[von.itemId]?.takeIf { it.sameDownloadAs(von) } ?: return@withLock
                     val neu = aenderung(sichtbar)
                     if (neu == sichtbar) return@withLock
                     _alle.value += (von.itemId to neu)
@@ -297,7 +302,7 @@ class HandyDownloads
         suspend fun restVerwerfen(rest: HandyDownload) {
             mutex.withLock {
                 val schluessel = rest.restSchluessel
-                if (!_reste.value.containsKey(schluessel)) return@withLock
+                if (_reste.value[schluessel] != rest) return@withLock
                 _reste.value -= schluessel
                 schreiben()
             }
@@ -322,14 +327,29 @@ class HandyDownloads
          * player is being closed. [senden] starts the sync (on pause, stop and end, not every few seconds).
          */
         fun fortschrittMerken(
-            itemId: UUID,
-            positionMs: Long,
-            gesehen: Boolean,
+            geoeffnet: HandyDownload,
+            fortschritt: Pair<Long, Boolean>?,
             senden: Boolean,
         ) {
-            scope.launch {
-                val neu = aendern(itemId) { it.mitFortschritt(positionMs, gesehen, System.currentTimeMillis(), offlineClock()) }
-                if (senden && neu?.syncOffen == true) syncAnstossen()
+            if (fortschritt == null && !senden) return
+            val jetzt = System.currentTimeMillis()
+            val elapsedMs = SystemClock.elapsedRealtime()
+            // Acquire the lock in callback order so a periodic save cannot run after the final save.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playbackSaves.withLock {
+                    withContext(Dispatchers.IO) {
+                        val clock = bootCount?.let { OfflineClock(it, elapsedMs) }
+                        val neu =
+                            aendern(geoeffnet) {
+                                if (fortschritt != null && it.isPlaybackOf(geoeffnet)) {
+                                    it.mitFortschritt(fortschritt.first, fortschritt.second, jetzt, clock)
+                                } else {
+                                    it
+                                }
+                            }
+                        if (senden && neu != null && neu.isPlaybackOf(geoeffnet) && neu.syncOffen) syncAnstossen()
+                    }
+                }
             }
         }
 
@@ -341,12 +361,12 @@ class HandyDownloads
             }
         }
 
-        fun ordner(itemId: UUID): File = File(wurzel, itemId.toString())
+        fun ordner(download: HandyDownload): File = File(wurzel, download.storageId.toString())
 
         fun datei(
-            itemId: UUID,
+            download: HandyDownload,
             name: String,
-        ): File = File(ordner(itemId), name)
+        ): File = File(ordner(download), name)
 
         /** Next download in the queue, oldest first. */
         fun naechster(): HandyDownload? =

@@ -122,7 +122,8 @@ class HandyOfflineSpielerViewModel
         private var player: Player? = null
         private var mediaSession: MediaSession? = null
         private var visible = true
-        private var laufzeitMs: Long? = null
+        private var geoeffnet: HandyDownload? = null
+        private var fortschritt: OfflinePlaybackProgress? = null
         private var resources: Resources? = null
         private var fehlgeschlagen = false
 
@@ -147,13 +148,12 @@ class HandyOfflineSpielerViewModel
 
         private suspend fun starten() {
             val d = downloads.eintrag(ziel.id)
-            val datei = d?.datei?.let { downloads.datei(d.itemId, it) }
+            val datei = d?.datei?.let { downloads.datei(d, it) }
             if (d == null || d.zustand != DownloadZustand.FERTIG || datei == null || !datei.exists()) {
                 Timber.w("chillfin: download %s missing for offline playback", ziel.id)
                 _laden.value = OfflineLaden.Fehler
                 return
             }
-            laufzeitMs = d.laufzeitMs
             val prefs = prefsStore.data.first()
             // Same player and decoders as streaming on the phone (ExoPlayer with Wholphin's settings)
             val erzeugt = playerFactory.createVideoPlayer(PlayerBackend.EXO_PLAYER, prefs)
@@ -161,7 +161,7 @@ class HandyOfflineSpielerViewModel
             player = p
             val untertitel =
                 d.untertitel.mapNotNull { u ->
-                    val f = downloads.datei(d.itemId, u.datei)
+                    val f = downloads.datei(d, u.datei)
                     if (!f.exists()) return@mapNotNull null
                     MediaItem.SubtitleConfiguration
                         .Builder(Uri.fromFile(f))
@@ -183,6 +183,8 @@ class HandyOfflineSpielerViewModel
                     .build()
             val start = startPosition(d.positionMs, d.gesehen, d.fortschrittAm, ziel.serverPositionMs, ziel.serverAm)
             Timber.i("chillfin: offline playback of %s (%s) from %d ms", d.itemId, d.art, start)
+            geoeffnet = d
+            fortschritt = OfflinePlaybackProgress(start)
             p.addListener(this)
             p.setMediaItem(mediaItem, start)
             p.prepare()
@@ -204,13 +206,27 @@ class HandyOfflineSpielerViewModel
         ) {
             val p = player ?: return
             if (fehlgeschlagen) return
-            val dauer = laufzeitMs ?: p.duration.takeIf { it != C.TIME_UNSET }
-            val (position, gesehen) = fortschrittBewerten(p.currentPosition, dauer, amEnde)
-            downloads.fortschrittMerken(ziel.id, position, gesehen, senden)
+            val d = geoeffnet ?: return
+            val positionMs = p.currentPosition
+            val dauer = d.laufzeitMs ?: p.duration.takeIf { it != C.TIME_UNSET }
+            val neu = if (fortschritt?.changed(positionMs, amEnde, p.isPlaying) == true) fortschrittBewerten(positionMs, dauer, amEnde) else null
+            downloads.fortschrittMerken(d, neu, senden)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying && player?.playbackState != Player.STATE_ENDED) sichern(senden = true)
+            if (isPlaying) {
+                fortschritt?.playbackStartedOrSeeked()
+            } else if (player?.playbackState != Player.STATE_ENDED) {
+                sichern(senden = true)
+            }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) fortschritt?.playbackStartedOrSeeked()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {

@@ -4,6 +4,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 import androidx.media3.common.MimeTypes
 import androidx.work.ListenableWorker
+import androidx.work.WorkerParameters
 import com.github.damontecres.wholphin.ui.successResponse
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -444,6 +445,100 @@ class HandyDownloadLogikTest {
         }
 
     @Test
+    fun `clean download retries when Jellyfin is unreachable`() =
+        runTest {
+            val d = download(DownloadZustand.FERTIG)
+            val downloads = mockk<HandyDownloads>()
+            val api = mockk<ApiClient>()
+            val items = mockk<ItemsApi>()
+            every { downloads.zumAbgleich() } returns listOf(d)
+            every { downloads.apiFuer(d.serverId, d.userId) } returns (api to "test-token")
+            every { api.itemsApi } returns items
+            coEvery { items.getItemUserData(d.itemId, d.userId) } throws java.io.IOException("No route")
+            val worker = HandySyncWorker(mockk(relaxed = true), mockk(relaxed = true), downloads)
+
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+        }
+
+    @Test
+    fun `worker skips an older snapshot without a monotonic timestamp`() =
+        runTest {
+            val pending = download(DownloadZustand.FERTIG).mitFortschritt(100_000, false, 1_000)
+            val current = pending.mitFortschritt(200_000, false, 2_000)
+            val downloads = mockk<HandyDownloads>()
+            val api = mockk<ApiClient>()
+            val items = mockk<ItemsApi>(relaxed = true)
+            every { downloads.zumAbgleich() } returns listOf(pending)
+            every { downloads.apiFuer(pending.serverId, pending.userId) } returns (api to "test-token")
+            every { api.itemsApi } returns items
+            coEvery { items.getItemUserData(pending.itemId, pending.userId) } returns successResponse(
+                UserItemDataDto(
+                    played = false,
+                    playbackPositionTicks = 0,
+                    playCount = 0,
+                    isFavorite = false,
+                    key = pending.itemId.toString(),
+                    itemId = pending.itemId,
+                    lastPlayedDate = null,
+                ),
+            )
+            coEvery { downloads.nachAbgleich(any(), any()) } coAnswers {
+                assertEquals(current, secondArg<(HandyDownload) -> HandyDownload>()(current))
+            }
+            val worker = HandySyncWorker(mockk(relaxed = true), mockk(relaxed = true), downloads)
+
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            coVerify(exactly = 1) { downloads.nachAbgleich(pending, any()) }
+            coVerify(exactly = 0) { items.updateItemUserData(any(), any(), any()) }
+        }
+
+    @Test
+    fun `opening and closing at the same position does not replace newer server progress`() {
+        val playback = OfflinePlaybackProgress(100_000)
+        assertFalse(playback.changed(100_000, ended = false, playing = false))
+        playback.playbackStartedOrSeeked()
+        assertTrue(playback.changed(120_000, ended = false, playing = true))
+        assertFalse(playback.changed(120_000, ended = false, playing = false))
+        assertTrue(playback.changed(120_000, ended = true, playing = false))
+    }
+
+    @Test
+    fun `a player clock adjustment after pause cannot overwrite a newer sync but a deliberate seek can`() {
+        val playback = OfflinePlaybackProgress(334_417)
+        playback.playbackStartedOrSeeked()
+        assertTrue(playback.changed(335_180, ended = false, playing = false))
+        // While paused the worker took over the new position of 10:00 from Jellyfin.
+        assertFalse(playback.changed(335_191, ended = false, playing = false))
+        playback.playbackStartedOrSeeked()
+        assertTrue(playback.changed(300_000, ended = false, playing = false))
+        assertFalse(playback.changed(300_001, ended = false, playing = false))
+    }
+
+    @Test
+    fun `late player save belongs to the opened download and episode`() {
+        val opened = download(DownloadZustand.FERTIG).copy(erstelltAm = 1_000)
+        assertTrue(opened.copy(positionMs = 120_000).isPlaybackOf(opened))
+        assertFalse(opened.copy(userId = UUID.randomUUID()).isPlaybackOf(opened))
+        assertFalse(opened.copy(serverId = UUID.randomUUID()).isPlaybackOf(opened))
+        assertFalse(opened.copy(itemId = UUID.randomUUID()).isPlaybackOf(opened))
+        assertFalse(opened.copy(erstelltAm = 2_000).isPlaybackOf(opened))
+        assertFalse(opened.copy(zustand = DownloadZustand.WARTET).isPlaybackOf(opened))
+    }
+
+    @Test
+    fun `requeuing the same item isolates its files and rejects writes from the old worker`() {
+        val old = download(DownloadZustand.FERTIG)
+        val oldJson = Json.encodeToString(old)
+        assertFalse(oldJson.contains("folderId"))
+        assertEquals(old.itemId, Json.decodeFromString<HandyDownload>(oldJson).storageId)
+        val replacement = old.copy(folderId = UUID.randomUUID())
+        assertFalse(replacement.sameDownloadAs(old))
+        assertFalse(replacement.isPlaybackOf(old))
+        assertTrue(replacement.sameDownloadAs(replacement.copy(geladenBytes = 500)))
+        assertEquals(replacement, Json.decodeFromString<HandyDownload>(Json.encodeToString(replacement)))
+    }
+
+    @Test
     fun `local change newer than the server is sent`() {
         assertEquals(SyncEntscheidung.SENDEN, syncEntscheidung(lokalAm = 2_000, syncOffen = true, serverAm = 1_000))
         assertEquals(SyncEntscheidung.SENDEN, syncEntscheidung(lokalAm = 2_000, syncOffen = true, serverAm = null))
@@ -467,6 +562,7 @@ class HandyDownloadLogikTest {
     private fun syncWorkerWithHttpError(
         status: Int,
         pending: Boolean,
+        attempts: Int = 0,
     ): HandySyncWorker {
         val d = download(DownloadZustand.FERTIG).copy(syncOffen = pending, fortschrittAm = 2_000)
         val api = mockk<ApiClient>()
@@ -476,7 +572,9 @@ class HandyDownloadLogikTest {
         every { downloads.zumAbgleich() } returns listOf(d)
         every { downloads.apiFuer(d.serverId, d.userId) } returns (api to "test-token")
         coEvery { items.getItemUserData(itemId = d.itemId, userId = d.userId) } throws InvalidStatusException(status)
-        return HandySyncWorker(mockk(relaxed = true), mockk(relaxed = true), downloads)
+        val params = mockk<WorkerParameters>(relaxed = true)
+        every { params.runAttemptCount } returns attempts
+        return HandySyncWorker(mockk(relaxed = true), params, downloads)
     }
 
     @Test
@@ -496,9 +594,13 @@ class HandyDownloadLogikTest {
         }
 
     @Test
-    fun `a failed refresh without pending offline progress does not need a retry`() =
+    fun `a temporary server error retries a refresh without pending offline progress`() =
         runTest {
-            assertEquals(ListenableWorker.Result.success(), syncWorkerWithHttpError(503, pending = false).doWork())
+            for (status in listOf(408, 429, 503)) {
+                assertEquals(ListenableWorker.Result.retry(), syncWorkerWithHttpError(status, pending = false).doWork())
+                assertEquals(ListenableWorker.Result.success(), syncWorkerWithHttpError(status, pending = false, attempts = 3).doWork())
+                assertEquals(ListenableWorker.Result.retry(), syncWorkerWithHttpError(status, pending = true, attempts = 3).doWork())
+            }
         }
 
     @Test

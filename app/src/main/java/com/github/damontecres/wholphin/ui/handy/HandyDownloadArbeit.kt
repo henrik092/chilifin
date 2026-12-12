@@ -181,7 +181,7 @@ class HandyDownloadWorker
          */
         private suspend fun einen(start: HandyDownload): Boolean {
             val id = start.itemId
-            var d = downloads.aendern(id) { it.mit(DownloadEreignis.Gestartet) } ?: return true
+            var d = downloads.aendern(start) { it.mit(DownloadEreignis.Gestartet) } ?: return true
             vordergrund(d)
             try {
                 val (api, token) =
@@ -199,7 +199,7 @@ class HandyDownloadWorker
                         deviceName = deviceInfo.name,
                         accessToken = token,
                     )
-                downloads.ordner(id).mkdirs()
+                downloads.ordner(d).mkdirs()
                 platzPruefen()
 
                 // Images first, so the Downloads tab shows them while the video is loading.
@@ -208,7 +208,7 @@ class HandyDownloadWorker
                 }
                 // Subtitles (small) before the video
                 val untertitel = quelle?.let { untertitelLaden(api, auth, item, it, d) } ?: emptyList()
-                d = downloads.aendern(id) { it.copy(untertitel = untertitel) } ?: throw Entfernt()
+                d = downloads.aendern(d) { it.copy(untertitel = untertitel) } ?: throw Entfernt()
 
                 val name =
                     if (d.art == DownloadArt.ORIGINAL) "video." + dateiEndung(quelle?.container) else "video.$KLEINER_CONTAINER"
@@ -237,7 +237,7 @@ class HandyDownloadWorker
                             audioStreamIndex = d.tonSpur,
                         )
                     }
-                val teil = downloads.datei(id, "$name.part")
+                val teil = downloads.datei(d, "$name.part")
                 val gesamt =
                     try {
                         videoLaden(url, auth, teil, d)
@@ -255,9 +255,9 @@ class HandyDownloadWorker
                         throw Unvollstaendig("converted file has $dauer of ${d.laufzeitMs} ms")
                     }
                 }
-                val ziel = downloads.datei(id, name)
+                val ziel = downloads.datei(d, name)
                 if (!teil.renameTo(ziel)) throw IOException("rename failed")
-                downloads.aendern(id) {
+                downloads.aendern(d) {
                     it
                         .copy(datei = name, geladenBytes = ziel.length(), gesamtBytes = gesamt ?: ziel.length())
                         .mit(DownloadEreignis.Fertig)
@@ -269,43 +269,43 @@ class HandyDownloadWorker
                 return true
             } catch (ex: Entfernt) {
                 Timber.i("chillfin: download %s deleted while running", id)
-                withContext(NonCancellable + Dispatchers.IO) { downloads.ordner(id).deleteRecursively() }
+                withContext(NonCancellable + Dispatchers.IO) { downloads.ordner(d).deleteRecursively() }
                 return true
             } catch (ex: CancellationException) {
                 // Stopped by WorkManager (network gone, setting changed): back into the queue.
-                withContext(NonCancellable) { unterbrochen(id) }
+                withContext(NonCancellable) { unterbrochen(d) }
                 throw ex
             } catch (ex: ZustandFehler) {
                 Timber.w("chillfin: download %s failed: %s", id, ex.schluessel)
-                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(ex.schluessel)) }
+                downloads.aendern(d) { it.mit(DownloadEreignis.Fehler(ex.schluessel)) }
                 // A converted part cannot be continued; it would only take the space that is missing.
-                if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(d) }
                 return true
             } catch (ex: HttpFehler) {
                 Timber.w("chillfin: download %s: server answered %d", id, ex.code)
-                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.HTTP + ex.code)) }
+                downloads.aendern(d) { it.mit(DownloadEreignis.Fehler(DownloadFehler.HTTP + ex.code)) }
                 return true
             } catch (ex: InvalidStatusException) {
                 Timber.w("chillfin: download %s: server answered %d", id, ex.status)
-                downloads.aendern(id) {
+                downloads.aendern(d) {
                     it.mit(DownloadEreignis.Fehler(if (ex.status == 401) DownloadFehler.ABGEMELDET else DownloadFehler.HTTP + ex.status))
                 }
                 return true
             } catch (ex: Exception) {
                 if (keinPlatz(ex)) {
                     Timber.w(ex, "chillfin: download %s: storage full", id)
-                    downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.KEIN_PLATZ)) }
-                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                    downloads.aendern(d) { it.mit(DownloadEreignis.Fehler(DownloadFehler.KEIN_PLATZ)) }
+                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(d) }
                     return true
                 }
                 if (!currentCoroutineContext().isActive) {
                     // The cancelled call ends with an IOException: this is a stop, not a network error.
-                    withContext(NonCancellable) { unterbrochen(id) }
+                    withContext(NonCancellable) { unterbrochen(d) }
                     throw CancellationException("stopped").apply { initCause(ex) }
                 }
                 if (ex is IOException || ex is ApiClientException) {
                     val nachher =
-                        downloads.aendern(id) {
+                        downloads.aendern(d) {
                             val versuche = it.versuche + 1
                             if (versuche >= MAX_VERSUCHE) {
                                 val schluessel = if (ex is Unvollstaendig) DownloadFehler.UNVOLLSTAENDIG else DownloadFehler.NETZ
@@ -315,11 +315,11 @@ class HandyDownloadWorker
                             }
                         }
                     Timber.w(ex, "chillfin: download %s: network error (attempt %d)", id, nachher?.versuche)
-                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(id) }
+                    if (d.art == DownloadArt.KLEINER) withContext(NonCancellable) { kleinerVerwerfen(d) }
                     return nachher?.zustand != DownloadZustand.WARTET
                 }
                 Timber.e(ex, "chillfin: download %s failed", id)
-                downloads.aendern(id) { it.mit(DownloadEreignis.Fehler(DownloadFehler.UNBEKANNT)) }
+                downloads.aendern(d) { it.mit(DownloadEreignis.Fehler(DownloadFehler.UNBEKANNT)) }
                 return true
             }
         }
@@ -329,9 +329,9 @@ class HandyDownloadWorker
          * after [MAX_ABBRUECHE_KLEINER] interruptions in a row it fails instead of making the server
          * convert it again and again (e.g. when Android keeps stopping the work in the background).
          */
-        private suspend fun unterbrochen(id: UUID) {
+        private suspend fun unterbrochen(original: HandyDownload) {
             val d =
-                downloads.aendern(id) { alt ->
+                downloads.aendern(original) { alt ->
                     if (alt.art == DownloadArt.KLEINER && alt.zustand == DownloadZustand.LAEUFT) {
                         val abbrueche = alt.abbrueche + 1
                         if (abbrueche >= MAX_ABBRUECHE_KLEINER) {
@@ -343,7 +343,7 @@ class HandyDownloadWorker
                         alt.mit(DownloadEreignis.Unterbrochen)
                     }
                 }
-            if (d?.art == DownloadArt.KLEINER) kleinerVerwerfen(id)
+            if (d?.art == DownloadArt.KLEINER) kleinerVerwerfen(d)
         }
 
         /** Stops with "not enough space" before the phone's storage is full. */
@@ -367,9 +367,9 @@ class HandyDownloadWorker
                 null
             }
 
-        private suspend fun kleinerVerwerfen(id: UUID) {
-            withContext(Dispatchers.IO) { downloads.datei(id, "video.$KLEINER_CONTAINER.part").delete() }
-            downloads.aendern(id) { it.copy(geladenBytes = 0, gesamtBytes = null) }
+        private suspend fun kleinerVerwerfen(d: HandyDownload) {
+            withContext(Dispatchers.IO) { downloads.datei(d, "video.$KLEINER_CONTAINER.part").delete() }
+            downloads.aendern(d) { it.copy(geladenBytes = 0, gesamtBytes = null) }
         }
 
         /**
@@ -450,8 +450,10 @@ class HandyDownloadWorker
                         var geladen = start
                         // Saved at once: a resume later compares the server's size with this one.
                         val stand = antwort.header("ETag") ?: antwort.header("Last-Modified")
-                        downloads.aendern(id) { it.copy(geladenBytes = geladen, gesamtBytes = gesamt, stand = stand) } ?: throw Entfernt()
+                        // Truncate a replaced file before saving its new validator. After a crash,
+                        // old bytes must never be resumed with the validator of the new file.
                         FileOutputStream(teil, fortsetzen).use { aus ->
+                            downloads.aendern(d) { it.copy(geladenBytes = geladen, gesamtBytes = gesamt, stand = stand) } ?: throw Entfernt()
                             antwort.body.byteStream().use { ein ->
                                 val puffer = ByteArray(256 * 1024)
                                 var letzteSicherung = System.currentTimeMillis()
@@ -469,7 +471,7 @@ class HandyDownloadWorker
                                         val sichern = jetzt - letzteSicherung >= 10_000
                                         if (sichern) letzteSicherung = jetzt
                                         val neu =
-                                            downloads.aendern(id, sichern = sichern) { it.copy(geladenBytes = geladen) }
+                                            downloads.aendern(d, sichern = sichern) { it.copy(geladenBytes = geladen) }
                                                 ?: throw Entfernt()
                                         vordergrund(neu)
                                     }
@@ -481,6 +483,14 @@ class HandyDownloadWorker
                     }
                 } finally {
                     abbruch.cancel()
+                    // A connection can drop between two UI samples. The next state change
+                    // persists the actual resumable size together with the retry status.
+                    if (d.art == DownloadArt.ORIGINAL) {
+                        val bytes = teil.length()
+                        withContext(NonCancellable) {
+                            downloads.aendern(d, sichern = false) { it.copy(geladenBytes = bytes) }
+                        }
+                    }
                 }
             }
 
@@ -495,17 +505,17 @@ class HandyDownloadWorker
                 bildLaden(
                     api.imageApi.getItemImageUrl(itemId = item.id, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90),
                     auth,
-                    downloads.datei(item.id, "bild.jpg"),
+                    downloads.datei(d, "bild.jpg"),
                 )
             val poster =
                 item.seriesId?.let { serie ->
                     bildLaden(
                         api.imageApi.getItemImageUrl(itemId = serie, imageType = ImageType.PRIMARY, fillWidth = 300, quality = 90),
                         auth,
-                        downloads.datei(item.id, "poster.jpg"),
+                        downloads.datei(d, "poster.jpg"),
                     )
                 }
-            return downloads.aendern(item.id) {
+            return downloads.aendern(d) {
                 it.copy(bild = bild?.let { "bild.jpg" }, poster = poster?.let { "poster.jpg" })
             } ?: throw Entfernt()
         }
@@ -554,7 +564,7 @@ class HandyDownloadWorker
                                 routeFormat = format,
                             ),
                             auth,
-                            downloads.datei(item.id, name),
+                            downloads.datei(d, name),
                         )
                         OfflineUntertitel(
                             datei = name,
@@ -645,6 +655,9 @@ class HandySyncWorker
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             var nochmal = false
+            // Retry a refresh across brief network changes, then wait for the next app start.
+            // Unsent local progress still gets the full WorkManager backoff.
+            val retryRefresh = runAttemptCount < 3
             val apis = mutableMapOf<Pair<UUID, UUID>, ApiClient?>()
             val clocks = mutableMapOf<UUID, ServerClock?>()
             // Also remainders of deleted downloads whose progress is still to be sent
@@ -663,12 +676,14 @@ class HandySyncWorker
                 } catch (ex: InvalidStatusException) {
                     // e.g. the item was removed on the server or the user signed out: nothing to send
                     Timber.w("chillfin: progress of %s not synced, server answered %d", d.itemId, ex.status)
-                    // Retry pending writes on temporary server errors, as on network errors.
-                    if (ex.status in 500..599) nochmal = d.syncOffen || nochmal
+                    // A temporary error also delays fresh server positions for clean downloads.
+                    if (ex.status in 500..599 || ex.status == 408 || ex.status == 429) {
+                        nochmal = nochmal || d.syncOffen || retryRefresh
+                    }
                     if (d.rest && ex.status == 404) downloads.restVerwerfen(d)
                 } catch (ex: Exception) {
                     Timber.w(ex, "chillfin: progress of %s not synced, trying later", d.itemId)
-                    nochmal = d.syncOffen || nochmal
+                    nochmal = nochmal || d.syncOffen || retryRefresh
                 }
             }
             return if (nochmal) Result.retry() else Result.success()
@@ -701,7 +716,6 @@ class HandySyncWorker
             download: HandyDownload,
             localTime: Long,
         ): HandyDownload? {
-            if (download.offlineClock == null) return download
             var pending: HandyDownload? = null
             downloads.nachAbgleich(download) {
                 if (it.sameProgressAs(download)) {

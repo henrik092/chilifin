@@ -174,7 +174,7 @@
     <string name="handy_download_original_hint">The file as on the server, with all audio tracks and subtitles</string>
     <string name="handy_download_smaller">Smaller</string>
     <string name="handy_download_smaller_hint">Converted by the server: about 4\u00a0Mbit/\u2060s, at most 1080p, one audio track</string>
-    <string name="handy_download_smaller_no_gain">This file is already below 4\u00a0Mbit/\u2060s, so it hardly gets smaller</string>
+    <string name="handy_download_smaller_no_gain">Little space to save. The converted file may be larger and only keeps one audio track.</string>
     <string name="handy_download_size_about">about %1$s</string>
     <string name="handy_download_size_unknown">size unknown</string>
     <string name="handy_download_not_allowed">Not allowed for this user on the server</string>

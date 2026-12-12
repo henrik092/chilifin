@@ -174,7 +174,7 @@
     <string name="handy_download_original_hint">Die Datei wie auf dem Server, mit allen Tonspuren und Untertiteln</string>
     <string name="handy_download_smaller">Kleiner</string>
     <string name="handy_download_smaller_hint">Vom Server umgewandelt: etwa 4\u00a0Mbit/\u2060s, höchstens 1080p, eine Tonspur</string>
-    <string name="handy_download_smaller_no_gain">Die Datei liegt schon unter 4\u00a0Mbit/\u2060s und wird kaum kleiner</string>
+    <string name="handy_download_smaller_no_gain">Hier lässt sich kaum Platz sparen. Die umgewandelte Datei kann größer werden und enthält nur eine Tonspur.</string>
     <string name="handy_download_size_about">etwa %1$s</string>
     <string name="handy_download_size_unknown">Größe unbekannt</string>
     <string name="handy_download_not_allowed">Für diesen Benutzer auf dem Server nicht erlaubt</string>

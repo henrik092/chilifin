@@ -132,7 +132,7 @@ class HandyDownloadsViewModel
         fun dateiVon(
             d: HandyDownload,
             name: String?,
-        ) = name?.let { downloads.datei(d.itemId, it) }?.takeIf { it.exists() }
+        ) = name?.let { downloads.datei(d, it) }?.takeIf { it.exists() }
 
         /**
          * true if [itemId] plays from the phone for the signed-in user: downloaded completely, the
@@ -572,17 +572,18 @@ fun HandyDownloadDialog(
                                 trotzdem = false
                             },
                         )
+                        val savesSpace = kleinerLohntSich(w.original, w.kleiner)
                         ArtZeile(
                             titel = stringResource(R.string.handy_download_smaller),
                             hinweis =
                                 stringResource(
-                                    if (kleinerLohntSich(w.original, w.kleiner)) {
+                                    if (savesSpace) {
                                         R.string.handy_download_smaller_hint
                                     } else {
                                         R.string.handy_download_smaller_no_gain
                                     },
                                 ),
-                            groesse = w.kleiner?.let { groesseText(context, it) },
+                            groesse = w.kleiner?.takeIf { savesSpace }?.let { groesseText(context, it) },
                             ungefaehr = true,
                             gewaehlt = gewaehlt == DownloadArt.KLEINER,
                             aktiv = true,

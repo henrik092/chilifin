@@ -126,6 +126,8 @@ data class HandyDownload(
     val rest: Boolean = false,
     /** Monotonic time of an unsent local change. Absent on older downloads. */
     val offlineClock: OfflineClock? = null,
+    /** A fresh folder for each new queue entry. Existing downloads keep the original item folder. */
+    val folderId: UUID? = null,
 )
 
 /** Elapsed real time includes deep sleep, but resets on a reboot. */
@@ -270,8 +272,8 @@ fun groesseKleiner(
 }
 
 /**
- * true if "smaller" saves space worth mentioning (at least 10 %). A source already below the target
- * bitrate is only repacked by the server and stays about as big; unknown sizes count as worth it.
+ * Offer the normal estimate when the predicted saving exceeds 10% or sizes are unknown.
+ * MPEG-TS overhead can outweigh the saving, especially for low-bitrate sources.
  */
 fun kleinerLohntSich(
     originalBytes: Long?,
@@ -340,6 +342,41 @@ fun HandyDownload.mitFortschritt(
         this.gesehen && !gesehen && positionMs == 0L -> this
         else -> copy(positionMs = positionMs, gesehen = gesehen, fortschrittAm = jetzt, syncOffen = true, offlineClock = clock)
     }
+
+/** Tracks changes by this player independently of server updates to the download. */
+internal class OfflinePlaybackProgress(startPositionMs: Long) {
+    private var lastSample = startPositionMs to false
+    private var active = false
+
+    fun playbackStartedOrSeeked() {
+        active = true
+    }
+
+    fun changed(
+        positionMs: Long,
+        ended: Boolean,
+        playing: Boolean,
+    ): Boolean {
+        // ExoPlayer can adjust currentPosition after the pause callback. Closing that
+        // paused player must not turn a clock correction into a new local edit.
+        if (!active && !playing && !ended) return false
+        active = playing
+        val sample = positionMs to ended
+        if (sample == lastSample) return false
+        lastSample = sample
+        return true
+    }
+}
+
+internal val HandyDownload.storageId: UUID get() = folderId ?: itemId
+
+/** A cancelled worker or a closing player must never modify a replacement download. */
+internal fun HandyDownload.sameDownloadAs(other: HandyDownload): Boolean =
+    restSchluessel == other.restSchluessel && erstelltAm == other.erstelltAm && storageId == other.storageId
+
+/** A player can outlive the download it opened. */
+internal fun HandyDownload.isPlaybackOf(opened: HandyDownload): Boolean =
+    sameDownloadAs(opened) && zustand == DownloadZustand.FERTIG
 
 /** What the progress sync does with one download. */
 enum class SyncEntscheidung {
