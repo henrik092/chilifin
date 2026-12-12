@@ -5,12 +5,28 @@ import runpy
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 release = runpy.run_path(str(TOOLS / "release.py"))
 backup = runpy.run_path(str(TOOLS / "signing-backup.py"))
+
+
+class PackageTest(unittest.TestCase):
+    def test_windows_installation_notes_cannot_expose_the_home_network(self):
+        for encoding in ("utf-8", "utf-16le"):
+            with (
+                self.subTest(encoding=encoding),
+                zipfile.ZipFile(io.BytesIO(), "w") as archive,
+            ):
+                archive.writestr(
+                    "chilifin-desktop/README.txt",
+                    "Server address (e.g. 192.168.178.42:8096)".encode(encoding),
+                )
+                with self.assertRaisesRegex(ValueError, "Private network"):
+                    release["check_desktop_files"](archive)
 
 
 class SiteTest(unittest.TestCase):

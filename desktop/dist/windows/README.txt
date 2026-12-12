@@ -21,7 +21,7 @@ Startup and local playback were tested under Wine on Linux. Native Windows testi
      chilifin-desktop.bat --lang=de
      chilifin-desktop.bat --help
 
-   Sign in with the server address (e.g. 192.168.178.108:8096), then user name and password
+   Sign in with the server address (e.g. https://jellyfin.example.org), then user name and password
    or Quick Connect. Settings and the sign-in are kept in %APPDATA%\chilifin, the image cache
    in %LOCALAPPDATA%\chilifin\cache.
 

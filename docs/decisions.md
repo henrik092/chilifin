@@ -24,6 +24,10 @@ trade-off and hide the estimate when it promises little or no saving.
 
 ## 2026-12-12 – Keep release channels and signing identities consistent
 
+Use a reserved example domain in the Windows instructions. A scan of the staged ZIP
+found a real LAN address in the installation notes. Check the home subnet in the
+shipped notes, launchers, desktop application JAR and browser files as well as the APKs.
+
 Use the same tested commit for every download. A GitHub release is still an explicit
 publication step. The [delivery command](development.md#releases) checks the tag and
 every asset before updating the private phone link and both browser origins. Preserve

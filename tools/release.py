@@ -41,6 +41,21 @@ def checksum(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def check_network(content):
+    for encoding in ("utf-8", "utf-16le"):
+        check(
+            "192.168.178.".encode(encoding) not in content,
+            "Private network in release",
+        )
+
+
+def check_desktop_files(archive):
+    # Check our application JAR separately from the launchers and installation notes.
+    for member in archive.infolist():
+        if not member.is_dir() and not member.filename.endswith(".jar"):
+            check_network(archive.read(member))
+
+
 def browser_files(dist):
     files = {}
     for path in sorted(dist.rglob("*")):
@@ -53,6 +68,7 @@ def browser_files(dist):
             "Unknown browser file",
         )
         files[name] = path.read_bytes()
+        check_network(files[name])
     check(set(SHELL) < files.keys(), "Incomplete browser build")
     return files
 
@@ -92,11 +108,7 @@ def verify_apk(apk, code, version, abi):
                 if member.endswith("/libass.so"):
                     content = content.replace(b"/home/runner/work/libass-android/", b"")
                 check(b"/home/" not in content, "Home path in a native library")
-            for encoding in ("utf-8", "utf-16le"):
-                check(
-                    "192.168.178.".encode(encoding) not in content,
-                    "Private network in release",
-                )
+            check_network(content)
 
 
 def package(output, code, version):
@@ -116,6 +128,7 @@ def package(output, code, version):
         desktop = Path("desktop/build")
         jar = desktop / "stage/lib/chilifin-desktop.jar"
         with zipfile.ZipFile(jar) as app:
+            check_desktop_files(app)
             meta = app.read("chilifin-version.properties").decode().splitlines()
             check(
                 f"version={version}" in meta and f"buildNumber={code}" in meta,
@@ -124,6 +137,7 @@ def package(output, code, version):
         win = stage / f"chilifin-desktop-{code}-windows-x64.zip"
         shutil.copyfile(desktop / "distributions/chilifin-desktop-windows-x64.zip", win)
         with zipfile.ZipFile(win) as archive:
+            check_desktop_files(archive)
             check(
                 not archive.testzip()
                 and "chilifin-desktop/chilifin-desktop.bat" in archive.namelist(),
@@ -137,6 +151,9 @@ def package(output, code, version):
             os.access(desktop / "stage/chilifin-desktop.sh", os.X_OK),
             "Linux launcher not executable",
         )
+        for path in (desktop / "stage").rglob("*"):
+            if path.is_file() and path.suffix != ".jar":
+                check_network(path.read_bytes())
         with tarfile.open(
             stage / f"chilifin-desktop-{code}-linux-x64.tar.gz", "w:gz", compresslevel=3
         ) as archive:

@@ -489,7 +489,8 @@ Wholphin.
    `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.
 2. Set `commit=$(git rev-parse HEAD)`. Run `python3 tools/release.py package --commit "$commit"`.
    It checks the three APKs, signer, package, version, native libraries and both desktop
-   packages. It creates the six downloads and their `SHA256SUMS` under
+   packages. It rejects the home LAN prefix in APKs, browser files, the desktop
+   application JAR, launchers and installation notes. It creates the six downloads and their `SHA256SUMS` under
    `~/Downloads/ChiliFin-<code>-<short-commit>/`. Check the hashes before publishing.
    Verify the commit on `main` and wait for CI before releasing it.
 3. Tag `chilifin-<versionCode>` on the built commit and use the title
