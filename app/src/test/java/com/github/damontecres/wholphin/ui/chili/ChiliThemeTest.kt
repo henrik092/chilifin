@@ -45,6 +45,7 @@ import com.github.damontecres.wholphin.ui.handy.HandyThema
 import com.github.damontecres.wholphin.ui.handy.LocalHandyNavigator
 import com.github.damontecres.wholphin.ui.handy.SpielerAnzeige
 import com.github.damontecres.wholphin.ui.handy.SpielerSpruenge
+import com.github.damontecres.wholphin.ui.handy.SpielerTempo
 import com.github.damontecres.wholphin.ui.handy.Steuerung
 import com.github.damontecres.wholphin.ui.performClickEnter
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackButton
@@ -298,7 +299,7 @@ class ChiliThemeTest {
                     Column(Modifier.height(500.dp).testTag("phone")) {
                         HandyThema {
                             Steuerung(
-                                player, display, false, false, 30_000, 60_000, false, BildLage(null, true),
+                                player, display, SpielerTempo(1f, true) {}, false, false, 30_000, 60_000, false, BildLage(null, true),
                                 SpielerSpruenge.STANDARD, null, emptyList(), {}, null, {}, null,
                                 onPlayPause = { error("Unexpected pause") },
                                 onSprung = {}, onZiehen = {}, onZiehenFertig = {}, onTon = {}, onUntertitel = {},

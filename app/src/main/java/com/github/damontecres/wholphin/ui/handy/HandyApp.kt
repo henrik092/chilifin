@@ -224,6 +224,8 @@ fun HandyApp(
                     NavDisplay(
                         backStack = stapel,
                         onBack = { navigator.zurueck() },
+                        popTransitionSpec = { handyZurueckUebergang() },
+                        predictivePopTransitionSpec = { handyZurueckUebergang() },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         entryDecorators =
                             listOf(

@@ -21,7 +21,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -469,14 +468,13 @@ private fun OfflineInhalt(
         remember(wiedergabe) {
             spielerSpruenge(wiedergabe.skipForwardMs, wiedergabe.skipBackMs, wiedergabe.skipBackOnResumeSeconds)
         }
-    val player = bereit.instanz.player
-    var geschwindigkeit by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(player, geschwindigkeit) { player.setPlaybackSpeed(geschwindigkeit) }
+    val tempo = rememberSpielerTempo(bereit.instanz.player, erlaubt = true)
     var skalierung by remember { mutableStateOf(startSkalierung(bereit.instanz.backend, wiedergabe.globalContentScale)) }
     var mehrOffen by remember { mutableStateOf(false) }
     SpielerFlaeche(
         instanz = bereit.instanz,
         anzeige = anzeige,
+        tempo = tempo,
         onTon = { viewModel.tonWaehlen(it) },
         onUntertitel = { viewModel.untertitelWaehlen(it) },
         onNaechste = {},
@@ -503,9 +501,7 @@ private fun OfflineInhalt(
         SpielerMehrBlatt(
             eintraege =
                 MehrEintraege(
-                    geschwindigkeit = geschwindigkeit,
-                    geschwindigkeitMoeglich = true,
-                    onGeschwindigkeit = { geschwindigkeit = it },
+                    tempo = tempo,
                     skalierung = skalierung,
                     onSkalierung = { skalierung = it },
                 ),

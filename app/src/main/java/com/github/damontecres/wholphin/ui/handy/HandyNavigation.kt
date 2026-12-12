@@ -8,6 +8,12 @@ package com.github.damontecres.wholphin.ui.handy
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
@@ -23,6 +29,21 @@ import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
 import java.util.UUID
 import kotlin.random.Random
+
+/**
+ * Use the same timeline while dragging and after release. Navigation 3's predictive
+ * default removes a still-opaque page at 70% scale. Reveal the previous page early,
+ * then fade the outgoing one as it shrinks to the center. NavDisplay owns cancellation.
+ */
+internal fun handyZurueckUebergang(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = fadeIn(tween(160)),
+        initialContentExit =
+            scaleOut(
+                animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0.05f, 0.6f, 1f)),
+                targetScale = 0f,
+            ) + fadeOut(tween(durationMillis = 160, delayMillis = 160)),
+    )
 
 /**
  * A page of the phone UI. Pages that can be on the stack more than once carry a random

@@ -22,6 +22,16 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
+- **December 12, phone controls.** In the emulator, the speed picker showed all eight
+  rates in portrait and landscape. At 2×, a stream advanced 19 seconds in 9.4 seconds.
+  At 1.5×, the next episode advanced 14 seconds in 9.5 seconds. A download in airplane
+  mode advanced 16 seconds in 9.1 seconds at 1.75× in landscape. The 30-second button
+  still jumped exactly 30 seconds. Recordings of the back arrow and edge swipes show
+  the page shrinking and fading to the center. Reversing the gesture kept the film open.
+- **December 12, Fire TV Stick with 1.0.3 candidate 2193.** With the TV awake, Direct
+  Play saved episode six at 5:16 through a paused switch, resumed seven at 7:00 and
+  reopened six at 5:16. With the TV in standby the player stalled after ten seconds
+  in both Direct Play and transcoding. The test account was restored afterwards.
 - **December 12, 1.0.3 on Android.** An isolated Jellyfin 12.4.0 server served generated
   media to phone and TV emulators. F-Droid upgraded the signed 1.0.2 phone installation
   in place using a temporary signed x86_64 repository. Its original download survived
@@ -39,8 +49,8 @@ These are dated observations. The step reports below describe earlier builds.
   reported the changed audio track and disabled subtitles. MPV kept 5:04 on six,
   resumed seven and preserved progress on stop. At the natural end of six, the
   countdown started seven at its own saved position and Jellyfin marked six played.
-  These tests used generated files and the test account. Physical hardware and
-  Samsung's background restrictions require separate checks.
+  These tests used generated files and the test account. See the separate physical
+  Stick check above. Samsung's background restrictions still need a device check.
 
 - **December 12, joint release candidate.** The phone build 2167 changes (`6066d727`)
   and account themes from [PR #39](https://github.com/henrik092/chilifin/pull/39) are now

@@ -190,6 +190,8 @@ private fun SetupSeiten(setupNavigationManager: SetupNavigationManager) {
     NavDisplay(
         backStack = setupNavigationManager.backStack,
         onBack = { setupNavigationManager.backStack.removeLastOrNull() },
+        popTransitionSpec = { handyZurueckUebergang() },
+        predictivePopTransitionSpec = { handyZurueckUebergang() },
         entryDecorators =
             listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),

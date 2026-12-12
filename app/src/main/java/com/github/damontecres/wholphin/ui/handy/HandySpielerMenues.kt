@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.os.ConfigurationCompat
 import coil3.compose.AsyncImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
@@ -102,6 +103,7 @@ import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.RemoteSubtitleInfo
 import org.jellyfin.sdk.model.api.TrickplayInfo
 import java.math.BigDecimal
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Duration
@@ -115,8 +117,17 @@ import kotlin.time.Duration.Companion.seconds
 /** Speeds offered, Wholphin's list (0.25 to 2). */
 internal val SPIELER_GESCHWINDIGKEITEN: List<Float> = playbackSpeedOptions.map { it.toFloat() }
 
-/** "1×", "1.25×", "0.5×". */
-internal fun geschwindigkeitText(wert: Float): String = BigDecimal(wert.toString()).stripTrailingZeros().toPlainString() + "×"
+/** Show the local decimal separator without trailing zeros, e.g. "1×" or "1,25×". */
+internal fun geschwindigkeitText(
+    wert: Float,
+    locale: Locale = Locale.ROOT,
+): String = NumberFormat.getNumberInstance(locale).format(wert) + "×"
+
+@Composable
+internal fun tempoBeschriftung(wert: Float): String {
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+    return remember(wert, locale) { geschwindigkeitText(wert, locale) }
+}
 
 /**
  * The TV's rule: with audio passthrough the speed cannot change (Wholphin issue 164), so it is
@@ -277,9 +288,7 @@ internal fun aktuellesKapitel(
  * player (e.g. offline there is no quality, no subtitle search, no info).
  */
 internal class MehrEintraege(
-    val geschwindigkeit: Float,
-    val geschwindigkeitMoeglich: Boolean,
-    val onGeschwindigkeit: (Float) -> Unit,
+    val tempo: SpielerTempo,
     /** null = the scale cannot be chosen (MPV). */
     val skalierung: ContentScale?,
     val onSkalierung: (ContentScale) -> Unit,
@@ -319,8 +328,8 @@ internal fun SpielerMehrBlatt(
                 MehrSeite.GESCHWINDIGKEIT -> {
                     UnterKopf(stringResource(R.string.playback_speed)) { seite = MehrSeite.UEBERSICHT }
                     SPIELER_GESCHWINDIGKEITEN.forEach { wert ->
-                        WahlZeile(geschwindigkeitText(wert), aktiv = wert == eintraege.geschwindigkeit) {
-                            eintraege.onGeschwindigkeit(wert)
+                        WahlZeile(tempoBeschriftung(wert), aktiv = wert == eintraege.tempo.wert) {
+                            eintraege.tempo.onWahl(wert)
                             onSchliessen()
                         }
                     }
@@ -361,12 +370,12 @@ private fun MehrUebersicht(
     MenueZeile(
         titel = stringResource(R.string.playback_speed),
         wert =
-            if (e.geschwindigkeitMoeglich) {
-                geschwindigkeitText(e.geschwindigkeit)
+            if (e.tempo.erlaubt) {
+                tempoBeschriftung(e.tempo.wert)
             } else {
                 stringResource(R.string.handy_player_speed_unavailable)
             },
-        aktiv = e.geschwindigkeitMoeglich,
+        aktiv = e.tempo.erlaubt,
     ) { onSeite(MehrSeite.GESCHWINDIGKEIT) }
     e.skalierung?.let { skalierung ->
         val name = SPIELER_SKALIERUNGEN.firstOrNull { it.first == skalierung }?.second

@@ -416,6 +416,25 @@ private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
 /** Which sheet of the streaming player is open. */
 private enum class SpielerBlatt { MEHR, KAPITEL, WARTESCHLANGE, INFO }
 
+/** The shortcut and the More sheet share one speed for the current player session. */
+internal class SpielerTempo(
+    val wert: Float,
+    val erlaubt: Boolean,
+    val onWahl: (Float) -> Unit,
+)
+
+@Composable
+internal fun rememberSpielerTempo(
+    player: Player,
+    erlaubt: Boolean,
+): SpielerTempo {
+    var wert by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(player, wert) { player.setPlaybackSpeed(wert) }
+    return remember(wert, erlaubt) {
+        SpielerTempo(wert, erlaubt) { if (erlaubt) wert = it }
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun SpielerInhalt(
@@ -441,9 +460,7 @@ private fun SpielerInhalt(
         }
 
     // Speed and scale as on the TV (PlaybackPage): per player session, not saved.
-    var geschwindigkeit by remember { mutableFloatStateOf(1f) }
-    val geschwindigkeitErlaubt = geschwindigkeitMoeglich(instanz.backend, state.currentPlayback?.audioDecoder)
-    LaunchedEffect(player, geschwindigkeit) { player.setPlaybackSpeed(geschwindigkeit) }
+    val tempo = rememberSpielerTempo(player, geschwindigkeitMoeglich(instanz.backend, state.currentPlayback?.audioDecoder))
     var skalierung by remember(instanz.backend) { mutableStateOf(startSkalierung(instanz.backend, wiedergabe.globalContentScale)) }
     val skalierbar = skalierungWaehlbar(instanz.backend)
 
@@ -464,6 +481,7 @@ private fun SpielerInhalt(
     SpielerFlaeche(
         instanz = instanz,
         anzeige = spielerAnzeige(state),
+        tempo = tempo,
         onTon = { viewModel.changeAudioStream(it) },
         onUntertitel = { viewModel.changeSubtitleStream(it) },
         onNaechste = { viewModel.playNextUp() },
@@ -553,9 +571,7 @@ private fun SpielerInhalt(
             SpielerMehrBlatt(
                 eintraege =
                     MehrEintraege(
-                        geschwindigkeit = geschwindigkeit,
-                        geschwindigkeitMoeglich = geschwindigkeitErlaubt,
-                        onGeschwindigkeit = { geschwindigkeit = it },
+                        tempo = tempo,
                         skalierung = skalierung.takeIf { skalierbar },
                         onSkalierung = { skalierung = it },
                         verzoegerung = (state.currentPlayback?.subtitleDelay ?: Duration.ZERO).takeIf { player is MpvPlayer },
@@ -642,6 +658,7 @@ private fun SpielerInhalt(
 internal fun SpielerFlaeche(
     instanz: PlayerInstance,
     anzeige: SpielerAnzeige,
+    tempo: SpielerTempo,
     onTon: (Int) -> Unit,
     onUntertitel: (Int) -> Unit,
     onNaechste: () -> Unit,
@@ -692,6 +709,9 @@ internal fun SpielerFlaeche(
     val interaktion = {
         beruehrt++
         onInteraktion()
+    }
+    LaunchedEffect(tempo.erlaubt) {
+        if (!tempo.erlaubt && menue == Menue.TEMPO) menue = null
     }
     LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen, festhalten) {
         if (sichtbar && !playPause.showPlay && menue == null && ziehen == null && !festhalten) {
@@ -784,6 +804,7 @@ internal fun SpielerFlaeche(
             Steuerung(
                 player = player,
                 anzeige = anzeige,
+                tempo = tempo,
                 zeigePlay = playPause.showPlay,
                 puffert = puffert,
                 position = ziehen?.let { (it * dauer).toLong() } ?: position,

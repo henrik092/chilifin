@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,6 +29,8 @@ class HandySpielerMenuesTest {
         assertEquals("0.25×", geschwindigkeitText(0.25f))
         assertEquals("1.5×", geschwindigkeitText(1.5f))
         assertEquals("2×", geschwindigkeitText(2f))
+        assertEquals("1,25×", geschwindigkeitText(1.25f, Locale.GERMAN))
+        assertEquals("1.25×", geschwindigkeitText(1.25f, Locale.ENGLISH))
     }
 
     @Test

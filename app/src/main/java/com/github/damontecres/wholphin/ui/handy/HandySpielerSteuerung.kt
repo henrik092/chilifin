@@ -27,8 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
@@ -54,6 +58,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -70,8 +77,10 @@ import com.github.damontecres.wholphin.ui.playback.overlay.offsetByPercent
 import com.github.damontecres.wholphin.util.languageName
 import kotlin.time.Duration
 
-/** Which track menu is open. */
-internal enum class Menue { TON, UNTERTITEL }
+/** Which popup keeps the controls visible. */
+internal enum class Menue { TON, UNTERTITEL, TEMPO }
+
+private val TempoBreite = 56.dp
 
 // The segment button uses the measured vertical bounds of the lower controls.
 internal val UntereSteuerungOben = HorizontalAlignmentLine(::minOf)
@@ -119,6 +128,7 @@ internal fun spurAufschrift(
 internal fun Steuerung(
     player: Player,
     anzeige: SpielerAnzeige,
+    tempo: SpielerTempo,
     zeigePlay: Boolean,
     puffert: Boolean,
     position: Long,
@@ -216,6 +226,7 @@ internal fun Steuerung(
         SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
         PlayKnopf(zeigePlay = zeigePlay, puffert = puffert, groesse = playGroesse, onClick = onPlayPause)
         SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
+        TempoKnopf(tempo, offen = menue == Menue.TEMPO, onOffen = { onMenue(if (it) Menue.TEMPO else null) })
         if (mitListe) {
             ListenKnopf(
                 symbol = R.drawable.baseline_skip_next_24,
@@ -333,12 +344,19 @@ internal fun Steuerung(
                                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
                         ) {
                             zeitleiste(Modifier.padding(horizontal = 8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            ) {
-                                wiedergabeKnoepfe(56.dp)
+                            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                // Keep Play centered. On narrow phones give up the counterweight and
+                                // the gaps first so the next episode remains reachable.
+                                val kompakt = mitListe && maxWidth < 340.dp
+                                val abstand = if (kompakt) 0.dp else 6.dp
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(abstand, Alignment.CenterHorizontally),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Spacer(Modifier.weight(1f, fill = false).width(TempoBreite))
+                                    wiedergabeKnoepfe(if (kompakt) 48.dp else 56.dp)
+                                }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -520,6 +538,82 @@ private fun PlayKnopf(
             )
         }
     }
+}
+
+/** Keep all eight speeds within thumb reach, even in landscape. */
+@Composable
+private fun TempoKnopf(
+    tempo: SpielerTempo,
+    offen: Boolean,
+    onOffen: (Boolean) -> Unit,
+) {
+    val titel = stringResource(R.string.playback_speed)
+    val wert = tempoBeschriftung(tempo.wert)
+    val status = if (tempo.erlaubt) wert else stringResource(R.string.handy_player_speed_unavailable)
+    val farben = MaterialTheme.colorScheme
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier
+                    .size(TempoBreite, 48.dp)
+                    .semantics {
+                        contentDescription = titel
+                        stateDescription = status
+                    }
+                    .clickable(enabled = tempo.erlaubt, role = Role.Button) { onOffen(true) }
+                    .padding(vertical = 8.dp)
+                    .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(horizontal = 4.dp),
+        ) {
+            TempoText(wert, Color.White.copy(alpha = if (tempo.erlaubt) 1f else 0.45f))
+        }
+        DropdownMenu(expanded = offen && tempo.erlaubt, onDismissRequest = { onOffen(false) }) {
+            Column(Modifier.width(256.dp).padding(horizontal = 8.dp).selectableGroup()) {
+                Text(
+                    titel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = farben.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp),
+                )
+                SPIELER_GESCHWINDIGKEITEN.chunked(4).forEach { zeile ->
+                    Row {
+                        zeile.forEach { option ->
+                            val aktiv = option == tempo.wert
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .selectable(selected = aktiv, role = Role.RadioButton) {
+                                            tempo.onWahl(option)
+                                            onOffen(false)
+                                        }.padding(3.dp)
+                                        .background(if (aktiv) farben.primary else Color.Transparent, CircleShape)
+                                        .padding(horizontal = 3.dp),
+                            ) {
+                                TempoText(tempoBeschriftung(option), if (aktiv) farben.onPrimary else farben.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TempoText(
+    wert: String,
+    farbe: Color,
+) {
+    BasicText(
+        text = wert,
+        style = MaterialTheme.typography.labelLarge.copy(color = farbe, fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
+    )
 }
 
 /** Previous/next item of the queue. */

@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -65,6 +67,11 @@ class HandyPlayerLayoutTest {
     }
 
     @Test
+    fun `speed fits between forward and next on a compact phone with large text`() {
+        checkControls(landscape = false, portraitWidth = 320)
+    }
+
+    @Test
     fun `cancelling on a narrow phone prevents the next episode even after the timer expires`() {
         val viewModel = mockk<PlaybackViewModel>(relaxUnitFun = true)
         every { viewModel.nextUpStart() } returns StillWatching.NextUpStart.AUTO_PLAY
@@ -96,9 +103,15 @@ class HandyPlayerLayoutTest {
         verify(exactly = 0) { viewModel.playNextUpAutomatically() }
     }
 
-    private fun checkControls(landscape: Boolean) {
+    private fun checkControls(
+        landscape: Boolean,
+        portraitWidth: Int = 360,
+    ) {
         val player = mockk<Player>()
         every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        every { player.setPlaybackSpeed(any()) } returns Unit
+        val menu = mutableStateOf<Menue?>(null)
+        val canChangeSpeed = mutableStateOf(true)
         val intro = MediaSegmentDto(UUID.randomUUID(), UUID.randomUUID(), MediaSegmentType.INTRO, 0, 60_000_000L)
         val position = mutableLongStateOf(3_599_000L)
         val preview = mutableStateOf<Float?>(null)
@@ -108,7 +121,7 @@ class HandyPlayerLayoutTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
                 MaterialTheme {
-                    Box(Modifier.requiredSize(if (landscape) 780.dp else 360.dp, if (landscape) 360.dp else 780.dp)) {
+                    Box(Modifier.requiredSize(if (landscape) 780.dp else portraitWidth.dp, if (landscape) 360.dp else 780.dp)) {
                         SteuerungMitSegment(
                             segmentKnopf = {
                                 SegmentKnopf(MediaSegmentState(intro, true), 5.seconds, { skipped++ }, {})
@@ -119,18 +132,19 @@ class HandyPlayerLayoutTest {
                             Steuerung(
                                 player = player,
                                 anzeige = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, true),
+                                tempo = rememberSpielerTempo(player, canChangeSpeed.value),
                                 zeigePlay = false,
                                 puffert = false,
                                 position = position.longValue,
                                 dauer = 7_200_000L,
                                 quer = landscape,
                                 bild = BildLage(16f / 9f, fuellt = true),
-                                spruenge = SpielerSpruenge.STANDARD,
+                                spruenge = SpielerSpruenge.STANDARD.copy(vor = 30.seconds),
                                 ziehenAnteil = preview.value,
                                 kapitel = emptyList(),
                                 vorschau = { Text("Preview") },
-                                menue = null,
-                                onMenue = {},
+                                menue = menu.value,
+                                onMenue = { menu.value = it },
                                 onMehr = null,
                                 onPlayPause = {},
                                 onSprung = {},
@@ -151,6 +165,22 @@ class HandyPlayerLayoutTest {
         }
         val skip = compose.onNodeWithText("Skip intro").assertHasClickAction().assertIsDisplayed()
         val bar = compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+        val speed = compose.onNodeWithContentDescription("Playback Speed").assertHasClickAction().assertIsDisplayed()
+        val forward = compose.onNodeWithContentDescription("Forward 30 seconds").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val next = compose.onNodeWithContentDescription("Next").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bounds = speed.fetchSemanticsNode().boundsInRoot
+        assertTrue("Speed target is too small: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+        assertTrue("Buttons overlap: $forward, $bounds, $next", forward.right <= bounds.left && bounds.right <= next.left)
+        assertTrue("Next item target is clipped: $next", next.width >= 44f)
+        speed.assertTextEquals("1×").performClick()
+        compose.onNodeWithText("1.25×").assertIsDisplayed().performClick()
+        speed.assertTextEquals("1.25×")
+        verify(exactly = 1) { player.setPlaybackSpeed(1.25f) }
+        compose.runOnIdle {
+            assertEquals(null, menu.value)
+            canChangeSpeed.value = false
+        }
+        speed.assertIsNotEnabled()
         val button = skip.fetchSemanticsNode().boundsInRoot
         val before = bar.fetchSemanticsNode().boundsInRoot
         assertTrue("Skip target is too small: $button", button.height >= 48f)

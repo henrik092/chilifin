@@ -10,6 +10,8 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-12 | Phone | Let the page shrink away completely when going back, without the abrupt cutoff | The back gesture and back arrow use the same shrinking and fading transition. |
+| 2026-12-12 | Phone | Show playback speed directly to the right of the forward skip button | Tap the speed in the controls to choose a rate for a stream or a download. The More menu shows the same choice. |
 | 2026-12-12 | Releases | Publish 1.0.3 across the existing channels after successful checks | [Release workflow](development.md#releases) checks all packages and both browser origins. |
 | 2026-12-12 | Operations | Back up both signing keys and test recovery | Encrypted copies stored separately from the recovery identity. Both restored keys signed successfully. |
 | 2026-12-12 | Android | Remove the home server address and the build username from distributed APKs | Updated the server example and native build directory for 1.0.2. |

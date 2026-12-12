@@ -2,6 +2,22 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Finish the phone's back animation
+
+The default predictive back gesture removed an opaque page at 70% of its original
+size. A recording showed the title and controls disappearing together at that point.
+Use one 320 ms transition for the gesture and the back button. The previous page
+appears first. The outgoing page shrinks to the center and fades in the second half.
+Navigation 3 controls progress and cancellation so a reversed swipe restores the page.
+
+## 2026-12-12 – Put the speed next to forward skip
+
+Opening More to change the speed takes attention away from the video. The phone
+now shows the current rate immediately after forward skip in both orientations.
+Tap it for all eight choices in two rows. The shortcut and More share the same
+session setting for streams and downloads. Keep the existing restriction for audio
+passthrough and leave the user's skip intervals unchanged.
+
 ## 2026-12-12 – Protect offline playback and episode progress in 1.0.3
 
 A paused ExoPlayer can adjust its last reported time slightly. In the emulator, closing a
