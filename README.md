@@ -21,7 +21,8 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.1 brings series posters to History and keeps wide library artwork visible.
+Version 1.0.2 uses a fictional server address and removes home directory paths from
+the Android native libraries. ARM64 phones can also get [updates via F-Droid](docs/development.md#f-droid).
 See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo

@@ -263,10 +263,10 @@ against a commit entered in the script, builds everything and puts three AAR fil
   `development.md` → "Native extensions".
 - The files are **not in the repo** (`app/libs/` is in the `.gitignore`, the folder is not
   synced). They are stored permanently on the T3 Box under
-  `~/.local/share/chillfin/zusatzbausteine/<fassung>/`, with checksums. Every further machine
+  `~/.local/share/chillfin/zusatzbausteine/<fassung>-neutral/`, with checksums. Every further machine
   that is to build either builds them itself or gets this folder copied.
 - The sources for them (ffmpeg, dav1d, mpv, libass and others, about 4.5 GB with intermediate
-  files) are under `~/.cache/chillfin/` and may be deleted.
+  files) are built under `/var/tmp/chilifin-native.*` and removed when the script exits.
 - The second way, prebuilt packages from GitHub Packages, is therefore not needed. It would need
   a classic GitHub token with the permission `read:packages`.
 

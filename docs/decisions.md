@@ -2,6 +2,13 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Keep private machine details out of Android packages
+
+The phone server field uses a reserved example domain. FFmpeg and mpv record absolute
+build paths, so compile them outside home directories and use a separate cache for the
+rebuilt AARs. Reject old local AARs during release builds to protect existing checkouts.
+The change applies to new builds. Previously signed downloads retain their original bytes.
+
 ## 2026-12-12 – Notify Henrik when the F-Droid sync fails
 
 Use systemd's OnFailure handler so a missing interpreter or a timeout also triggers

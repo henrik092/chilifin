@@ -7,6 +7,7 @@ import com.mikepenz.aboutlibraries.plugin.DuplicateRule
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Base64
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -245,6 +246,27 @@ configure<ApplicationExtension> {
     androidResources {
         generateLocaleConfig = true
     }
+}
+
+// A checkout may still contain AARs from before the native build directory changed.
+val checkNativeBuildPaths by tasks.registering {
+    inputs.files(fileTree("libs") { include("*.aar") })
+    doLast {
+        inputs.files.forEach { archive ->
+            ZipFile(archive).use { zip ->
+                zip.entries().asSequence().filter { it.name.endsWith(".so") }.forEach { entry ->
+                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                    check("/home/" !in bytes.toString(Charsets.ISO_8859_1)) {
+                        "${archive.name} contains a private build path in ${entry.name}. Run tools/zusatzbausteine-bauen.sh."
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("pre") && it.name.endsWith("ReleaseBuild") }.configureEach {
+    dependsOn(checkNativeBuildPaths)
 }
 
 androidComponents {

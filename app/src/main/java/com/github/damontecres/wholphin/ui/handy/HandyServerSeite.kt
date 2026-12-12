@@ -176,7 +176,7 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
                     if (state.addServerState is LoadingState.Error) viewModel.clearAddServerState()
                 },
                 label = { Text(stringResource(R.string.handy_address)) },
-                placeholder = { Text("http://192.168.178.108:8096") },
+                placeholder = { Text("https://jellyfin.example.org") },
                 singleLine = true,
                 enabled = !hinzufuegenLaeuft,
                 keyboardOptions =

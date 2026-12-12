@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-12 | Android | Remove the home server address and the build username from distributed APKs | Updated the server example and native build directory for 1.0.2. |
 | 2026-12-12 | Operations | Notify me via ntfy when F-Droid sync fails | Active. The local ntfy server accepted a test alert. |
 | 2026-12-12 | Phone | Get updates through F-Droid without repeated browser downloads | [Public repository](development.md#f-droid) live. First update on the S25 pending. |
 | 2026-12-06 | Phone | Watch on the go | Network quality settings implemented in step 2.5. Mobile data over Tailscale on the S25 is open |

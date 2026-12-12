@@ -8,8 +8,8 @@
 #   tools/zusatzbausteine-bauen.sh --neu      # auch dann neu bauen, wenn die Ablage gefüllt ist
 #
 # Fassung:                     gradle/libs.versions.toml → wholphin-extensions
-# Quellen und Zwischenstände:  ~/.cache/chillfin/wholphin-extensions-<fassung>   (löschbar, 4,5 GB)
-# Fertige AARs:                ~/.local/share/chillfin/zusatzbausteine/<fassung>/ (aufheben)
+# Quellen und Zwischenstände:  /var/tmp/chilifin-native.* (temporary, 4.5 GB)
+# Fertige AARs:                ~/.local/share/chillfin/zusatzbausteine/<fassung>-neutral/ (aufheben)
 #
 # Läuft gedrosselt und unter derselben Sperre wie tools/gradle-gedrosselt.sh: nur ein Bau je
 # Rechner. Ein voller Lauf dauert auf der T3 Box rund 16 Minuten.
@@ -26,8 +26,7 @@ case "$FASSUNG" in
     *) echo "Für wholphin-extensions $FASSUNG ist hier noch kein geprüfter Commit eingetragen." >&2; exit 1 ;;
 esac
 
-QUELLE="${XDG_CACHE_HOME:-$HOME/.cache}/chillfin/wholphin-extensions-$FASSUNG"
-ABLAGE="${XDG_DATA_HOME:-$HOME/.local/share}/chillfin/zusatzbausteine/$FASSUNG"
+ABLAGE="${XDG_DATA_HOME:-$HOME/.local/share}/chillfin/zusatzbausteine/$FASSUNG-neutral"
 DATEIEN=(lib-decoder-ffmpeg-release.aar lib-decoder-av1-release.aar wholphin-mpv-release.aar)
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
@@ -82,14 +81,11 @@ export cores=4
 export MAKEFLAGS="-j4"
 export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=4"
 
-# Erst in einen Nebenordner klonen: Ein abgebrochener Klon bleibt so nie als „vorhanden“ liegen.
-if [ ! -d "$QUELLE/.git" ]; then
-    mkdir -p "$(dirname "$QUELLE")"
-    rm -rf "$QUELLE.unfertig"
-    git clone --depth 1 --branch "v$FASSUNG" https://github.com/damontecres/wholphin-extensions.git "$QUELLE.unfertig"
-    rm -rf "$QUELLE"
-    mv "$QUELLE.unfertig" "$QUELLE"
-fi
+# FFmpeg and mpv embed absolute configure paths. Use a fresh private directory
+# outside the user's home, including when rebuilding from an older checkout.
+QUELLE="$(mktemp -d /var/tmp/chilifin-native.XXXXXXXX)"
+trap 'rm -rf -- "$QUELLE"' EXIT
+git clone --depth 1 --branch "v$FASSUNG" https://github.com/damontecres/wholphin-extensions.git "$QUELLE"
 IST="$(git -C "$QUELLE" rev-parse HEAD)"
 [ "$IST" = "$COMMIT" ] || { echo "Die Quellen stehen auf $IST, erwartet ist $COMMIT. Abbruch." >&2; exit 1; }
 

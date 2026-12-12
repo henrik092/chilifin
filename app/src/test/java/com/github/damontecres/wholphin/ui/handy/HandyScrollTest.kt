@@ -7,18 +7,18 @@ import org.junit.Test
 class HandyScrollTest {
     @Test
     fun `adds fillWidth to Jellyfin image url with tag`() {
-        val url = "http://192.168.178.108:8096/Items/abc/Images/Primary?tag=deadbeef"
+        val url = "https://jellyfin.example.org/Items/abc/Images/Primary?tag=deadbeef"
         assertEquals(
-            "http://192.168.178.108:8096/Items/abc/Images/Primary?tag=deadbeef&fillWidth=200",
+            "https://jellyfin.example.org/Items/abc/Images/Primary?tag=deadbeef&fillWidth=200",
             mitBildBreite(url, 200),
         )
     }
 
     @Test
     fun `adds fillWidth to Jellyfin image url without query`() {
-        val url = "http://192.168.178.108:8096/Items/abc/Images/Primary"
+        val url = "https://jellyfin.example.org/Items/abc/Images/Primary"
         assertEquals(
-            "http://192.168.178.108:8096/Items/abc/Images/Primary?fillWidth=300",
+            "https://jellyfin.example.org/Items/abc/Images/Primary?fillWidth=300",
             mitBildBreite(url, 300),
         )
     }

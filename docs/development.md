@@ -8,7 +8,7 @@
 | Android SDK | `~/Android/Sdk`, set up 2026-12-06 | `~/Android/Sdk`. It already existed from another project (older tools, Platform 34). On 2026-12-06 `tools/android-sdk-einrichten.sh` added Platform 37.0, Build-Tools 36.0.0 and Platform-Tools; the old parts stayed untouched |
 | Emulators | `chillfin-tv` (Android TV, Android 16, x86_64, 1920×1080), since 2026-12-06 also `chillfin-handy` (Pixel 7, Android 16, Google APIs) | as needed (`--emulator`) |
 | ADB to the Fire TV | `adb` from the system, stick `192.168.178.240:5555` | `~/Android/Sdk/platform-tools/adb` (not in the search path). **Never connected yet:** the first time, the stick asks on the TV whether it should trust the machine |
-| For the native extensions | NDK `29.0.14206865`, plus `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (since 2026-12-06) | The finished files are copied (`~/.local/share/chillfin/zusatzbausteine/0.2.4/`, same checksums), `tools/zusatzbausteine-bauen.sh` installs them. The tools for rebuilding are missing there and are only needed if building from source there |
+| For the native extensions | NDK `29.0.14206865`, plus `meson`, `ninja`, `nasm`, `autoconf`, `automake`, `libtool`, `pkg-config`, `gettext` (since 2026-12-06) | Copy the rebuilt files from the T3 Box (`~/.local/share/chillfin/zusatzbausteine/0.2.4-neutral/`), `tools/zusatzbausteine-bauen.sh` installs them. The tools for rebuilding are missing there and are only needed if building from source there |
 | Signing key | `~/.config/chillfin/` (since 2026-12-06) | `~/.config/chillfin/`, copy from 2026-12-06 (same checksums, same fingerprint) |
 
 On the T3 Box there is a second Android SDK under `~/t3-android/sdk`. It belongs to the nightly
@@ -172,9 +172,12 @@ tools/zusatzbausteine-bauen.sh        # builds or fetches the three AAR files in
 Without them ChiliFin builds and runs, but without the MPV player and without the additional
 audio and AV1 decoders (`wholphin-base.md` → "Native extensions"). `app/libs/` is in the
 `.gitignore`. The script builds the version from `gradle/libs.versions.toml` from source, stores
-the result permanently under `~/.local/share/chillfin/zusatzbausteine/<fassung>/` and copies it
+the result permanently under `~/.local/share/chillfin/zusatzbausteine/<fassung>-neutral/` and copies it
 to `app/libs/`. If the store is already filled, it only copies. It runs throttled and under the
-same lock as the app build.
+same lock as the app build. Native compilation uses a private temporary directory under
+`/var/tmp` because FFmpeg and mpv embed configuration paths in the libraries. Run the
+script again in existing checkouts before building a release. The release build rejects
+local native libraries with embedded Linux home paths.
 
 Requirements (present on the T3 Box since 2026-12-06):
 
