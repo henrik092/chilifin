@@ -1,10 +1,14 @@
 # ChiliFin
 
 Henrik's own Jellyfin client. Goal: an app that feels as smooth on the Fire TV as Wholphin, plus
-a touch view for the phone and later a PC application. Content, accounts and watched state stay
+a touch view for the phone, a PC application and a responsive browser client. Content, accounts and watched state stay
 on the own Jellyfin server; the app is only the interface and the player.
 
-**Status 2026-12-06:** Wholphin 1.1.2 has been taken over with its history and runs under its
+**Browser, 2026-12-12.** The new [standalone browser app](docs/browser.md) runs from
+`browser/` with Node.js 22. From a fresh checkout run `cd browser && npm ci && npm run build && npm start`
+and open the local address printed by Vite. Enter the Jellyfin server address at sign-in.
+
+**Native baseline 2026-12-06.** Wholphin 1.1.2 has been taken over with its history and runs under its
 own name (since 2026-12-06 ChiliFin, package `app.chilifin`) in the emulator and on the Fire TV
 Stick next to Wholphin: sign in, browse, play. Measured on the stick, ChiliFin is as smooth as
 Wholphin (60 frames per second). Phase 2 is built: the same build shows its own touch UI on
@@ -57,7 +61,7 @@ server's metadata settings.
 | 1 | Fire TV (bedroom, stick AFTKRT) | Wholphin 1.1.2 taken over completely: Kotlin, Compose for TV |
 | 2 | Android phone (Samsung S25 Ultra) | Kotlin, Compose, touch; same logic as on the TV |
 | 3 | PC application (Linux Mint, Windows) | Kotlin Multiplatform, Compose Desktop, player mpv |
-| 4 | Browser | open; until then Jellyfin Web |
+| 4 | Browser | [React, TypeScript, Jellyfin SDK, HTML video and HLS](docs/browser.md) |
 
 ## Base and license
 

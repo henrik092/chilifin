@@ -1,0 +1,301 @@
+import { test, expect, type Page } from '@playwright/test'
+import { clip, movie, source, library } from './fixture'
+const origin = 'http://127.0.0.1:61997'
+async function mock(page: Page, episodes = false) {
+  const series = Array.from({ length: 3 }, (_, i) => ({
+    ...movie,
+    Id: 's' + i,
+    Name: 'Chapter ' + (i + 1),
+    SeriesId: 'show',
+    SeriesName: 'Rivers',
+    Type: 'Episode',
+    IndexNumber: i + 1,
+  }))
+  const resume = episodes ? series[0] : movie
+  const reports: { path: string; position: number }[] = []
+  let position = 7e7
+  let prefs = {}
+  await page.routeWebSocket('ws://127.0.0.1:61997/**', () => {})
+  await page.route(origin + '/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS,DELETE,PUT',
+    }
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const body = req.postData() ? req.postDataJSON() : {}
+    let json: unknown = { Items: [], TotalRecordCount: 0 }
+    if (path.endsWith('/AuthenticateByName'))
+      json = {
+        AccessToken: 'fixture',
+        ServerId: 'fixture',
+        User: { Id: body.Username, Name: body.Username, Policy: { EnableContentDownloading: true } },
+      }
+    else if (path === '/UserViews') json = { Items: [library] }
+    else if (path === '/Items/Latest') json = [movie]
+    else if (path === '/Items' || path === '/UserItems/Resume')
+      json = {
+        Items: [{ ...resume, UserData: { ...movie.UserData, PlaybackPositionTicks: position } }],
+        TotalRecordCount: 1,
+      }
+    else if (path === '/Items/m1') json = { ...movie, MediaSources: [source] }
+    else if (path === '/Items/lib') json = library
+    else if (path === '/Shows/show/Episodes') json = { Items: series }
+    else if (path.endsWith('/PlaybackInfo')) json = { MediaSources: [source], PlaySessionId: 'ps' }
+    else if (path === '/UserItems/m1/UserData') {
+      if (body.PlaybackPositionTicks != null) position = body.PlaybackPositionTicks
+      json = { Key: '1', PlaybackPositionTicks: position }
+    } else if (path.startsWith('/Sessions/Playing')) {
+      reports.push({ path, position: body.PositionTicks })
+      position = body.PositionTicks
+    } else if (path.startsWith('/DisplayPreferences')) {
+      if (body.CustomPrefs) prefs = body.CustomPrefs
+      json = { CustomPrefs: prefs }
+    } else if (path === '/Sessions' || path.endsWith('/LocalTrailers')) json = []
+    else if (path.includes('/Images/'))
+      return route.fulfill({
+        headers,
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#125772"/></svg>',
+      })
+    else if (path.endsWith('/stream') || path.endsWith('/Download')) {
+      const start = Number(req.headers().range?.match(/bytes=(\d+)/)?.[1] ?? 0)
+      return route.fulfill({
+        headers: {
+          ...headers,
+          'Accept-Ranges': 'bytes',
+          ...(start
+            ? { 'Content-Range': 'bytes ' + start + '-' + (clip.length - 1) + '/' + clip.length }
+            : {}),
+        },
+        contentType: 'video/mp4',
+        status: start ? 206 : 200,
+        body: clip.subarray(start),
+      })
+    }
+    return route.fulfill({ headers, json })
+  })
+  return { reports, position: () => position, theme: () => prefs }
+}
+async function login(page: Page, name = 'Alex', title = 'River') {
+  await page.goto('/')
+  await page.getByLabel('Jellyfin Server').fill(origin)
+  await page.locator('[name=name]').fill(name)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.locator('.feature h1')).toHaveText(title)
+}
+test('home, playback, progress and keyboard navigation', async ({ page }) => {
+  const app = await mock(page)
+  await login(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => app.position()).toBeGreaterThan(16e7)
+  await page.keyboard.press('Escape')
+  await expect.poll(() => app.reports.at(-1)?.path).toBe('/Sessions/Playing/Stopped')
+  expect(app.reports[0].path).toBe('/Sessions/Playing')
+  await expect(media).toHaveCount(0)
+  await page.keyboard.press('/')
+  await expect(page.locator('main input').first()).toBeVisible()
+})
+test('account theme, language and switching', async ({ page }) => {
+  const app = await mock(page)
+  await login(page)
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Purple' }).click()
+  await expect.poll(app.theme).toMatchObject({ theme: 'PURPLE' })
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('de')
+  await page.getByRole('button', { name: 'Konto wechseln' }).click()
+  await page.locator('[name=name]').fill('Kim')
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await expect(page.locator('.who span')).toHaveText('Kim')
+  await page.getByRole('button', { name: 'Konto', exact: true }).click()
+  await page.getByRole('button', { name: 'Konto wechseln' }).click()
+  await page.getByRole('button', { name: /Alex/ }).click()
+  await expect(page.locator('.who span')).toHaveText('Alex')
+})
+test('download, restart without network and replay unsent progress', async ({ page, context }) => {
+  const app = await mock(page)
+  await login(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Downloads')
+  await page.locator('main .primary').click()
+  const media = page.locator('video')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.1)
+  await media.evaluate((v: HTMLVideoElement) => (v.currentTime = 20))
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(20.1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Pending playback updates · 1')).toBeVisible()
+  expect(app.position()).toEqual(7e7)
+  await context.setOffline(false)
+  await expect.poll(() => app.position()).toBeGreaterThan(20e7)
+  await expect(page.getByText('Pending playback updates · 0')).toBeVisible()
+})
+test('unattended episode chain stops after two episodes', async ({ page }) => {
+  const app = await mock(page, true)
+  await login(page, 'Alex', 'Rivers')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Still watching?' }).selectOption('2')
+  await page.goBack()
+  await page.locator('.feature .primary').click()
+  await page.locator('.player').waitFor()
+  await page.keyboard.press('f')
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+  for (let n = 1; n <= 2; n++) {
+    await expect
+      .poll(() => app.reports.filter((r) => r.path === '/Sessions/Playing').length, { timeout: 16000 })
+      .toBe(n)
+    await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = v.duration - 0.25))
+  }
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+  await expect(page.getByText('Still watching?', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Keep watching' })).toBeVisible()
+  await page.getByRole('button', { name: 'Keep watching' }).click()
+  await expect.poll(() => app.reports.filter((r) => r.path === '/Sessions/Playing').length).toBe(3)
+})
+test('PIN locks saved credentials across restarts', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  await page.locator('.who').click()
+  await page.getByText('Local PIN', { exact: true }).click()
+  await page.locator('input[name=pin]').fill('2753')
+  await page.locator('input[name=repeat]').fill('2753')
+  await page.getByRole('button', { name: 'Save PIN' }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chili.accounts')!)[0].token)).toBe('')
+  await page.reload()
+  await page.locator('.saved button').click()
+  await page.locator('input[name=pin]').fill('2754')
+  await page.getByRole('button', { name: 'Unlock' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Incorrect PIN')
+  await page.locator('input[name=pin]').fill('2753')
+  await page.getByRole('button', { name: 'Unlock' }).click()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+})
+test('library filters reach Jellyfin, favorite and history use the active account', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  await page.getByRole('button', { name: 'Libraries' }).first().click()
+  await page.locator('.grid button').first().click()
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  const query = page.waitForRequest((r) => new URL(r.url()).searchParams.get('isFavorite') === 'true')
+  await page.getByLabel('Favorites only').check()
+  const params = new URL((await query).url()).searchParams
+  expect(params.get('userId')).toBe('Alex')
+  expect(params.get('parentId')).toBe('lib')
+  await page.locator('.grid button').first().click()
+  const write = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('UserFavoriteItems'))
+  await page.getByRole('button', { name: 'Favorite', exact: true }).click()
+  expect(new URL((await write).url()).searchParams.get('userId')).toBe('Alex')
+  if (await page.locator('.dock').isVisible())
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  const history = page.waitForRequest((r) => r.url().includes('DatePlayed'))
+  await page.getByRole('button', { name: 'History' }).click()
+  expect(new URL((await history).url()).searchParams.get('userId')).toBe('Alex')
+})
+test('Seerr refuses a request after a cookie account change', async ({ page }) => {
+  await mock(page)
+  let id = 1,
+    posts = 0
+  await page.route('http://127.0.0.1:61998/**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'POST') posts++
+    const film = { id: 98, title: 'Map', mediaType: 'movie' }
+    const json = req.url().endsWith('/auth/me')
+      ? { id, username: 'Test' }
+      : req.url().includes('/discover/')
+        ? { results: [film] }
+        : film
+    await route.fulfill({
+      json,
+      headers: {
+        'Access-Control-Allow-Origin': 'http://127.0.0.1:4397',
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Headers': 'content-type',
+      },
+    })
+  })
+  await login(page)
+  if (await page.locator('.dock').isVisible())
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Seerr' }).click()
+  await page.getByLabel('Seerr URL').fill('http://127.0.0.1:61998')
+  await page.getByRole('button', { name: 'Save' }).click()
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(page.getByRole('button', { name: 'Request', exact: true })).toBeVisible()
+  id = 2
+  await page.getByRole('button', { name: 'Request', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Check your Seerr')
+  expect(posts).toBe(0)
+})
+test('a forbidden request preserves the session, a revoked one clears it', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  let code = 403
+  await page.route(origin + '/UserViews**', (route) =>
+    route.fulfill({ status: code, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  )
+  await page.getByRole('button', { name: 'Libraries' }).first().click()
+  const retry = page.getByRole('button', { name: 'Loading failed. Retry' })
+  await expect(retry).toBeVisible()
+  code = 401
+  await retry.click()
+  await expect(page.getByRole('alert')).toContainText('Session expired')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chili.accounts')!).length)).toBe(0)
+})
+test('remote controls ignore other users and send one seek after dragging', async ({ page }) => {
+  await mock(page)
+  const calls: string[] = []
+  await page.route(origin + '/Sessions**', (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.includes('Playing/Seek')) calls.push(url.pathname)
+    return route.fulfill({
+      json: [
+        {
+          Id: 'ours',
+          DeviceName: 'Room',
+          UserId: 'Alex',
+          SupportsRemoteControl: true,
+          DeviceId: 'a',
+          PlayState: { CanSeek: true, PositionTicks: 7e7 },
+          NowPlayingItem: movie,
+        },
+        { Id: 'foreign', DeviceName: 'Private', UserId: 'Kim', SupportsRemoteControl: true, DeviceId: 'b' },
+      ],
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      },
+    })
+  })
+  await login(page)
+  if (await page.locator('.dock').isVisible())
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Remote', exact: true }).click()
+  const devices = page.getByRole('combobox', { name: 'Device' })
+  await devices.selectOption('ours')
+  await expect(devices.locator('option')).toHaveCount(2)
+  const box = (await page.getByRole('slider', { name: 'Seek' }).boundingBox())!
+  await page.mouse.move(box.x + 10, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 10 })
+  expect(calls).toHaveLength(0)
+  await page.mouse.up()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toContain('/ours/')
+})

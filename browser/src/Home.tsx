@@ -1,0 +1,281 @@
+import { useEffect, useState } from 'react'
+import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
+import { getUserViewApi } from '@jellyfin/sdk/lib/utils/api/user-view-api'
+import { ArrowDown, ArrowUp, Eye, EyeOff, Info, Play, SlidersHorizontal } from 'lucide-react'
+import type { Context, Item } from './contracts'
+import { Card, Art, Row, episode, Progress } from './ui'
+import { read } from './session'
+
+type Shelf = { id: string; items: Item[]; title: string; wide?: boolean }
+export function Home({ ctx }: { ctx: Context }) {
+  const {
+    t,
+    session: { api, userId, key },
+    settings,
+    route,
+  } = ctx
+  const [rows, set] = useState<Shelf[]>([])
+  const [libraries, views] = useState<Item[]>([])
+  const [error, fail] = useState(false)
+  const [loading, busy] = useState(true)
+  const [edit, customize] = useState(false)
+  const [order, reorder] = useState<string[]>(() => read('order.' + key, []))
+  const parentId = route.id
+  useEffect(() => {
+    const controller = new AbortController()
+    const opts = { signal: controller.signal }
+    const library = getLibraryApi(api)
+    const common = { userId, parentId, limit: 18, fields: ['Overview' as const] }
+    busy(true)
+    fail(false)
+    async function load() {
+      const result = await getUserViewApi(api).getUserViews({ userId }, opts)
+      const all = result.data.Items ?? []
+      if (controller.signal.aborted) return
+      views(all)
+      const tasks: Promise<Shelf>[] = [
+        library
+          .getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts)
+          .then((r) => ({
+            id: 'resume',
+            title: t('Continue watching', 'Weiterschauen'),
+            items: r.data.Items ?? [],
+            wide: true,
+          })),
+        getShowApi(api)
+          .getNextUp(common, opts)
+          .then((r) => ({
+            id: 'next',
+            title: t('Next up', 'Als Nächstes'),
+            items: r.data.Items ?? [],
+            wide: true,
+          })),
+        ...all
+          .filter((l) => !parentId || l.Id === parentId)
+          .map((l) =>
+            library
+              .getLatestMedia({ ...common, parentId: l.Id, groupItems: true }, opts)
+              .then((r) => ({
+                id: l.Id!,
+                title: t('Recently added in ', 'Neu in ') + l.Name,
+                items: r.data,
+              })),
+          ),
+      ]
+      const results = await Promise.allSettled(tasks)
+      if (controller.signal.aborted) return
+      set(results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])))
+      fail(results.some((r) => r.status === 'rejected'))
+    }
+    void load()
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) busy(false)
+      })
+    return () => controller.abort()
+  }, [api, userId, parentId, settings.language, ctx.revision])
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+  const sorted = rows.slice().sort((a, b) => rank(a.id) - rank(b.id))
+  const visible = sorted.filter((row) => row.items.length && !settings.hidden.includes(row.id))
+  const feature =
+    visible.find((row) => row.id === 'resume') ?? visible.find((row) => row.id === 'next') ?? visible[0]
+  const hero = feature?.items[0]
+  function move(i: number, d: number) {
+    const ids = sorted.map((r) => r.id)
+    ;[ids[i], ids[i + d]] = [ids[i + d], ids[i]]
+    reorder(ids)
+    localStorage.setItem('order.' + key, JSON.stringify(ids))
+  }
+  return (
+    <>
+      <div className="chips">
+        <button className={!parentId ? 'primary' : ''} onClick={() => ctx.go({ page: 'home' })}>
+          {t('All', 'Alle')}
+        </button>
+        {libraries.map((lib) => (
+          <button
+            key={lib.Id}
+            className={lib.Id === parentId ? 'primary' : ''}
+            onClick={() => ctx.go({ page: 'home', id: lib.Id })}
+          >
+            {lib.Name}
+          </button>
+        ))}
+        <button
+          aria-pressed={edit}
+          aria-label={t('Customize home', 'Startseite anpassen')}
+          onClick={() => customize(!edit)}
+        >
+          <SlidersHorizontal size={18} />
+        </button>
+      </div>
+      {edit &&
+        sorted.map((r, i) => (
+          <div key={r.id} className="setting">
+            {r.title}
+            <div className="actions">
+              <button
+                aria-label={t('Move up', 'Nach oben')}
+                disabled={!i || !!parentId}
+                onClick={() => move(i, -1)}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                aria-label={t('Move down', 'Nach unten')}
+                disabled={i === sorted.length - 1 || !!parentId}
+                onClick={() => move(i, 1)}
+              >
+                <ArrowDown />
+              </button>
+              <button
+                aria-label={t('Show or hide', 'Ein- oder ausblenden')}
+                onClick={() =>
+                  ctx.update({
+                    hidden: settings.hidden.includes(r.id)
+                      ? settings.hidden.filter((id) => id !== r.id)
+                      : [...settings.hidden, r.id],
+                  })
+                }
+              >
+                {settings.hidden.includes(r.id) ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+          </div>
+        ))}
+      {error && (
+        <div className="actions">
+          <p role="alert">{t('Some rows could not load.', 'Einige Reihen konnten nicht geladen werden.')}</p>
+          <button onClick={ctx.refresh}>{t('Retry', 'Erneut versuchen')}</button>
+          <button onClick={() => ctx.go({ page: 'downloads' })}>Downloads</button>
+        </div>
+      )}
+      {loading && !rows.length ? (
+        <div className="skeleton" role="status">
+          {t('Loading…', 'Laden…')}
+        </div>
+      ) : hero ? (
+        <article className="feature">
+          <Art key={hero.Id} ctx={ctx} item={hero} kind="Backdrop" />
+          <div className="hero-body">
+            <small>{feature.title}</small>
+            <h1>{hero.SeriesName || hero.Name}</h1>
+            <div>
+              {[
+                episode(hero),
+                hero.SeriesName && hero.Name,
+                hero.ProductionYear,
+                hero.RunTimeTicks &&
+                  Math.ceil((hero.RunTimeTicks - (hero.UserData?.PlaybackPositionTicks ?? 0)) / 6e8) + ' min',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+            <p>{hero.Overview}</p>
+            <div className="actions">
+              {['Movie', 'Episode', 'Audio', 'Video', 'MusicVideo'].includes(hero.Type ?? '') && (
+                <button className="primary" onClick={() => ctx.play({ item: hero })}>
+                  <Play fill="currentColor" />
+                  {hero.UserData?.PlaybackPositionTicks ? t('Resume', 'Fortsetzen') : t('Play', 'Abspielen')}
+                </button>
+              )}
+              <button onClick={() => ctx.go({ page: 'detail', id: hero.Id })}>
+                <Info />
+                Details
+              </button>
+            </div>
+          </div>
+          <Progress item={hero} />
+        </article>
+      ) : (
+        !error && (
+          <p>
+            {t(
+              'No titles to show. Check your home rows.',
+              'Keine Titel vorhanden. Prüfe deine Startseiten-Reihen.',
+            )}
+          </p>
+        )
+      )}
+      {parentId && (
+        <button
+          className="open-library"
+          onClick={() =>
+            ctx.go({
+              page: 'library',
+              id: parentId,
+              title: libraries.find((l) => l.Id === parentId)?.Name ?? '',
+            })
+          }
+        >
+          {t('Open library', 'Bibliothek öffnen')}
+        </button>
+      )}
+      {visible.map((row) => (
+        <Row
+          key={row.id}
+          ctx={ctx}
+          {...row}
+          all={() => ctx.go({ page: 'shelf', title: row.title, id: row.id, parentId })}
+        />
+      ))}
+    </>
+  )
+}
+
+export function ShelfPage({ ctx }: { ctx: Context }) {
+  const {
+    route,
+    session: { api, userId },
+    t,
+  } = ctx
+  const [items, set] = useState<Item[]>([])
+  const [limit, more] = useState(60)
+  const [error, fail] = useState(false)
+  const [loading, busy] = useState(true)
+  useEffect(() => {
+    const abort = new AbortController()
+    const opts = { signal: abort.signal }
+    const common = { userId, parentId: route.parentId, limit }
+    const library = getLibraryApi(api)
+    busy(true)
+    fail(false)
+    async function fetchItems() {
+      if (route.id === 'resume')
+        return (await library.getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts)).data.Items
+      if (route.id === 'next') return (await getShowApi(api).getNextUp(common, opts)).data.Items
+      return (await library.getLatestMedia({ ...common, parentId: route.id, groupItems: true }, opts)).data
+    }
+    void fetchItems()
+      .then((data) => {
+        if (!abort.signal.aborted) set(data ?? [])
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true)
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) busy(false)
+      })
+    return () => abort.abort()
+  }, [api, userId, route, limit, ctx.revision])
+  return (
+    <section>
+      <h1>{route.title}</h1>
+      <div className="grid">
+        {items.map((item) => (
+          <Card ctx={ctx} item={item} key={item.Id} wide={item.Type === 'Episode'} />
+        ))}
+      </div>
+      {loading ? (
+        <p>{t('Loading…', 'Laden…')}</p>
+      ) : error ? (
+        <button onClick={ctx.refresh}>{t('Retry', 'Erneut versuchen')}</button>
+      ) : (
+        items.length >= limit && <button onClick={() => more(limit + 60)}>{t('More', 'Mehr')}</button>
+      )}
+    </section>
+  )
+}

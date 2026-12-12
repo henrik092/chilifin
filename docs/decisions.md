@@ -2,6 +2,33 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Standalone browser client
+
+Henrik brought phase 4 forward and wants the phone and Linux workflows in the browser.
+This supersedes the December 6 deferral. Keep the web build separate from Gradle and
+Wholphin. React and TypeScript let the UI use native browser controls, Media Session,
+Web Crypto and offline storage. The Kotlin SDK does not target browsers. Use Jellyfin's
+official TypeScript SDK for API calls, including sessions, downloads and display preferences.
+
+- Negotiate a conservative profile and use HTML media for compatible files. HLS.js supports
+  Jellyfin transcoding in Chromium. The native fallback covers browsers with built-in HLS.
+  Automatic quality requests up to 120 Mbit/s. On server 12.4.0, omitting the request limit
+  produced `ContainerBitrateExceedsLimit` for several 24–35 Mbit/s samples. The same calls
+  with this limit dropped that reason. Other codec constraints still applied.
+- Keep the video element mounted between episodes for fullscreen. Track and bitrate changes
+  renegotiate at the current position. Order session reports per sign-in, keep unsent progress
+  across restarts and compare UTC timestamps before replay. Use the existing `ChiliFin.Theme`
+  format, including explicit selections, pending writes and unknown newer colors.
+- The service worker caches only the versioned static app shell. Store downloads per server
+  and user. WebKit can deny file access and IndexedDB blob writes in private profiles, so
+  keep a separate Cache API fallback for user-selected media. A separate converted MP4 can carry a selected soundtrack and burned-in
+  subtitles even where native track selectors are unavailable.
+- Use the existing Seerr browser session only after confirmation and check its user again
+  before submitting a request. Cross-origin cookie restrictions can require opening Seerr
+  directly. No application proxy, admin key, embedded test credentials or hosted service.
+
+See [browser acceptance](browser.md) for what was actually tested and what remains open.
+
 ## 2026-12-12 – One color theme per Jellyfin account
 
 Use the eight Wholphin themes plus ChiliFin turquoise. The TV keeps its existing device

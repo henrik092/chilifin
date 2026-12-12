@@ -13,7 +13,7 @@ Status 2026-12-06. Henrik set the approach, order and scope on 2026-12-06; the r
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI: watch at home and on the go, remote-control the TV, download | built: 2.1 done, 2.2 to 2.7 and the review fixes checked in the emulator, remote control also on the stick (incl. pause/resume and user switch); all open on the S25 |
 | 3 PC application | Window application for Linux Mint and Windows with mpv | running: 3.1 to 3.3 checked on Linux (T3 Box, own agent display); Windows and a real desktop open |
-| 4 Browser | open, until then Jellyfin Web | open |
+| 4 Browser | Responsive web app for desktop and touch | Local production build and Chromium checks, [coverage and limitations](browser.md) |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
 rebuild it instead of rewriting it.
@@ -904,7 +904,9 @@ Open: Henrik on the S25 and on his PC (if `ufw` is active there, discovery needs
 
 ## Phase 4: Browser
 
-Open. Until then Jellyfin Web (reasons in `decisions.md`).
+Henrik requested the standalone browser client on 2026-12-12. It runs from `browser/` and
+connects directly to Jellyfin. [Build, comparison with phone and Linux, acceptance and
+remaining device checks](browser.md). No public hosting or deployment is part of this phase.
 
 ## Feedback, self-update and crash reports (2026-12-08)
 
