@@ -114,7 +114,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
@@ -250,12 +249,12 @@ fun HandySpieler(
     LaunchedEffect(ziel) { startViewModel.vorbereiten(ziel) }
     val start by startViewModel.start.collectAsState()
     val navigator = handyNavigator()
-    // Leaving the app closes the player page, also while it is still loading (review finding K1).
+    // Close a pending start before handing lifecycle events over to StreamSpieler.
     // Without this, a start that was still loading went on in the background, with sound.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val wert = start
         if (wert == null) {
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else {
             SpielerMitLimit(ziel, wert)
@@ -318,17 +317,21 @@ internal fun StreamSpieler(
             }
         }
     }
-    // As on the TV: leaving the app stops playback and reports the position. While the player is
-    // still being created, release() alone does nothing (Wholphin's ViewModel has no player yet)
-    // and the start would continue in the background; so the ViewModel's running work is
-    // cancelled first. The page is closed anyway (HandySpieler), so the ViewModel is not used again.
-    LifecycleStartEffect(destination) {
-        onStopOrDispose {
-            if (viewModel.state.value.loading != LoadingState.Success) {
-                viewModel.viewModelScope.coroutineContext.cancelChildren()
-            }
-            viewModel.release()
-        }
+    val instanz by viewModel.currentPlayer.collectAsState()
+    val nextUp = remember(viewModel) { PhoneNextUp() }
+    fun stopPlayer() {
+        // A pending start has no player to release yet. Do not let it finish off screen.
+        nextUp.dismiss()
+        viewModel.viewModelScope.coroutineContext.cancelChildren()
+        viewModel.release()
+    }
+    PhoneVideoLifecycle(instanz, offline = false) {
+        stopPlayer()
+        schliessen()
+    }
+    DisposableEffect(viewModel) {
+        viewModel.viewModelScope.launch { nextUp.observe(viewModel) }
+        onDispose { stopPlayer() }
     }
 
     val state by viewModel.state.collectAsState()
@@ -352,8 +355,7 @@ internal fun StreamSpieler(
         }
 
         LoadingState.Success -> {
-            val instanz by viewModel.currentPlayer.collectAsState()
-            instanz?.let { SpielerInhalt(it, viewModel, state, schliessen) }
+            instanz?.let { SpielerInhalt(it, viewModel, state, nextUp, schliessen) }
         }
     }
 }
@@ -420,6 +422,7 @@ private fun SpielerInhalt(
     instanz: PlayerInstance,
     viewModel: PlaybackViewModel,
     state: PlaybackState,
+    nextUp: PhoneNextUp,
     onSchliessen: () -> Unit,
 ) {
     val player = instanz.player
@@ -453,6 +456,7 @@ private fun SpielerInhalt(
     val kapitelMs = remember(kapitel) { kapitel.map { it.position.inWholeMilliseconds } }
 
     BackHandler(state.nextUp != null && player.isPlaying) {
+        nextUp.dismiss()
         scope.launch { viewModel.cancelUpNextEpisode() }
     }
     BackHandler(verzoegerungOffen) { verzoegerungOffen = false }
@@ -506,10 +510,12 @@ private fun SpielerInhalt(
             }
         },
     ) {
-        state.nextUp?.let { naechste ->
+        val card by nextUp.card.collectAsState()
+        card?.let {
             NaechsteFolge(
-                naechste = naechste,
+                card = it,
                 viewModel = viewModel,
+                onDismiss = nextUp::dismiss,
                 onAbbrechen = {
                     if (player.isPlaying) {
                         scope.launch { viewModel.cancelUpNextEpisode() }
@@ -849,7 +855,7 @@ internal fun SpielerFlaeche(
             )
         }
 
-        // Keep the next-up countdown running in the pop-out window.
+        // Hide overlays in picture-in-picture. The player session owns the countdown.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {
             ueberlagerung()
         }
@@ -1046,25 +1052,16 @@ internal fun SegmentKnopf(
 /** Card "Next episode" at the end of an episode, with Wholphin's auto-play countdown. */
 @Composable
 internal fun NaechsteFolge(
-    naechste: BaseItem,
+    card: PhoneNextUp.Card,
     viewModel: PlaybackViewModel,
+    onDismiss: () -> Unit,
     onAbbrechen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val prefs = viewModel.preferences.appPreferences.playbackPreferences
-    val start = remember(naechste.id) { viewModel.nextUpStart() }
-    val fragen = start == StillWatching.NextUpStart.ASK
-    var autoStart by remember(naechste.id) { mutableStateOf(start == StillWatching.NextUpStart.AUTO_PLAY) }
-    var rest by remember(naechste.id) { mutableLongStateOf(prefs.autoPlayNextDelaySeconds) }
-    if (autoStart) {
-        LaunchedEffect(naechste.id) {
-            while (rest > 0) {
-                delay(1.seconds)
-                rest--
-            }
-            if (autoStart) viewModel.playNextUpAutomatically()
-        }
-    }
+    val naechste = card.item
+    val fragen = card.mode == StillWatching.NextUpStart.ASK
+    val autoStart = card.mode == StillWatching.NextUpStart.AUTO_PLAY
+    val rest = card.secondsLeft
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1110,11 +1107,11 @@ internal fun NaechsteFolge(
                 modifier = Modifier.align(Alignment.End),
             ) {
                 TextButton(onClick = {
-                    autoStart = false
+                    onDismiss()
                     onAbbrechen()
                 }) { Text(stringResource(R.string.handy_cancel)) }
                 Button(onClick = {
-                    autoStart = false
+                    onDismiss()
                     viewModel.reportInteraction()
                     viewModel.playNextUp()
                 }) { Text(stringResource(if (fragen) R.string.still_watching_continue else R.string.handy_play_now)) }

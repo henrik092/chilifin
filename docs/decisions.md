@@ -2,6 +2,32 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-12 – Keep the phone player running across a screen lock
+
+Henrik wants to press the power button in the player or in picture-in-picture and keep
+listening without a gap. Pausing and resuming can produce a gap and trigger the rewind on
+resume. Starting a new audio stream would also require a new request and a seek.
+
+The phone page attaches its existing player session to a private Media3 playback service
+while visible. A download has its own local session. Android can show media controls and
+keep the process in the foreground during playback. ExoPlayer keeps the CPU awake and
+also requests a Wi-Fi lock for a stream. MPV uses a partial wake lock while playing.
+The display can turn off normally. The app keeps the current media source and bitrate,
+so locking the screen does not turn a video stream into a lower-bandwidth audio stream.
+
+The pause callback can precede the change in display state. Defer the decision to stop
+until the activity is no longer visible. Keep an already started video when the screen is
+off or locked, leave manual pauses alone and retain the existing sign-in checks. Closing
+the player or dismissing the task ends playback. Detach the service and release the MPV
+wake lock on an ordinary stop even when Compose defers disposal. Both backends pause
+when Android reports that headphones were disconnected.
+
+The phone's next episode timer observes playback state in the ViewModel scope. A card
+first created during the credits could otherwise wait for a screen refresh until unlock.
+The card displays the same timer, and cancellation, manual play and the "Still watching?"
+prompt take precedence. The TV keeps its own lifecycle and timer behavior.
+Use the [device checklist](development.md#device-checklist) to check actual audio continuity.
+
 ## 2026-12-12 – Review Wholphin weekly and take independent fixes early
 
 Henrik wants useful improvements before the next stable release. Review the

@@ -230,8 +230,9 @@ class PlaybackViewModel
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
-                player.release()
                 mediaSession?.release()
+                mediaSession = null
+                player.release()
             }
             jobs.forEach { it.cancel() }
         }
@@ -271,10 +272,10 @@ class PlaybackViewModel
                         preferences.appPreferences,
                     )
                 this.player = playerCreation.player
-                currentPlayer.update {
-                    PlayerInstance(playerCreation.player, playerBackend, playerCreation.assHandler)
-                }
                 configurePlayer()
+                currentPlayer.update {
+                    PlayerInstance(playerCreation.player, playerBackend, playerCreation.assHandler, mediaSession)
+                }
             }
         }
 

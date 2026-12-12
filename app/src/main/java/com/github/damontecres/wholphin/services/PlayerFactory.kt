@@ -268,6 +268,9 @@ class PlayerFactory
             )
         }
 
+        fun createOfflineSession(player: Player) =
+            MediaSession.Builder(context, player).setId("phone-download-${java.util.UUID.randomUUID()}").build()
+
         fun createMediaSession(player: Player) =
             MediaSession
                 .Builder(context, player)

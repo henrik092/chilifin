@@ -709,6 +709,8 @@ State on 2026-12-07:
 
 ### Step 2.8 follow-up on 2026-12-12
 
+- The phone keeps a started video across screen lock in the full player and picture-in-picture.
+  This includes downloads. Test audible continuity, lock screen controls and unlocking on the S25.
 - Rapid sort or filter changes on TV and phone keep only the latest result or error. Selecting
   a repeated title in either queue uses the selected occurrence. Leaving "Customize home" via
   another tab offers to save, discard or stay.

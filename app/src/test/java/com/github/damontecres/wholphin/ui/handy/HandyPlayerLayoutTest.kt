@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -25,11 +27,13 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
+import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
 import com.github.damontecres.wholphin.ui.playback.StillWatching
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaSegmentDto
@@ -67,13 +71,18 @@ class HandyPlayerLayoutTest {
         every { viewModel.preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds } returns 3L
         val episode = BaseItem(BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.EPISODE, name = "Test"))
         val images = mockk<ImageUrlService>(relaxed = true)
+        every { viewModel.state } returns MutableStateFlow(PlaybackState(nextUp = episode))
+        val nextUp = PhoneNextUp()
         var cancelled = 0
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalImageUrlService provides images, LocalDensity provides Density(1f, 1.5f)) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(300.dp, 400.dp)) {
-                        NaechsteFolge(episode, viewModel, onAbbrechen = { cancelled++ })
+                        LaunchedEffect(nextUp) { nextUp.observe(viewModel) }
+                        nextUp.card.collectAsState().value?.let {
+                            NaechsteFolge(it, viewModel, onDismiss = nextUp::dismiss, onAbbrechen = { cancelled++ })
+                        }
                     }
                 }
             }

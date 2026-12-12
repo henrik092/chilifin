@@ -11,6 +11,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | Date | Device | Wish | Status |
 |---|---|---|---|
 | 2026-12-06 | Phone | Watch on the go | Network quality settings implemented in step 2.5. Mobile data over Tailscale on the S25 is open |
+| 2026-12-12 | Phone | Keep listening without a cut when locking the screen with the power button, in the player or in picture-in-picture | Implemented for streams, queues and downloads. Check audible continuity and the lock screen controls on the S25. |
 | 2026-12-06 | Phone | Download for offline | Implemented in step 2.7. Pending progress now accounts for a fast or slow phone clock within the same boot. S25 acceptance open |
 | 2026-12-06 | Phone | Remote-control the TV | Step 2.6 and later remote fixes checked with emulators and earlier Stick builds. Real Wi-Fi and MPV on the Stick still need a run |
 | 2026-12-06 | Phone | "The same functions as on the Fire TV, only organized, arranged and usable for the phone"; the phone app works but is rudimentary | Step 2.8 implemented. See the [December follow-up](plan.md#step-28-follow-up-on-2026-12-12) for the review fixes and open device checks |

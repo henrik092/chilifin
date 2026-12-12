@@ -8,7 +8,8 @@ accounts and viewing history. ChiliFin provides the interface and player.
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
   second when scrolling on the Stick. The latest playback changes still need a run on the device.
 - **Android phones** use the same APK with a touch interface in English and German, offline
-  downloads, playback quality by network and a remote for the TV. Galaxy S25 Ultra testing is open.
+  downloads, playback quality by network and a remote for the TV. The local build keeps audio
+  playing when the screen is locked. Galaxy S25 Ultra testing is open.
 - **PC** uses Compose Desktop and mpv. The Linux app supports library filters, favorites, playback
   settings, subtitles, episode transitions and resume. The Windows ZIP played a local video
   under Wine. Native Windows and a physical desktop still need testing.

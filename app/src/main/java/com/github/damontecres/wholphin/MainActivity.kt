@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.ui.chili.ChiliUpdateHost
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.handy.HandyInhalt
+import com.github.damontecres.wholphin.ui.handy.PhoneVideoPlayback
 import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -172,6 +173,7 @@ class MainActivity : AppCompatActivity() {
 
     // ChiliFin: true, wenn die Handy-Oberfläche läuft (Phase 2)
     private var handy = false
+    internal val phoneVideo = PhoneVideoPlayback()
 
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -341,6 +343,8 @@ class MainActivity : AppCompatActivity() {
     override fun onRestart() {
         super.onRestart()
         Timber.d("onRestart")
+        // Keep the same player across a screen lock, without bypassing a required sign-in.
+        if (phoneVideo.keptOnStop && canKeepPhoneSession()) return
         if (!handyAnmeldungLaeuft()) viewModel.appStart(null)
         if (!playExternalViewModel.launched.value) {
             // If restarting during playback that is not external, go back a page
@@ -381,6 +385,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        phoneVideo.onStart()
         Timber.d("onStart")
 
         lifecycleScope.launchDefault {
@@ -438,7 +443,8 @@ class MainActivity : AppCompatActivity() {
             intent.action == Intent.ACTION_MAIN &&
                 intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
                 intent.data == null
-        if (!(nurStart && handyAnmeldungLaeuft())) viewModel.appStart(intent)
+        if (nurStart && (handyAnmeldungLaeuft() || canKeepPhoneSession())) return
+        viewModel.appStart(intent)
     }
 
     /**
@@ -451,6 +457,9 @@ class MainActivity : AppCompatActivity() {
             setupNavigationManager.backStack.lastOrNull().let {
                 it == SetupDestination.ServerList || it is SetupDestination.UserList
             }
+
+    private fun canKeepPhoneSession(): Boolean =
+        phoneVideo.active && signInAuto && viewModel.serverRepository.current.value?.user?.isProtected == false
 
     fun changeDisplayMode(modeId: Int) {
         lifecycleScope.launch(WholphinDispatchers.Main + ExceptionHandler(autoToast = true)) {
