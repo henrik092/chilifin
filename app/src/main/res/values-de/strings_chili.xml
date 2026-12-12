@@ -16,6 +16,7 @@
     <string name="chili_update_failed">Download fehlgeschlagen. Später noch einmal versuchen.</string>
     <string name="chili_update_none">ChiliFin %1$s ist aktuell</string>
     <string name="chili_update_check_failed">Update-Prüfung fehlgeschlagen</string>
-    <string name="chili_update_check">Nach Updates suchen</string>
+    <string name="chili_update_check_running">GitHub wird bereits auf Updates geprüft</string>
+    <string name="chili_update_check">Auf GitHub nach Updates suchen</string>
     <string name="chili_updated_toast">ChiliFin aktualisiert auf %1$s</string>
 </resources>

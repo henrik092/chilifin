@@ -5,6 +5,7 @@ package com.github.damontecres.wholphin.ui.chili
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.github.damontecres.wholphin.BuildConfig
@@ -50,6 +51,7 @@ class ChiliUpdateIntegrityTest {
     private val dispatcher = StandardTestDispatcher()
     private val scope = TestScope(dispatcher)
     private val context = mockk<Context>(relaxed = true)
+    private val packageManager = mockk<PackageManager>()
     private val requests = mutableListOf<String>()
     private val code = BuildConfig.VERSION_CODE + 100
     private val apkName = "chilifin-$code-universal.apk"
@@ -61,6 +63,7 @@ class ChiliUpdateIntegrityTest {
         WholphinDispatchers.configure(dispatcher)
         cache = folder.newFolder()
         apkUri = Uri.parse("content://fixture.provider/$apkName")
+        every { context.packageManager } returns packageManager
         every { context.cacheDir } returns cache
         every { context.packageName } returns BuildConfig.APPLICATION_ID
         every { context.getSharedPreferences(any(), any()) } returns mockk<SharedPreferences>(relaxed = true)
@@ -104,6 +107,52 @@ class ChiliUpdateIntegrityTest {
     }
 
     private fun downloadedApk() = File(cache, "updates/$apkName")
+
+    @Test
+    fun `F-Droid manages automatic updates and an explicit GitHub check still works`() = scope.runTest {
+        val updater = updater()
+        for (installer in listOf("org.fdroid.fdroid", "org.fdroid.basic")) {
+            every { packageManager.getInstallSourceInfo(BuildConfig.APPLICATION_ID).installingPackageName } returns installer
+            assertFalse(updater.automatischFaellig())
+        }
+        assertTrue(requests.isEmpty())
+        offer(updater)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    @Config(sdk = [28])
+    @Suppress("DEPRECATION")
+    fun `older Android also detects the F-Droid installer`() {
+        every { packageManager.getInstallerPackageName(BuildConfig.APPLICATION_ID) } returns "org.fdroid.fdroid"
+        assertFalse(updater().automatischFaellig())
+    }
+
+    @Test
+    fun `direct and unknown installs keep checks with a twelve hour cooldown`() {
+        val updater = updater()
+        val prefs = mockk<SharedPreferences>()
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        every { prefs.getLong(any(), 0) } returns 0L
+        every { packageManager.getInstallSourceInfo(BuildConfig.APPLICATION_ID).installingPackageName } returns null
+        assertTrue(updater.automatischFaellig())
+        every { packageManager.getInstallSourceInfo(BuildConfig.APPLICATION_ID).installingPackageName } returns "com.android.packageinstaller"
+        assertTrue(updater.automatischFaellig())
+        every { prefs.getLong(any(), 0) } returns System.currentTimeMillis()
+        assertFalse(updater.automatischFaellig())
+    }
+
+    @Test
+    fun `a second check cannot replace a download already in progress`() = scope.runTest {
+        val updater = updater()
+        offer(updater)
+        updater.installieren()
+        updater.manuell()
+        updater.installieren()
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("/repos/henrik092/chilifin/releases/latest", "/app.apk"), requests)
+        verify(exactly = 1) { context.startActivity(any()) }
+    }
 
     @Test
     fun `a verified download hands the checked file to Android with read permission`() = scope.runTest {

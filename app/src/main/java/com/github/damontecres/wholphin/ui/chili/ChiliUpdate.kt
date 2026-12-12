@@ -6,6 +6,7 @@ package com.github.damontecres.wholphin.ui.chili
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -79,54 +81,56 @@ class ChiliUpdate
             ) : Zustand
         }
 
+        private val check = Mutex()
         private val zustandFlow = MutableStateFlow<Zustand>(Zustand.Ruhe)
         val zustand: StateFlow<Zustand> = zustandFlow.asStateFlow()
 
         /** At app start: check at most every 12 hours and offer a version only once. */
         fun automatisch() {
             // A debug build is app.chilifin.debug; the release would be installed next to it.
-            if (BuildConfig.DEBUG || !automatischFaellig()) return
-            ioScope.launch {
-                try {
-                    val release = pruefen()
-                    if (release != null && !uebersprungen(release) && zustandFlow.value == Zustand.Ruhe) {
-                        zustandFlow.value = Zustand.Angebot(release)
-                    }
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "ChiliFin update check failed")
-                }
-            }
+            if (BuildConfig.DEBUG) return
+            checkRelease(automatic = true)
         }
 
-        /** "Check for updates" in the settings: always checks and says when there is nothing new. */
-        fun manuell() {
+        /** An explicit GitHub check is also available to F-Droid users. */
+        fun manuell() = checkRelease(automatic = false)
+
+        private fun checkRelease(automatic: Boolean) {
             ioScope.launch {
+                if (!check.tryLock()) {
+                    if (!automatic) showToast(context, context.getString(R.string.chili_update_check_running))
+                    return@launch
+                }
                 try {
+                    if (zustandFlow.value != Zustand.Ruhe || (automatic && !automatischFaellig())) return@launch
                     val release = pruefen()
                     if (release != null) {
-                        zustandFlow.value = Zustand.Angebot(release)
-                    } else {
+                        if (!automatic || !uebersprungen(release)) {
+                            zustandFlow.compareAndSet(Zustand.Ruhe, Zustand.Angebot(release))
+                        }
+                    } else if (!automatic) {
                         showToast(context, context.getString(R.string.chili_update_none, chiliVersionLabel))
                     }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update check failed")
-                    showToast(context, context.getString(R.string.chili_update_check_failed))
+                    if (!automatic) showToast(context, context.getString(R.string.chili_update_check_failed))
+                } finally {
+                    check.unlock()
                 }
             }
         }
 
         fun installieren() {
+            val z = zustandFlow.value
             val release =
-                when (val z = zustandFlow.value) {
+                when (z) {
                     is Zustand.Angebot -> z.release
                     is Zustand.Fehler -> z.release
                     else -> return
                 }
-            zustandFlow.value = Zustand.Laedt(release, 0f)
+            if (!zustandFlow.compareAndSet(z, Zustand.Laedt(release, 0f))) return
             ioScope.launch {
                 try {
                     installieren(release) { anteil -> zustandFlow.value = Zustand.Laedt(release, anteil) }
@@ -172,8 +176,25 @@ class ChiliUpdate
                 }
             }
 
-        /** True if the last check is long enough ago for the automatic check at app start. */
-        fun automatischFaellig(): Boolean = System.currentTimeMillis() - prefs.getLong(PREF_LETZTE_PRUEFUNG, 0) > PRUEF_ABSTAND_MS
+        /** Let F-Droid manage its installations. A direct sideload keeps GitHub checks. */
+        internal fun automatischFaellig(): Boolean {
+            val installer =
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+                    } else {
+                        @Suppress("DEPRECATION")
+                        context.packageManager.getInstallerPackageName(context.packageName)
+                    }
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
+                }
+            if (installer == "org.fdroid.fdroid" || installer == "org.fdroid.basic") return false
+            val elapsed = System.currentTimeMillis() - prefs.getLong(PREF_LETZTE_PRUEFUNG, 0)
+            return elapsed < 0 || elapsed > PRUEF_ABSTAND_MS
+        }
 
         /** The user said "later" to this version; do not offer it again by itself. */
         private fun spaeter(release: ChiliRelease) = prefs.edit { putInt(PREF_UEBERSPRUNGEN, release.versionCode) }
