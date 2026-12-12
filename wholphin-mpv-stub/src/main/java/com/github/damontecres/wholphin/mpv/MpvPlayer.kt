@@ -18,5 +18,8 @@ class MpvPlayer(
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     override fun getState(): State = throw MpvStubException()
 
+    val isReleased: Boolean
+        get() = throw MpvStubException()
+
     var subtitleDelay: Duration = throw MpvStubException()
 }
