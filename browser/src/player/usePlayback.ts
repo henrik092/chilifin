@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type Hls from 'hls.js'
 import type { Context, Play } from '../contracts'
 import { reporter } from '../progress'
@@ -33,7 +33,21 @@ export function usePlayback(ctx: Context, request: Play) {
   const [generation, setGeneration] = useState(0)
   const [stream, setStream] = useState<Stream>()
   const [localTracks, setLocalTracks] = useState(emptyTracks)
-  const [position, setPosition] = useState(() => clampPosition(request.seconds ?? 0, 0))
+  const positionRef = useRef(clampPosition(request.seconds ?? 0, 0))
+  const positionListeners = useRef(new Set<(position: number) => void>())
+  const [positionEpoch, setPositionEpoch] = useState(0)
+  const getPosition = useCallback(() => positionRef.current, [])
+  const subscribePosition = useCallback((listener: (position: number) => void) => {
+    positionListeners.current.add(listener)
+    return () => {
+      positionListeners.current.delete(listener)
+    }
+  }, [])
+  const publishPosition = useCallback((value: number, syncMediaSession = false) => {
+    positionRef.current = value
+    for (const listener of positionListeners.current) listener(value)
+    if (syncMediaSession) setPositionEpoch((n) => n + 1)
+  }, [])
   const [duration, setDuration] = useState(() => seconds(request.item.RunTimeTicks))
   const [aspectRatio, setAspectRatio] = useState(16 / 9)
   const [paused, setPaused] = useState(true)
@@ -51,13 +65,13 @@ export function usePlayback(ctx: Context, request: Play) {
     applyOffset.current()
   }, [delay])
   const [muted, setMuted] = useState(false)
-  const resume = useRef({ seconds: position, playing: true })
+  const resume = useRef({ seconds: positionRef.current, playing: true })
   const [active, setActive] = useState(request)
   if (active !== request) {
     setActive(request)
     setDelay(0)
     setConfig({ bitrate: mobile ? settings.mobileQuality : settings.quality, sourceId: request.sourceId })
-    setPosition(request.seconds ?? 0)
+    positionRef.current = request.seconds ?? 0
     setStream(undefined)
     setEnded(false)
     setReady(false)
@@ -99,7 +113,7 @@ export function usePlayback(ctx: Context, request: Play) {
     setEnded(false)
     setPaused(true)
     setLocalTracks(emptyTracks)
-    setPosition(start.seconds)
+    publishPosition(start.seconds, true)
 
     function stop(complete = false) {
       if (stopped) return
@@ -180,6 +194,7 @@ export function usePlayback(ctx: Context, request: Play) {
       setReady(true)
       setLoading(false)
       setBuffering(false)
+      publishPosition(media.currentTime, true)
       const { playSessionId, source, method, audio, subtitle } = currentStream
       report = reporter(session, request)
       report.start(
@@ -207,16 +222,18 @@ export function usePlayback(ctx: Context, request: Play) {
     function onTime() {
       if (started && !stopped && !media.error && !media.seeking) {
         lastValid = media.currentTime
-        setPosition(lastValid)
+        publishPosition(lastValid, false)
       }
     }
     function onPlaying() {
       resume.current.playing = true
       setPaused(false)
       setBuffering(false)
+      publishPosition(media.currentTime, true)
       report?.progress(media.currentTime, false)
     }
     function onPause() {
+      positionRef.current = media.currentTime
       setPaused(true)
       if (media.error || hasMediaError || !started || media.ended) return
       resume.current.playing = false
@@ -226,7 +243,7 @@ export function usePlayback(ctx: Context, request: Play) {
       if (!started && media.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) onCanPlay()
       if (!started || media.error) return
       lastValid = media.currentTime
-      setPosition(media.currentTime)
+      publishPosition(media.currentTime, true)
       setBuffering(false)
       report?.progress(media.currentTime, media.paused)
     }
@@ -394,7 +411,7 @@ export function usePlayback(ctx: Context, request: Play) {
       setGeneration((value) => value + 1)
     } else {
       media.currentTime = position
-      setPosition(position)
+      publishPosition(position, true)
     }
   }
 
@@ -452,7 +469,9 @@ export function usePlayback(ctx: Context, request: Play) {
     video,
     stream,
     localTracks,
-    position,
+    getPosition,
+    subscribePosition,
+    positionEpoch,
     duration,
     aspectRatio,
     paused,
