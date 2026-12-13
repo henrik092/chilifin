@@ -143,8 +143,19 @@ class MpvPlayer(
     }
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
     fun togglePause() = command("cycle", "pause")
-    fun seekTo(seconds: Double) = command("seek", "%.3f".format(java.util.Locale.ROOT, seconds.coerceAtLeast(0.0)), "absolute")
-    fun seekBy(seconds: Double) = command("seek", "%.3f".format(java.util.Locale.ROOT, seconds), "relative")
+    /** Seeks to an exact playback position in seconds (clamped to 0). */
+    fun seekTo(seconds: Double) {
+        if (!seconds.isFinite()) return
+        val target = if (seconds <= 0.0) 0.0 else seconds
+        command("seek", "%.3f".format(java.util.Locale.ROOT, target), "absolute+exact")
+    }
+
+    /** Seeks by an exact relative offset in seconds instead of snapping to keyframes. */
+    fun seekBy(seconds: Double) {
+        if (!seconds.isFinite()) return
+        val delta = if (seconds == 0.0) 0.0 else seconds
+        command("seek", "%.3f".format(java.util.Locale.ROOT, delta), "relative+exact")
+    }
     fun setVolume(volume: Double) = setProperty("volume", "%.1f".format(java.util.Locale.ROOT, volume.coerceIn(0.0, 130.0)))
     fun setMuted(muted: Boolean) = setProperty("mute", if (muted) "yes" else "no")
     fun setAudioTrack(id: Int?) = setProperty("aid", id?.toString() ?: "no")

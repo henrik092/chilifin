@@ -77,6 +77,33 @@ class MpvPlayerTest {
             assertEquals(listOf(native.asyncCommands.single().first), native.aborted.toList())
         }
     }
+
+    @Test
+    fun `relative and absolute seeks request exact targets and ignore non-finite values`() {
+        val native = FakeMpv()
+        MpvPlayer(lib = native.lib).use { player ->
+            player.seekBy(-10.0)
+            player.seekBy(30.0)
+            player.seekBy(-0.0)
+            player.seekTo(42.5)
+            player.seekTo(-5.0)
+            player.seekBy(Double.NaN)
+            player.seekBy(Double.POSITIVE_INFINITY)
+            player.seekTo(Double.NaN)
+            player.seekTo(Double.NEGATIVE_INFINITY)
+
+            assertEquals(
+                listOf(
+                    listOf("seek", "-10.000", "relative+exact"),
+                    listOf("seek", "30.000", "relative+exact"),
+                    listOf("seek", "0.000", "relative+exact"),
+                    listOf("seek", "42.500", "absolute+exact"),
+                    listOf("seek", "0.000", "absolute+exact"),
+                ),
+                native.commands.toList(),
+            )
+        }
+    }
 }
 
 private class FakeMpv {

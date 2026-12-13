@@ -100,6 +100,8 @@ interface Strings {
     val stillWatching: String
     val askAfter: String
     fun episodeLimit(count: Int): String
+    val skipBack: String
+    val skipForward: String
     val skipDuration: String
     val qualityLimit: String
     val originalQuality: String
@@ -146,6 +148,7 @@ interface Strings {
     val skipIntro: String
     val skipRecap: String
     val nextEpisode: String
+    val nextVideo: String
     fun nextEpisodeIn(seconds: Int): String
     val fullscreen: String
     val exitFullscreen: String
@@ -153,10 +156,10 @@ interface Strings {
     val mute: String
     val unmute: String
     val pause: String
-    val rewind10: String
-    val forward10: String
+    fun rewind(seconds: Int): String
+    fun forward(seconds: Int): String
     val playbackFailed: String
-    val keyboardHelp: String
+    fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int): String
     val volume: String
     val position: String
 
@@ -261,6 +264,8 @@ object EnglishStrings : Strings {
     override val stillWatching = "Still watching?"
     override val askAfter = "Ask “Still watching?”"
     override fun episodeLimit(count: Int) = if (count == 0) "Never" else "After $count episodes"
+    override val skipBack = "Skip back"
+    override val skipForward = "Skip forward"
     override val skipDuration = "Show the skip button for"
     override val qualityLimit = "Streaming bitrate limit"
     override val originalQuality = "No limit"
@@ -302,6 +307,7 @@ object EnglishStrings : Strings {
     override val skipIntro = "Skip intro"
     override val skipRecap = "Skip recap"
     override val nextEpisode = "Next episode"
+    override val nextVideo = "Next video (N)"
     override fun nextEpisodeIn(seconds: Int) = "Next episode in $seconds s"
     override val fullscreen = "Fullscreen (F)"
     override val exitFullscreen = "Exit fullscreen (Esc)"
@@ -309,12 +315,13 @@ object EnglishStrings : Strings {
     override val mute = "Mute (M)"
     override val unmute = "Unmute (M)"
     override val pause = "Pause"
-    override val rewind10 = "Back 10 s (←)"
-    override val forward10 = "Forward 10 s (→)"
+    override fun rewind(seconds: Int) = "Back $seconds s (← / J)"
+    override fun forward(seconds: Int) = "Forward $seconds s (→ / L)"
     override val playbackFailed = "Playback failed"
-    override val keyboardHelp = "Space play/pause · ←/→ 10 s · ↑/↓ volume · M mute · F fullscreen · Esc back"
+    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int) =
+        "Space/K play/pause · ←/J −$skipBackSeconds s · →/L +$skipForwardSeconds s · N next video · ↑/↓ volume · M mute · F fullscreen · Ctrl+M minimize · Esc back"
     override val volume = "Volume (↑/↓)"
-    override val position = "Position (←/→)"
+    override val position = "Position (←/→, J/L)"
     override val foundInNetwork = "Found in your network"
     override val searchingNetwork = "Searching the network …"
     override val enterAddress = "Or enter the address"
@@ -412,6 +419,8 @@ object GermanStrings : Strings {
     override val stillWatching = "Schaust du noch?"
     override val askAfter = "„Schaust du noch?“ fragen"
     override fun episodeLimit(count: Int) = if (count == 0) "Nie" else "Nach $count Folgen"
+    override val skipBack = "Zurückspringen"
+    override val skipForward = "Vorspringen"
     override val skipDuration = "Überspringen-Knopf anzeigen für"
     override val qualityLimit = "Maximale Streaming-Bitrate"
     override val originalQuality = "Unbegrenzt"
@@ -453,6 +462,7 @@ object GermanStrings : Strings {
     override val skipIntro = "Intro überspringen"
     override val skipRecap = "Rückblick überspringen"
     override val nextEpisode = "Nächste Folge"
+    override val nextVideo = "Nächstes Video (N)"
     override fun nextEpisodeIn(seconds: Int) = "Nächste Folge in $seconds s"
     override val fullscreen = "Vollbild (F)"
     override val exitFullscreen = "Vollbild verlassen (Esc)"
@@ -460,12 +470,13 @@ object GermanStrings : Strings {
     override val mute = "Ton aus (M)"
     override val unmute = "Ton an (M)"
     override val pause = "Pause"
-    override val rewind10 = "10 s zurück (←)"
-    override val forward10 = "10 s vor (→)"
+    override fun rewind(seconds: Int) = "$seconds s zurück (← / J)"
+    override fun forward(seconds: Int) = "$seconds s vor (→ / L)"
     override val playbackFailed = "Wiedergabe fehlgeschlagen"
-    override val keyboardHelp = "Leertaste Pause · ←/→ 10 s · ↑/↓ Lautstärke · M Ton · F Vollbild · Esc zurück"
+    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int) =
+        "Leertaste/K Pause · ←/J −$skipBackSeconds s · →/L +$skipForwardSeconds s · N nächstes Video · ↑/↓ Lautstärke · M Ton · F Vollbild · Strg+M minimieren · Esc zurück"
     override val volume = "Lautstärke (↑/↓)"
-    override val position = "Position (←/→)"
+    override val position = "Position (←/→, J/L)"
     override val foundInNetwork = "Im Netzwerk gefunden"
     override val searchingNetwork = "Suche im Netzwerk …"
     override val enterAddress = "Oder Adresse eingeben"
