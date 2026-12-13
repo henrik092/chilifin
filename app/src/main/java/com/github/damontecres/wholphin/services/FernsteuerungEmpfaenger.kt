@@ -138,6 +138,7 @@ class FernsteuerungEmpfaenger
                 activity.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     // Back in the foreground: do not wait for the SDK's growing reconnect pause.
                     verbindung.imVordergrund()
+                    if (!handy) launch { verbindung.tvVerbindungPruefen() }
                     verbindung.anfragen.collect { anfrage ->
                         // A failing start must not end the collection (and with it remote control).
                         try {
