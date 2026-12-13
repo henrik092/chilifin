@@ -758,7 +758,11 @@ internal fun SpielerFlaeche(
                 enabled = !popOut && !festhalten && !verbergen && menue == null,
                 onPreview = { swipe = it },
                 levels = levels,
-                onLevel = { level = it },
+                onLevel = { next ->
+                    // Count each level drag once, including a swipe at the volume limit.
+                    if (level == null && next != null) interaktion()
+                    level = next
+                },
                 onSeek = {
                     position = it
                     interaktion()
