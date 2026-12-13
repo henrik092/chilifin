@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { createServer } from 'node:http'
+import { readFileSync, readdirSync } from 'node:fs'
+import { once } from 'node:events'
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
@@ -310,6 +313,68 @@ test('download, restart without network and replay unsent progress', async ({ pa
   await context.setOffline(false)
   await expect.poll(() => app.position()).toBeGreaterThan(20e7)
   await expect(page.getByText('Pending playback updates · 0')).toBeVisible()
+})
+test('a reload after an update shows the new release and open tabs keep their code offline', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'One update check')
+  const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
+  const files = new Set(['index.html', 'icon.svg', 'sw.js', 'manifest.webmanifest'])
+  readdirSync('dist/assets').forEach((file) => files.add('assets/' + file))
+  const player = [...files].find((file) => /^assets\/player-.*\.js$/.test(file))!
+  let updated = false
+  const server = createServer((req, res) => {
+    // The next release renames the player file, as a new build does.
+    const path = req.url === '/' ? 'index.html' : req.url!.slice(1).replace('assets/next-', 'assets/')
+    if (!files.has(path)) {
+      res.writeHead(404).end()
+      return
+    }
+    let body = readFileSync('dist/' + path, 'utf8')
+    if (updated && path === 'index.html') body = body.replace('<title>ChiliFin', '<title>Next ChiliFin')
+    if (updated && path === 'sw.js')
+      body = body
+        .replace("prefix + '", "prefix + 'next-")
+        .replace(player, player.replace('assets/', 'assets/next-'))
+    const type = types[path.split('.').pop()!] ?? 'text/html'
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(body)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Missing local address')
+  const url = 'http://127.0.0.1:' + address.port
+  const shells = (tab: Page) =>
+    tab.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-shell-')))
+  const next = expect.stringMatching(/^chilifin-shell-next-/)
+  try {
+    await page.goto(url)
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+    await expect(page).toHaveTitle('ChiliFin')
+    updated = true
+    await page.reload()
+    await expect(page).toHaveTitle('Next ChiliFin')
+    await expect.poll(() => shells(page)).toContainEqual(next)
+    const settled = () =>
+      page.evaluate(async () => {
+        const worker = await navigator.serviceWorker.getRegistration()
+        return worker?.active?.state === 'activated' && !worker.installing && !worker.waiting
+      })
+    await expect.poll(settled).toBe(true)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+  // The open tab can still load the player it was built with.
+  expect(await page.evaluate((path) => fetch(path).then((r) => r.ok), '/' + player)).toBe(true)
+  await page.reload()
+  await expect(page).toHaveTitle('Next ChiliFin')
+  await expect(page.getByLabel('Jellyfin Server')).toBeVisible()
+  await page.close()
+  const fresh = await context.newPage()
+  await fresh.goto(url)
+  await expect(fresh).toHaveTitle('Next ChiliFin')
+  await expect.poll(() => shells(fresh)).toEqual([next])
 })
 test('unattended episode chain stops after two episodes', async ({ page }) => {
   const app = await mock(page, true)
