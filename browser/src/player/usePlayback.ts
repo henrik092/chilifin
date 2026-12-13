@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Hls, { FetchLoader } from 'hls.js'
+import type Hls from 'hls.js'
 import type { Context, Play } from '../contracts'
 import { offlineUrl, reporter } from '../progress'
 import { clampPosition, isMobileConnection, seconds } from './model'
@@ -321,24 +321,31 @@ export function usePlayback(ctx: Context, request: Play) {
           if (signal.aborted || hasMediaError) return
         }
         setStream(currentStream)
+        void addCaption(currentStream)
         const { url, hls: useHls } = currentStream
-        if (useHls && Hls.isSupported()) {
-          hls = new Hls({
-            loader: FetchLoader,
-            startPosition: start.seconds,
-            // Return a rejection to the loader when a manifest references an untrusted location.
-            fetchSetup: async (context, init: RequestInit) => hlsRequest(session.api, context.url, init),
-          })
-          hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal) fail()
-          })
-          hls.attachMedia(media)
-          hls.loadSource(url)
+        if (useHls) {
+          const { default: HlsClass, FetchLoader } = await import('hls.js')
+          if (signal.aborted || hasMediaError) return
+          if (HlsClass.isSupported()) {
+            hls = new HlsClass({
+              loader: FetchLoader,
+              startPosition: start.seconds,
+              // Return a rejection to the loader when a manifest references an untrusted location.
+              fetchSetup: async (context, init: RequestInit) => hlsRequest(session.api, context.url, init),
+            })
+            hls.on(HlsClass.Events.ERROR, (_event, data) => {
+              if (data.fatal) fail()
+            })
+            hls.attachMedia(media)
+            hls.loadSource(url)
+          } else {
+            media.src = nativeMediaUrl(session.api, url)
+            media.load()
+          }
         } else {
           media.src = offline ? url : nativeMediaUrl(session.api, url)
           media.load()
         }
-        void addCaption(currentStream)
       } catch {
         fail()
       }
