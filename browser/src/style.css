@@ -572,6 +572,10 @@ nav button.current {
   max-width: 90%;
   z-index: 10000;
 }
+/* The message is light, buttons are dark: without this the label inherits the dark text colour. */
+.toast button {
+  color: #f3f5f7;
+}
 .skeleton {
   min-height: 35vh;
   background: var(--panel);
