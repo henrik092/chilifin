@@ -566,7 +566,9 @@ python3 tools/release.py check --commit "$commit" "${phone[@]}" \
    `~/.local/bin/chilifin-update --check "$code"` with `code` set to the published
    build number. Record the installed build separately from the published downloads.
    If the PC is offline, report the installation as pending. The menu checks for
-   missed releases on the next launch. Verify the Windows archive separately.
+   missed releases in the background on the next launch. The new build becomes
+   active the next time the player opens. `release.py check` verifies the Windows
+   ZIP digest. Test the extracted Windows launcher and playback on Windows separately.
 
 `release.py deploy` and `release.py check` compare the tag, GitHub asset digests, the public F-Droid files
 and all active browser files. They also check the Jellyfin proxy on both origins.
@@ -711,17 +713,23 @@ Include both tasks when checking the PC application, as the CI desktop job does.
 were already there. The initial headless checks included `--help` and the bench with
 `sw` and `egl` (AMD RX 6800 XT, VA-API, 30 fps, 8 % of one core with `egl`).
 
-**Linux menu updates (opt-in).** Start with a working installation as above.
+**Linux menu updates (opt-in).** Start with a working installation as above,
+either the original `lib/desktop-0.2.0.jar` layout or a versioned release archive.
 Install `tools/desktop_update.py` as `~/.local/bin/chilifin-update` (executable,
 Python 3.11+ and curl). Back up the menu entry, set `Exec` to the absolute path
 of this helper followed by `--launch` and run `desktop-file-validate` on the entry.
-The helper checks the latest stable GitHub release. It verifies the archive against
-both GitHub's asset digest and SHA256SUMS, checks the embedded version and build,
-and runs `--help` before switching `~/.local/share/chilifin-desktop-releases/current`.
+The helper starts the selected local build immediately and checks for a newer stable
+GitHub release in the background. It verifies the archive against both GitHub's
+asset digest and SHA256SUMS, checks the embedded version and build, and starts
+`--check-runtime` with no profile, window or audio output to load Skia and mpv
+(only `--help` for archives through build 2205). New launches use
+`~/.local/share/chilifin-desktop-releases/current` after the checks pass.
 Those checks trust the repository's release publisher. The helper itself is updated
 separately. A network error keeps playback available from the local installation.
-Running players retain their original files. For rollback, restore the saved menu
-entry pointing at the initial installation before starting the player again.
+Running players retain their original files. Each update keeps an unpacked build.
+Remove older builds only after closing all players and checking the target of
+`current`. For rollback, restore the saved menu entry pointing at the initial
+installation before starting the player again.
 
 **Windows x64.** Unpack the ZIP and use a 64-bit [Java 21 runtime](https://adoptium.net/temurin/releases/?version=21&os=windows&arch=x64&package=jre).
 Copy `libmpv-2.dll` from the regular `mpv-dev-x86_64` build by

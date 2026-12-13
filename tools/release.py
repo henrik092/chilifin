@@ -161,6 +161,7 @@ def package(output, code, version):
         # Reject changes to the archive layout that would strand menu installations.
         with tempfile.TemporaryDirectory(dir=temp) as app:
             DESKTOP["unpack"](linux, Path(app), code, version, FDROID["digest"](linux))
+            DESKTOP["verify_launch"](Path(app), Path(temp))
         files = browser_files(DIST)
         check(
             any(

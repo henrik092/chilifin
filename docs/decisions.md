@@ -9,16 +9,21 @@ share the settings. Ask mpv for the exact target so a nearby keyframe cannot tur
 a short jump into a different interval. Keep the optional next episode beside the
 other transport buttons and put speed after it. Fullscreen hides the window title
 bar, so offer minimize in the player and on Ctrl+M. Esc still leaves fullscreen
-and M still controls mute.
+and M still controls mute. Save the two intervals in `skips.json` for the
+current device. Older players rewrite `settings.json` when saving volume and
+would otherwise discard fields they do not recognize.
 
 ## 2026-12-13 – Check desktop installations with each release
 
 The Linux menu could stay on an old build even when the current Linux and Windows
 archives were available on GitHub. Include an installation check in the release
 steps and let the opted-in menu catch up when the PC was offline. Stage a verified
-Linux archive alongside the previous build. Replacing libraries in place can
-break a running JVM that loads classes later. Keep the original launcher available
-for recovery. Windows continues to use the portable ZIP with the same application JAR.
+Linux archive alongside the previous build. Check the graphics and playback
+libraries before activation. Help output alone cannot confirm they load. Run
+the update in the background so a slow download never delays playback. Replacing
+libraries in place can break a running JVM that loads classes later. Keep the
+original launcher available for recovery. Windows continues to use the portable
+ZIP with the same application JAR.
 
 ## 2026-12-13 – Distinguish mouse clicks from fullscreen and touch gestures
 

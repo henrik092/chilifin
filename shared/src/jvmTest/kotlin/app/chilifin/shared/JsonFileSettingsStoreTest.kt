@@ -89,6 +89,16 @@ class JsonFileSettingsStoreTest {
         assertEquals(45, reloaded.playback.skipForwardSeconds)
         assertEquals(72, reloaded.volume)
 
+        // An older player still open during the update writes its original schema on volume changes.
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"existing","volume":38,"playback":{"bitrateMbps":12}}""")
+        val afterOldWrite = JsonFileSettingsStore(dir).loadOrCreateSettings()
+        assertEquals(38, afterOldWrite.volume)
+        assertEquals(15, afterOldWrite.playback.skipBackSeconds)
+        assertEquals(45, afterOldWrite.playback.skipForwardSeconds)
+
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"different"}""")
+        assertEquals(PlaybackSettings(), store.loadOrCreateSettings().playback)
+
         // Normalization falls back to each direction's default for <= 0, clamps 5..60 and snaps to 5-second steps.
         assertEquals(10, PlaybackSettings(skipBackSeconds = 0).normalized().skipBackSeconds)
         assertEquals(30, PlaybackSettings(skipForwardSeconds = 0).normalized().skipForwardSeconds)

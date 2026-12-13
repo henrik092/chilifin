@@ -16,7 +16,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 
 /**
- * Settings as `settings.json` and the access token as `session.json` in [dir]. Both files are
+ * Settings as `settings.json` and `skips.json`, the access token as `session.json` in [dir]. Files are
  * written to a temporary file first and then moved over the old one, so a crash never leaves
  * half a file. The token file (and the folder, if created here) is readable only by the user:
  * mode 600/700 on Linux and macOS, an ACL with only the owner on Windows.
@@ -24,17 +24,34 @@ import java.util.UUID
 class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
     private val settingsFile = dir.resolve("settings.json")
+    private val skipsFile = dir.resolve("skips.json")
     private val tokenFile = dir.resolve("session.json")
 
     @Serializable
     private data class TokenFile(val accessToken: String)
 
-    override fun loadSettings(): AppSettings? = read(settingsFile)?.let {
-        runCatchingCancellable { json.decodeFromString(AppSettings.serializer(), it) }.getOrNull()
+    @Serializable
+    private data class Skips(val deviceId: String, val back: Int, val forward: Int)
+
+    override fun loadSettings(): AppSettings? {
+        val content = read(settingsFile) ?: return null
+        val settings = runCatchingCancellable { json.decodeFromString(AppSettings.serializer(), content) }.getOrNull()
+            ?: return null
+        val skips = runCatchingCancellable {
+            read(skipsFile)?.let { json.decodeFromString(Skips.serializer(), it) }
+        }.getOrNull()?.takeIf { it.deviceId == settings.deviceId } ?: return settings
+        return settings.copy(
+            playback = settings.playback.copy(skipBackSeconds = skips.back, skipForwardSeconds = skips.forward),
+        )
     }
 
-    override fun saveSettings(settings: AppSettings) =
+    override fun saveSettings(settings: AppSettings) {
         write(settingsFile, json.encodeToString(AppSettings.serializer(), settings), private = false)
+        val playback = settings.playback
+        val skips = Skips(settings.deviceId, playback.skipBackSeconds, playback.skipForwardSeconds)
+        val content = json.encodeToString(Skips.serializer(), skips)
+        if (read(skipsFile) != content) write(skipsFile, content, private = false)
+    }
 
     override fun loadToken(): String? = read(tokenFile)?.let {
         runCatchingCancellable { json.decodeFromString(TokenFile.serializer(), it).accessToken }.getOrNull()

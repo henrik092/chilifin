@@ -114,20 +114,29 @@ def latest():
 
 def verify_launch(app, scratch):
     # Use the same launcher and JVM as the menu, without opening a window or a profile.
+    build, version = installed(app)
+    # 1.0.4 was the last published archive without the native runtime check.
+    legacy = build <= 2205
     result = subprocess.run(
-        [app / LAUNCHER, "--help"],
+        [app.resolve() / LAUNCHER, "--help" if legacy else "--check-runtime"],
         cwd=scratch,
         capture_output=True,
         check=True,
         env={
             **os.environ,
-            "CHILIFIN_CONFIG_DIR": str(scratch / "profile"),
+            "CHILIFIN_CONFIG_DIR": str(scratch.resolve() / "profile"),
             "CHILIFIN_MUTE": "1",
         },
         timeout=15,
     )
-    if b"ChiliFin for the PC" not in result.stderr:
-        raise ValueError("Unexpected launcher output")
+    if legacy:
+        if b"ChiliFin for the PC" not in result.stderr:
+            raise ValueError("Unexpected launcher output")
+    elif (
+        f"ChiliFin {version} (Build {build}) ready".encode()
+        not in result.stdout.splitlines()
+    ):
+        raise ValueError("Desktop runtime check failed")
 
 
 def current(base):
@@ -148,8 +157,21 @@ def current(base):
 def update(base, release, *, check_only=False):
     build, version, digest = release
     active = current(base)
-    code, name = installed(active)
+    # Only the original, unversioned menu installation used desktop-0.2.0.jar.
+    # Never treat broken metadata in a managed build as an invitation to downgrade.
+    if (
+        active == base.parent / "chilifin-desktop"
+        and not (active / JAR).exists()
+        and (active / "lib/desktop-0.2.0.jar").is_file()
+        and os.access(active / LAUNCHER, os.X_OK)
+    ):
+        code, name = 0, "legacy"
+    else:
+        code, name = installed(active)
     if (code, name) == (build, version):
+        if check_only:
+            with tempfile.TemporaryDirectory() as temp:
+                verify_launch(active, Path(temp))
         return active
     if check_only or code >= build:
         raise ValueError(
@@ -172,7 +194,7 @@ def update(base, release, *, check_only=False):
             if sums.count(f"{digest}  {asset_name(build)}") != 1:
                 raise ValueError("Linux archive differs from SHA256SUMS")
             with archive.open("xb") as output:
-                fetch(url + asset_name(build), 60, 256 * 1024**2, output)
+                fetch(url + asset_name(build), 300, 256 * 1024**2, output)
             stage = scratch / "app"
             stage.mkdir()
             unpack(archive, stage, build, version, digest)
@@ -188,25 +210,33 @@ def update(base, release, *, check_only=False):
 
 def main(args):
     base = Path.home() / ".local/share/chilifin-desktop-releases"
-    launch = args[:1] == ["--launch"]
-    if not launch and (
-        len(args) not in (1, 2) or args[0] not in ("--check", "--update")
-    ):
+    if args[:1] == ["--launch"]:
+        # Pin this launch before the next build can be activated. The updater
+        # must neither delay playback nor inherit file names or media URLs.
+        launcher = current(base) / LAUNCHER
+        try:
+            subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--update"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as error:
+            print(f"ChiliFin update skipped: {error}", file=sys.stderr)
+        os.execv(launcher, [str(launcher), *args[1:]])
+    if len(args) not in (1, 2) or args[0] not in ("--check", "--update"):
         sys.exit(
             "Usage: chilifin-update --check [build] | --update [build] | --launch [player options]"
         )
     try:
         release = latest()
-        if not launch and len(args) == 2 and int(args[1]) != release[0]:
+        if len(args) == 2 and int(args[1]) != release[0]:
             raise ValueError("Latest release is not the requested build")
         app = update(base, release, check_only=args[0] == "--check")
-    except Exception as error:  # noqa: BLE001 - fall back to local playback on any update failure
+    except Exception as error:  # noqa: BLE001 - report failed checks and preserve the active build
         print(f"ChiliFin update skipped: {error}", file=sys.stderr)
-        if not launch:
-            return 1
-        app = current(base)
-    if launch:
-        os.execv(app / LAUNCHER, [str(app / LAUNCHER), *args[1:]])
+        return 1
     build, version = installed(app)
     print(f"ChiliFin {version} (Build {build}) at {app}")
     return 0

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import desktop_update as updater
 from desktop_update import release_info, unpack
 
-BUILD = 2205
+BUILD = 2206
 VERSION = "1.0.4"
 DIGEST = "abc12345" * 8
 LAUNCHER = b"#!/bin/sh\nexit 0\n"
@@ -177,6 +177,34 @@ class UnpackTest(unittest.TestCase):
         self.assertEqual(updater.update(self.base, self.release), app)
         self.fetch.assert_not_called()
 
+    def test_updating_an_unversioned_menu_installation_leaves_it_available(self):
+        self.prepare_update()
+        old_jar = self.seed / "lib/desktop-0.2.0.jar"
+        (self.seed / updater.JAR).rename(old_jar)
+        with self.assertRaises(ValueError):
+            updater.update(self.base, self.release, check_only=True)
+        with patch.object(updater, "verify_launch"):
+            app = updater.update(self.base, self.release)
+        self.assertEqual(updater.installed(app), (BUILD, VERSION))
+        self.assertTrue(old_jar.is_file())
+
+    def test_help_only_does_not_prove_a_new_runtime_works(self):
+        self.prepare_update()
+        launcher = self.seed / updater.LAUNCHER
+        launcher.write_text("#!/bin/sh\necho 'ChiliFin for the PC' >&2\n")
+        # The previous public version only supports --help.
+        updater.verify_launch(self.seed, self.root)
+        self.unpack(self.release[2])
+        launcher = self.destination / updater.LAUNCHER
+        launcher.write_text("#!/bin/sh\necho 'ChiliFin for the PC' >&2\n")
+        with self.assertRaises(ValueError):
+            updater.verify_launch(self.destination, self.root)
+        launcher.write_text(
+            '#!/bin/sh\n[ "$1" = --check-runtime ] || exit 1\n'
+            f"echo 'ChiliFin {VERSION} (Build {BUILD}) ready'\n"
+        )
+        updater.verify_launch(self.destination, self.root)
+
     def test_check_and_downgrade_do_not_modify_the_installation(self):
         self.prepare_update()
         with self.assertRaises(ValueError):
@@ -201,16 +229,38 @@ class UnpackTest(unittest.TestCase):
         self.assertEqual(updater.current(self.base), self.seed)
         self.assertFalse(list(self.base.glob("build-*")))
 
-    def test_offline_launch_passes_original_arguments_to_local_copy(self):
+    def test_launch_does_not_wait_for_network_or_pass_playback_arguments_to_update(
+        self,
+    ):
         with (
             patch.object(Path, "home", return_value=self.root),
-            patch.object(updater, "latest", side_effect=OSError("offline")),
+            patch.object(updater, "latest") as latest,
+            patch.object(updater.subprocess, "Popen") as start,
             patch.object(os, "execv", side_effect=SystemExit) as execute,
-            patch("sys.stderr", new_callable=io.StringIO),
             self.assertRaises(SystemExit),
         ):
             updater.main(["--launch", "--mute", "--play=test video.mp4"])
+        latest.assert_not_called()
+        start.assert_called_once()
+        self.assertEqual(
+            start.call_args.args[0],
+            [sys.executable, str(Path(updater.__file__).resolve()), "--update"],
+        )
+        self.assertTrue(start.call_args.kwargs["start_new_session"])
+        start.return_value.wait.assert_not_called()
+        start.return_value.communicate.assert_not_called()
         launcher = self.root / ".local/share/chilifin-desktop" / updater.LAUNCHER
         execute.assert_called_once_with(
             launcher, [str(launcher), "--mute", "--play=test video.mp4"]
         )
+
+    def test_launch_still_works_if_the_update_process_cannot_start(self):
+        with (
+            patch.object(Path, "home", return_value=self.root),
+            patch.object(updater.subprocess, "Popen", side_effect=OSError),
+            patch.object(os, "execv", side_effect=SystemExit) as execute,
+            patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(SystemExit),
+        ):
+            updater.main(["--launch"])
+        execute.assert_called_once()

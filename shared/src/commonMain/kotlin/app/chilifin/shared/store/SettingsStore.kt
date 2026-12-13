@@ -1,6 +1,7 @@
 package app.chilifin.shared.store
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** The server the app is connected to. */
 @Serializable
@@ -40,8 +41,9 @@ data class PlaybackSettings(
     val skipButtonSeconds: Int = 5,
     val bitrateMbps: Int = 0,
     val reserveAssSpace: Boolean = false,
-    val skipBackSeconds: Int = DEFAULT_SKIP_BACK_SECONDS,
-    val skipForwardSeconds: Int = DEFAULT_SKIP_FORWARD_SECONDS,
+    // Kept in a separate file so a running pre-upgrade player cannot erase these choices.
+    @Transient val skipBackSeconds: Int = DEFAULT_SKIP_BACK_SECONDS,
+    @Transient val skipForwardSeconds: Int = DEFAULT_SKIP_FORWARD_SECONDS,
 ) {
     fun normalized() = copy(
         stillWatchingEpisodes = stillWatchingEpisodes.takeIf { it in episodeLimits } ?: 3,
