@@ -16,6 +16,7 @@ import timber.log.Timber
 
 class ChiliStartJumpGuard(
     private val player: Player,
+    private val confirmedPosition: () -> Long? = { null },
 ) : Player.Listener {
     override fun onPositionDiscontinuity(
         oldPosition: Player.PositionInfo,
@@ -37,7 +38,7 @@ class ChiliStartJumpGuard(
                 oldPosition.positionMs,
                 newPosition.positionMs,
             )
-            player.seekTo(oldPosition.mediaItemIndex, oldPosition.positionMs)
+            player.seekTo(oldPosition.mediaItemIndex, confirmedPosition() ?: oldPosition.positionMs)
         }
     }
 }

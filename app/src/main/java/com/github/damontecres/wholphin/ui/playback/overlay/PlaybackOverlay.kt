@@ -97,7 +97,9 @@ fun PlaybackOverlay(
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
-    var seekProgressMs by remember(seekBarFocused) { mutableLongStateOf(player.currentPosition) }
+    var seekProgressMs by remember(seekBarFocused, controllerViewState.videoWatch) {
+        mutableLongStateOf(controllerViewState.position(player))
+    }
     var seekProgressPercent = (seekProgressMs.toDouble() / player.duration).toFloat()
 
     val density = LocalDensity.current
@@ -173,7 +175,7 @@ fun PlaybackOverlay(
                     if (seekBarFocused) {
                         LaunchedEffect(Unit) {
                             seekProgressPercent =
-                                (player.currentPosition.toFloat() / player.duration)
+                                ((controllerViewState.position(player)).toFloat() / player.duration)
                         }
                     }
                     val nextState =

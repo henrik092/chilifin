@@ -64,7 +64,7 @@ class PlaybackKeyHandler(
                     val skipBack = if (!wasPlaying) ResumeSkipBack.amountNow(skipBackOnResume) else null
                     Util.handlePlayPauseButtonAction(player)
                     skipBack?.let {
-                        player.seekBack(it)
+                        player.seekBack(it, controllerViewState.position(player))
                     }
                 } else {
                     controllerViewState.showControls()
@@ -166,7 +166,7 @@ class PlaybackKeyHandler(
         if (!forward && !back) return false
         if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
             val amount = if (forward) seekForward else -seekBack
-            player.quickSkip(amount)
+            player.quickSkip(amount, controllerViewState.position(player))
             updateSkipIndicator(amount.inWholeMilliseconds)
         }
         return true
@@ -190,7 +190,7 @@ class PlaybackKeyHandler(
         if (dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY) {
             onDpadSeek.invoke(durationMs)
         } else {
-            player.quickSkip(duration) // ChiliFin: nearest keyframe in skip direction
+            player.quickSkip(duration, controllerViewState.position(player)) // ChiliFin: nearest keyframe in skip direction
             updateSkipIndicator(durationMs)
         }
     }

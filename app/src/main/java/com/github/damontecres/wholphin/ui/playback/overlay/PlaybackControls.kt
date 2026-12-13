@@ -201,6 +201,7 @@ fun PlaybackControls(
             )
 
             PlaybackButtons(
+                positionMs = { controllerViewState.position(player) },
                 player = player,
                 initialFocusRequester = initialFocusRequester,
                 onControllerInteraction = onControllerInteraction,
@@ -253,13 +254,13 @@ fun SeekBar(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
-    var position by remember(player) { mutableLongStateOf(player.currentPosition) }
-    var progress by remember(player) { mutableFloatStateOf(player.currentPosition.toFloat() / player.duration) }
-    LaunchedEffect(player) {
+    val watch = controllerViewState.videoWatch
+    var position by remember(player, watch) { mutableLongStateOf(watch?.positionMs ?: player.currentPosition) }
+    val progress = if (player.duration > 0) position.toFloat() / player.duration else 0f
+    LaunchedEffect(player, watch) {
         while (isActive) {
             bufferedProgress = player.bufferedPosition.toFloat() / player.duration
-            position = player.currentPosition
-            progress = player.currentPosition.toFloat() / player.duration
+            position = watch?.positionMs ?: player.currentPosition
             delay(250L)
         }
     }
@@ -407,6 +408,7 @@ fun PlaybackButtons(
     skipBackOnResume: Duration?,
     seekForward: Duration,
     modifier: Modifier = Modifier,
+    positionMs: () -> Long = { player.currentPosition },
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
@@ -426,7 +428,7 @@ fun PlaybackButtons(
                 iconRes = R.drawable.baseline_fast_rewind_24,
                 onClick = {
                     onControllerInteraction.invoke()
-                    player.seekBack(seekBack)
+                    player.seekBack(seekBack, positionMs())
                 },
                 onControllerInteraction = onControllerInteraction,
             )
@@ -437,7 +439,7 @@ fun PlaybackButtons(
                     onControllerInteraction.invoke()
                     if (showPlay) {
                         // ChiliFin: only after a long enough pause
-                        ResumeSkipBack.resume(player, skipBackOnResume) { player.play() }
+                        ResumeSkipBack.resume(player, skipBackOnResume, positionMs()) { player.play() }
                     } else {
                         player.pause()
                     }
@@ -448,7 +450,7 @@ fun PlaybackButtons(
                 iconRes = R.drawable.baseline_fast_forward_24,
                 onClick = {
                     onControllerInteraction.invoke()
-                    player.seekForward(seekForward)
+                    player.seekForward(seekForward, positionMs())
                 },
                 onControllerInteraction = onControllerInteraction,
             )

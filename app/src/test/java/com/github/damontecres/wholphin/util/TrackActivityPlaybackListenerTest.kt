@@ -2,7 +2,16 @@ package com.github.damontecres.wholphin.util
 
 // chillfin: regression tests for remote progress reporting, not from Wholphin.
 
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
+import androidx.media3.exoplayer.Renderer
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.handy.FernUhr
 import com.github.damontecres.wholphin.ui.successResponse
 import io.mockk.coEvery
@@ -11,6 +20,7 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -70,6 +80,191 @@ class TrackActivityPlaybackListenerTest {
         } finally {
             listener.release()
             testScheduler.runCurrent()
+        }
+    }
+
+    private fun TestScope.withVideo(block: (ExoPlayer, ChiliVideoWatch, DecoderCounters) -> Unit) {
+        val exo = mockk<ExoPlayer>(relaxed = true)
+        val counters = DecoderCounters()
+        every { exo.videoDecoderCounters } returns counters
+        every { exo.playbackState } returns Player.STATE_READY
+        every { exo.playWhenReady } returns true
+        every { exo.isPlaying } returns true
+        every { exo.playerError } returns null
+        every { exo.isCurrentMediaItemSeekable } returns true
+        every { exo.currentMediaItem } returns mockk<MediaItem>()
+        every { exo.currentPosition } returns 120_000L
+        every { exo.duration } returns 600_000L
+        listener = TrackActivityPlaybackListener(api, exo) { PlaybackItemState(currentItem, PlayMethod.DIRECT_PLAY) }
+        val watch = ChiliVideoWatch(exo, this, 120_000) { testScheduler.currentTime }
+        listener.videoWatch = watch
+        try {
+            block(exo, watch, counters)
+        } finally {
+            listener.release()
+            watch.close()
+        }
+    }
+
+    @Test
+    fun `clock without a first frame cannot start or finish a video and only reopens once`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            listener.onIsPlayingChanged(true)
+            every { exo.currentPosition } returns 155_000
+            testScheduler.advanceTimeBy(4_999)
+            assertEquals(null, watch.message)
+            testScheduler.advanceTimeBy(2)
+            assertEquals(R.string.chili_wait_picture, watch.message)
+            assertEquals(120_000L, watch.positionMs)
+            testScheduler.advanceTimeBy(60_000)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+            verify(exactly = 1) { exo.prepare() }
+            listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        }
+        testScheduler.runCurrent()
+        coVerify(exactly = 0) { playStateApi.reportPlaybackStart(any()) }
+        coVerify(exactly = 0) { playStateApi.reportPlaybackStopped(any()) }
+    }
+
+    @Test
+    fun `stuck video pins progress and final stop even if audio reaches the end`() = testPlayback {
+        withVideo { exo, watch, counters ->
+            listener.onIsPlayingChanged(true)
+            watch.onRenderedFirstFrame()
+            listener.onRenderedFirstFrame()
+            testScheduler.runCurrent()
+            counters.renderedOutputBufferCount = 6
+            every { exo.currentPosition } returns 120_250
+            testScheduler.advanceTimeBy(251)
+            counters.droppedBufferCount = 100
+            every { exo.currentPosition } returns 600_000
+            testScheduler.advanceTimeBy(6_000)
+            assertEquals(120_250L, watch.positionMs)
+            coVerify { playStateApi.reportPlaybackProgress(match { it.positionTicks == 1_202_500_000L && it.isPaused == true }) }
+            every { exo.playbackState } returns Player.STATE_ENDED
+            listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        }
+        testScheduler.runCurrent()
+        coVerify { playStateApi.reportPlaybackStopped(match { it.positionTicks == 1_202_500_000L }) }
+        coVerify(exactly = 0) { playStateApi.reportPlaybackProgress(match { it.positionTicks == 6_000_000_000L }) }
+    }
+
+    @Test
+    fun `a longer audio track can finish normally without dropped video frames`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            val renderer = mockk<Renderer>()
+            every { exo.rendererCount } returns 1
+            every { exo.getRendererType(0) } returns C.TRACK_TYPE_VIDEO
+            every { exo.getRenderer(0) } returns renderer
+            every { renderer.state } returns Renderer.STATE_STARTED
+            every { renderer.isEnded } answers { testScheduler.currentTime >= 2_000 }
+            val message = mockk<PlayerMessage>(relaxed = true)
+            every { exo.createMessage(any()) } answers {
+                firstArg<PlayerMessage.Target>().handleMessage(0, null)
+                message
+            }
+            every { exo.currentPosition } returns 575_000
+            watch.onRenderedFirstFrame()
+            every { exo.currentPosition } answers { 575_000 + testScheduler.currentTime }
+            testScheduler.advanceTimeBy(21_001)
+            verify(exactly = 2) { exo.createMessage(any()) }
+            verify(exactly = 0) { exo.stop() }
+            assertEquals(null, watch.message)
+            assertTrue(watch.positionMs >= 595_000)
+            every { exo.playbackState } returns Player.STATE_ENDED
+            assertTrue(watch.confirmedEnd())
+        }
+    }
+
+    @Test
+    fun `resume retries the placeholder but leaves known nonseekable streams alone`() = testPlayback {
+        withVideo { exo, _, _ ->
+            val timeline = mockk<Timeline>()
+            every { exo.isCurrentMediaItemSeekable } returns false
+            every { exo.currentTimeline } returns timeline
+            every { exo.currentMediaItemIndex } returns 0
+            every { timeline.windowCount } returns 1
+            every { timeline.isEmpty } returns false
+            val window = mockk<Timeline.Window>()
+            every { timeline.getWindow(0, any()) } returns window
+            testScheduler.advanceTimeBy(21_000)
+            verify(exactly = 0) { exo.stop() }
+            window.isPlaceholder = true
+            every { exo.isCurrentMediaItemDynamic } returns true
+            testScheduler.advanceTimeBy(501)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+        }
+    }
+
+    @Test
+    fun `a pending playlist can reopen even before the timeline exposes a media item`() = testPlayback {
+        withVideo { exo, _, _ ->
+            every { exo.isCurrentMediaItemSeekable } returns false
+            every { exo.currentMediaItem } returns null
+            every { exo.currentTimeline.isEmpty } returns true
+            testScheduler.advanceTimeBy(20_001)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+        }
+    }
+
+    @Test
+    fun `returning frames after clock drift replay the gap without a loop`() = testPlayback {
+        withVideo { exo, watch, counters ->
+            watch.onRenderedFirstFrame()
+            every { exo.currentPosition } returns 128_000
+            testScheduler.advanceTimeBy(8_000)
+            every { exo.playWhenReady } returns false
+            watch.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            testScheduler.advanceTimeBy(30_000)
+            every { exo.playWhenReady } returns true
+            watch.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            counters.renderedOutputBufferCount = 1
+            testScheduler.advanceTimeBy(251)
+            verify(exactly = 1) { exo.seekTo(120_000L) }
+            assertEquals(120_000L, watch.positionMs)
+            assertEquals(null, watch.message)
+            verify(exactly = 0) { exo.prepare() }
+        }
+    }
+
+    @Test
+    fun `slow data keeps loading then recovers without restart or stale message`() = testPlayback {
+        withVideo { exo, watch, counters ->
+            every { exo.playbackState } returns Player.STATE_BUFFERING
+            every { exo.bufferedPosition } answers { 120_000 + testScheduler.currentTime / 10 }
+            testScheduler.advanceTimeBy(30_001)
+            assertEquals(R.string.chili_buffering, watch.message)
+            every { exo.playbackState } returns Player.STATE_READY
+            watch.onRenderedFirstFrame()
+            assertEquals(null, watch.message)
+            counters.renderedOutputBufferCount = 120
+            every { exo.currentPosition } returns 599_500
+            testScheduler.advanceTimeBy(251)
+            assertTrue(watch.confirmedEnd())
+            verify(exactly = 0) { exo.stop() }
+        }
+        assertTrue(ChiliVideoWatch.diagnostics().contains("waitMs=30001"))
+    }
+
+    @Test
+    fun `pause suppression seek and disposal disarm a pending restart`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            testScheduler.advanceTimeBy(19_999)
+            every { exo.playWhenReady } returns false
+            testScheduler.advanceTimeBy(30_000)
+            assertEquals(null, watch.message)
+            every { exo.playWhenReady } returns true
+            every { exo.playbackSuppressionReason } returns Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            testScheduler.advanceTimeBy(30_000)
+            every { exo.playbackSuppressionReason } returns Player.PLAYBACK_SUPPRESSION_REASON_NONE
+            testScheduler.advanceTimeBy(19_000)
+            val target = Player.PositionInfo(null, 0, null, null, 0, 60_000, 60_000, -1, -1)
+            watch.onPositionDiscontinuity(target, target, Player.DISCONTINUITY_REASON_SEEK)
+            testScheduler.advanceTimeBy(2_000)
+            assertEquals(60_000L, watch.positionMs)
+            watch.close()
+            testScheduler.advanceTimeBy(30_000)
+            verify(exactly = 0) { exo.stop() }
         }
     }
 

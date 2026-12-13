@@ -20,12 +20,12 @@ import kotlin.time.Duration
  * Other players (MPV) seek as before.
  */
 @OptIn(UnstableApi::class)
-fun Player.quickSkip(amount: Duration) {
+fun Player.quickSkip(amount: Duration, fromMs: Long = currentPosition) {
     val exoPlayer = this as? ExoPlayer
     exoPlayer?.setSeekParameters(
         if (amount < Duration.ZERO) SeekParameters.PREVIOUS_SYNC else SeekParameters.NEXT_SYNC,
     )
-    if (amount < Duration.ZERO) seekBack(-amount) else seekForward(amount)
+    if (amount < Duration.ZERO) seekBack(-amount, fromMs) else seekForward(amount, fromMs)
     // The seek above is queued with the parameters set before it, so they can be reset right away
     exoPlayer?.setSeekParameters(SeekParameters.DEFAULT)
 }

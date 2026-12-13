@@ -5,6 +5,10 @@ import android.os.Build
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
+import com.github.damontecres.wholphin.ui.chili.MAX_DOKUMENT
+import com.github.damontecres.wholphin.ui.chili.berichtBereinigen
+import com.github.damontecres.wholphin.ui.chili.utf8Begrenzen
 import com.github.damontecres.wholphin.ui.detail.DebugViewModel.Companion.getLogCatLines
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
@@ -104,7 +108,9 @@ class ServerReportService
             val logcat = getLogCatLines().joinToString("\n") { it.text }
             val header = buildLogHeader("Send App Logs")
             Timber.w(header)
-            val response by api.clientLogApi.logFile(header + "\n\n" + logcat)
+            val prefix = header + "\n\n" + ChiliVideoWatch.diagnostics() + "\n\n"
+            val tail = berichtBereinigen(logcat, api.accessToken)
+            val response by api.clientLogApi.logFile(prefix + utf8Begrenzen(tail, MAX_DOKUMENT - prefix.toByteArray().size, ende = true))
             showToast(context, "Sent! Filename=${response.fileName}")
         }
     }

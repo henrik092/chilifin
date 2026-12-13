@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -57,8 +58,10 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
+import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -217,6 +220,13 @@ class PlaybackViewModel
                 }
         }
 
+        private fun videoPosition() = controllerViewState.position(player)
+
+        private fun closeVideoWatch() {
+            controllerViewState.videoWatch?.close()
+            controllerViewState.videoWatch = null
+        }
+
         private fun disconnectPlayer() {
             if (this@PlaybackViewModel::player.isInitialized) {
                 player.removeListener(this@PlaybackViewModel)
@@ -227,6 +237,7 @@ class PlaybackViewModel
                     player.removeListener(it)
                 }
                 activityListener = null
+                closeVideoWatch()
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
@@ -283,7 +294,7 @@ class PlaybackViewModel
             player.addListener(this)
             (player as? ExoPlayer)?.addAnalyticsListener(this)
             // ChiliFin: undo the jump to 0 when a slow subtitle load restarts a resumed stream
-            player.addListener(ChiliStartJumpGuard(player))
+            player.addListener(ChiliStartJumpGuard(player) { controllerViewState.videoWatch?.positionMs })
             subscribeToWebSocket()
             jobs.add(listenForTranscodeReason())
             // ChiliFin: skip back on resume only after a long enough pause
@@ -295,6 +306,7 @@ class PlaybackViewModel
                 MediaSessionPlayer(
                     player,
                     preferences.appPreferences.playbackPreferences,
+                    controllerViewState,
                 )
             mediaSession = playerFactory.createMediaSession(sessionPlayer)
         }
@@ -846,7 +858,7 @@ class PlaybackViewModel
                             if (state.value.currentPlayback?.itemId == itemId &&
                                 (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
                             ) {
-                                player.currentPosition.takeIf { it >= 0 } ?: positionMs
+                                videoPosition().takeIf { it >= 0 } ?: positionMs
                             } else {
                                 positionMs
                             }
@@ -856,6 +868,14 @@ class PlaybackViewModel
                             player.removeListener(it)
                         }
 
+                        closeVideoWatch()
+                        player.setMediaItem(mediaItem, startPosition)
+                        val exo = player as? ExoPlayer
+                        if (exo != null && item.type != BaseItemKind.TV_CHANNEL && source.isInfiniteStream != true &&
+                            source.mediaStreams?.any { it.type == MediaStreamType.VIDEO } == true && !istHandy(context)
+                        ) {
+                            controllerViewState.videoWatch = ChiliVideoWatch(exo, viewModelScope, startPosition, mediaItem)
+                        }
                         val playbackItemState = PlaybackItemState(playback)
                         val activityListener =
                             TrackActivityPlaybackListener(
@@ -864,6 +884,7 @@ class PlaybackViewModel
                                 reportOrder = reportOrder,
                                 getState = { playbackItemState },
                             )
+                        activityListener.videoWatch = controllerViewState.videoWatch
                         player.addListener(activityListener)
                         this@PlaybackViewModel.activityListener = activityListener
 
@@ -873,10 +894,6 @@ class PlaybackViewModel
                                 currentPlayback = playback,
                             )
                         }
-                        player.setMediaItem(
-                            mediaItem,
-                            startPosition,
-                        )
                         val onFailure: () -> Unit = {
                             if (player is MpvPlayer && externalSubtitle != null) {
                                 // MpvPlayer may change tracks more than once to add external subtitles
@@ -1018,7 +1035,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = index,
                         subtitleIndex = resolvedSubtitleIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                     )
                 } else {
@@ -1054,7 +1071,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = currentPlayback.audioIndex,
                         subtitleIndex = resolvedIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                     )
                 } else {
@@ -1072,7 +1089,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = currentPlayback.audioIndex,
                         subtitleIndex = currentPlayback.subtitleIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                         maxBitrate = newMaxBitrate,
                     )
@@ -1141,6 +1158,11 @@ class PlaybackViewModel
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
+                if (controllerViewState.videoWatch?.confirmedEnd() == false) {
+                    Timber.w("Video ended without corresponding frame progress")
+                    _state.update { it.copy(loading = LoadingState.Error(context.getString(R.string.chili_early_end))) }
+                    return
+                }
                 Timber.v("Playback state is STATE_ENDED")
                 viewModelScope.launchDefault {
                     when (val nextItem = state.value.nextItem()) {
@@ -1211,7 +1233,7 @@ class PlaybackViewModel
                         while (isActive) {
                             delay(500L)
                             val currentTicks =
-                                onMain { player.currentPosition.milliseconds.inWholeTicks }
+                                onMain { videoPosition().milliseconds.inWholeTicks }
                             val currentSegment =
                                 segments.items
                                     .firstOrNull {
@@ -1490,7 +1512,7 @@ class PlaybackViewModel
                                 sourceId = currentPlayback?.mediaSourceInfo?.id,
                                 audioIndex = currentPlayback?.audioIndex,
                                 subtitleIndex = currentPlayback?.subtitleIndex,
-                                positionMs = player.currentPosition,
+                                positionMs = videoPosition(),
                                 enableDirectPlay = false,
                                 enableDirectStream = false,
                             )
@@ -1573,12 +1595,14 @@ class PlaybackViewModel
                     PlaystateCommand.REWIND -> {
                         player.seekBack(
                             preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                            videoPosition(),
                         )
                     }
 
                     PlaystateCommand.FAST_FORWARD -> {
                         player.seekForward(
                             preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
+                            videoPosition(),
                         )
                     }
 

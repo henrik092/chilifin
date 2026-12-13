@@ -32,6 +32,10 @@ class ChiliStartJumpTest {
         verify(exactly = 0) { player.seekTo(any<Int>(), any<Long>()) }
         guard.onPositionDiscontinuity(old, new, Player.DISCONTINUITY_REASON_INTERNAL)
         verify(exactly = 1) { player.seekTo(3, 315_000L) }
+
+        // If audio has drifted ahead, restoring its clock would skip unseen video.
+        ChiliStartJumpGuard(player) { 300_000L }.onPositionDiscontinuity(old, new, Player.DISCONTINUITY_REASON_INTERNAL)
+        verify(exactly = 1) { player.seekTo(3, 300_000L) }
     }
 
     @Test
