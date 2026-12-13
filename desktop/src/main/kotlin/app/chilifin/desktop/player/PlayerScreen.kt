@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -229,7 +230,10 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                 Key.DirectionRight, Key.L -> { controller.mpv.seekBy(10.0); true }
                 Key.DirectionUp -> { controller.mpv.setVolume(st.volume + 5); true }
                 Key.DirectionDown -> { controller.mpv.setVolume(st.volume - 5); true }
-                Key.M -> { controller.mpv.setMuted(!st.muted); true }
+                Key.M -> {
+                    if (e.isCtrlPressed) app.windowState.isMinimized = true else controller.mpv.setMuted(!st.muted)
+                    true
+                }
                 Key.F -> { app.isFullscreen = !app.isFullscreen; true }
                 Key.N -> { controller.playNext(); true }
                 Key.S -> { controller.skipSegment(); true }
@@ -312,6 +316,9 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                         }
                     }
                     SpeedMenu(controller, state.speed, s, onOpen = { menuOpen = it })
+                    if (app.isFullscreen) {
+                        BarButton(ChillIcons.Minimize, s.minimize) { app.windowState.isMinimized = true }
+                    }
                 }
                 // Bottom: time bar; below it on the left -10, play/pause, +10 and the time, on the
                 // right volume and fullscreen. Nothing sits in the middle of the picture.

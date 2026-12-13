@@ -149,6 +149,7 @@ interface Strings {
     fun nextEpisodeIn(seconds: Int): String
     val fullscreen: String
     val exitFullscreen: String
+    val minimize: String
     val mute: String
     val unmute: String
     val pause: String
@@ -304,6 +305,7 @@ object EnglishStrings : Strings {
     override fun nextEpisodeIn(seconds: Int) = "Next episode in $seconds s"
     override val fullscreen = "Fullscreen (F)"
     override val exitFullscreen = "Exit fullscreen (Esc)"
+    override val minimize = "Minimize (Ctrl+M)"
     override val mute = "Mute (M)"
     override val unmute = "Unmute (M)"
     override val pause = "Pause"
@@ -454,6 +456,7 @@ object GermanStrings : Strings {
     override fun nextEpisodeIn(seconds: Int) = "Nächste Folge in $seconds s"
     override val fullscreen = "Vollbild (F)"
     override val exitFullscreen = "Vollbild verlassen (Esc)"
+    override val minimize = "Minimieren (Strg+M)"
     override val mute = "Ton aus (M)"
     override val unmute = "Ton an (M)"
     override val pause = "Pause"
