@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Select CI checks by affected component and reuse delivery evidence
+
+A browser-only fix waited for unrelated Android dependencies while CI omitted
+browser playback. Select checks from the complete Git diff, keep cross-component
+repository rules, and use the full suite for releases and uncertain inputs.
+A routine deployment already verifies the public files. Repeating the same
+downloads immediately or installing F-Droid on an emulator adds no evidence
+about availability. Track device-specific installation separately.
+
 ## 2026-12-13 – Reset navigation on a server change and refresh the visible list
 
 A collection belongs to one Jellyfin server. After a successful password or
