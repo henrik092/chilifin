@@ -53,6 +53,8 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.services.SeerrApi
+import com.github.damontecres.wholphin.services.SeerrRequestOwner
+import com.github.damontecres.wholphin.services.SeerrRequestSession
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.launchIO
@@ -63,26 +65,27 @@ import com.github.damontecres.wholphin.util.DiscoverTvRequestHandler
 import com.github.damontecres.wholphin.util.TrendingRequestHandler
 import com.github.damontecres.wholphin.util.UpcomingMovieRequestHandler
 import com.github.damontecres.wholphin.util.UpcomingTvRequestHandler
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import timber.log.Timber
 import java.time.Instant
@@ -408,6 +411,26 @@ data class AnfragenZustand(
 
 private const val ANFRAGEN_SEITE = 20
 
+/** Seasons and 4K requests can share a title. Share only this page's lookups, never the request rows. */
+private suspend fun requestEntries(
+    requests: List<MediaRequest>,
+    details: suspend (SeerrItemType, Int) -> DiscoverItem?,
+): List<AnfrageEintrag> =
+    coroutineScope {
+        val permits = Semaphore(3)
+        val titles = mutableMapOf<Pair<SeerrItemType, Int>, Deferred<DiscoverItem?>>()
+        val lookups =
+            requests.map { request ->
+                val id = request.media?.tmdbId ?: return@map null
+                val type = SeerrItemType.fromString(request.type)
+                if (type != SeerrItemType.MOVIE && type != SeerrItemType.TV) return@map null
+                titles.getOrPut(type to id) {
+                    async { permits.withPermit { details(type, id) } }
+                }
+            }
+        requests.mapIndexed { index, request -> AnfrageEintrag(request, lookups[index]?.await()) }
+    }
+
 @HiltViewModel
 class HandySeerrAnfragenViewModel
     @Inject
@@ -419,6 +442,7 @@ class HandySeerrAnfragenViewModel
         private val _zustand = MutableStateFlow(AnfragenZustand())
         val zustand: StateFlow<AnfragenZustand> = _zustand
         private var laufend: Job? = null
+        private var pageOwner: SeerrRequestOwner? = null
 
         init {
             laden()
@@ -431,29 +455,36 @@ class HandySeerrAnfragenViewModel
             laden()
         }
 
+        /** Bind each page to one login. A lost session also invalidates rows from earlier pages. */
+        private suspend fun currentSession(expected: SeerrRequestOwner? = null): SeerrRequestSession? {
+            val session = seerrServerRepository.requestSession(expected)
+            if (session == null) {
+                pageOwner = null
+                _zustand.value = AnfragenZustand(liste = DataLoadingState.Success(emptyList()), ohneNutzer = true)
+            }
+            return session
+        }
+
         /** Loads the first page again. */
         fun laden() {
             laufend?.cancel()
             _zustand.update { it.copy(liste = DataLoadingState.Loading, mehrLaedt = false, mehrFehler = false, ohneNutzer = false) }
             laufend =
-                viewModelScope.launchIO {
+                viewModelScope.launch {
                     try {
-                        val nutzer = seerrServerRepository.current.first()?.config
-                        val darfAlle = darfAlleAnfragenSehen(nutzer)
+                        val session = currentSession() ?: return@launch
+                        val darfAlle = darfAlleAnfragenSehen(session.user)
                         val alle = _zustand.value.alle && darfAlle
-                        if (!alle && nutzer?.id == null) {
-                            _zustand.update {
-                                it.copy(darfAlle = darfAlle, liste = DataLoadingState.Success(emptyList()), kannMehr = false, ohneNutzer = true)
-                            }
-                            return@launchIO
-                        }
-                        val (eintraege, kannMehr) = seiteLaden(0, alle, nutzer?.id)
+                        val (eintraege, kannMehr) = seiteLaden(emptyList(), alle, session)
+                        currentSession(session.owner) ?: return@launch
+                        pageOwner = session.owner
                         _zustand.update {
                             it.copy(darfAlle = darfAlle, liste = DataLoadingState.Success(eintraege), kannMehr = kannMehr)
                         }
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
+                        ensureActive()
                         Timber.e(ex, "chillfin: loading Seerr requests failed")
                         _zustand.update { it.copy(liste = DataLoadingState.Error(ex)) }
                     }
@@ -466,18 +497,18 @@ class HandySeerrAnfragenViewModel
             if (z.mehrLaedt || !z.kannMehr) return
             _zustand.update { it.copy(mehrLaedt = true, mehrFehler = false) }
             laufend =
-                viewModelScope.launchIO {
+                viewModelScope.launch {
                     try {
-                        val nutzer = seerrServerRepository.current.first()?.config
-                        val (neu, kannMehr) = seiteLaden(bisher.size, z.alle && z.darfAlle, nutzer?.id)
-                        // A request added meanwhile shifts the pages: drop repeats (LazyColumn keys must be unique).
-                        val zusammen = seiteAnhaengen(bisher, neu) { it.anfrage.id }
+                        val session = currentSession(pageOwner) ?: return@launch
+                        val (zusammen, kannMehr) = seiteLaden(bisher, z.alle && z.darfAlle, session)
+                        currentSession(session.owner) ?: return@launch
                         _zustand.update {
                             it.copy(liste = DataLoadingState.Success(zusammen), kannMehr = kannMehr, mehrLaedt = false)
                         }
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
+                        ensureActive()
                         Timber.e(ex, "chillfin: loading more Seerr requests failed")
                         _zustand.update { it.copy(mehrLaedt = false, mehrFehler = true) }
                     }
@@ -486,50 +517,45 @@ class HandySeerrAnfragenViewModel
 
         /** One page of requests with their details (at most 3 detail requests at a time, as in Wholphin). */
         private suspend fun seiteLaden(
-            skip: Int,
+            bisher: List<AnfrageEintrag>,
             alle: Boolean,
-            nutzerId: Int?,
-        ): Pair<List<AnfrageEintrag>, Boolean> {
-            val antwort =
-                seerrService.api.requestApi.requestGet(
-                    take = ANFRAGEN_SEITE,
-                    skip = skip,
-                    requestedBy = if (alle) null else nutzerId,
-                )
-            val anfragen = antwort.results.orEmpty().distinctBy { it.id }
-            val sperre = Semaphore(3)
-            // In the caller's scope: cancelling the load (new tab, page closed) cancels the detail requests too.
-            val eintraege =
-                coroutineScope {
-                    anfragen
-                        .map { anfrage ->
-                            async(Dispatchers.IO) {
-                                sperre.withPermit { AnfrageEintrag(anfrage, details(anfrage)) }
-                            }
-                        }.awaitAll()
-                }
-            val seiten = antwort.pageInfo?.pages
-            val seite = antwort.pageInfo?.page
-            val kannMehr =
-                if (seiten != null && seite != null) seite < seiten else anfragen.size >= ANFRAGEN_SEITE
-            return eintraege to kannMehr
-        }
+            session: SeerrRequestSession,
+        ): Pair<List<AnfrageEintrag>, Boolean> =
+            withContext(WholphinDispatchers.IO) {
+                val antwort =
+                    session.client.requestApi.requestGet(
+                        take = ANFRAGEN_SEITE,
+                        skip = bisher.size,
+                        requestedBy = if (alle) null else session.user.id,
+                    )
+                val anfragen = antwort.results.orEmpty().distinctBy { it.id }
+                // A new request can shift the pages. Discard repeats before fetching their details.
+                val requests = seiteAnhaengen(bisher.map { it.anfrage }, anfragen) { it.id }
+                val neu = requestEntries(requests.drop(bisher.size)) { type, id -> details(session, type, id) }
+                val seiten = antwort.pageInfo?.pages
+                val seite = antwort.pageInfo?.page
+                val kannMehr =
+                    if (seiten != null && seite != null) seite < seiten else anfragen.size >= ANFRAGEN_SEITE
+                (bisher + neu) to kannMehr
+            }
 
-        private suspend fun details(anfrage: MediaRequest): DiscoverItem? {
-            val tmdb = anfrage.media?.tmdbId ?: return null
-            return try {
-                when (SeerrItemType.fromString(anfrage.type)) {
-                    SeerrItemType.MOVIE -> seerrService.createDiscoverItem(seerrService.api.moviesApi.movieMovieIdGet(movieId = tmdb))
-                    SeerrItemType.TV -> seerrService.createDiscoverItem(seerrService.api.tvApi.tvTvIdGet(tvId = tmdb))
+        private suspend fun details(
+            session: SeerrRequestSession,
+            type: SeerrItemType,
+            tmdb: Int,
+        ): DiscoverItem? =
+            try {
+                when (type) {
+                    SeerrItemType.MOVIE -> seerrService.createDiscoverItem(session.client.moviesApi.movieMovieIdGet(movieId = tmdb))
+                    SeerrItemType.TV -> seerrService.createDiscoverItem(session.client.tvApi.tvTvIdGet(tvId = tmdb))
                     else -> null
                 }
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                Timber.w(ex, "chillfin: details of Seerr request %s failed", anfrage.id)
+                Timber.w(ex, "chillfin: Seerr details for %s %s failed", type, tmdb)
                 null
             }
-        }
     }
 
 @Composable

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,11 +83,7 @@ class HandyStartViewModel
             downloads.beimStart()
         }
 
-        /** true if at least one download is complete and can be played offline. */
-        val hatFertige: StateFlow<Boolean> =
-            downloads.alle
-                .map { alle -> alle.values.any { it.zustand == DownloadZustand.FERTIG } }
-                .stateIn(viewModelScope, SharingStarted.Eagerly, downloads.alle.value.values.any { it.zustand == DownloadZustand.FERTIG })
+        internal val downloadListe = downloads.alle
 
         private val _verbindet = MutableStateFlow(false)
         val verbindet: StateFlow<Boolean> = _verbindet
@@ -99,8 +96,9 @@ class HandyStartViewModel
         suspend fun startOhneServer(oben: SetupDestination?): Boolean {
             if (oben != SetupDestination.ServerList && oben !is SetupDestination.UserList) return false
             if (!netzVorhanden(context)) return true
-            val automatisch = prefsStore.data.first().signInAutomatically
-            return automatisch && oben == SetupDestination.ServerList && mostRecentServerProvider.get() is MostRecentServer.ServerAndUser
+            return oben == SetupDestination.ServerList &&
+                prefsStore.data.first().signInAutomatically &&
+                mostRecentServerProvider.get() is MostRecentServer.ServerAndUser
         }
 
         /** Signs in again as on app start; [onFertig] closes the offline area if the server answered. */
@@ -145,7 +143,17 @@ fun HandyInhalt(
 ) {
     val context = LocalContext.current
     val oben = setupNavigationManager.backStack.lastOrNull()
-    val hatFertige by startViewModel.hatFertige.collectAsState()
+    // Only setup needs the offline shortcut. Stop scanning progress updates once signed in,
+    // and use the current snapshot immediately when returning to a picker.
+    val hatFertige =
+        if (oben is SetupDestination.AppContent) {
+            false
+        } else {
+            val liste = startViewModel.downloadListe.collectAsState()
+            remember(liste) {
+                derivedStateOf { liste.value.values.any { it.zustand == DownloadZustand.FERTIG } }
+            }.value
+        }
     val verbindet by startViewModel.verbindet.collectAsState()
     // Offline area (step 2.7): downloads and offline player without a server.
     var offline by rememberSaveable { mutableStateOf(false) }
