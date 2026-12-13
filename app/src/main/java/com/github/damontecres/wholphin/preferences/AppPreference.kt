@@ -599,6 +599,8 @@ sealed interface AppPreference<Pref, T> {
                 },
             )
 
+        val ChiliUpdate = AppClickablePreference<AppPreferences>(title = R.string.chili_tv_check)
+
         val InstalledVersion =
             AppClickablePreference<AppPreferences>(
                 title = R.string.installed_version,
@@ -1223,6 +1225,8 @@ val basicPreferences =
                     add(AppPreference.InstalledVersion)
                     if (UpdateChecker.ACTIVE) {
                         add(AppPreference.Update)
+                    } else {
+                        add(AppPreference.ChiliUpdate)
                     }
                 },
         ),

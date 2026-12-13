@@ -2,6 +2,17 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Manual updates on Fire TV
+
+The TV only contacts the ChiliFin release feed when someone checks from About.
+Keep the external nightly service independent and leave phone reminders and
+F-Droid ownership alone. Wholphin uses a different release feed and version scheme.
+Compare the build in the stable tag because consecutive builds may share a version name.
+Prefer the Fire TV APK for the primary ABI and fall back to the universal APK.
+Use the installed signing identity as the trust anchor. A matching download hash
+alone cannot establish who signed an APK. Android still requires confirmation and
+updates the same package in place to preserve accounts and settings.
+
 ## 2026-12-13 – Swipe across the video to seek on phones
 
 A horizontal drag on the picture previews the target time and the change in seconds.
