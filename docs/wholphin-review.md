@@ -34,7 +34,7 @@ This row records what we have **reviewed**. The app's integrated release is
 
 ## December 13, 2026
 
-The pre-release check for ChiliFin 1.0.4 found no new commits on Wholphin main
+The pre-release checks for ChiliFin 1.0.4 and 1.0.5 found no new commits on Wholphin main
 since the December 12 review. The latest stable release remains v1.1.2. Keep the
 integrated base and the reviewed backports unchanged.
 

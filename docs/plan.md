@@ -12,7 +12,7 @@ Status on 2026-12-13. Henrik set the approach, order and scope on 2026-12-06. Th
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI, remote control and offline playback | Built through 2.8. Earlier builds checked in emulators and remote control on the stick. Latest fixes covered by local tests. S25 acceptance open |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux on the T3 Box. Windows and a physical desktop open. Android adoption of shared code follows Wholphin 1.2.0 |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux. Local playback and window controls tested in a Windows 11 VM. Windows GPU and audio tests remain open. Android adoption of shared code follows Wholphin 1.2.0 |
 | 4 Browser | Responsive web app for desktop and touch | Local production build and Chromium checks, [coverage and limitations](browser.md) |
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
@@ -22,6 +22,16 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
+- **December 13, follow-up after 1.0.4.** In a Windows 11 VM, a local test
+  video played at 24 fps with the software renderer. Minimizing from fullscreen
+  with the button or Ctrl+M and restoring the window kept playback paused at
+  the same position. The VM had no audio device. Linux playback also covered
+  custom skip intervals and switching to the next episode.
+- **December 13, switching Jellyfin servers.** On phone and TV emulators,
+  signing in from a collection opened the other server's home screen. Removing
+  the active server or user left a working list. A separate test build on a
+  Galaxy S23 Ultra also covered switching and removal. The new TV flow still
+  needs a physical Stick check.
 - **December 13, before upgrading build 2197.** After a phone emulator paused a
   stream at 0:02 and went Home, opening the app from its icon returned to the list.
   On the Fire TV Stick, Jellyfin still reported no remote or media control after
@@ -791,9 +801,9 @@ State on 2026-12-07:
 
 | No. | Step | Status |
 |---|---|---|
-| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); Windows zip built, test on Henrik's PC open |
+| 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); local playback also checked in a Windows 11 VM on December 13 |
 | 3.2 | Shared part for Android and PC (Kotlin Multiplatform). Done differently than first planned: no Wholphin file is moved; a new module `shared/` holds the Jellyfin logic, written new on the official SDK (`decisions.md`, 2026-12-06 "shared module next to Wholphin") | done 2026-12-06 for the PC; the Android app does not use it yet |
-| 3.3 | PC application on the shared module: sign-in, home, libraries, series and movie pages, search, account, mpv player with tracks, skip intro, next episode and progress | checked on Linux on 2026-12-06 (below); Windows and a real desktop open |
+| 3.3 | PC application on the shared module: sign-in, home, libraries, series and movie pages, search, account, mpv player with tracks, skip intro, next episode and progress | checked on Linux on 2026-12-06 (below); Windows 11 VM playback checked on December 13, physical Windows tests open |
 | 3.4 | Switch the Android app (phone first) to `shared/` | after the Wholphin 1.2.0 merge, so the merge is not blocked |
 
 ### Step 3.1, as it went on 2026-12-06
