@@ -9,9 +9,9 @@ the mouse tests. The worker served the cached entry page first and a new worker
 waited until every tab was closed, so reloading kept the previous build. Fetch the
 entry page from the network first and fall back to the cache after four seconds or
 when offline. Let a new worker take over at once, so the offline shell follows the
-release. Open tabs keep their loaded code and load older assets from the server,
-which the deployment retains. Rejected: reloading open tabs automatically, which
-could interrupt playback or a download.
+release. Open tabs keep their loaded code. Their cached assets stay available,
+also offline, until the app starts with no tab open. Rejected: reloading open
+tabs automatically, which could interrupt playback or a download.
 
 ## 2026-12-13 – Let local progress continue during slow server requests
 
