@@ -120,9 +120,17 @@ tasks.register<Zip>("windowsZip") {
     }
 }
 
-// DocsMarkdownTest reads the repository's Markdown docs and CancellationRuleTest the Android
-// app's sources; rerun the tests when they change.
+// Both suites must run in a fresh checkout, even if compilation was cached.
+allprojects {
+    tasks.withType<Test>().configureEach {
+        outputs.doNotCacheIf("Run tests in each checkout") { true }
+    }
+}
+
+// DocsMarkdownTest and CancellationRuleTest inspect the working tree, including
+// comments and files outside the compiled classpath.
 tasks.test {
+    outputs.upToDateWhen { false }
     inputs.files(fileTree("..") { include("*.md", "docs/**") }).withPropertyName("docs")
     inputs.files(fileTree("../app/src/main")).withPropertyName("appSources")
 }

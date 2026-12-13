@@ -201,6 +201,20 @@ the optional native extensions; this does not verify playback or release signing
 desktop job runs `test :shared:jvmTest` from `desktop/` and
 `python3 -m unittest discover -s tools/tests` from the repository root.
 
+Both Gradle builds use the local build cache in Gradle User Home. Worktrees on the
+same machine can reuse matching compiler outputs. The test tasks do not load test
+results from the build cache. Desktop repository checks run on every test invocation.
+Use `--no-build-cache` to investigate suspected stale outputs in a fresh checkout.
+
+The Android job has a 15-minute limit, including up to three minutes for
+`:app:prepareRobolectricSdks`. This step resolves the instrumented Android jars
+through Gradle before testing. Local test tasks run it automatically. After the
+first successful build, check offline reuse with
+`tools/gradle-gedrosselt.sh --offline :app:testDefaultDebugUnitTest :app:assembleDefaultDebug`.
+When adding an SDK to a Robolectric test or upgrading Robolectric, update the jar
+versions in `app/build.gradle.kts` to match its SDK provider. Missing jars fail
+locally instead of triggering a network request from a test worker.
+
 `HandyPlayerLayoutTest` uses Robolectric and Compose to check skip, seek and cancel on a
 narrow phone with enlarged text. `HandySeerrRequestTest` binds to an ephemeral port on
 loopback. It exercises local sign-in and the generated Seerr API, including cookies, timeouts,
