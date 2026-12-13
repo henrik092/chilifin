@@ -2,6 +2,18 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Reset navigation on a server change and refresh the visible list
+
+A collection belongs to one Jellyfin server. After a successful password or
+Quick Connect sign-in, reset the home screen just as for a saved account.
+Replaying the old navigation stack would ask the new server for the previous
+server's collection. Keep the stack intact on failed or cancelled sign-in.
+
+Removing the active server can replace the server list model while keeping
+the same screen. Initialize each new model on TV and phone so the visible
+list leaves the loading state. Keep the phone's permission prompt tied to the
+screen and ignore late status results for removed servers.
+
 ## 2026-12-13 – Match player controls on Linux and Windows
 
 Use the same 5–60 second choices as Android for each direction. Buttons and keys
