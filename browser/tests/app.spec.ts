@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { createServer } from 'node:http'
+import { readFileSync, readdirSync } from 'node:fs'
+import { once } from 'node:events'
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
@@ -310,6 +313,47 @@ test('download, restart without network and replay unsent progress', async ({ pa
   await context.setOffline(false)
   await expect.poll(() => app.position()).toBeGreaterThan(20e7)
   await expect(page.getByText('Pending playback updates · 0')).toBeVisible()
+})
+test('a reload after an update shows the new release and keeps it for offline starts', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'One update check')
+  const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
+  const files = new Set(['index.html', 'icon.svg', 'sw.js', 'manifest.webmanifest'])
+  readdirSync('dist/assets').forEach((file) => files.add('assets/' + file))
+  let updated = false
+  const server = createServer((req, res) => {
+    const path = req.url === '/' ? 'index.html' : req.url!.slice(1)
+    if (!files.has(path)) {
+      res.writeHead(404).end()
+      return
+    }
+    let body = readFileSync('dist/' + path, 'utf8')
+    if (updated && path === 'index.html') body = body.replace('<title>ChiliFin', '<title>Next ChiliFin')
+    if (updated && path === 'sw.js') body = body.replace('chilifin-shell-', 'chilifin-shell-next-')
+    const type = types[path.split('.').pop()!] ?? 'text/html'
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(body)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Missing local address')
+  const shells = () =>
+    page.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-shell-')))
+  try {
+    await page.goto('http://127.0.0.1:' + address.port)
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+    await expect(page).toHaveTitle('ChiliFin')
+    updated = true
+    await page.reload()
+    await expect(page).toHaveTitle('Next ChiliFin')
+    await expect.poll(shells).toEqual([expect.stringMatching(/^chilifin-shell-next-/)])
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+  await page.reload()
+  await expect(page).toHaveTitle('Next ChiliFin')
+  await expect(page.getByLabel('Jellyfin Server')).toBeVisible()
 })
 test('unattended episode chain stops after two episodes', async ({ page }) => {
   const app = await mock(page, true)

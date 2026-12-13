@@ -333,7 +333,7 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
         f"# ChiliFin browser service\n\nChiliFin {version} ({code}, {commit[:8]}). "
         f"Run `(cd {web.name} && sha256sum -c ../{manifest.name})` to check the active files.\n"
         f"Previous {saved} are in `{backup.name}`. Restore assets first, index.html and sw.js last. "
-        "Retain older assets for open tabs. Close all tabs after the service worker update, then reopen.\n\n"
+        "Retain older assets for open tabs. Reload the web app to show the update.\n\n"
     )
     sums = "".join(f"{checksum(b)}  ./{n}\n" for n, b in sorted(files.items()))
     with tempfile.TemporaryDirectory(dir=base) as temp:

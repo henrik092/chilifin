@@ -2,6 +2,17 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Show browser updates on reload
+
+Henrik still missed click-to-pause after 1.0.5 was live. The hosted build passed
+the mouse tests. The worker served the cached entry page first and a new worker
+waited until every tab was closed, so reloading kept the previous build. Fetch the
+entry page from the network first and fall back to the cache after four seconds or
+when offline. Let a new worker take over at once, so the offline shell follows the
+release. Open tabs keep their loaded code and load older assets from the server,
+which the deployment retains. Rejected: reloading open tabs automatically, which
+could interrupt playback or a download.
+
 ## 2026-12-13 – Let local progress continue during slow server requests
 
 On desktop the player sends periodic samples through a single conflated channel.
