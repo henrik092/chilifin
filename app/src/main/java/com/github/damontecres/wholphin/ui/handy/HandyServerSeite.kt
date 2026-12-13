@@ -70,12 +70,16 @@ fun HandyServerSeite(viewModel: SwitchServerViewModel = hiltViewModel()) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { erteilt ->
             if (erteilt) viewModel.discoverServers()
         }
-    LaunchedEffect(Unit) {
+    // ChiliFin: removing the active server can replace the model on the same screen.
+    LaunchedEffect(viewModel) {
         viewModel.init()
         viewModel.clearAddServerState()
         if (viewModel.hasPermission) {
             viewModel.discoverServers()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && !viewModel.hasPermission) {
             berechtigung.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
     }

@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui
 import android.app.Application
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -126,6 +127,24 @@ class BasicUiTests {
     @After
     fun tearDown() {
         WholphinDispatchers.reset()
+    }
+
+    @Test
+    fun `server selection loads again when its view model changes on the same screen`() {
+        val owner = mutableStateOf("signed-in")
+        composeTestRule.setContent {
+            WholphinTheme {
+                SwitchServerContent(viewModel = hiltViewModel<SwitchServerViewModel>(key = owner.value))
+            }
+        }
+        TestModule.testDispatcher.scheduler.advanceUntilIdle()
+        composeTestRule.onNodeWithText("Add Server").assertIsDisplayed()
+
+        // The destination stays ServerList, but the account change replaces the view model.
+        composeTestRule.runOnIdle { owner.value = "signed-out" }
+        composeTestRule.waitForIdle()
+        TestModule.testDispatcher.scheduler.advanceUntilIdle()
+        composeTestRule.onNodeWithText("Add Server").assertIsDisplayed()
     }
 
     /**

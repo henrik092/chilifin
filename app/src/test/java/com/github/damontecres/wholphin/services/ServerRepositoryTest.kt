@@ -274,9 +274,11 @@ class ServerRepositoryTest {
     @Test
     fun `Test remove current user`() =
         runTest {
-            coEvery { mockJellyfinServerDao.deleteUser(any(), any()) } just Runs
             val serverRepository = create()
             setUpCurrentUser(serverRepository, currentUser = user)
+            every { mockJellyfinServerDao.deleteUser(serverId, userId) } answers {
+                assertEquals(user, serverRepository.currentUser)
+            }
 
             serverRepository.removeUser(user)
 
@@ -318,9 +320,11 @@ class ServerRepositoryTest {
     @Test
     fun `Test remove current server`() =
         runTest {
-            coEvery { mockJellyfinServerDao.deleteServer(any()) } just Runs
             val serverRepository = create()
             setUpCurrentUser(serverRepository, currentUser = user)
+            every { mockJellyfinServerDao.deleteServer(serverId) } answers {
+                assertEquals(server, serverRepository.currentServer)
+            }
 
             serverRepository.removeServer(server)
 
@@ -338,8 +342,24 @@ class ServerRepositoryTest {
         }
 
     @Test
+    fun `a different account approving Quick Connect never takes over the selected profile`() =
+        runTest {
+            val selected = user.copy(rowId = 42, id = UUID.randomUUID(), name = "other", requireLogin = true)
+            every { mockJellyfinServerDao.getUser(serverId, userId) } returns user
+            every { mockJellyfinServerDao.addOrUpdateUser(any()) } answers { firstArg() }
+            val auth = AuthenticationResult(user = userDto, serverId = serverId.toServerString(), accessToken = "new")
+            val current = create().changeUser(server.url, auth, selected)
+            assertEquals(user.id, current.user.id)
+            assertEquals(user.rowId, current.user.rowId)
+            assertEquals(user.pin, current.user.pin)
+            assertEquals("new", current.user.accessToken)
+            verify(exactly = 0) { mockJellyfinServerDao.addOrUpdateUser(match { it.rowId == selected.rowId }) }
+        }
+
+    @Test
     fun `Test changeUser via auth`() =
         runTest {
+            every { mockJellyfinServerDao.getUser(serverId, userId) } returns null
             every { mockJellyfinServerDao.addOrUpdateServer(any()) } just Runs
             every { mockJellyfinServerDao.addOrUpdateUser(any()) } returns user
 

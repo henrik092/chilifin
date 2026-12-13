@@ -180,6 +180,9 @@ class SwitchUserViewModel
                     )
                     val current =
                         serverRepository.changeUser(server.url, authenticationResult, existingUser)
+                    // ChiliFin: like trySwitchUser, start from a fresh home page. Pages kept from the
+                    // previous server would be rebuilt with the new server and fail (e.g. HTTP 404).
+                    navigationManager.reloadHome()
                     setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error logging in user")
@@ -226,6 +229,8 @@ class SwitchUserViewModel
                                 authenticationResult,
                                 existingUser,
                             )
+                        // ChiliFin: same fresh start as trySwitchUser and login
+                        navigationManager.reloadHome()
                         setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
                     } catch (_: CancellationException) {
                         // no-op, user may have canceled
