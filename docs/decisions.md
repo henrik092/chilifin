@@ -2,6 +2,29 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Protect the TV resume position during video stalls
+
+A Fire TV reported playback time while the viewer saw a spinner. On the TV, sample
+ExoPlayer's rendered video counter every 250 ms for on-demand video. Start reporting
+only after a first frame. Use the same position for the time bar, playback reports,
+stream changes and segment checks. Explicit seeks set a new target. A renderer
+counter is evidence of output to the surface, not proof of what reached the panel.
+
+After five seconds show which stage is waiting. After 20 seconds without a frame,
+reopen the same stream once at the last confirmed position. Give a growing buffer
+time to fill. Pauses and playback suppression suspend recovery. Never restart a
+live or dynamic stream, or rewind a non-seekable video. A picture returning after
+a visible freeze can reveal a clock jump. Allow one corrective seek for that gap.
+Keep both limits for the lifetime of the loaded stream to avoid retry loops.
+
+When the video renderer has finished cleanly, allow audio to continue through the
+end of the container. A long static frame without an end signal can still look
+like a freeze. Only the player knows which output buffers it submitted.
+
+Record bounded video diagnostics at info level. Fire OS may filter debug
+events and rotate logcat before the user reaches Settings. Keep the recent timeline
+in memory for manual log submission. The timeline contains no URLs or item names.
+
 ## 2026-12-13 – Swipe across the video to seek on phones
 
 A horizontal drag on the picture previews the target time and the change in seconds.

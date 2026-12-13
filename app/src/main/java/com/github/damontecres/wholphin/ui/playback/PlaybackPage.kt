@@ -80,6 +80,7 @@ import com.github.damontecres.wholphin.preferences.skipBackOnResume
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWait
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -136,7 +137,15 @@ fun PlaybackPage(
         LoadingState.Pending,
         LoadingState.Loading,
         -> {
-            LoadingPage(modifier.background(Color.Black))
+            var slow by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(5_000)
+                slow = true
+            }
+            Box(modifier.background(Color.Black)) {
+                LoadingPage()
+                if (slow) ChiliVideoWait(R.string.chili_server_wait)
+            }
         }
 
         LoadingState.Success -> {
@@ -232,11 +241,11 @@ fun PlaybackPageContent(
             skipIndicatorDuration = 0
         }
         skipIndicatorDuration += delta
-        skipPosition = player.currentPosition
+        skipPosition = controllerViewState.position(player)
     }
     val onDpadSeek: (Long) -> Unit = { deltaMs ->
         if (skipIndicatorDuration == 0L) {
-            skipPosition = player.currentPosition
+            skipPosition = controllerViewState.position(player)
         }
         if ((skipIndicatorDuration > 0 && deltaMs < 0) ||
             (skipIndicatorDuration < 0 && deltaMs > 0)
@@ -322,7 +331,7 @@ fun PlaybackPageContent(
             }
 
             PlaybackAction.Previous -> {
-                val pos = player.currentPosition
+                val pos = controllerViewState.position(player)
                 if (pos < player.maxSeekToPreviousPosition && state.hasPrevious) {
                     viewModel.playPrevious()
                 } else {
@@ -366,6 +375,7 @@ fun PlaybackPageContent(
                         playerSurfaceSize = it
                     },
             )
+            val waitMessage = controllerViewState.videoWatch?.message
             if (presentationState.coverSurface) {
                 Box(
                     Modifier
@@ -376,7 +386,7 @@ fun PlaybackPageContent(
                 }
             } else {
                 AnimatedVisibility(
-                    visible = showBuffering,
+                    visible = showBuffering || waitMessage != null,
                     enter = fadeIn(tween(easing = LinearEasing)),
                     exit = fadeOut(tween(easing = LinearEasing)),
                     modifier = Modifier.matchParentSize(),
@@ -390,6 +400,8 @@ fun PlaybackPageContent(
                     )
                 }
             }
+
+            ChiliVideoWait(waitMessage)
 
             AnimatedVisibility(
                 visible =

@@ -53,7 +53,7 @@ fun ChapterRowOverlay(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val chapterIndex =
         remember {
-            val position = player.currentPosition.milliseconds
+            val position = controllerViewState.position(player).milliseconds
             val index =
                 chapters
                     .indexOfFirst { it.position > position }
