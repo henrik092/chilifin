@@ -35,11 +35,11 @@ fun HandySpielerListe(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val wert = start
         if (wert == null) {
-            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.parkVideo(ziel) }
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else {
             val destination = remember(ziel, wert) { listenZiel(ziel, wert.limit) }
-            StreamSpieler(destination) { navigator.spielerSchliessen(ziel) }
+            StreamSpieler(destination, ziel) { navigator.spielerSchliessen(ziel) }
         }
     }
 }

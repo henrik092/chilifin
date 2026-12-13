@@ -59,6 +59,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -148,7 +149,9 @@ class HandyOfflineSpielerViewModel
         private suspend fun starten() {
             val d = downloads.eintrag(ziel.id)
             val datei = d?.datei?.let { downloads.datei(d, it) }
-            if (d == null || d.zustand != DownloadZustand.FERTIG || datei == null || !datei.exists()) {
+            if (d == null || d.zustand != DownloadZustand.FERTIG || datei == null || !datei.exists() ||
+                (ziel.fileIdentity != null && ziel.fileIdentity != d.returnIdentity())
+            ) {
                 Timber.w("chillfin: download %s missing for offline playback", ziel.id)
                 _laden.value = OfflineLaden.Fehler
                 return
@@ -180,7 +183,7 @@ class HandyOfflineSpielerViewModel
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(d.titel).build())
                     .setSubtitleConfigurations(untertitel)
                     .build()
-            val start = startPosition(d.positionMs, d.gesehen, d.fortschrittAm, ziel.serverPositionMs, ziel.serverAm)
+            val start = ziel.resumeMs ?: startPosition(d.positionMs, d.gesehen, d.fortschrittAm, ziel.serverPositionMs, ziel.serverAm)
             Timber.i("chillfin: offline playback of %s (%s) from %d ms", d.itemId, d.art, start)
             geoeffnet = d
             fortschritt = OfflinePlaybackProgress(start)
@@ -384,7 +387,17 @@ class HandyOfflineSpielerViewModel
             player?.pause()
         }
 
-        override fun onCleared() {
+        fun fileIdentity(): String? = (geoeffnet ?: downloads.eintrag(ziel.id))?.returnIdentity()
+
+        fun stopForReturn() {
+            viewModelScope.coroutineContext.cancelChildren()
+            pausieren()
+            releasePlayer()
+        }
+
+        override fun onCleared() = releasePlayer()
+
+        private fun releasePlayer() {
             player?.let { p ->
                 if (p.playbackState != Player.STATE_ENDED) sichern(senden = true)
                 mediaSession?.release()
@@ -401,6 +414,7 @@ class HandyOfflineSpielerViewModel
 @Composable
 fun HandyOfflineSpieler(
     ziel: HandyZiel.OfflineAbspielen,
+    onPauseVideo: (HandyZiel.OfflineAbspielen, String?) -> Unit,
     onSchliessen: () -> Unit,
 ) {
     val viewModel =
@@ -413,7 +427,20 @@ fun HandyOfflineSpieler(
     val ende by viewModel.ende.collectAsState()
     LaunchedEffect(ende) { if (ende) onSchliessen() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.sichtbar() }
-    PhoneVideoLifecycle((laden as? OfflineLaden.Bereit)?.instanz, offline = true) { viewModel.pausieren() }
+    PhoneVideoLifecycle((laden as? OfflineLaden.Bereit)?.instanz, offline = true) {
+        val current = viewModel.laden.value
+        val ready = current as? OfflineLaden.Bereit
+        if (viewModel.ende.value || current is OfflineLaden.Fehler) {
+            onSchliessen()
+        } else {
+            val position = ready?.instanz?.player?.currentPosition?.coerceAtLeast(0)
+            onPauseVideo(
+                ziel.copy(resumeMs = position ?: ziel.resumeMs, fileIdentity = viewModel.fileIdentity()),
+                ready?.eintrag?.titel,
+            )
+        }
+        viewModel.stopForReturn()
+    }
     DisposableEffect(viewModel) {
         onDispose { viewModel.pausieren() }
     }

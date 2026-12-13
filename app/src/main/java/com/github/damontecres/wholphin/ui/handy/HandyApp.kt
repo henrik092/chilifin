@@ -134,17 +134,30 @@ fun HandyApp(
     downloadsViewModel: HandyDownloadsViewModel = hiltViewModel(),
 ) {
     val stapel = rememberNavBackStack(HandyZiel.Start)
-    // After the app was killed in the background, Android restores this stack. Do not restart
-    // playback by itself then (Wholphin does the same on the TV in MainActivity).
-    remember(stapel) { stapel.removeAll { it is HandyZiel.SpielerZiel } }
     val context = LocalContext.current
+    val videoReturn = remember(stapel, current.server.id, current.user.id) {
+        val store = PhoneVideoReturn(context, "${current.server.id}/${current.user.id}")
+        // Saved navigation may predate ON_STOP. Only the private, account-checked snapshot wins.
+        stapel.removeAll { it is HandyZiel.SpielerZiel }
+        store.read()?.let { paused ->
+            val file = paused.download
+            if (file == null || (downloadsViewModel.lokalAbspielbar(file.id, current.server.id, current.user.id) &&
+                    downloadsViewModel.alle.value[file.id]?.returnIdentity() == file.fileIdentity)
+            ) {
+                stapel.add(paused)
+            } else {
+                store.clear()
+            }
+        }
+        store
+    }
     val aktuellerBenutzer by rememberUpdatedState(current)
     val navigator =
-        remember(stapel, context, fernViewModel) {
+        remember(stapel, context, fernViewModel, videoReturn) {
             HandyNavigator(stapel, context, fernViewModel::abspielen) { id ->
                 // Only own downloads whose file is there play from the phone (step 2.7)
                 downloadsViewModel.lokalAbspielbar(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
-            }
+            }.also { it.videoReturn = videoReturn }
         }
     DisposableEffect(navigator) {
         ChiliFeedback.aktuelleSeite = navigator::aktuelleSeite
@@ -234,6 +247,9 @@ fun HandyApp(
                             ),
                         entryProvider = { key ->
                             NavEntry(key) {
+                                // An outgoing entry can still compose during the transition. A pending
+                                // start must never create a player once its page has been replaced.
+                                if (key is HandyZiel.SpielerZiel && stapel.lastOrNull() != key) return@NavEntry
                                 Seite(key, current, bibliotheken, onBenutzerWechseln, onServerWechseln) {
                                     bibliothekenViewModel.laden()
                                 }
@@ -296,6 +312,11 @@ private fun Seite(
             HandySerienSeite(key)
         }
 
+        is PausedVideo -> {
+            val navigator = handyNavigator()
+            PausedPlayer(key, { navigator.spielerSchliessen(key) }, { navigator.resumeVideo(key) })
+        }
+
         is HandyZiel.Abspielen -> {
             HandySpieler(key)
         }
@@ -311,7 +332,11 @@ private fun Seite(
 
         is HandyZiel.OfflineAbspielen -> {
             val navigator = handyNavigator()
-            HandyOfflineSpieler(key, onSchliessen = { navigator.spielerSchliessen(key) })
+            HandyOfflineSpieler(
+                key,
+                onPauseVideo = { target, title -> navigator.parkVideo(key, target, title) },
+                onSchliessen = { navigator.spielerSchliessen(key) },
+            )
         }
 
         is HandyZiel.AbspielenListe -> {

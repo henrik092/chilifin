@@ -5,4 +5,5 @@
 <full-backup-content>
     <exclude domain="external" path="downloads" />
     <exclude domain="file" path="chilifin" />
+    <exclude domain="sharedpref" path="phone_video_return.xml" />
 </full-backup-content>

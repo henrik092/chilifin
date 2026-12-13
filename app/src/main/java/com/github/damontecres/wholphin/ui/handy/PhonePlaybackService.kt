@@ -35,11 +35,15 @@ class PhonePlaybackService : MediaSessionService() {
     // Only the app attaches a session, through its private binder.
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = null
 
+    private val taskRemoved = mutableMapOf<MediaSession, () -> Unit>()
+
     override fun onTaskRemoved(rootIntent: Intent?) {
+        taskRemoved.values.toList().forEach { it() }
         pauseAllPlayersAndStopSelf()
     }
 
     private fun detach(session: MediaSession) {
+        taskRemoved.remove(session)
         // Media3 may already have removed the released session. Never detach its successor.
         if (sessions.any { it === session }) removeSession(session)
         if (sessions.isEmpty()) {
@@ -55,6 +59,7 @@ class PhonePlaybackService : MediaSessionService() {
         internal fun bind(
             context: Context,
             session: MediaSession,
+            onRemoved: () -> Unit = {},
         ): AutoCloseable {
             val app = context.applicationContext
             val openPlayer =
@@ -73,6 +78,7 @@ class PhonePlaybackService : MediaSessionService() {
                         val target = (binder as LocalBinder).service
                         try {
                             target.addSession(session)
+                            target.taskRemoved[session] = onRemoved
                             service = target
                         } catch (e: IllegalArgumentException) {
                             // A backend change can release the session before Compose detaches it.

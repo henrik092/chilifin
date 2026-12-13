@@ -50,6 +50,17 @@ class PhoneVideoPlaybackTest {
         }
 
     @Test
+    fun leavingPictureInPicturePausesOnlyTheAttachedVideo() {
+        val player = player()
+        video.attach(RuntimeEnvironment.getApplication(), player, offline = false).use {
+            video.onPictureInPictureExit()
+        }
+        video.onPictureInPictureExit()
+        verify(exactly = 1) { player.pause() }
+        verify(exactly = 0) { player.play() }
+    }
+
+    @Test
     fun fullScreenAndPopOutNeverPauseSeekOrRestartAtLockOrUnlock() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val power = shadowOf(activity.getSystemService(PowerManager::class.java))
@@ -169,12 +180,14 @@ class PhoneVideoPlaybackTest {
             }
         val session = MediaSession.Builder(app, ready).build()
         try {
-            PhonePlaybackService.bind(app, session).use {
+            var removed = false
+            PhonePlaybackService.bind(app, session) { removed = true }.use {
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(listOf(session), service.sessions)
                 assertTrue(player.playWhenReady)
                 assertTrue(shadowOf(service).isLastForegroundNotificationAttached)
                 service.onTaskRemoved(null)
+                assertTrue(removed)
                 assertFalse(player.playWhenReady)
             }
             assertTrue(service.sessions.isEmpty())

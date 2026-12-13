@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Phone | Return from Home through the app icon and press Play in the same video | Keep automatic picture-in-picture and return paused on exit. |
 | 2026-12-13 | Phone and TV | The TV is missing from the phone’s device picker | The TV checks remote availability while visible and the open picker refreshes automatically. |
 | 2026-12-13 | Phone and TV | Limit manual forward and backward skips to 5–60 seconds. | Both settings use five-second steps. Older longer skips play as 60 seconds. |
 | 2026-12-13 | Phone | Swipe to change brightness and volume as in VLC | Swipe vertically on the left for player brightness or on the right for media volume. |

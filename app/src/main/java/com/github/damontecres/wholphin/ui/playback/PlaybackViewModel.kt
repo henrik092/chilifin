@@ -62,6 +62,7 @@ import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
 import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
+import com.github.damontecres.wholphin.ui.DetailItemFields
 import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -100,11 +101,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.mediaSegmentsApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -136,6 +139,9 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+// A phone return creates a new ViewModel. Its start report must wait for the previous stop.
+private val phoneReportOrder = Mutex()
 
 /**
  * This [ViewModel] is responsible for playing media including moving through playlists (including next up episodes)
@@ -196,7 +202,7 @@ class PlaybackViewModel
         internal var forceTranscoding: Boolean = false
         private var activityListener: TrackActivityPlaybackListener? = null
         // ChiliFin: keep the previous stop ahead of the next start even when the player changes.
-        private val reportOrder = Mutex()
+        private val reportOrder by lazy { if (istHandy(context)) phoneReportOrder else Mutex() }
         private var trackChangeListener: TracksChangedListener? = null
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
@@ -414,7 +420,7 @@ class PlaybackViewModel
                 // If not resuming playback & cinema mode is enabled, get potential intros
                 // chillfin: below 1 s, not 0: a remote start adds a running number of 1 to 999 ms to
                 // the position so every remote start gets its own player page (FernsteuerungEmpfaenger).
-                if (positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
+                if ((destination as? Destination.Playback)?.exact != true && positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
                     api.userLibraryApi
                         .getIntros(
                             itemId = playlistItem.id,
@@ -447,7 +453,28 @@ class PlaybackViewModel
                 playNextUp()
             }
 
-            if (!isPlaylist) {
+            // Restore the resolved order, including duplicates. Start the selected title first
+            // so that even a slow or unavailable queue lookup cannot delay Play.
+            val resume = destination as? Destination.Playback
+            if (resume != null && resume.queueIds.getOrNull(resume.queueIndex) == itemId) {
+                val items = try {
+                    resume.queueIds.distinct().filterNot { it == itemId }.chunked(50).flatMap { ids ->
+                        api.itemsApi.getItems(ids = ids, userId = serverRepository.currentUser?.id, fields = DetailItemFields)
+                            .content.items
+                    }.associateBy { it.id }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    // Leave the queue unresolved so another Home/Play retries the original IDs.
+                    Timber.w(ex, "Could not reload the phone queue")
+                    return
+                }
+                val order = resume.queueIds.mapNotNull { id ->
+                    if (id == itemId) playlistItem else items[id]?.let { PlaylistItem.Media(BaseItem(it, false)) }
+                }
+                val index = resume.queueIds.take(resume.queueIndex).count { it == itemId || it in items }
+                _state.update { it.copy(playlist = Playlist(order), playlistIndex = index) }
+            } else if (!isPlaylist) {
                 val result = playlistCreator.createFrom(queriedItem)
                 if (result is PlaylistCreationResult.Success && result.playlist.items.isNotEmpty()) {
                     _state.update {
@@ -738,6 +765,20 @@ class PlaybackViewModel
                 }
                 val source = response.mediaSources.firstOrNull()
                 source?.let { source ->
+                    // PlaybackInfo can open a live stream before the main thread installs the
+                    // listener. Reuse its pre-start cleanup on cancellation or setup failure.
+                    val pending = if (istHandy(context) && !source.liveStreamId.isNullOrBlank()) {
+                        val unopened = PlaybackItemState(
+                            itemId = item.id,
+                            playMethod = if (source.supportsDirectPlay) PlayMethod.DIRECT_PLAY else PlayMethod.TRANSCODE,
+                            playSessionId = response.playSessionId,
+                            liveStreamId = source.liveStreamId,
+                        )
+                        val cleanup = TrackActivityPlaybackListener(api, player, reportOrder) { unopened }
+                        coroutineContext.job.invokeOnCompletion { cleanup.release() }
+                    } else {
+                        null
+                    }
                     val mediaUrl =
                         if (source.supportsDirectPlay) {
                             if (source.isRemote && source.path.isNotNullOrBlank()) {
@@ -888,11 +929,13 @@ class PlaybackViewModel
                         activityListener.videoWatch = controllerViewState.videoWatch
                         player.addListener(activityListener)
                         this@PlaybackViewModel.activityListener = activityListener
+                        pending?.dispose()
 
                         _state.update {
                             it.copy(
                                 loading = LoadingState.Success,
                                 currentPlayback = playback,
+                                requestedPositionMs = startPosition.coerceAtLeast(0),
                             )
                         }
                         val onFailure: () -> Unit = {
@@ -1166,6 +1209,13 @@ class PlaybackViewModel
                 }
                 Timber.v("Playback state is STATE_ENDED")
                 viewModelScope.launchDefault {
+                    // A short remaining clip can end before the restored queue has arrived.
+                    if (destination is Destination.Playback && destination.queueIds.isNotEmpty() &&
+                        state.value.playlist.items.isEmpty()
+                    ) {
+                        initJob.join()
+                        if (onMain { player.playbackState != Player.STATE_ENDED }) return@launchDefault
+                    }
                     when (val nextItem = state.value.nextItem()) {
                         is PlaylistItem.Intro -> {
                             Timber.v("Next item is intro, so playing immediately")
@@ -1402,11 +1452,11 @@ class PlaybackViewModel
                         cancelUpNextEpisode()
                         val nextIndex = state.playlistIndex + 1
                         val item = state.playlist.items[nextIndex]
-                        _state.update { it.copy(playlistIndex = nextIndex) }
+                        val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
+                        _state.update { it.copy(playlistIndex = nextIndex, requestedPositionMs = position) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
-                                val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
                                 val played = play(item, position)
                                 if (!played) {
                                     playNextUp()
@@ -1428,7 +1478,7 @@ class PlaybackViewModel
                         cancelUpNextEpisode()
                         val previousIndex = state.playlistIndex - 1
                         val item = state.playlist.items[previousIndex]
-                        _state.update { it.copy(playlistIndex = previousIndex) }
+                        _state.update { it.copy(playlistIndex = previousIndex, requestedPositionMs = 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1456,7 +1506,7 @@ class PlaybackViewModel
                     val state = state.value
                     if (index in state.playlist.items.indices) {
                         val toPlay = state.playlist.items[index]
-                        _state.update { it.copy(playlistIndex = index, nextUp = null) }
+                        _state.update { it.copy(playlistIndex = index, nextUp = null, requestedPositionMs = 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
