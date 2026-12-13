@@ -77,8 +77,10 @@ export function usePlayerCommands(
       stop: () => commandsRef.current.stop(),
       nexttrack: () => commandsRef.current.next(),
       previoustrack: () => commandsRef.current.previous(),
-      seekbackward: ({ seekOffset }) => commandsRef.current.seek(getPositionRef.current() - (seekOffset ?? 10)),
-      seekforward: ({ seekOffset }) => commandsRef.current.seek(getPositionRef.current() + (seekOffset ?? 10)),
+      seekbackward: ({ seekOffset }) =>
+        commandsRef.current.seek(getPositionRef.current() - (seekOffset ?? 10)),
+      seekforward: ({ seekOffset }) =>
+        commandsRef.current.seek(getPositionRef.current() + (seekOffset ?? 10)),
       seekto: ({ seekTime }) => {
         if (typeof seekTime === 'number') commandsRef.current.seek(seekTime)
       },

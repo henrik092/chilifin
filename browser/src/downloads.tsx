@@ -6,6 +6,7 @@ import { download, list, remove, type Download as Stored } from './storage'
 import { reconcile, resumeSeconds, pending } from './progress'
 const jobs = new Map<string, { owner: string; item: Item; controller: AbortController; bytes: number }>()
 const signal = () => window.dispatchEvent(new Event('chili-files'))
+const signalProgress = () => window.dispatchEvent(new Event('chili-download-progress'))
 const size = (n: number) => (n / 1048576).toFixed(1) + ' MB'
 function useFiles(ctx: Context) {
   const [rows, set] = useState<Stored[]>([])
@@ -73,6 +74,7 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
     const job = { controller: new AbortController(), owner: session.key, item, bytes: 0 }
     jobs.set(id, job)
     signal()
+    let lastProgress = 0
     try {
       void navigator.storage.persist?.().catch(() => {})
       await download(
@@ -83,7 +85,11 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
         job.controller.signal,
         (n) => {
           job.bytes = n
-          signal()
+          const now = performance.now()
+          if (now - lastProgress >= 150) {
+            lastProgress = now
+            signalProgress()
+          }
         },
       )
       ctx.notify(t('Saved offline', 'Offline gespeichert'))
@@ -158,8 +164,12 @@ export function Downloads({ ctx }: { ctx: Context }) {
   useEffect(() => {
     const update = () => redraw((n) => n + 1)
     window.addEventListener('chili-progress', update)
+    window.addEventListener('chili-download-progress', update)
     if (ids && navigator.onLine) void reconcile(session, ids.split(','))
-    return () => window.removeEventListener('chili-progress', update)
+    return () => {
+      window.removeEventListener('chili-progress', update)
+      window.removeEventListener('chili-download-progress', update)
+    }
   }, [session, ids])
   const active = [...jobs.values()].filter((j) => j.owner === session.key)
   return (

@@ -175,6 +175,16 @@ it('retires offline edits superseded by an unknown future theme', async () => {
   expect(store.cached()).toEqual({ name: 'BLUE' })
   expect(requests).toHaveLength(1)
 })
+it('skips state updates and storage writes when periodic theme sync is unchanged', async () => {
+  const updates = vi.fn()
+  const store = themeStore(session, updates)
+  data = { CustomPrefs: { theme: 'GREEN' } }
+  await store.sync()
+  expect(updates).toHaveBeenCalledTimes(1)
+  await store.sync()
+  await store.sync()
+  expect(updates).toHaveBeenCalledTimes(1)
+})
 it('builds item and backdrop image URLs identically to the SDK ImageUrlsApi', () => {
   const sdkImages = getImageApi(session.api)
   const item = {

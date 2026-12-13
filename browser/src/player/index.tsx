@@ -302,18 +302,9 @@ export function Player({ ctx, request, close }: Props) {
     return playback.subscribePosition(update)
   }, [playback.subscribePosition, playback.getPosition, settings.skip, ready, ended, segments, duration])
   const controlsVisible =
-    shown ||
-    paused ||
-    Boolean(panel) ||
-    scrubbing ||
-    loading ||
-    buffering ||
-    failed ||
-    ended ||
-    stillWatching
+    shown || paused || Boolean(panel) || scrubbing || loading || buffering || failed || ended || stillWatching
   const showSkip = segment && settings.skip === 'ask' && (controlsVisible || segment !== expiredSegment)
-  const showNext =
-    next && (ended || segment?.Type === 'Outro' || (nearEnd && (controlsVisible || pastZero)))
+  const showNext = next && (ended || segment?.Type === 'Outro' || (nearEnd && (controlsVisible || pastZero)))
 
   function wake() {
     setShown(true)

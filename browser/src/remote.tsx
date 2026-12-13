@@ -47,7 +47,10 @@ function Devices({ ctx, item }: { ctx: Context; item?: Item }) {
         set(
           response.data.filter(
             (d) =>
-              d.Id && d.SupportsRemoteControl && d.DeviceId !== api.deviceInfo.id && sameUserId(d.UserId, userId),
+              d.Id &&
+              d.SupportsRemoteControl &&
+              d.DeviceId !== api.deviceInfo.id &&
+              sameUserId(d.UserId, userId),
           ),
         )
         fail(false)

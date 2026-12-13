@@ -24,7 +24,9 @@ export function themeStore(session: Session, set: (c: Choice) => void) {
   let last = 0
   let tail = Promise.resolve()
   function save(choice: Choice) {
-    localStorage.setItem(key, JSON.stringify(choice))
+    const raw = JSON.stringify(choice)
+    if (localStorage.getItem(key) === raw) return
+    localStorage.setItem(key, raw)
     set(choice)
   }
   function sync() {

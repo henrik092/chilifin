@@ -256,7 +256,10 @@ function Shell({
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
   }, [menu, player, go])
-  const ctx: Context = { session, t, settings, route, revision, refresh, go, play, notify, update }
+  const ctx = useMemo<Context>(
+    () => ({ session, t, settings, route, revision, refresh, go, play, notify, update }),
+    [session, t, settings, route, revision, refresh, go, play, update],
+  )
   const links = [
     ['home', House, t('Home', 'Start')],
     ['search', Search, t('Search', 'Suche')],
