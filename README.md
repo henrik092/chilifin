@@ -3,10 +3,17 @@
 Henrik's Jellyfin client for Fire TV, Android phones, PCs and browsers. Your server holds the library,
 accounts and viewing history. ChiliFin provides the interface and player.
 
-## Status on 2026-12-12
+## Status on 2026-12-13
 
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
-  second when scrolling on the Stick. The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
+  second when scrolling on the Stick. In builds after 2197, go to Settings → About →
+  Check for updates and choose Install now. If Fire OS asks, allow ChiliFin under
+  My Fire TV → Developer options → Install unknown apps. If Developer options is hidden,
+  select the device name seven times under My Fire TV → About
+  ([Amazon instructions](https://developer.amazon.com/docs/fire-tv/connecting-adb-to-device)).
+  Return to ChiliFin and check again if the app restarted.
+  Confirm the update in the system installer. Your accounts and settings stay in place.
+  The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
 - **Android phones** use the same APK with a touch interface in English and German, offline
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.

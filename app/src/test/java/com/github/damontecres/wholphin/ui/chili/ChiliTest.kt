@@ -97,6 +97,28 @@ class ChiliTest {
     }
 
     @Test
+    fun `TV uses a stable official APK for its ABI and never the phone APK`() {
+        val base = "https://github.com/henrik092/chilifin/releases/download/chilifin-2090/"
+        val json = release("chilifin-2090", *alle)
+            .replaceFirst("{", """{"draft":false,"prerelease":false,""")
+            .replace("https://x/", base)
+            .replace(Regex("sha256:abc[^\"]+"), "sha256:" + "a".repeat(64))
+        fun tv(data: String, abi: String = "armeabi-v7a") = waehleRelease(data, listOf(abi), tv = true)
+        assertEquals(alle[0], tv(json)?.apkName)
+        for (primary in listOf("arm64-v8a", "x86_64")) {
+            assertEquals(alle[2], waehleRelease(json, listOf(primary, "armeabi-v7a"), tv = true)?.apkName)
+        }
+        assertNull(tv(json.replace(alle[2], "other.apk"), "arm64-v8a"))
+        assertNull(tv(json.replaceFirst("false", "true")))
+        assertNull(tv(json.replace("prerelease\":false", "prerelease\":true")))
+        assertNull(tv(json.replace(base, "https://example.invalid/")))
+        assertNull(tv(json.replace("sha256:", "sha256:bad")))
+        val fallback = json.replace("sha256:", "other:")
+        assertEquals(base + "SHA256SUMS", tv(fallback)?.sha256SummenUrl)
+        assertNull(tv(fallback.replace(base + "SHA256SUMS", "https://example.invalid/sums")))
+    }
+
+    @Test
     fun `other devices get the universal APK`() {
         val r = waehleRelease(release("chilifin-2090", *alle), listOf("x86_64"))!!
         assertEquals("chilifin-2090-universal.apk", r.apkName)

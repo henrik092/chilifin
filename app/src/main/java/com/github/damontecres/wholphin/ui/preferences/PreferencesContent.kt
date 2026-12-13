@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.ui.chili.ChiliTvUpdateDialog
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -115,6 +116,7 @@ fun PreferencesContent(
     var preferences by remember { mutableStateOf(initialPreferences) }
     val currentUser by viewModel.currentUser.collectAsState()
     var showPinFlow by remember { mutableStateOf(false) }
+    var showChiliUpdate by remember { mutableStateOf(false) }
     var showVersionDialog by remember { mutableStateOf(false) }
     val players by viewModel.externalPlayers.collectAsState()
     val serverSupported by viewModel.serverSupported.collectAsState()
@@ -346,6 +348,15 @@ fun PreferencesContent(
                                             viewModel.navigationManager.navigateTo(Destination.Debug)
                                         },
                                         summary = "ChiliFin $chiliVersionLabel",
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
+                                AppPreference.ChiliUpdate -> {
+                                    ClickPreference(
+                                        title = stringResource(R.string.chili_tv_check),
+                                        onClick = { showChiliUpdate = true },
                                         interactionSource = interactionSource,
                                         modifier = focusModifier,
                                     )
@@ -762,6 +773,9 @@ fun PreferencesContent(
                 showQuickConnectDialog = false
             },
         )
+    }
+    if (showChiliUpdate) {
+        ChiliTvUpdateDialog(onClose = { showChiliUpdate = false })
     }
     if (showVersionDialog) {
         LaunchedEffect(Unit) {
