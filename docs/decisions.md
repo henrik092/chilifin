@@ -2,6 +2,23 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Require the aggregate check for every change to main
+
+Require a pull request and the GitHub Actions result `All affected checks`
+against the current base, with no administrator exemption. An unchecked push
+from the sync timer would bypass the checks. Keep the main folders clean for
+incoming updates and publish changes from worktree branches. Preserve upstream
+history by using a merge commit for Wholphin updates.
+
+## 2026-12-13 – Select CI checks by affected component and reuse delivery evidence
+
+A browser-only fix waited for unrelated Android dependencies while CI omitted
+browser playback. Select checks from the complete Git diff, keep cross-component
+repository rules, and use the full suite for releases and uncertain inputs.
+A routine deployment already verifies the public files. Repeating the same
+downloads immediately or installing F-Droid on an emulator adds no evidence
+about availability. Track device-specific installation separately.
+
 ## 2026-12-13 – Reset navigation on a server change and refresh the visible list
 
 A collection belongs to one Jellyfin server. After a successful password or

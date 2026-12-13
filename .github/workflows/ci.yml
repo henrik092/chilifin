@@ -4,16 +4,80 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # PR runs cover the whole diff. Each main push may affect different components.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Select affected checks
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.targets.outputs.android }}
+      desktop: ${{ steps.targets.outputs.desktop }}
+      browser: ${{ steps.targets.outputs.browser }}
+      tools: ${{ steps.targets.outputs.tools }}
+      docs: ${{ steps.targets.outputs.docs }}
+      cancellation: ${{ steps.targets.outputs.cancellation }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: targets
+        # Compare the PR merge result with its base. Manual runs use the full suite.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci_targets.py "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
+  tools:
+    name: Offline tool tests
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tools/tests
+
+  browser:
+    name: Browser build and playback tests
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: browser
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: browser/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: npm run build
+      - run: npm test
+      - name: Install playback dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npx playwright install --with-deps chromium firefox webkit
+      - run: npm run e2e
+      - run: npm run engines
+
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.cancellation == 'true'
     name: PC app and shared (JVM tests)
     runs-on: ubuntu-latest
     steps:
@@ -21,18 +85,30 @@ jobs:
         with:
           # Desktop now displays the same commit count as Android.
           fetch-depth: 0
-      - name: Feedback collector tests
-        run: python3 -m unittest discover -s tools/tests
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - name: Tests
+      - name: Desktop suite or affected repository rules
         working-directory: desktop
-        run: ./gradlew test :shared:jvmTest
+        env:
+          DESKTOP: ${{ needs.changes.outputs.desktop }}
+          DOCS: ${{ needs.changes.outputs.docs }}
+          CANCELLATION: ${{ needs.changes.outputs.cancellation }}
+        run: |
+          if [[ "$DESKTOP" == true ]]; then
+            ./gradlew test :shared:jvmTest
+          else
+            filters=()
+            if [[ "$DOCS" == true ]]; then filters+=(--tests '*DocsMarkdownTest'); fi
+            if [[ "$CANCELLATION" == true ]]; then filters+=(--tests '*CancellationRuleTest'); fi
+            ./gradlew test "${filters[@]}"
+          fi
 
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     name: Android app (unit tests and debug APKs)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,3 +132,28 @@ jobs:
         run: ./gradlew :app:testDefaultDebugUnitTest
       - name: Build debug APKs
         run: ./gradlew :app:assembleDefaultDebug
+
+  checks:
+    name: All affected checks
+    needs: [changes, tools, browser, desktop, android]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every selected job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          jobs = json.loads(os.environ["RESULTS"])
+          plan = jobs.pop("changes")
+          flags = plan["outputs"]
+          if plan["result"] != "success" or "true" not in flags.values():
+              raise SystemExit("Missing CI plan")
+          for name, job in jobs.items():
+              keys = [name, "docs", "cancellation"] if name == "desktop" else [name]
+              values = [flags[key] for key in keys]
+              expected = "success" if "true" in values else "skipped"
+              if set(values) - {"true", "false"} or job["result"] != expected:
+                  raise SystemExit(f"{name}: expected {expected}, got {job['result']}")
+          PYTHON

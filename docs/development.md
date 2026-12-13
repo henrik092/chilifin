@@ -195,11 +195,27 @@ tools/gradle-gedrosselt.sh :app:testDefaultDebugUnitTest
 Wholphin brings 59 test files. They run without a device and without an emulator. Run them after
 every change to code taken over and compare with the baseline (above under "Checked").
 
-GitHub Actions (`.github/workflows/ci.yml`) runs Android unit tests and builds the default debug
-APKs, including DEX generation and APK packaging. The fresh checkout uses the MPV stub without
-the optional native extensions; this does not verify playback or release signing. The separate
-desktop job runs `test :shared:jvmTest` from `desktop/` and
-`python3 -m unittest discover -s tools/tests` from the repository root.
+### Continuous integration
+
+GitHub Actions uses [ci_targets.py](../tools/ci_targets.py) to compare the pull
+request merge result with its base or the new main commit with the previous tip.
+Renames count on both sides. Jobs for mixed changes are combined.
+
+| Change | Checks |
+|---|---|
+| Android app or MPV stub | Android unit tests and default debug APKs. Main app sources also run the desktop cancellation rule. |
+| Desktop | Desktop and shared JVM tests, including the repository rules |
+| Shared | Android and desktop suites |
+| Browser | Production build, unit tests, Chromium, Firefox and WebKit playback |
+| Documentation or root Markdown | Desktop Markdown image rule |
+| Tools | Offline Python tests from `python3 -m unittest discover -s tools/tests` |
+
+Changes to the release script, version file, workflow, selector or its tests,
+unknown paths, missing history and empty diffs run everything. Use the manual CI
+workflow for a full run on a branch. **All affected checks** verifies that each
+selected job succeeded. A skipped required job is a failure.
+The fresh Android checkout uses the MPV stub without optional native extensions.
+APK packaging includes DEX generation but cannot verify playback or release signing.
 
 Both Gradle builds use the local build cache in Gradle User Home. Worktrees on the
 same machine can reuse matching compiler outputs. The test tasks do not load test
@@ -408,7 +424,7 @@ Since 2026-12-10, a failed local write or ntfy delivery stays pending for the ne
 documents recorded as completed are not repeated. The temporary state file is flushed and fsynced
 before atomic replacement, then its directory is fsynced too. Malformed crash text fields are reported as unreadable
 without blocking later documents. Local collector tests (no credentials or server):
-`python3 -m unittest discover -s tools/tests` (also run by the desktop CI job).
+`python3 -m unittest discover -s tools/tests` (also run by the offline tools CI job).
 
 ```bash
 python3 ~/git/chillfin/tools/feedback-holen.py --dry-run   # list new documents only
@@ -517,8 +533,12 @@ from verified releases. Compare the signed index with the pinned fingerprint bel
 
 ## Releases
 
-Publishing a GitHub release from `main` is a separate manual step. CI runs the checks above
-and builds debug APKs. The first release was `chilifin-2083` on 2026-12-08. A published
+Publishing a GitHub release from `main` is a separate manual step. Require a successful full CI run on the release commit.
+In the **Select affected checks** log, confirm that all six targets are `true`
+for that exact commit. The version bump normally selects all jobs. If any target
+is missing or false, run the manual workflow on a branch or tag at that commit
+and wait for the full suite to pass before publishing.
+The first release was `chilifin-2083` on 2026-12-08. A published
 release is visible to the phone updater and both manual and nightly Fire TV checks.
 
 Before preparing a release, run `python3 tools/check-wholphin.py` and review any new changes
@@ -549,15 +569,13 @@ Wholphin.
 4. With deployment approval, publish the verified draft as the latest stable release.
    The signed F-Droid repository takes its APK from that release. Supply both
    HTTPS browser origins. For each release select the approved download channels.
-   Use one of the following Bash array assignments before running both commands.
+   Choose the matching Bash array before deployment.
 
    - To leave the private APK page untouched, as requested for 1.0.4, use `phone=(--skip-phone-page)`.
    - To include the private page and verify its primary download, use `phone=(--phone "$PHONE_URL")`.
 
 ```bash
 python3 tools/release.py deploy --commit "$commit" "${phone[@]}" \
-  --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
-python3 tools/release.py check --commit "$commit" "${phone[@]}" \
   --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
 ```
 
@@ -567,8 +585,12 @@ python3 tools/release.py check --commit "$commit" "${phone[@]}" \
    build number. Record the installed build separately from the published downloads.
    If the PC is offline, report the installation as pending. The menu checks for
    missed releases in the background on the next launch. The new build becomes
-   active the next time the player opens. `release.py check` verifies the Windows
+   active the next time the player opens. Deployment verifies the Windows
    ZIP digest. Test the extracted Windows launcher and playback on Windows separately.
+
+A successful `deploy` already verifies delivery. For a later read-only check, use
+the same arguments with `check` in place of `deploy`. Repeat verification when
+a result is missing, a failure is reported or the serving configuration changes.
 
 `release.py deploy` and `release.py check` compare the tag, GitHub asset digests, the public F-Droid files
 and all active browser files. They also check the Jellyfin proxy on both origins.
@@ -583,6 +605,14 @@ to find the backup from before the browser update.
 Close all tabs and reopen the web app to pick up a waiting service worker.
 
 ### F-Droid
+
+For routine releases, record the verified build and delivery result. The release
+tool compares the public signed entry, index and APK with the publication receipt
+and checks the APK digest against the GitHub release. This proves availability.
+Test installation separately when requested or required, when the update path or
+signing changes, or to investigate a failure or a missing client-side guarantee.
+Keep device acceptance separate from publishing. The CI tool tests use temporary
+files and simulated responses and never start the publication service.
 
 Open the [ChiliFin repository](https://t3-box.tail04634c.ts.net:8443/fdroid/repo/)
 and scan its QR code in F-Droid. Compare the repository fingerprint before adding it.
