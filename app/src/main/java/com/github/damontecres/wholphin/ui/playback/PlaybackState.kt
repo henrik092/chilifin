@@ -24,6 +24,7 @@ data class PlaybackState(
     val subtitleCues: List<Cue> = emptyList(),
     val nextUp: BaseItem? = null,
     val playlistIndex: Int = 0,
+    val requestedPositionMs: Long? = null,
     val playlist: Playlist = Playlist(emptyList()),
     val maxBitrate: Long = -1L,
 ) {

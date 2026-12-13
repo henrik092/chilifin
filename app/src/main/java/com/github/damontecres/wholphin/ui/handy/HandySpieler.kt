@@ -124,6 +124,8 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.PlaylistItem
+import com.github.damontecres.wholphin.mpv.MPVLib
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
@@ -246,12 +248,12 @@ fun HandySpieler(
     LaunchedEffect(ziel) { startViewModel.vorbereiten(ziel) }
     val start by startViewModel.start.collectAsState()
     val navigator = handyNavigator()
-    // Close a pending start before handing lifecycle events over to StreamSpieler.
+    // Park a pending start before handing lifecycle events over to StreamSpieler.
     // Without this, a start that was still loading went on in the background, with sound.
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val wert = start
         if (wert == null) {
-            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.spielerSchliessen(ziel) }
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { navigator.parkVideo(ziel) }
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else {
             SpielerMitLimit(ziel, wert)
@@ -274,9 +276,12 @@ private fun SpielerMitLimit(
                 maxBitrate = start.limit,
                 forceTranscoding = ziel.transkodieren,
                 backend = ziel.backend,
+                exact = ziel.exact,
+                queueIds = ziel.queueIds,
+                queueIndex = ziel.queueIndex,
             )
         }
-    StreamSpieler(destination) { navigator.spielerSchliessen(ziel) }
+    StreamSpieler(destination, ziel) { navigator.spielerSchliessen(ziel) }
 }
 
 /**
@@ -288,6 +293,7 @@ private fun SpielerMitLimit(
 @Composable
 internal fun StreamSpieler(
     destination: Destination,
+    source: HandyZiel.SpielerZiel,
     schliessen: () -> Unit,
 ) {
     val viewModel =
@@ -314,6 +320,7 @@ internal fun StreamSpieler(
             }
         }
     }
+    val navigator = handyNavigator()
     val instanz by viewModel.currentPlayer.collectAsState()
     val nextUp = remember(viewModel) { PhoneNextUp() }
     fun stopPlayer() {
@@ -323,8 +330,49 @@ internal fun StreamSpieler(
         viewModel.release()
     }
     PhoneVideoLifecycle(instanz, offline = false) {
+        val state = viewModel.state.value
+        val player = viewModel.currentPlayer.value?.player
+        val selection = state.playlist.items.getOrNull(state.playlistIndex)
+        val current = state.currentPlayback?.item
+        val switching = selection != null && selection.id != current?.id
+        if (state.loading is LoadingState.Error || (!switching && player?.playbackState == Player.STATE_ENDED) ||
+            navigationManager.backStack.lastOrNull() != destination
+        ) {
+            schliessen()
+        } else {
+            val item = selection?.item ?: current
+            if (item == null || selection is PlaylistItem.Intro) {
+                navigator.parkVideo(source)
+            } else {
+                val original = source as? HandyZiel.Abspielen
+                val initial = (destination as? Destination.Playback)?.takeIf { it.itemId == item.id }
+                val position = returnPosition(
+                    when {
+                        switching || player == null -> null
+                        player !is MpvPlayer -> player.currentPosition
+                        // MPV sets READY before loading and can still expose the previous file's clock.
+                        player.isReleased || player.isLoading || player.currentMediaItem?.mediaId != item.id.toString() -> null
+                        else -> MPVLib.getPropertyDouble("time-pos/full")?.let { (it * 1000).toLong() }
+                    },
+                    player?.playbackState == Player.STATE_READY,
+                    state.requestedPositionMs ?: initial?.positionMs ?: 0L,
+                )
+                val order = state.playlist.items.filterIsInstance<PlaylistItem.Media>()
+                val index = state.playlist.items.take(state.playlistIndex).count { it is PlaylistItem.Media }
+                val target = HandyZiel.Abspielen(
+                    item.id, position, neueNr(),
+                    transkodieren = original?.transkodieren == true, backend = original?.backend, exact = true,
+                    queueIds = when {
+                        order.isEmpty() -> initial?.queueIds.orEmpty()
+                        else -> order.map { it.id }
+                    },
+                    queueIndex = if (order.isEmpty()) initial?.queueIndex ?: 0 else index,
+                )
+                val title = listOfNotNull(item.data.seriesName, item.name).joinToString(" · ")
+                navigator.parkVideo(source, target, title)
+            }
+        }
         stopPlayer()
-        schliessen()
     }
     DisposableEffect(viewModel) {
         viewModel.viewModelScope.launch { nextUp.observe(viewModel) }
@@ -700,6 +748,9 @@ internal fun SpielerFlaeche(
     }
 
     var sichtbar by remember { mutableStateOf(true) }
+    LaunchedEffect(popOut) {
+        if (!popOut) sichtbar = true
+    }
     var beruehrt by remember { mutableIntStateOf(0) }
     var menue by remember { mutableStateOf<Menue?>(null) }
     var ziehen by remember { mutableStateOf<Float?>(null) }

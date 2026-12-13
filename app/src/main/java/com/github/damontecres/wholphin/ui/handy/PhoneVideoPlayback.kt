@@ -57,6 +57,12 @@ internal class PhoneVideoPlayback {
         return keptOnStop
     }
 
+    internal var parkBeforeLogin: (() -> Unit)? = null
+
+    fun onPictureInPictureExit() {
+        if (!keptOnStop) current?.player?.takeUnless { it.isReleased }?.pause()
+    }
+
     fun onStart() {
         keptOnStop = false
     }
@@ -139,21 +145,29 @@ internal fun PhoneVideoLifecycle(
             video?.close()
             video = null
         }
+        var parked = false
+        val park = {
+            if (!parked) {
+                parked = true
+                detach()
+                background.value()
+            }
+        }
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> {
                         if (video == null && activity != null && instance != null && !instance.player.isReleased) {
                             video = activity.phoneVideo.attach(activity, instance.player, offline)
-                            binding = instance.mediaSession?.let { PhonePlaybackService.bind(activity, it) }
+                            activity.phoneVideo.parkBeforeLogin = park
+                            binding = instance.mediaSession?.let { PhonePlaybackService.bind(activity, it, park) }
                         }
                     }
 
                     Lifecycle.Event.ON_STOP -> {
                         if (activity == null || !activity.phoneVideo.keepOnStop(activity)) {
                             // A stopped activity may not dispose its composition until the next start.
-                            detach()
-                            background.value()
+                            park()
                         }
                     }
 
@@ -163,6 +177,7 @@ internal fun PhoneVideoLifecycle(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            if (activity?.phoneVideo?.parkBeforeLogin === park) activity.phoneVideo.parkBeforeLogin = null
             detach()
         }
     }

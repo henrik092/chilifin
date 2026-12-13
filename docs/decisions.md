@@ -2,6 +2,29 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Return to a paused video on the phone
+
+Keep automatic picture-in-picture while the video is visible, as Henrik requested.
+Expanding the window pauses with controls visible. Closing it or leaving the
+app without picture-in-picture stops playback until the user presses Play.
+Locking the screen during playback still uses the existing audio service.
+
+On stop, replace the player with a paused page and release the stream or file.
+Play creates a fresh player for the current video at its local position,
+even in the first second before Jellyfin stores a resume point. That position
+wins even if another device has played the same title since. Restore the
+resolved queue by ID after starting the selected item. If the lookup fails,
+keep playing that item.
+Before a title is known, Play retries the original request. A shuffled request
+can then choose a different title. Back, completion and remote replacement
+discard the page. A private snapshot survives normal process death and task
+removal, expires after 12 hours to avoid reopening old sessions and is excluded
+from backup. Only the same signed-in server and user can restore it. A download
+also has to be present and owned by that account. Android's saved stack alone
+cannot authorize playback, since it can predate the final stop event. Before
+sign-in, the offline area restores only its own paused downloads, matching
+server, user, item and download creation time against the local file record.
+
 ## 2026-12-13 – Restore missing TV remote targets
 
 A TV reporting playback over HTTP can lose its Jellyfin command socket. The server
