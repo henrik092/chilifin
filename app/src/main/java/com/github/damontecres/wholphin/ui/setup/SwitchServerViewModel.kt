@@ -109,6 +109,8 @@ class SwitchServerViewModel
                 val servers =
                     it.servers.toMutableList().apply {
                         val index = indexOfFirst { it.server.id == server.id }
+                        // ChiliFin: a check can finish after the server was removed.
+                        if (index < 0) return@update it
                         set(
                             index,
                             get(index).copy(

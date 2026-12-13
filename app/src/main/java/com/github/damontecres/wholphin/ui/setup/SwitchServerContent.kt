@@ -81,7 +81,8 @@ fun SwitchServerContent(
     viewModel: SwitchServerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(Unit) {
+    // ChiliFin: removing the active server can replace the model on the same screen.
+    LaunchedEffect(viewModel) {
         viewModel.init()
     }
 

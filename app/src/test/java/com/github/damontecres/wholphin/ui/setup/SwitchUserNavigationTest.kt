@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.test.server
 import com.github.damontecres.wholphin.test.user
 import com.github.damontecres.wholphin.ui.successResponse
+import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.configure
 import com.github.damontecres.wholphin.util.reset
@@ -81,6 +82,7 @@ class SwitchUserNavigationTest {
     @Before
     fun setUp() {
         WholphinDispatchers.configure(testDispatcher)
+        every { jellyfin.options } returns mockk(relaxed = true)
         every { jellyfin.createApi(any(), any(), any(), any(), any()) } returns api
         every { api.userApi } returns userApi
         every { api.quickConnectApi } returns quickConnectApi
@@ -91,7 +93,9 @@ class SwitchUserNavigationTest {
         WholphinDispatchers.reset()
     }
 
-    private fun verifyFreshStart() {
+    private fun SwitchUserViewModel.verifyFreshStart() {
+        val status = state.value.switchUserState
+        if (status is LoadingState.Error) throw AssertionError(status.message, status.exception)
         verifyOrder {
             navigationManager.reloadHome()
             setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
@@ -108,10 +112,11 @@ class SwitchUserNavigationTest {
                 serverRepository.changeUser(secondServer.url, authenticationResult, null)
             } returns current
 
-            viewModel().login(secondServer, null, "test-user", "secret")
+            val viewModel = viewModel()
+            viewModel.login(secondServer, null, "test-user", "secret")
             advanceUntilIdle()
 
-            verifyFreshStart()
+            viewModel.verifyFreshStart()
         }
 
     @Test
@@ -128,10 +133,11 @@ class SwitchUserNavigationTest {
                 serverRepository.changeUser(secondServer.url, authenticationResult, null)
             } returns current
 
-            viewModel().initiateQuickConnect(secondServer, null)
+            val viewModel = viewModel()
+            viewModel.initiateQuickConnect(secondServer, null)
             advanceUntilIdle()
 
-            verifyFreshStart()
+            viewModel.verifyFreshStart()
         }
 
     @Test
@@ -139,8 +145,9 @@ class SwitchUserNavigationTest {
         runTest(testDispatcher) {
             coEvery { serverRepository.changeUser(secondServer, secondUser) } returns current
 
-            viewModel().trySwitchUser(secondUser).await()
+            val viewModel = viewModel()
+            viewModel.trySwitchUser(secondUser).await()
 
-            verifyFreshStart()
+            viewModel.verifyFreshStart()
         }
 }
