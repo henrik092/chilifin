@@ -81,7 +81,8 @@ fun HandyAnmeldeSeite(
             creationCallback = { it.create(server) },
         ),
 ) {
-    LaunchedEffect(Unit) { viewModel.init() }
+    // ChiliFin: removing the active user can replace the model without leaving the picker.
+    LaunchedEffect(viewModel) { viewModel.init() }
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
 

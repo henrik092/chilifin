@@ -9,10 +9,15 @@ Quick Connect sign-in, reset the home screen just as for a saved account.
 Replaying the old navigation stack would ask the new server for the previous
 server's collection. Keep the stack intact on failed or cancelled sign-in.
 
-Removing the active server can replace the server list model while keeping
-the same screen. Initialize each new model on TV and phone so the visible
-list leaves the loading state. Keep the phone's permission prompt tied to the
-screen and ignore late status results for removed servers.
+Removing the active server or user can replace the picker model on the same
+screen. On the TV emulator the old model finished loading while its replacement
+remained pending. Complete the deletion before publishing the sign-out, then
+initialize each new model on TV and phone. Keep the phone's permission prompt
+tied to the screen and ignore late status results for removed servers.
+
+Quick Connect can be approved by someone other than the highlighted user.
+Only reuse a profile matching the authenticated server and user IDs so the
+selected account keeps its own row and preferences.
 
 ## 2026-12-13 – Match player controls on Linux and Windows
 

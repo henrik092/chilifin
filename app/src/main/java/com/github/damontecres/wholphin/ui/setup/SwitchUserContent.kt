@@ -65,7 +65,8 @@ fun SwitchUserContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
+    // ChiliFin: removing the active user can replace the model without leaving the picker.
+    LaunchedEffect(viewModel) {
         viewModel.init()
     }
 

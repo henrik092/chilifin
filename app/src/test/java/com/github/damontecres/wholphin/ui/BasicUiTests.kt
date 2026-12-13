@@ -130,7 +130,7 @@ class BasicUiTests {
     }
 
     @Test
-    fun `server selection loads again when removing the active server replaces its view model`() {
+    fun `server selection loads again when its view model changes on the same screen`() {
         val owner = mutableStateOf("signed-in")
         composeTestRule.setContent {
             WholphinTheme {

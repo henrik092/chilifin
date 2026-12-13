@@ -5,7 +5,6 @@ import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.services.hilt.IoDispatcher
-import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -236,9 +235,14 @@ class ServerRepository
                 if (server != null) {
                     val user =
                         authedUser?.let {
-                            if (existingUser != null) {
+                            // ChiliFin: Quick Connect may have been approved by a different account.
+                            // A profile row belongs to one user on one server, including its local settings.
+                            val profile =
+                                existingUser?.takeIf { selected -> selected.serverId == server.id && selected.id == it.id }
+                                    ?: serverDao.getUser(server.id, it.id)
+                            if (profile != null) {
                                 Timber.d("Re-using existing user")
-                                existingUser.copy(
+                                profile.copy(
                                     // If the server authenticated via the server, always remove the PIN
                                     pin = null,
                                     accessToken = accessToken,
@@ -268,31 +272,28 @@ class ServerRepository
             }
         }
 
-        suspend fun removeUser(user: JellyfinUser) {
-            if (current.value?.user?.id == user.id) {
-                withContext(WholphinDispatchers.Main) {
-                    _current.value = null
-                }
-                mostRecentServerProvider.clearUser()
-                apiClient.update(accessToken = null)
-            }
+        // ChiliFin: publishing a sign-out can replace the visible picker and cancel its old scope.
+        // Finish the local deletion and session cleanup before the new picker reads the database.
+        suspend fun removeUser(user: JellyfinUser) =
             withContext(ioDispatcher) {
                 serverDao.deleteUser(user.serverId, user.id)
-            }
-        }
-
-        suspend fun removeServer(server: JellyfinServer) {
-            if (current.value?.server?.id == server.id) {
-                withContext(WholphinDispatchers.Main) {
+                val active = current.value
+                if (active?.server?.id == user.serverId && active.user.id == user.id) {
+                    mostRecentServerProvider.clearUser()
+                    apiClient.update(accessToken = null)
                     _current.value = null
                 }
-                mostRecentServerProvider.clear()
-                apiClient.update(baseUrl = null, accessToken = null)
             }
+
+        suspend fun removeServer(server: JellyfinServer) =
             withContext(ioDispatcher) {
                 serverDao.deleteServer(server.id)
+                if (current.value?.server?.id == server.id) {
+                    mostRecentServerProvider.clear()
+                    apiClient.update(baseUrl = null, accessToken = null)
+                    _current.value = null
+                }
             }
-        }
 
         suspend fun switchServerOrUser() {
             mostRecentServerProvider.clear()
