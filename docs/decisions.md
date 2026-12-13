@@ -2,6 +2,24 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Let local progress continue during slow server requests
+
+On desktop the player sends periodic samples through a single conflated channel.
+Waiting for Jellyfin in the UI ticker delayed intro prompts and the next episode
+countdown. A queued sample belongs to its reporter and expires on a title change.
+Start and stop still go through the reporter's lock.
+
+On the phone, share remote status reads for the selected device. A new selection
+or command cancels the previous read. Sending commands concurrently could reorder
+seeks and pause requests, so send them in order per device and refresh once after
+the last command. Keep extrapolating the displayed position locally.
+
+In the browser, redraw byte counts at most four times a second. Rereading the
+stored file list for every chunk wasted IndexedDB work. Batch read-only progress
+lookups separately so a list of saved titles cannot delay playback start. Keep
+pending writes in playback order and recheck the local checkpoint before applying
+a server reply.
+
 ## 2026-12-13 – Release 1.0.5 after the browser progress fix
 
 Use the merged tree including [the browser progress fix](https://github.com/henrik092/chilifin/pull/55)

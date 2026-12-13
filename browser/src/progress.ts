@@ -69,10 +69,17 @@ export function newer(remote: UserItemDataDto, p: Point) {
   const date = Date.parse(remote.LastPlayedDate ?? '')
   return Number.isFinite(date) && date >= p.at
 }
-export function reconcile(s: Session, ids: string[] = []) {
-  return ordered(s, async () => {
+// Uploads of unsent positions share the queue with start, progress and stop, so they keep that order.
+// A sync that has not started and is still last in the queue already covers a new request.
+const waitingSync = new WeakMap<Session, { started: boolean; done: Promise<void> }>()
+function syncPending(s: Session) {
+  const waiting = waitingSync.get(s)
+  if (waiting && !waiting.started && tails.get(s) === waiting.done) return waiting.done
+  const entry = { started: false, done: Promise.resolve() }
+  entry.done = ordered(s, async () => {
+    entry.started = true
     const api = getUserDataApi(s.api)
-    for (const itemId of new Set([...pending(s).map((p) => p.itemId), ...ids])) {
+    for (const itemId of new Set(pending(s).map((p) => p.itemId))) {
       try {
         if (running.has(keyOf(s, itemId))) continue
         const args = { itemId, userId: s.userId }
@@ -80,13 +87,7 @@ export function reconcile(s: Session, ids: string[] = []) {
         const { data } = await api.getItemUserData(args, { timeout: 5000 })
         if (running.has(keyOf(s, itemId)) || point?.at !== localPoint(s, itemId)?.at) continue
         if (!point?.pending || newer(data, point)) {
-          save(s, {
-            itemId,
-            at: Date.parse(data.LastPlayedDate ?? '') || 0,
-            ticks: data.PlaybackPositionTicks ?? 0,
-            ended: !!data.Played && !data.PlaybackPositionTicks,
-            pending: false,
-          })
+          adopt(s, itemId, data)
           continue
         }
         const date = new Date(point.at).toISOString()
@@ -98,12 +99,65 @@ export function reconcile(s: Session, ids: string[] = []) {
           })
         if (localPoint(s, itemId)?.at === point.at) save(s, { ...point, pending: false })
       } catch (error) {
-        // An item removed from the library must not block other titles.
-        if ((error as { response?: { status: number } }).response?.status !== 404) throw error
-        window.dispatchEvent(new Event('chili-sync-error'))
+        skipMissing(error)
       }
     }
   })
+  waitingSync.set(s, entry)
+  return entry.done
+}
+function adopt(s: Session, itemId: string, data: UserItemDataDto) {
+  save(s, {
+    itemId,
+    at: Date.parse(data.LastPlayedDate ?? '') || 0,
+    ticks: data.PlaybackPositionTicks ?? 0,
+    ended: !!data.Played && !data.PlaybackPositionTicks,
+    pending: false,
+  })
+}
+function skipMissing(error: unknown) {
+  // An item removed from the library must not block other titles.
+  if ((error as { response?: { status: number } }).response?.status !== 404) throw error
+  window.dispatchEvent(new Event('chili-sync-error'))
+}
+// Refreshing saved titles only reads the server, so it runs beside the playback queue and never
+// delays start or stop. It keeps one waiting batch per session and leaves unsent or playing titles
+// to the queue above.
+const refreshes = new WeakMap<Session, { ids: Set<string>; started: boolean; done: Promise<void> }>()
+function refresh(s: Session, ids: string[]) {
+  if (!ids.length) return Promise.resolve()
+  const waiting = refreshes.get(s)
+  if (waiting && !waiting.started) {
+    for (const id of ids) waiting.ids.add(id)
+    return waiting.done
+  }
+  const batch = { ids: new Set(ids), started: false, done: Promise.resolve() }
+  batch.done = (waiting?.done ?? Promise.resolve())
+    .then(async () => {
+      batch.started = true
+      const api = getUserDataApi(s.api)
+      for (const itemId of batch.ids) {
+        try {
+          const point = localPoint(s, itemId)
+          if (running.has(keyOf(s, itemId)) || point?.pending) continue
+          const { data } = await api.getItemUserData({ itemId, userId: s.userId }, { timeout: 5000 })
+          const current = localPoint(s, itemId)
+          // Playback or a newer checkpoint during the read wins over the late answer.
+          if (running.has(keyOf(s, itemId)) || current?.pending || point?.at !== current?.at) continue
+          adopt(s, itemId, data)
+        } catch (error) {
+          skipMissing(error)
+        }
+      }
+    })
+    .catch(() => {
+      window.dispatchEvent(new Event('chili-sync-error'))
+    })
+  refreshes.set(s, batch)
+  return batch.done
+}
+export function reconcile(s: Session, ids: string[] = []) {
+  return Promise.all([syncPending(s), refresh(s, ids)]).then(() => {})
 }
 export function reporter(s: Session, request: Play) {
   const api = getSessionApi(s.api)

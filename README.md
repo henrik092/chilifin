@@ -29,9 +29,10 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.5 opens Home after switching Jellyfin servers on TV and phone.
-Removing the active server or profile leaves the remaining choices accessible.
-If another account approves Quick Connect, it keeps its own profile and PIN.
+Version 1.0.6 keeps remote playback controls on the phone in sync with the selected
+device. On desktop, slow progress reports no longer delay the intro prompt or next
+episode countdown. In the browser, checking saved downloads no longer holds up
+playback start and stop messages.
 
 On Linux and Windows, set each skip to 5–60 seconds in Account → Playback.
 Use the minimize button in fullscreen or press Ctrl+M. A configured

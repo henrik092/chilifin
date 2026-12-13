@@ -1,32 +1,70 @@
 import { useEffect, useState } from 'react'
 import { Download, Play, Trash2, X } from 'lucide-react'
-import type { Context, Item } from './contracts'
+import type { Context, Item, Session } from './contracts'
 import { selectAudio, selectSubtitle, tracksOf, trackName } from './player/model'
 import { download, list, remove, type Download as Stored } from './storage'
 import { reconcile, resumeSeconds, pending } from './progress'
 const jobs = new Map<string, { owner: string; item: Item; controller: AbortController; bytes: number }>()
 const signal = () => window.dispatchEvent(new Event('chili-files'))
 const size = (n: number) => (n / 1048576).toFixed(1) + ' MB'
+// Byte counts change many times per second. They stay on the job and only redraw the page,
+// at most four times a second; the stored list is read again only when a job starts or ends.
+let drawing: ReturnType<typeof setTimeout> | undefined
+export function bytesChanged() {
+  drawing ??= setTimeout(() => {
+    drawing = undefined
+    window.dispatchEvent(new Event('chili-download-bytes'))
+  }, 250)
+}
+// Reads the stored list on every change. A late answer never replaces a newer one.
+export function watchFiles(s: Session, show: (rows: Stored[]) => void, fail: () => void) {
+  let latest = 0
+  function load() {
+    const request = ++latest
+    void list(s).then(
+      (rows) => {
+        if (request === latest) show(rows)
+      },
+      () => {
+        if (request === latest) fail()
+      },
+    )
+  }
+  load()
+  window.addEventListener('chili-files', load)
+  return () => {
+    latest = -1
+    window.removeEventListener('chili-files', load)
+  }
+}
 function useFiles(ctx: Context) {
   const [rows, set] = useState<Stored[]>([])
   const [error, fail] = useState(false)
-  useEffect(() => {
-    let alive = true
-    function load() {
-      void list(ctx.session)
-        .then((rows) => {
-          if (alive) set(rows)
-        })
-        .catch(() => fail(true))
-    }
-    load()
-    window.addEventListener('chili-files', load)
-    return () => {
-      alive = false
-      window.removeEventListener('chili-files', load)
-    }
-  }, [ctx.session])
+  useEffect(() => watchFiles(ctx.session, set, () => fail(true)), [ctx.session])
   return { rows, error }
+}
+type Selection = Parameters<typeof download>[3]
+// Resolves true once saved and false when cancelled or already running. Failures reject.
+export async function saveOffline(session: Session, item: Item, compact: boolean, selection: Selection) {
+  const id = session.key + item.Id
+  if (jobs.has(id)) return false
+  const job = { controller: new AbortController(), owner: session.key, item, bytes: 0 }
+  jobs.set(id, job)
+  signal()
+  try {
+    void navigator.storage.persist?.().catch(() => {})
+    await download(session, item, compact, selection, job.controller.signal, (n) => {
+      job.bytes = n
+      bytesChanged()
+    })
+    return true
+  } catch (error) {
+    if (job.controller.signal.aborted) return false
+    throw error
+  } finally {
+    jobs.delete(id)
+    signal()
+  }
 }
 export function abortDownloads(owner: string) {
   for (const job of jobs.values()) if (job.owner === owner) job.controller.abort()
@@ -63,35 +101,17 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
     )
   async function start(compact: boolean) {
     set(false)
-    if (jobs.has(id)) return
-    const job = { controller: new AbortController(), owner: session.key, item, bytes: 0 }
-    jobs.set(id, job)
-    signal()
     try {
-      void navigator.storage.persist?.().catch(() => {})
-      await download(
-        session,
-        item,
-        compact,
-        { mediaSourceId: source?.Id ?? undefined, audioStreamIndex, subtitleStreamIndex },
-        job.controller.signal,
-        (n) => {
-          job.bytes = n
-          signal()
-        },
-      )
-      ctx.notify(t('Saved offline', 'Offline gespeichert'))
+      const selection = { mediaSourceId: source?.Id ?? undefined, audioStreamIndex, subtitleStreamIndex }
+      if (await saveOffline(session, item, compact, selection))
+        ctx.notify(t('Saved offline', 'Offline gespeichert'))
     } catch {
-      if (!job.controller.signal.aborted)
-        ctx.notify(
-          t(
-            'Download failed. Check space and permissions.',
-            'Download fehlgeschlagen. Speicherplatz und Rechte prüfen.',
-          ),
-        )
-    } finally {
-      jobs.delete(id)
-      signal()
+      ctx.notify(
+        t(
+          'Download failed. Check space and permissions.',
+          'Download fehlgeschlagen. Speicherplatz und Rechte prüfen.',
+        ),
+      )
     }
   }
   return choose ? (
@@ -152,8 +172,12 @@ export function Downloads({ ctx }: { ctx: Context }) {
   useEffect(() => {
     const update = () => redraw((n) => n + 1)
     window.addEventListener('chili-progress', update)
+    window.addEventListener('chili-download-bytes', update)
     if (ids && navigator.onLine) void reconcile(session, ids.split(','))
-    return () => window.removeEventListener('chili-progress', update)
+    return () => {
+      window.removeEventListener('chili-progress', update)
+      window.removeEventListener('chili-download-bytes', update)
+    }
   }, [session, ids])
   const active = [...jobs.values()].filter((j) => j.owner === session.key)
   return (
