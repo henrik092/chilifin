@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.util
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,7 @@ class TrackActivityPlaybackListener(
     private val scope = CoroutineScope(WholphinDispatchers.Main.immediate)
     private val server = api.baseUrl
     private val token = api.accessToken
+    internal var videoWatch: ChiliVideoWatch? = null
     private var timer: Job? = null
     private var lastSample: Sample? = null
     private var positivePositionItem: UUID? = null
@@ -92,9 +94,12 @@ class TrackActivityPlaybackListener(
         return try {
             // Some backends return zero after the end event. A subsequent pause callback
             // or release must keep the actual end until the player leaves STATE_ENDED.
-            val duration = if (ended || player.playbackState == Player.STATE_ENDED) player.duration else 0L
-            val position = if (duration > 0) duration else player.currentPosition
-            Sample(state, position, !player.isPlaying).also {
+            val watch = videoWatch
+            if (watch?.hasPicture == false) return null
+            val atEnd = (ended || player.playbackState == Player.STATE_ENDED) && watch?.confirmedEnd() != false
+            val duration = if (atEnd) player.duration else 0L
+            val position = if (duration > 0) duration else watch?.positionMs ?: player.currentPosition
+            Sample(state, position, !player.isPlaying || watch?.stalled == true).also {
                 if (position >= 0) lastSample = it
                 if (position > 0) positivePositionItem = state.itemId
             }
@@ -169,11 +174,15 @@ class TrackActivityPlaybackListener(
         }
     }
 
+    override fun onRenderedFirstFrame() {
+        if (videoWatch != null && player.isPlaying && timer == null) onIsPlayingChanged(true)
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (released) return
         if (timer != null) {
             sample()?.let(::saveActivity)
-        } else if (isPlaying) {
+        } else if (isPlaying && videoWatch?.hasPicture != false) {
             init()
         }
     }

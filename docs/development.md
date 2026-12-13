@@ -363,6 +363,24 @@ renders in software) and on 2026-12-06 on the stick: for Wholphin the same value
 - Playback tests with the TV turned off are not meaningful (no HDMI receiver, the audio falls back
   to transcoding). Details in the homelab repo.
 
+## TV video stalls
+
+For a delayed start or freeze, use **Send app logs** before leaving the app.
+The TV video timeline precedes the logcat tail. Compare `clockMs` with
+`confirmedMs`, `bufferMs`, `frames` and `waitMs`. `lastKbps` is the last
+bandwidth sample in kilobits per second (-1 until measured). It may predate a
+stall. `decoder` identifies the active decoder. `discarded` counts dropped and
+skipped output buffers (-1 when the counters are unavailable).
+The timeline is local to this process and disappears on app restart.
+
+Run `TrackActivityPlaybackListenerTest` for the virtual clock checks.
+For device acceptance use a silent synthetic video in an isolated player with
+a test data source. Block the first read after several seconds of video until
+the loader is cancelled. Check that the time bar holds its place, the waiting
+message appears after five seconds, and a single reopen resumes at the last
+confirmed position after twenty seconds without progress. Also let the buffer
+grow slowly, pause, seek and exit. None should trigger an immediate restart.
+
 ## Feedback and crash reports
 
 The app uploads feedback (TV: menu key, phone: shake or Settings → About) and crash reports to

@@ -30,6 +30,17 @@ class QuickSkipTest {
     }
 
     @Test
+    fun `rewind during a freeze starts from the picture even when the clock is ahead`() {
+        every { player.currentPosition } returns 135_000L
+        player.quickSkip(-(10.seconds), fromMs = 120_000L)
+        verifyOrder {
+            player.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
+            player.seekTo(110_000L)
+            player.setSeekParameters(SeekParameters.DEFAULT)
+        }
+    }
+
+    @Test
     fun `Back skip uses previous keyframe and resets afterwards`() {
         player.quickSkip(-(10.seconds))
         verifyOrder {

@@ -4,6 +4,8 @@ import androidx.annotation.IntRange
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.common.Player
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.Channel.Factory.CONFLATED
@@ -20,6 +22,10 @@ class ControllerViewState internal constructor(
     var hideMilliseconds: Long,
     val controlsEnabled: Boolean,
 ) {
+    internal var videoWatch by mutableStateOf<ChiliVideoWatch?>(null)
+
+    internal fun position(player: Player) = videoWatch?.positionMs ?: player.currentPosition
+
     private val channel = Channel<Long>(CONFLATED)
     private var _controlsVisible by mutableStateOf(false)
     val controlsVisible get() = _controlsVisible

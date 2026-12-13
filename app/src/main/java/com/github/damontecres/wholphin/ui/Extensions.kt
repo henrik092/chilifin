@@ -253,12 +253,14 @@ val BaseItemDto.timeRemaining: Duration?
 /**
  * Seek back the current media item by a [Duration]
  */
-fun Player.seekBack(amount: Duration) = seekTo((currentPosition - amount.inWholeMilliseconds).coerceAtLeast(0L))
+fun Player.seekBack(amount: Duration, fromMs: Long = currentPosition) =
+    seekTo((fromMs - amount.inWholeMilliseconds).coerceAtLeast(0L))
 
 /**
  * Seek forward the current media item by a [Duration]
  */
-fun Player.seekForward(amount: Duration) = seekTo((currentPosition + amount.inWholeMilliseconds).coerceAtMost(duration))
+fun Player.seekForward(amount: Duration, fromMs: Long = currentPosition) =
+    seekTo((fromMs + amount.inWholeMilliseconds).coerceAtMost(duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
 
 /**
  * Like [let] but only if the collection is not empty, otherwise returns null

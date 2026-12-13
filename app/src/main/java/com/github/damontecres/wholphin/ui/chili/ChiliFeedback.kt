@@ -157,7 +157,7 @@ class ChiliFeedbackSender
                     seite = seite,
                     text = berichtBereinigen(text, api.accessToken),
                     bildBase64 = bild?.let { jpegBase64(it) },
-                    protokoll = berichtBereinigen(protokoll, api.accessToken),
+                    protokoll = berichtBereinigen(protokoll + "\n" + ChiliVideoWatch.diagnostics(), api.accessToken),
                 )
             val antwort = api.clientLogApi.logFile(dokument).content
             Timber.i("ChiliFin feedback sent: %s", antwort.fileName)
@@ -210,7 +210,7 @@ internal fun feedbackDokument(
 }
 
 /** Keeps whole UTF-8 code points within a byte budget; logs keep their most recent text. */
-private fun utf8Begrenzen(
+internal fun utf8Begrenzen(
     text: String,
     maxBytes: Int,
     ende: Boolean = false,

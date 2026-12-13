@@ -205,7 +205,7 @@ fun Controller(
                 LaunchedEffect(player, context) {
                     while (isActive) {
                         val remaining =
-                            (player.duration - player.currentPosition)
+                            (player.duration - controllerViewState.position(player))
                                 .div(player.playbackParameters.speed)
                                 .toLong()
                                 .milliseconds
