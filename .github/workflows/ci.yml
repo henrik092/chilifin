@@ -52,5 +52,7 @@ jobs:
       - name: Resolve Robolectric SDKs before running tests
         timeout-minutes: 3
         run: ./gradlew :app:prepareRobolectricSdks
-      - name: Unit tests and debug APKs
-        run: ./gradlew :app:testDefaultDebugUnitTest :app:assembleDefaultDebug
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDefaultDebugUnitTest
+      - name: Build debug APKs
+        run: ./gradlew :app:assembleDefaultDebug

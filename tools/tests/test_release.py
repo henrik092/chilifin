@@ -55,19 +55,42 @@ class SiteTest(unittest.TestCase):
         self.files = {name: b"new" for name in [*release["SHELL"], "assets/new.js"]}
         self.apk = "chilifin-51-phone-arm64-v8a.apk"
 
-    def deploy(self, verify):
+    def deploy(self, verify, *, include_phone=True):
         with patch("builtins.print"):
             release["deliver"](
                 self.web,
-                self.phone,
+                self.phone if include_phone else None,
                 self.files,
                 self.apk,
-                b"apk",
+                b"apk" if include_phone else None,
                 51,
                 "1.0.3",
                 "a" * 40,
                 verify,
             )
+
+    def test_private_download_stays_intact_during_web_rollout_and_rollback(self):
+        def verify():
+            self.assertEqual((self.web / "sw.js").read_bytes(), b"new")
+            self.assertEqual(self.page.read_bytes(), self.old)
+            self.assertFalse((self.phone / self.apk).exists())
+
+        def fail():
+            verify()
+            raise RuntimeError("Origin mismatch")
+
+        with self.assertRaisesRegex(RuntimeError, "Origin mismatch"):
+            self.deploy(fail, include_phone=False)
+        self.assertEqual((self.web / "sw.js").read_bytes(), b"old")
+        self.assertEqual(self.page.read_bytes(), self.old)
+        self.deploy(verify, include_phone=False)
+        self.deploy(verify, include_phone=False)
+        self.assertFalse(list(self.root.glob("backup-*/phone-index.html")))
+        self.assertNotIn("phone page", (self.root / "README.md").read_text())
+        self.deploy(lambda: None)
+        self.assertTrue(
+            release["current_phone"](self.page.read_text(), self.apk, "1.0.3", 51)
+        )
 
     def test_verification_failure_restores_both_pages_and_all_entry_points(self):
         def fail():

@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Distribute 1.0.4 through F-Droid without updating the private APK page
+
+The phone can receive this release from the signed F-Droid repository. Keep the
+stable GitHub assets that supply F-Droid and the built-in updaters. The browser
+origins share a deployment directory and can update independently of the private
+APK mirror. Require an explicit channel choice so an omitted URL cannot silently
+drop an intended download check. A browser rollback only restores the selected sites.
+
 ## 2026-12-13 – Return to a paused video on the phone
 
 Keep automatic picture-in-picture while the video is visible, as Henrik requested.
@@ -31,7 +39,9 @@ Keep GitHub's standard runners for the public repository. Starting a job took
 seconds. Several Android jobs went silent for tens of minutes, while other jobs
 failed in Robolectric's Maven downloader. The logs do not establish a common cause.
 Resolve the three SDK jars through Gradle before running tests and give the entire
-Android job 15 minutes. A failed download should be distinguishable from a stalled test.
+Android job 15 minutes, superseding the earlier 20-minute limit. Keep unit tests
+and APK assembly in separate steps so a stalled download, test or build can be
+identified independently.
 
 Enable the build cache for Android and desktop, keeping the T3 Box's single-build
 lock and memory limits. Store the build timestamp in a string resource so the
@@ -167,6 +177,12 @@ publication step. The [delivery command](development.md#releases) checks the tag
 every asset before updating the private phone link and both browser origins. Preserve
 the old assets so open tabs keep working. If site verification fails, restore the entry
 points. Do not silently downgrade an already published Android build.
+
+**Android CI before release (2026-12-13).** The combined Gradle step ran for over
+80 minutes on build 2193. The previous nine successful runs on main each spent under
+nine minutes on that step. Run unit tests and build debug APKs in separate steps so
+GitHub shows which command is still running. Keep both in one job to reuse compiled
+files and apply a single 20-minute limit to setup, tests and packaging.
 
 F-Droid and F-Droid Basic installations skip the automatic GitHub check to avoid duplicate
 prompts. Direct installations keep their updater, and everyone can check GitHub manually.
