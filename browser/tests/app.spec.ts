@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
+const desktopSurface = { x: 720, y: 450 }
 async function mock(page: Page, episodes = false) {
   const series = Array.from({ length: 3 }, (_, i) => ({
     ...movie,
@@ -101,6 +102,173 @@ test('home, playback, progress and keyboard navigation', async ({ page }) => {
   await expect(media).toHaveCount(0)
   await page.keyboard.press('/')
   await expect(page.locator('main input').first()).toBeVisible()
+})
+test('a mouse click on the video pauses with hidden controls and resumes', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await mock(page)
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  const player = page.locator('.player')
+  const { x, y } = desktopSurface
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  await page.mouse.move(x, y)
+  await expect(player).toHaveAttribute('data-controls', 'false')
+  await page.mouse.click(x, y)
+  await expect(media).toHaveJSProperty('paused', true)
+  const pausedAt = await media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await page.mouse.click(x, y)
+  await expect
+    .poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(pausedAt + 0.1)
+})
+test('mouse double-click changes fullscreen without changing playback, and dismisses an open menu', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
+  await mock(page)
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  const playbackEvents = await media.evaluateHandle((v) => {
+    const events: string[] = []
+    v.addEventListener('play', () => events.push('play'))
+    v.addEventListener('pause', () => events.push('pause'))
+    return events
+  })
+  const fullscreen = () =>
+    page.evaluate(() => document.fullscreenElement?.classList.contains('player') ?? false)
+  const { x, y } = desktopSurface
+  const options = page.getByRole('button', { name: 'Playback options', exact: true })
+  await options.click()
+  await page.mouse.click(x, y)
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await page.clock.fastForward(600)
+  await options.click()
+  await page.mouse.dblclick(x, y)
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await page.clock.fastForward(600)
+  expect(await fullscreen()).toBe(false)
+
+  await page.mouse.dblclick(x, y, { delay: 150 })
+  await expect.poll(fullscreen).toBe(true)
+  await page.clock.fastForward(600)
+  await page.mouse.dblclick(x, y)
+  await expect.poll(fullscreen).toBe(false)
+  await page.clock.fastForward(600)
+  expect(await playbackEvents.jsonValue()).toEqual([])
+
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  // The second press starts in time, even if the user holds the button past the deadline.
+  await page.mouse.click(x, y)
+  await page.mouse.down({ clickCount: 2 })
+  await page.clock.fastForward(600)
+  await page.mouse.up({ clickCount: 2 })
+  await expect.poll(fullscreen).toBe(true)
+  await page.clock.fastForward(600)
+  await page.mouse.dblclick(x, y)
+  await expect.poll(fullscreen).toBe(false)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
+  expect(await playbackEvents.jsonValue()).toEqual(['pause'])
+})
+test('later controls, seeking and keyboard input discard a pending video click', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
+  await mock(page)
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  const { x, y } = desktopSurface
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+
+  await page.mouse.click(x, y)
+  await page.getByRole('slider', { name: 'Volume', exact: true }).click({ position: { x: 4, y: 8 } })
+  await page.clock.fastForward(600)
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.volume)).toBeLessThan(0.1)
+  await expect(media).toHaveJSProperty('paused', false)
+
+  await page.mouse.click(x, y)
+  await page.getByRole('slider', { name: 'Playback position' }).click()
+  await page.clock.fastForward(600)
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(25)
+  await expect(media).toHaveJSProperty('paused', false)
+
+  await page.mouse.click(x, y)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(media).toHaveJSProperty('paused', false)
+
+  await page.mouse.click(x, y)
+  await page.mouse.click(x, y, { button: 'right' })
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+})
+test('pending video clicks do not carry across episodes or a closed player', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
+  const app = await mock(page, true)
+  await login(page, 'Alex', 'Rivers')
+  const resume = page.locator('.feature .primary')
+  const media = page.locator('video')
+  const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').length
+  const { x, y } = desktopSurface
+  await resume.click()
+  await expect.poll(starts).toBe(1)
+  await page.mouse.click(x, y)
+  await page.getByRole('button', { name: 'Next in queue', exact: true }).click()
+  await expect.poll(starts).toBe(2)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+
+  await page.mouse.click(x, y)
+  await page.goBack()
+  await expect(media).toHaveCount(0)
+  await resume.click()
+  await expect.poll(starts).toBe(3)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+})
+test('touch shows the controls and double-taps seek without toggling playback or fullscreen', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'touch', 'Touch playback controls')
+  await mock(page)
+  await login(page)
+  await page.locator('.feature .primary').tap()
+  const media = page.locator('video')
+  const player = page.locator('.player')
+  const surface = page.locator('.player-touch')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  await expect(player).toHaveAttribute('data-controls', 'false')
+  await surface.tap()
+  await expect(player).toHaveAttribute('data-controls', 'true')
+
+  const bounds = (await surface.boundingBox())!
+  const y = bounds.y + bounds.height / 2
+  const left = bounds.x + bounds.width * 0.2
+  const right = bounds.x + bounds.width * 0.8
+  const currentTime = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const start = await currentTime()
+  await page.touchscreen.tap(right, y)
+  await page.touchscreen.tap(right, y)
+  await expect.poll(currentTime).toBeGreaterThan(start + 9)
+  await page.touchscreen.tap(left, y)
+  await page.touchscreen.tap(left, y)
+  await expect.poll(currentTime).toBeLessThan(start + 3)
+  await expect(media).toHaveJSProperty('paused', false)
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+
+  await page.mouse.click(bounds.x + bounds.width / 2, y)
+  await expect(media).toHaveJSProperty('paused', true)
 })
 test('account theme, language and switching', async ({ page }) => {
   const app = await mock(page)

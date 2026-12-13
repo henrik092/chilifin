@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Distinguish mouse clicks from fullscreen and touch gestures
+
+Clicking the video should play or pause even with hidden controls. Acting immediately
+on the first click of a double-click would briefly interrupt playback or start a
+paused video. Allow 500 ms for the second mouse press and switch fullscreen on
+release. Discard pending clicks on another control, navigation or a player change.
+Keep touch gestures separate so tapping to reveal controls or seek still works.
+
 ## 2026-12-13 – Distribute 1.0.4 through F-Droid without updating the private APK page
 
 The phone can receive this release from the signed F-Droid repository. Keep the

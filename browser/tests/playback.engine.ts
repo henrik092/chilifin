@@ -97,6 +97,29 @@ test('cross-origin reports and offline restart with both servers stopped', async
         return v && v.currentTime > 7.5 && v.videoWidth > 0 && !v.paused
       })
     await playing()
+    const surface = page.locator('.player-touch')
+    const video = page.locator('video')
+    const fullscreen = () =>
+      page.evaluate(() => document.fullscreenElement?.classList.contains('player') ?? false)
+    const events = await video.evaluateHandle((v) => {
+      const changes: string[] = []
+      v.addEventListener('play', () => changes.push('play'))
+      v.addEventListener('pause', () => changes.push('pause'))
+      return changes
+    })
+    for (const paused of [true, false]) {
+      await surface.click()
+      await expect(video).toHaveJSProperty('paused', paused)
+      for (const target of [true, false]) {
+        await surface.dblclick()
+        await expect.poll(fullscreen).toBe(target)
+        // Wait beyond the single-click window to also catch delayed play/pause events.
+        await page.waitForTimeout(600)
+        await expect(video).toHaveJSProperty('paused', paused)
+        expect(await events.jsonValue()).toEqual(paused ? ['pause'] : ['pause', 'play'])
+      }
+    }
+    await playing()
     await page.keyboard.press('Escape')
     await expect.poll(() => reports.at(-1)).toBe('/Sessions/Playing/Stopped')
     expect(reports).toContain('/Sessions/Playing/Progress')
