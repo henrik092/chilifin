@@ -121,6 +121,20 @@ class JsonFileSettingsStoreTest {
     }
 
     @Test
+    fun `unreadable skips do not break volume saves or get overwritten by them`() {
+        val store = JsonFileSettingsStore(dir)
+        store.loadOrCreateSettings()
+        val file = dir.resolve("skips.json")
+        val damaged = byteArrayOf(0xc3.toByte(), 0x28)
+        Files.write(file, damaged)
+        val settings = store.loadOrCreateSettings()
+        assertEquals(PlaybackSettings(), settings.playback)
+        store.saveSettings(settings.copy(volume = 44))
+        assertEquals(44, store.loadSettings()?.volume)
+        assertTrue(damaged.contentEquals(Files.readAllBytes(file)))
+    }
+
+    @Test
     fun `settings and token survive a restart, token file is owner-only`() {
         val store = JsonFileSettingsStore(dir)
         val first = store.loadOrCreateSettings()

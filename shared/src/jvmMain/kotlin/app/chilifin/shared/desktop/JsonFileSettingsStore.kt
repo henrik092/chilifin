@@ -2,6 +2,7 @@ package app.chilifin.shared.desktop
 
 import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.AppSettings
+import app.chilifin.shared.store.PlaybackSettings
 import app.chilifin.shared.store.SettingsStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,15 +32,22 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     private data class TokenFile(val accessToken: String)
 
     @Serializable
-    private data class Skips(val deviceId: String, val back: Int, val forward: Int)
+    private data class Skips(
+        val deviceId: String,
+        val back: Int = PlaybackSettings.DEFAULT_SKIP_BACK_SECONDS,
+        val forward: Int = PlaybackSettings.DEFAULT_SKIP_FORWARD_SECONDS,
+    )
+
+    // Both loading and saving unrelated settings must tolerate a damaged or unreadable file.
+    private fun skipsFor(deviceId: String): Skips = runCatchingCancellable {
+        read(skipsFile)?.let { json.decodeFromString(Skips.serializer(), it) }
+    }.getOrNull()?.takeIf { it.deviceId == deviceId } ?: Skips(deviceId)
 
     override fun loadSettings(): AppSettings? {
         val content = read(settingsFile) ?: return null
         val settings = runCatchingCancellable { json.decodeFromString(AppSettings.serializer(), content) }.getOrNull()
             ?: return null
-        val skips = runCatchingCancellable {
-            read(skipsFile)?.let { json.decodeFromString(Skips.serializer(), it) }
-        }.getOrNull()?.takeIf { it.deviceId == settings.deviceId } ?: return settings
+        val skips = skipsFor(settings.deviceId)
         return settings.copy(
             playback = settings.playback.copy(skipBackSeconds = skips.back, skipForwardSeconds = skips.forward),
         )
@@ -49,8 +57,9 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
         write(settingsFile, json.encodeToString(AppSettings.serializer(), settings), private = false)
         val playback = settings.playback
         val skips = Skips(settings.deviceId, playback.skipBackSeconds, playback.skipForwardSeconds)
-        val content = json.encodeToString(Skips.serializer(), skips)
-        if (read(skipsFile) != content) write(skipsFile, content, private = false)
+        if (skips != skipsFor(settings.deviceId)) {
+            write(skipsFile, json.encodeToString(Skips.serializer(), skips), private = false)
+        }
     }
 
     override fun loadToken(): String? = read(tokenFile)?.let {

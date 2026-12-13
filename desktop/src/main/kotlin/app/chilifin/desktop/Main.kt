@@ -50,6 +50,7 @@ private const val USAGE = """ChiliFin for the PC
 
 usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=en|de] [--size=<w>x<h>]
                 [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
+       chilifin --check-runtime
 
   --mute          no audio output at all (mpv ao=null), for tests on shared machines
   --check-runtime load the native graphics and player libraries, then exit without opening a profile

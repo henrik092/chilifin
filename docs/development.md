@@ -678,7 +678,7 @@ Include both tasks when checking the PC application, as the CI desktop job does.
 - `--stats` shows renderer, hardware decoder, video size and play method in the player.
 - `--play` plays a file or URL without a server (no progress reports), e.g. a generated test
   video.
-- Files: `settings.json` and `session.json` (the token, owner-only) in `~/.config/chilifin`,
+- Files: `settings.json`, `skips.json` (custom intervals) and `session.json` (the token, owner-only) in `~/.config/chilifin`,
   on Windows `%APPDATA%\chilifin`; `CHILIFIN_CONFIG_DIR` overrides the folder (use a scratch
   folder for tests). Image cache: `~/.cache/chilifin/images`, on Windows
   `%LOCALAPPDATA%\chilifin\cache`, at most 300 MB.
