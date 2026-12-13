@@ -36,6 +36,7 @@ import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
@@ -81,6 +82,32 @@ fun istWeiterschauenZeile(config: HomeRowConfig) =
         config is HomeRowConfig.NextUp ||
         config is HomeRowConfig.ContinueWatchingCombined
 
+/** Only fetch user views for rows where HomeDataService uses them for fields, titles or navigation. */
+internal suspend fun librariesForRow(
+    config: HomeRowConfig,
+    load: suspend () -> List<Library>,
+): List<Library> =
+    when (config) {
+        is HomeRowConfig.RecentlyAdded,
+        is HomeRowConfig.RecentlyReleased,
+        is HomeRowConfig.ByParent,
+        is HomeRowConfig.Genres,
+        is HomeRowConfig.Studios,
+        -> load()
+
+        is HomeRowConfig.ContinueWatching,
+        is HomeRowConfig.NextUp,
+        is HomeRowConfig.ContinueWatchingCombined,
+        is HomeRowConfig.GetItems,
+        is HomeRowConfig.Favorite,
+        is HomeRowConfig.Recordings,
+        is HomeRowConfig.TvPrograms,
+        is HomeRowConfig.TvChannels,
+        is HomeRowConfig.Suggestions,
+        is HomeRowConfig.CustomEndpoint,
+        -> emptyList()
+    }
+
 /**
  * Loads a home row for "View all" the way Wholphin's HomeRowGridViewModel does (HomeDataService,
  * paged), but can load it again in place: after a change in the item menu the grid keeps its
@@ -119,7 +146,8 @@ class HandyZeileViewModel
                         }
                         val nutzer = serverRepository.currentUserDto ?: error("no user")
                         val prefs = userPreferencesService.getCurrent().appPreferences.homePagePreferences
-                        val bibliotheken = navDrawerService.getAllUserLibraries(nutzer.id, nutzer.tvAccess)
+                        val bibliotheken =
+                            librariesForRow(config) { navDrawerService.getAllUserLibraries(nutzer.id, nutzer.tvAccess) }
                         val ergebnis =
                             homeDataService.fetchDataForRow(
                                 row = config,

@@ -18,6 +18,9 @@ import com.github.damontecres.wholphin.ui.data.MovieSortOptions
 import com.github.damontecres.wholphin.ui.data.SeriesSortOptions
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.data.VideoSortOptions
+import com.github.damontecres.wholphin.ui.main.settings.Library
+import com.github.damontecres.wholphin.util.SearchRelevance
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
@@ -258,6 +261,39 @@ class HandyBrowseTest {
         assertTrue(istWeiterschauenZeile(HomeRowConfig.NextUp()))
         assertTrue(istWeiterschauenZeile(HomeRowConfig.ContinueWatchingCombined()))
         assertFalse(istWeiterschauenZeile(HomeRowConfig.Genres(bib)))
+    }
+
+    @Test
+    fun `view all skips user views for continue watching but keeps library specific fields`() =
+        runTest {
+            val libraries = listOf(Library(bib, "Movies", BaseItemKind.COLLECTION_FOLDER, CollectionType.MOVIES, false))
+            var requests = 0
+            val load: suspend () -> List<Library> = {
+                requests++
+                libraries
+            }
+            for (row in listOf(HomeRowConfig.ContinueWatching(), HomeRowConfig.NextUp(), HomeRowConfig.ContinueWatchingCombined())) {
+                assertTrue(librariesForRow(row, load).isEmpty())
+            }
+            assertEquals(0, requests)
+            for (row in listOf(HomeRowConfig.RecentlyAdded(bib), HomeRowConfig.RecentlyReleased(bib), HomeRowConfig.ByParent(bib))) {
+                assertEquals(libraries, librariesForRow(row, load))
+            }
+            assertEquals(3, requests)
+        }
+
+    @Test
+    fun `ranking scores a group once per hit and preserves server order for ties`() {
+        val titles = List(50) { if (it % 2 == 0) "Other title $it" else "Moon $it" }
+        val expected = titles.sortedBy { SearchRelevance.score(it, BaseItemKind.MOVIE, "Moon") }
+        var calls = 0
+        val ranked =
+            rankSearchResults(titles) {
+                calls++
+                SearchRelevance.score(it, BaseItemKind.MOVIE, "Moon")
+            }
+        assertEquals(expected, ranked)
+        assertEquals(50, calls)
     }
 
     // --- pages survive the saved back stack ----------------------------------------------------
