@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
-async function mock(page: Page, episodes = false) {
+async function mock(page: Page, episodes = false, audio?: string[][]) {
   const series = Array.from({ length: 3 }, (_, i) => ({
     ...movie,
     Id: 's' + i,
@@ -13,7 +13,7 @@ async function mock(page: Page, episodes = false) {
     IndexNumber: i + 1,
   }))
   const resume = episodes ? series[0] : movie
-  const reports: { path: string; position: number }[] = []
+  const reports: { path: string; position: number; audio?: number }[] = []
   let position = 7e7
   let prefs = {}
   await page.routeWebSocket('ws://127.0.0.1:61997/**', () => {})
@@ -44,12 +44,31 @@ async function mock(page: Page, episodes = false) {
     else if (path === '/Items/m1') json = { ...movie, MediaSources: [source] }
     else if (path === '/Items/lib') json = library
     else if (path === '/Shows/show/Episodes') json = { Items: series }
-    else if (path.endsWith('/PlaybackInfo')) json = { MediaSources: [source], PlaySessionId: 'ps' }
-    else if (path === '/UserItems/m1/UserData') {
+    else if (path.endsWith('/PlaybackInfo')) {
+      const languages =
+        audio?.[series.findIndex((episode) => path === '/Items/' + episode.Id + '/PlaybackInfo')]
+      const media = languages
+        ? {
+            ...source,
+            DefaultAudioStreamIndex: 1,
+            MediaStreams: [
+              source.MediaStreams[0],
+              ...languages.map((Language, i) => ({
+                ...source.MediaStreams[1],
+                Index: i + 1,
+                Language,
+              })),
+            ],
+            TranscodingUrl:
+              body.AudioStreamIndex > 1 && !body.EnableDirectPlay ? '/Videos/converted/stream' : undefined,
+          }
+        : source
+      json = { MediaSources: [media], PlaySessionId: 'ps' }
+    } else if (path === '/UserItems/m1/UserData') {
       if (body.PlaybackPositionTicks != null) position = body.PlaybackPositionTicks
       json = { Key: '1', PlaybackPositionTicks: position }
     } else if (path.startsWith('/Sessions/Playing')) {
-      reports.push({ path, position: body.PositionTicks })
+      reports.push({ path, position: body.PositionTicks, audio: body.AudioStreamIndex })
       position = body.PositionTicks
     } else if (path.startsWith('/DisplayPreferences')) {
       if (body.CustomPrefs) prefs = body.CustomPrefs
@@ -311,8 +330,48 @@ test('download, restart without network and replay unsent progress', async ({ pa
   await expect.poll(() => app.position()).toBeGreaterThan(20e7)
   await expect(page.getByText('Pending playback updates · 0')).toBeVisible()
 })
+test('the chosen series language survives a missing dub, reordered tracks and a reload', async ({ page }) => {
+  const app = await mock(page, true, [['jpn', 'eng'], ['jpn'], ['jpn', 'deu', 'en-US']])
+  const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').map((r) => r.audio)
+  await login(page, 'Alex', 'Rivers')
+  const resume = page.locator('.feature .primary')
+  await resume.click()
+  await page.getByRole('button', { name: 'Audio tracks · Japanese' }).click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect.poll(starts).toEqual([1, 2])
+  const next = page.getByRole('button', { name: 'Next in queue', exact: true })
+  await next.click()
+  await expect.poll(starts).toEqual([1, 2, 1])
+  await next.click()
+  await expect.poll(starts).toEqual([1, 2, 1, 3])
+  await expect(page.getByRole('button', { name: 'Audio tracks · English' })).toBeVisible()
+  await page.goBack()
+  await page.reload()
+  await resume.click()
+  await expect.poll(starts).toEqual([1, 2, 1, 3, 2])
+  await page.goBack()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  const language = page.getByRole('combobox', { name: 'Audio language' })
+  await expect(language).toHaveValue('')
+  await language.selectOption('ja')
+  await page.goBack()
+  await resume.click()
+  await expect.poll(starts).toEqual([1, 2, 1, 3, 2, 1])
+})
+test('a Japanese-only episode leaves the next English default intact', async ({ page }) => {
+  const app = await mock(page, true, [['jpn'], ['eng', 'jpn'], ['jpn', 'eng']])
+  const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').map((r) => r.audio)
+  await login(page, 'Alex', 'Rivers')
+  await page.locator('.feature .primary').click()
+  await expect.poll(starts).toEqual([1])
+  const next = page.getByRole('button', { name: 'Next in queue', exact: true })
+  await next.click()
+  await expect.poll(starts).toEqual([1, 1])
+  await next.click()
+  await expect.poll(starts).toEqual([1, 1, 2])
+})
 test('unattended episode chain stops after two episodes', async ({ page }) => {
-  const app = await mock(page, true)
+  const app = await mock(page, true, [['eng', 'jpn'], ['jpn', 'eng'], ['eng']])
   await login(page, 'Alex', 'Rivers')
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('combobox', { name: 'Still watching?' }).selectOption('2')
@@ -325,6 +384,7 @@ test('unattended episode chain stops after two episodes', async ({ page }) => {
     await expect
       .poll(() => app.reports.filter((r) => r.path === '/Sessions/Playing').length, { timeout: 16000 })
       .toBe(n)
+    expect(app.reports.filter((r) => r.path === '/Sessions/Playing').at(-1)?.audio).toBe(n === 1 ? 1 : 2)
     await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = v.duration - 0.25))
   }
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true)

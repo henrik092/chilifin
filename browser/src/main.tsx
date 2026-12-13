@@ -144,6 +144,7 @@ function Shell({
       if (patch.language) setLanguage(patch.language)
       configure((old) => {
         const value = { ...old, ...patch }
+        if (patch.audio !== undefined && patch.audio !== old.audio) delete value.seriesAudio
         localStorage.setItem(key, JSON.stringify(value))
         return value
       })

@@ -42,6 +42,7 @@ import {
   queueFor,
   seconds,
   SEEK_STEP,
+  trackLanguage,
   trackName,
   tracksOf,
 } from './model'
@@ -159,6 +160,7 @@ export function Player({ ctx, request, close }: Props) {
     wake()
   }, [request])
   const { items: queue, index } = queueFor(request, episodes)
+  const seriesId = item.Type === 'Episode' ? item.SeriesId || queue[index]?.SeriesId : undefined
   const next = queue[index + 1]
   const previous = queue[index - 1]
   const segment = settings.skip === 'off' || !ready || ended ? undefined : activeSegment(segments, position)
@@ -281,6 +283,12 @@ export function Player({ ctx, request, close }: Props) {
     cancelSurfaceClick()
     advanced.current = true
     const play: Play = { item, queue, index, offline }
+    if (!offline && seriesId && item.Type === 'Episode' && item.SeriesId === seriesId) {
+      // A single-language episode may be a gap in the dub, even at the start of the queue.
+      const languages = new Set(audioTracks.map(trackLanguage).filter(Boolean))
+      play.queueAudio =
+        request.queueAudio ?? (languages.size > 1 ? trackLanguage(playback.stream?.audio) : undefined)
+    }
     if (automatic) play.unattended = uninterrupted.current + 1
     playback.stop()
     ctx.play(play)
@@ -667,6 +675,10 @@ export function Player({ ctx, request, close }: Props) {
             option(
               track.DisplayTitle || track.Title || trackName(track, settings.language, String(track.Index)),
               () => {
+                const language = trackLanguage(track)
+                if (seriesId && language) {
+                  ctx.update({ seriesAudio: { ...settings.seriesAudio, [seriesId]: language } })
+                }
                 if (playback.stream?.audio?.Index !== track.Index)
                   playback.changeStream({ audio: track.Index })
               },

@@ -12,6 +12,7 @@ export type Session = {
 export type Settings = {
   language: 'de' | 'en'
   audio: string
+  seriesAudio?: Record<string, string>
   subtitle: string
   subtitles: 'off' | 'forced' | 'always' | 'auto'
   quality: number
@@ -47,6 +48,7 @@ export type Route = {
 }
 export type Play = {
   item: Item
+  queueAudio?: string
   unattended?: number
   seconds?: number
   queue?: Item[]

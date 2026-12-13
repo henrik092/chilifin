@@ -2,6 +2,17 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Keep the audio language across browser episodes
+
+Jellyfin can offer a different default for each episode. Resolve the language
+against each source because stream indices can change. Save manual choices by
+series in the existing browser account settings. Changing the account's audio
+language resets those choices so the new setting takes effect. With server
+defaults, carry the language of the first multilingual episode within the same
+series in the queue. An episode with only one language offers no choice.
+An episode missing the preferred dub can use the configured language or the
+server default without replacing the choice for later episodes.
+
 ## 2026-12-13 – Let local progress continue during slow server requests
 
 On desktop the player sends periodic samples through a single conflated channel.
