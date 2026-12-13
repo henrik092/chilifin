@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import {
   ArrowLeft,
   ChevronRight,
@@ -46,6 +54,8 @@ import './player.css'
 type Props = { ctx: Context; request: Play; close: () => void }
 type Panel = 'audio' | 'subtitles' | 'more' | 'quality' | 'chapters' | 'queue'
 type T = Context['t']
+const MOUSE_DOUBLE_CLICK_MS = 500
+
 function subtitleLine(item: Item, t: T): string {
   if (item.Type !== 'Episode') return String(item.ProductionYear ?? '')
   const season = item.ParentIndexNumber == null ? '' : `S${item.ParentIndexNumber}`
@@ -93,6 +103,9 @@ export function Player({ ctx, request, close }: Props) {
   const title = item.SeriesName || item.Name || t('Player', 'Player')
   const description = subtitleLine(item, t)
   const root = useRef<HTMLDivElement>(null)
+  const surface = useRef<HTMLDivElement>(null)
+  const surfacePointer = useRef('')
+  const surfaceClickTimeout = useRef<number | undefined>(undefined)
   const panelElement = useRef<HTMLElement>(null)
   const panelOpener = useRef<HTMLElement | null>(null)
   const [zoom, setZoom] = useState(false)
@@ -133,6 +146,13 @@ export function Player({ ctx, request, close }: Props) {
     setSeekPreview(undefined)
     setNotice('')
   }
+  useLayoutEffect(() => {
+    return () => {
+      cancelSurfaceClick()
+      lastTouch.current = null
+      surfacePointer.current = ''
+    }
+  }, [request])
   useEffect(() => {
     uninterrupted.current = request.unattended ?? 1
     advanced.current = false
@@ -165,7 +185,13 @@ export function Player({ ctx, request, close }: Props) {
     interactionTimeout.current = window.setTimeout(() => setShown(false), CONTROLS_TIMEOUT)
   }
 
+  function cancelSurfaceClick() {
+    window.clearTimeout(surfaceClickTimeout.current)
+    surfaceClickTimeout.current = undefined
+  }
+
   function interact() {
+    cancelSurfaceClick()
     if (!ended) uninterrupted.current = 1
     wake()
   }
@@ -181,17 +207,22 @@ export function Player({ ctx, request, close }: Props) {
     const element = root.current
     element?.focus({ preventScroll: true })
     wake()
-    const onFullscreen = () => setFull(document.fullscreenElement === element)
+    const onFullscreen = () => {
+      cancelSurfaceClick()
+      setFull(document.fullscreenElement === element)
+    }
     const onEnterPiP = () => setPictureInPicture(true)
     const onLeavePiP = () => setPictureInPicture(false)
     const media = video.current
     document.addEventListener('fullscreenchange', onFullscreen)
+    window.addEventListener('popstate', cancelSurfaceClick)
     media?.addEventListener('enterpictureinpicture', onEnterPiP)
     media?.addEventListener('leavepictureinpicture', onLeavePiP)
     return () => {
       window.clearTimeout(interactionTimeout.current)
       window.clearTimeout(noticeTimeout.current)
       document.removeEventListener('fullscreenchange', onFullscreen)
+      window.removeEventListener('popstate', cancelSurfaceClick)
       media?.removeEventListener('enterpictureinpicture', onEnterPiP)
       media?.removeEventListener('leavepictureinpicture', onLeavePiP)
       if (document.fullscreenElement === element) void document.exitFullscreen().catch(() => {})
@@ -238,6 +269,7 @@ export function Player({ ctx, request, close }: Props) {
 
   function leave() {
     if (advanced.current) return
+    cancelSurfaceClick()
     advanced.current = true
     playback.stop()
     close()
@@ -246,6 +278,7 @@ export function Player({ ctx, request, close }: Props) {
   function jumpTo(index: number, automatic = false) {
     const item = queue[index]
     if (!item?.Id || advanced.current) return
+    cancelSurfaceClick()
     advanced.current = true
     const play: Play = { item, queue, index, offline }
     if (automatic) play.unattended = uninterrupted.current + 1
@@ -353,6 +386,10 @@ export function Player({ ctx, request, close }: Props) {
     if (ended) uninterrupted.current = 1
     playback.toggle()
   }
+  const latestTogglePlayback = useRef(togglePlayback)
+  useLayoutEffect(() => {
+    latestTogglePlayback.current = togglePlayback
+  })
 
   async function toggleFullscreen() {
     try {
@@ -380,19 +417,42 @@ export function Player({ ctx, request, close }: Props) {
   }
 
   function onSurface(event: MouseEvent) {
+    const pointerDownType = surfacePointer.current
+    surfacePointer.current = ''
     if (panel) {
+      cancelSurfaceClick()
+      lastTouch.current = null
       closePanel()
       return
     }
     if (!ended) uninterrupted.current = 1
-    if (event.detail === 0) {
+    if (event.detail === 0 || !event.nativeEvent.isTrusted) {
+      cancelSurfaceClick()
       wake()
       return
     }
-    const touch = (
-      event.nativeEvent as globalThis.MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }
-    ).sourceCapabilities?.firesTouchEvents
-    if (touch ?? window.matchMedia('(pointer: coarse)').matches) {
+
+    const nativeEvent = event.nativeEvent as PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }
+    const touch = nativeEvent.sourceCapabilities?.firesTouchEvents ?? window.matchMedia('(pointer: coarse)').matches
+    const pointerType = nativeEvent.pointerType || pointerDownType || (touch ? 'touch' : 'mouse')
+    const mouseClickPending = surfaceClickTimeout.current !== undefined
+    cancelSurfaceClick()
+
+    if (pointerType === 'mouse') {
+      lastTouch.current = null
+      if (event.detail === 2 && mouseClickPending) {
+        interact()
+        void toggleFullscreen()
+      } else if (event.detail === 1) {
+        // A second mouse click can still turn this gesture into a fullscreen toggle.
+        surfaceClickTimeout.current = window.setTimeout(() => {
+          surfaceClickTimeout.current = undefined
+          if (!advanced.current) latestTogglePlayback.current()
+        }, MOUSE_DOUBLE_CLICK_MS)
+      }
+      return
+    }
+    if (pointerType === 'touch') {
       const rect = event.currentTarget.getBoundingClientRect()
       const portion = (event.clientX - rect.left) / rect.width
       const side = portion < 0.4 ? 'left' : portion > 0.6 ? 'right' : null
@@ -414,6 +474,7 @@ export function Player({ ctx, request, close }: Props) {
 
   function onKey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !root.current) return
+    cancelSurfaceClick()
     wake()
     if (event.key === 'Tab') {
       const focusable = Array.from(
@@ -471,11 +532,20 @@ export function Player({ ctx, request, close }: Props) {
 
   usePlayerCommands(
     {
-      play: playback.play,
-      pause: playback.pause,
+      play: () => {
+        cancelSurfaceClick()
+        playback.play()
+      },
+      pause: () => {
+        cancelSurfaceClick()
+        playback.pause()
+      },
       toggle: togglePlayback,
       stop: leave,
-      seek: playback.seek,
+      seek: (target) => {
+        cancelSurfaceClick()
+        playback.seek(target)
+      },
       next: () => jumpTo(index + 1),
       previous: () => jumpTo(index - 1),
       key: onKey,
@@ -813,6 +883,14 @@ export function Player({ ctx, request, close }: Props) {
       data-audio={isAudio}
       style={stageStyle}
       onFocus={wake}
+      onPointerDownCapture={(event) => {
+        const hitSurface = event.target === surface.current
+        surfacePointer.current = hitSurface ? event.pointerType : ''
+        if (!hitSurface || event.pointerType !== 'mouse' || event.button !== 0) cancelSurfaceClick()
+      }}
+      onClickCapture={(event) => {
+        if (event.target !== surface.current) cancelSurfaceClick()
+      }}
       onPointerMove={(event) => {
         if (
           event.pointerType === 'mouse' &&
@@ -847,21 +925,7 @@ export function Player({ ctx, request, close }: Props) {
               <Music2 strokeWidth={1.3} />
             </div>
           )}
-          <div
-            className="player-touch"
-            aria-hidden="true"
-            onClick={onSurface}
-            onDoubleClick={(event) => {
-              const touch = (
-                event.nativeEvent as globalThis.MouseEvent & {
-                  sourceCapabilities?: { firesTouchEvents?: boolean }
-                }
-              ).sourceCapabilities?.firesTouchEvents
-              if (touch ?? window.matchMedia('(pointer: coarse)').matches) return
-              interact()
-              void toggleFullscreen()
-            }}
-          />
+          <div className="player-touch" aria-hidden="true" ref={surface} onClick={onSurface} />
           {notice && (
             <span className="player-notice" role="status">
               {notice}
