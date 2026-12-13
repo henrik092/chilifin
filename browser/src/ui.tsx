@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
 import type { Context, Item, Session } from './contracts'
 
@@ -110,7 +110,16 @@ export function Progress({ item }: { item: Item }) {
     </span>
   ) : null
 }
-export function Card({ ctx, item, kind = 'Poster' }: { ctx: Context; item: Item; kind?: CardArt }) {
+// Memoized: grids re-render on every keystroke of a filter while the loaded items stay the same.
+export const Card = memo(function Card({
+  ctx,
+  item,
+  kind = 'Poster',
+}: {
+  ctx: Context
+  item: Item
+  kind?: CardArt
+}) {
   const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
   const number = episode(item, ctx.t)
   const series = item.Type === 'Episode' && item.SeriesName?.trim()
@@ -147,7 +156,7 @@ export function Card({ ctx, item, kind = 'Poster' }: { ctx: Context; item: Item;
       {kind !== 'Library' && <small>{subtitle}</small>}
     </button>
   )
-}
+})
 export function Row({
   ctx,
   title,
