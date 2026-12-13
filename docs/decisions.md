@@ -25,6 +25,15 @@ reading preferences for settings and playback so an old five-minute skip takes
 effect as one minute immediately, without rewriting stored data on upgrade.
 Keep the 30-second forward and 10-second back defaults and the separate resume setting.
 
+## 2026-12-13 – Vertical swipes in the phone player
+
+Use the initial touch to select the side and the existing drag detector to
+separate vertical gestures from seeking and zoom. Half the player height
+covers the full range in either orientation. Override only window brightness
+(minimum 1%) and restore its previous value on exit or picture-in-picture
+so playback cannot change the global brightness setting. Use Android media
+volume instead of player gain so hardware keys and swipes share one level.
+
 ## 2026-12-13 – Keep the phone navigation buttons together
 
 At Henrik’s request, put Next between forward skip and playback speed in both
