@@ -681,9 +681,12 @@ Include both tasks when checking the PC application, as the CI desktop job does.
   folder for tests). Image cache: `~/.cache/chilifin/images`, on Windows
   `%LOCALAPPDATA%\chilifin\cache`, at most 300 MB.
 - The start script sets `-Xmx768m`; `CHILIFIN_JAVA_OPTS` adds JVM options.
-- Keys in the player: Space or K play/pause, ←/→ ±10 s, ↑/↓ volume, M mute, F or double-click
-  fullscreen, Esc leaves fullscreen and then the player, S skip intro, N next episode.
+- Keys in the player: Space or K play/pause, ← or J skip back, → or L skip forward,
+  ↑/↓ volume, M mute, F or double-click fullscreen, Ctrl+M minimize, Esc leave fullscreen
+  and then the player, S skip intro, N next episode. In fullscreen the top bar also has
+  a minimize button. The next episode button appears before speed when available.
 - Account → Playback controls automatic transitions, the episode limit, skip button duration,
+  separate backward and forward skips (5–60 seconds in steps of five, initially 10 and 30),
   a bitrate cap and space for ASS subtitles. Changes apply when opening the player. The speed
   menu changes the current mpv session. The defaults are automatic playback, a question after
   three episodes, five seconds for skip, original quality and the full video area.

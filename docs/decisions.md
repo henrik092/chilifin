@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Match player controls on Linux and Windows
+
+Use the same 5–60 second choices as Android for each direction. Buttons and keys
+share the settings. Ask mpv for the exact target so a nearby keyframe cannot turn
+a short jump into a different interval. Keep the optional next episode beside the
+other transport buttons and put speed after it. Fullscreen hides the window title
+bar, so offer minimize in the player and on Ctrl+M. Esc still leaves fullscreen
+and M still controls mute.
+
 ## 2026-12-13 – Check desktop installations with each release
 
 The Linux menu could stay on an old build even when the current Linux and Windows
