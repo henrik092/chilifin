@@ -57,6 +57,84 @@ class JsonFileSettingsStoreTest {
     }
 
     @Test
+    fun `manual skip preferences keep Android defaults on upgrade, save independently and clamp stored values`() {
+        assertEquals(listOf(5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60), PlaybackSettings.manualSkipSeconds)
+        assertEquals(10, PlaybackSettings().skipBackSeconds)
+        assertEquals(30, PlaybackSettings().skipForwardSeconds)
+
+        // Older playback object without skipBackSeconds / skipForwardSeconds keeps its values and gets the defaults.
+        Files.createDirectories(dir)
+        Files.writeString(
+            dir.resolve("settings.json"),
+            """{"deviceId":"existing","volume":72,"playback":{"autoPlayNext":false,"stillWatchingEpisodes":5,"skipButtonSeconds":9,"bitrateMbps":12,"reserveAssSpace":true}}""",
+        )
+        val store = JsonFileSettingsStore(dir)
+        val upgraded = store.loadOrCreateSettings()
+        assertEquals("existing", upgraded.deviceId)
+        assertEquals(72, upgraded.volume)
+        assertFalse(upgraded.playback.autoPlayNext)
+        assertEquals(5, upgraded.playback.stillWatchingEpisodes)
+        assertEquals(9, upgraded.playback.skipButtonSeconds)
+        assertEquals(12, upgraded.playback.bitrateMbps)
+        assertTrue(upgraded.playback.reserveAssSpace)
+        assertEquals(10, upgraded.playback.skipBackSeconds)
+        assertEquals(30, upgraded.playback.skipForwardSeconds)
+
+        // Saving back and forward independently preserves every other field across restarts.
+        val updated = upgraded.playback.copy(skipBackSeconds = 15, skipForwardSeconds = 45)
+        store.saveSettings(upgraded.copy(playback = updated))
+        val reloaded = JsonFileSettingsStore(dir).loadOrCreateSettings()
+        assertEquals(updated, reloaded.playback)
+        assertEquals(15, reloaded.playback.skipBackSeconds)
+        assertEquals(45, reloaded.playback.skipForwardSeconds)
+        assertEquals(72, reloaded.volume)
+
+        // An older player still open during the update writes its original schema on volume changes.
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"existing","volume":38,"playback":{"bitrateMbps":12}}""")
+        val afterOldWrite = JsonFileSettingsStore(dir).loadOrCreateSettings()
+        assertEquals(38, afterOldWrite.volume)
+        assertEquals(15, afterOldWrite.playback.skipBackSeconds)
+        assertEquals(45, afterOldWrite.playback.skipForwardSeconds)
+
+        Files.writeString(dir.resolve("settings.json"), """{"deviceId":"different"}""")
+        assertEquals(PlaybackSettings(), store.loadOrCreateSettings().playback)
+
+        // Normalization falls back to each direction's default for <= 0, clamps 5..60 and snaps to 5-second steps.
+        assertEquals(10, PlaybackSettings(skipBackSeconds = 0).normalized().skipBackSeconds)
+        assertEquals(30, PlaybackSettings(skipForwardSeconds = 0).normalized().skipForwardSeconds)
+        assertEquals(10, PlaybackSettings(skipBackSeconds = -5).normalized().skipBackSeconds)
+        assertEquals(30, PlaybackSettings(skipForwardSeconds = Int.MIN_VALUE).normalized().skipForwardSeconds)
+        assertEquals(5, PlaybackSettings(skipBackSeconds = 1).normalized().skipBackSeconds)
+        assertEquals(5, PlaybackSettings(skipForwardSeconds = 4).normalized().skipForwardSeconds)
+        assertEquals(60, PlaybackSettings(skipBackSeconds = 65).normalized().skipBackSeconds)
+        assertEquals(60, PlaybackSettings(skipForwardSeconds = 300).normalized().skipForwardSeconds)
+        assertEquals(60, PlaybackSettings(skipForwardSeconds = Int.MAX_VALUE).normalized().skipForwardSeconds)
+        assertEquals(5, PlaybackSettings(skipBackSeconds = 7).normalized().skipBackSeconds)
+        assertEquals(10, PlaybackSettings(skipBackSeconds = 8).normalized().skipBackSeconds)
+        assertEquals(10, PlaybackSettings(skipForwardSeconds = 12).normalized().skipForwardSeconds)
+        assertEquals(15, PlaybackSettings(skipForwardSeconds = 13).normalized().skipForwardSeconds)
+        for (seconds in PlaybackSettings.manualSkipSeconds) {
+            val normalized = PlaybackSettings(skipBackSeconds = seconds, skipForwardSeconds = seconds).normalized()
+            assertEquals(seconds, normalized.skipBackSeconds)
+            assertEquals(seconds, normalized.skipForwardSeconds)
+        }
+    }
+
+    @Test
+    fun `unreadable skips do not break volume saves or get overwritten by them`() {
+        val store = JsonFileSettingsStore(dir)
+        store.loadOrCreateSettings()
+        val file = dir.resolve("skips.json")
+        val damaged = byteArrayOf(0xc3.toByte(), 0x28)
+        Files.write(file, damaged)
+        val settings = store.loadOrCreateSettings()
+        assertEquals(PlaybackSettings(), settings.playback)
+        store.saveSettings(settings.copy(volume = 44))
+        assertEquals(44, store.loadSettings()?.volume)
+        assertTrue(damaged.contentEquals(Files.readAllBytes(file)))
+    }
+
+    @Test
     fun `settings and token survive a restart, token file is owner-only`() {
         val store = JsonFileSettingsStore(dir)
         val first = store.loadOrCreateSettings()

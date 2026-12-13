@@ -25,6 +25,7 @@ ABIS = {
     "": "universal",
 }
 FDROID = runpy.run_path(str(Path(__file__).with_name("fdroid-sync.py")))
+DESKTOP = runpy.run_path(str(Path(__file__).with_name("desktop_update.py")))
 GITHUB = "https://api.github.com/repos/henrik092/chilifin"
 
 
@@ -154,10 +155,13 @@ def package(output, code, version):
         for path in (desktop / "stage").rglob("*"):
             if path.is_file() and path.suffix != ".jar":
                 check_network(path.read_bytes())
-        with tarfile.open(
-            stage / f"chilifin-desktop-{code}-linux-x64.tar.gz", "w:gz", compresslevel=3
-        ) as archive:
+        linux = stage / DESKTOP["asset_name"](code)
+        with tarfile.open(linux, "w:gz", compresslevel=3) as archive:
             archive.add(desktop / "stage", arcname="chilifin-desktop")
+        # Reject changes to the archive layout that would strand menu installations.
+        with tempfile.TemporaryDirectory(dir=temp) as app:
+            DESKTOP["unpack"](linux, Path(app), code, version, FDROID["digest"](linux))
+            DESKTOP["verify_launch"](Path(app), Path(temp))
         files = browser_files(DIST)
         check(
             any(
@@ -197,6 +201,7 @@ def released(output, code, version, commit):
         "Tag does not point to this commit",
     )
     release = json.loads(fetch(GITHUB + "/releases/latest"))
+    DESKTOP["release_info"](release)
     found, _, apk, sha = FDROID["latest"](release)
     check(
         tag == found and release["name"] == f"ChiliFin {version} (Build {code})",

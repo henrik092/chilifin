@@ -1,6 +1,7 @@
 package app.chilifin.shared.store
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** The server the app is connected to. */
 @Serializable
@@ -40,18 +41,35 @@ data class PlaybackSettings(
     val skipButtonSeconds: Int = 5,
     val bitrateMbps: Int = 0,
     val reserveAssSpace: Boolean = false,
+    // Kept in a separate file so a running pre-upgrade player cannot erase these choices.
+    @Transient val skipBackSeconds: Int = DEFAULT_SKIP_BACK_SECONDS,
+    @Transient val skipForwardSeconds: Int = DEFAULT_SKIP_FORWARD_SECONDS,
 ) {
     fun normalized() = copy(
         stillWatchingEpisodes = stillWatchingEpisodes.takeIf { it in episodeLimits } ?: 3,
         skipButtonSeconds = skipButtonSeconds.coerceIn(3, 15),
         bitrateMbps = bitrateMbps.takeIf { it in bitrateLimits } ?: 0,
+        skipBackSeconds = normalizeManualSkip(skipBackSeconds, DEFAULT_SKIP_BACK_SECONDS),
+        skipForwardSeconds = normalizeManualSkip(skipForwardSeconds, DEFAULT_SKIP_FORWARD_SECONDS),
     )
 
     val maxBitrate: Int? get() = bitrateMbps.takeIf { it in bitrateLimits && it > 0 }?.times(1_000_000)
 
     companion object {
+        const val DEFAULT_SKIP_BACK_SECONDS = 10
+        const val DEFAULT_SKIP_FORWARD_SECONDS = 30
+        const val MIN_MANUAL_SKIP_SECONDS = 5
+        const val MAX_MANUAL_SKIP_SECONDS = 60
+        const val MANUAL_SKIP_STEP_SECONDS = 5
         val episodeLimits = listOf(0, 2, 3, 5)
         val bitrateLimits = listOf(0, 2, 4, 8, 12, 20, 40, 80)
+        val manualSkipSeconds = (MIN_MANUAL_SKIP_SECONDS..MAX_MANUAL_SKIP_SECONDS step MANUAL_SKIP_STEP_SECONDS).toList()
+
+        private fun normalizeManualSkip(seconds: Int, default: Int): Int {
+            if (seconds <= 0) return default
+            val clamped = seconds.coerceIn(MIN_MANUAL_SKIP_SECONDS, MAX_MANUAL_SKIP_SECONDS)
+            return ((clamped + MANUAL_SKIP_STEP_SECONDS / 2) / MANUAL_SKIP_STEP_SECONDS) * MANUAL_SKIP_STEP_SECONDS
+        }
     }
 }
 

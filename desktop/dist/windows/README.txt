@@ -25,8 +25,9 @@ Startup and local playback were tested under Wine on Linux. Native Windows testi
    or Quick Connect. Settings and the sign-in are kept in %APPDATA%\chilifin, the image cache
    in %LOCALAPPDATA%\chilifin\cache.
 
-   Player keys: Space play/pause, Left/Right 10 s, Up/Down volume, M mute, F or double-click
-   fullscreen, Esc leaves fullscreen and then the player, N next episode, S skip intro.
+   Player keys: Space/K play/pause, Left/J back 10 s, Right/L forward 30 s, Up/Down volume,
+   M mute, F or double-click fullscreen, Ctrl+M minimize, Esc leaves fullscreen and then
+   the player, N next episode, S skip intro. Set each jump to 5–60 s in Account > Playback.
 
    --renderer=auto (default) OpenGL in a hidden window, software if OpenGL is missing
    --renderer=sw   mpv's software renderer (no OpenGL needed, more CPU)

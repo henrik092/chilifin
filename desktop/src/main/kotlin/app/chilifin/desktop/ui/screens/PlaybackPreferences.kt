@@ -34,14 +34,20 @@ import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.PlaybackSettings
 
 @Composable
-internal fun PlaybackPreferences(app: AppState, modifier: Modifier) {
+internal fun PlaybackPreferences(
+    app: AppState,
+    modifier: Modifier,
+    onChanged: (PlaybackSettings) -> Unit = {},
+) {
     val s = LocalStrings.current
     var settings by remember(app) { mutableStateOf(app.sessions.settings.playback.normalized()) }
     var failed by remember { mutableStateOf(false) }
     fun change(updated: PlaybackSettings) {
+        val normalized = updated.normalized()
         failed = runCatchingCancellable {
-            app.store.saveSettings(app.sessions.settings.copy(playback = updated))
-            settings = updated
+            app.store.saveSettings(app.sessions.settings.copy(playback = normalized))
+            settings = normalized
+            onChanged(normalized)
         }.isFailure
     }
 
@@ -53,6 +59,12 @@ internal fun PlaybackPreferences(app: AppState, modifier: Modifier) {
                 ChoiceRow(s.askAfter, settings.stillWatchingEpisodes, PlaybackSettings.episodeLimits, s::episodeLimit) {
                     change(settings.copy(stillWatchingEpisodes = it))
                 }
+            }
+            ChoiceRow(s.skipBack, settings.skipBackSeconds, PlaybackSettings.manualSkipSeconds, { "$it s" }) {
+                change(settings.copy(skipBackSeconds = it))
+            }
+            ChoiceRow(s.skipForward, settings.skipForwardSeconds, PlaybackSettings.manualSkipSeconds, { "$it s" }) {
+                change(settings.copy(skipForwardSeconds = it))
             }
             ChoiceRow(s.skipDuration, settings.skipButtonSeconds, (3..15).toList(), { "$it s" }) {
                 change(settings.copy(skipButtonSeconds = it))

@@ -14,6 +14,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import app.chilifin.desktop.mpv.MpvPlayer
 import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.desktop.player.RendererChoice
 import app.chilifin.desktop.ui.App
@@ -31,6 +32,7 @@ import coil3.request.crossfade
 import kotlinx.coroutines.runBlocking
 import javax.imageio.ImageIO
 import okio.Path.Companion.toOkioPath
+import org.jetbrains.skia.Surface
 import java.awt.Dimension
 import java.nio.file.Path
 import java.util.Properties
@@ -48,8 +50,10 @@ private const val USAGE = """ChiliFin for the PC
 
 usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=en|de] [--size=<w>x<h>]
                 [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
+       chilifin --check-runtime
 
   --mute          no audio output at all (mpv ao=null), for tests on shared machines
+  --check-runtime load the native graphics and player libraries, then exit without opening a profile
   --renderer      auto (default): OpenGL in a hidden window, software if OpenGL is missing or runs on the CPU
   --hwdec         passed to mpv, default auto-copy
   --lang          UI language; default: the system language (German or English)
@@ -73,6 +77,12 @@ fun main(args: Array<String>) {
     if ("help" in flags || args.any { !it.startsWith("--") }) {
         System.err.println(USAGE)
         exitProcess(if ("help" in flags) 0 else 2)
+    }
+    if ("check-runtime" in flags) {
+        Surface.makeRasterN32Premul(1, 1).use { it.canvas.clear(0) }
+        MpvPlayer(audio = false).use { }
+        println("ChiliFin ${AppVersion.label} ready")
+        return
     }
     val options = PlayerOptions(
         renderer = RendererChoice.valueOf((flags["renderer"]?.ifBlank { null } ?: "auto").uppercase()),

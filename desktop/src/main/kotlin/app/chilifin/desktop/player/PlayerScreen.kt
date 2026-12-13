@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -61,8 +63,11 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +99,61 @@ private val hiddenCursor: PointerIcon by lazy {
 private const val HIDE_AFTER_MS = 3000L
 
 private val CONTROLS_BOTTOM_HEIGHT = 100.dp
+
+internal object PlayerControlKeys {
+    const val REWIND = "rewind"
+    const val PLAY_PAUSE = "play_pause"
+    const val FORWARD = "forward"
+    const val NEXT = "next"
+    const val SPEED = "speed"
+    const val TIME = "time"
+    const val MUTE = "mute"
+    const val VOLUME = "volume"
+    const val FULLSCREEN = "fullscreen"
+}
+
+internal data class PlayerKeyActions(
+    val onActivity: () -> Unit,
+    val onTogglePause: () -> Unit,
+    val onSeekBack: () -> Unit,
+    val onSeekForward: () -> Unit,
+    val onVolumeDelta: (Double) -> Unit,
+    val onToggleMute: () -> Unit,
+    val onMinimize: () -> Unit,
+    val onToggleFullscreen: () -> Unit,
+    val onPlayNext: () -> Unit,
+    val onSkipSegment: () -> Unit,
+    val onBack: () -> Unit,
+)
+
+internal fun handlePlayerKey(
+    type: KeyEventType,
+    key: Key,
+    actions: PlayerKeyActions,
+    ctrlPressed: Boolean = false,
+): Boolean {
+    if (type != KeyEventType.KeyDown) return false
+    actions.onActivity()
+    return when (key) {
+        Key.Spacebar, Key.K, Key.MediaPlayPause -> { actions.onTogglePause(); true }
+        Key.DirectionLeft, Key.J -> { actions.onSeekBack(); true }
+        Key.DirectionRight, Key.L -> { actions.onSeekForward(); true }
+        Key.DirectionUp -> { actions.onVolumeDelta(5.0); true }
+        Key.DirectionDown -> { actions.onVolumeDelta(-5.0); true }
+        Key.M -> {
+            if (ctrlPressed) actions.onMinimize() else actions.onToggleMute()
+            true
+        }
+        Key.F -> { actions.onToggleFullscreen(); true }
+        Key.N -> { actions.onPlayNext(); true }
+        Key.S -> { actions.onSkipSegment(); true }
+        Key.Escape, Key.Backspace -> { actions.onBack(); true }
+        else -> false
+    }
+}
+
+internal fun speedLabel(value: Double, s: Strings): String =
+    value.toString().removeSuffix(".0").let { if (s.code == "de") it.replace('.', ',') else it } + "×"
 
 fun formatTime(seconds: Double): String {
     val s = seconds.toLong().coerceAtLeast(0)
@@ -218,29 +278,20 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
         controller.mpv.setProperty("sub-pos", pos.toString())
     }
 
-    app.playerKeys = { e: KeyEvent ->
-        if (e.type != KeyEventType.KeyDown) false else {
-            activity()
-            controller.interaction()
-            val st = controller.mpv.state.value
-            when (e.key) {
-                Key.Spacebar, Key.K, Key.MediaPlayPause -> { controller.mpv.togglePause(); true }
-                Key.DirectionLeft, Key.J -> { controller.mpv.seekBy(-10.0); true }
-                Key.DirectionRight, Key.L -> { controller.mpv.seekBy(10.0); true }
-                Key.DirectionUp -> { controller.mpv.setVolume(st.volume + 5); true }
-                Key.DirectionDown -> { controller.mpv.setVolume(st.volume - 5); true }
-                Key.M -> { controller.mpv.setMuted(!st.muted); true }
-                Key.F -> { app.isFullscreen = !app.isFullscreen; true }
-                Key.N -> { controller.playNext(); true }
-                Key.S -> { controller.skipSegment(); true }
-                Key.Escape, Key.Backspace -> {
-                    if (app.isFullscreen) app.isFullscreen = false else app.closePlayer()
-                    true
-                }
-                else -> false
-            }
-        }
-    }
+    val keyActions = PlayerKeyActions(
+        onActivity = { activity(); controller.interaction() },
+        onTogglePause = controller.mpv::togglePause,
+        onSeekBack = controller::seekBack,
+        onSeekForward = controller::seekForward,
+        onVolumeDelta = { delta -> controller.mpv.setVolume(controller.mpv.state.value.volume + delta) },
+        onToggleMute = { controller.mpv.setMuted(!controller.mpv.state.value.muted) },
+        onMinimize = { app.windowState.isMinimized = true },
+        onToggleFullscreen = { app.isFullscreen = !app.isFullscreen },
+        onPlayNext = { controller.playNext() },
+        onSkipSegment = controller::skipSegment,
+        onBack = { if (app.isFullscreen) app.isFullscreen = false else app.closePlayer() },
+    )
+    app.playerKeys = { e: KeyEvent -> handlePlayerKey(e.type, e.key, keyActions, e.isCtrlPressed) }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -311,11 +362,24 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                             controller.selectSubtitle(t)
                         }
                     }
-                    SpeedMenu(controller, state.speed, s, onOpen = { menuOpen = it })
+                    if (app.isFullscreen) {
+                        BarButton(ChillIcons.Minimize, s.minimize) { app.windowState.isMinimized = true }
+                    }
                 }
-                // Bottom: time bar; below it on the left -10, play/pause, +10 and the time, on the
-                // right volume and fullscreen. Nothing sits in the middle of the picture.
-                BottomBar(app, controller, state, s, onPlayPause = { activity(); controller.mpv.togglePause() }, onDrag = { dragging = it; activity() })
+                // Bottom: time bar; below it on the left skip back, play/pause, skip forward,
+                // optional next video, playback speed and the time; on the right volume and
+                // fullscreen. Nothing sits in the middle of the picture.
+                BottomBar(
+                    app = app,
+                    controller = controller,
+                    state = state,
+                    hasNext = ui.nextEpisode != null,
+                    s = s,
+                    onPlayPause = { activity(); controller.mpv.togglePause() },
+                    onNext = { activity(); controller.playNext() },
+                    onDrag = { dragging = it; activity() },
+                    onMenuOpen = { menuOpen = it; activity() },
+                )
                 if (app.playerOptions.showStats) {
                     Text(
                         "renderer=${controller.renderer.name} hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} " +
@@ -370,11 +434,29 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
 
 /** Small round icon button of the bottom bar; [overlay] is the seconds inside the arrow. */
 @Composable
-private fun BarButton(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp = 40.dp, overlay: String? = null, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(size).pointerHoverIcon(PointerIcon.Hand)) {
+private fun BarButton(
+    icon: ImageVector,
+    label: String,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
+    overlay: String? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = modifier.size(size).pointerHoverIcon(PointerIcon.Hand)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, label, tint = Color.White, modifier = Modifier.size(size * 0.65f))
-            if (overlay != null) Text(overlay, color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            if (overlay != null) {
+                Text(
+                    overlay,
+                    color = Color.White,
+                    fontSize = 7.sp,
+                    lineHeight = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
+                )
+            }
         }
     }
 }
@@ -384,16 +466,69 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     app: AppState,
     controller: PlayerController,
     state: PlaybackState,
+    hasNext: Boolean,
     s: Strings,
     onPlayPause: () -> Unit,
+    onNext: () -> Unit,
     onDrag: (Boolean) -> Unit,
+    onMenuOpen: (Boolean) -> Unit,
+) {
+    PlayerBottomBar(
+        state = state,
+        isFullscreen = app.isFullscreen,
+        skipBackSeconds = controller.settings.skipBackSeconds,
+        skipForwardSeconds = controller.settings.skipForwardSeconds,
+        hasNext = hasNext,
+        s = s,
+        onSeekTo = controller.mpv::seekTo,
+        onSeekBack = controller::seekBack,
+        onPlayPause = onPlayPause,
+        onSeekForward = controller::seekForward,
+        onNext = onNext,
+        onSpeedSelected = { controller.mpv.setProperty("speed", it.toString()) },
+        onToggleMute = { controller.mpv.setMuted(!state.muted) },
+        onVolumeChange = { volume ->
+            controller.mpv.setVolume(volume)
+            if (state.muted) controller.mpv.setMuted(false)
+        },
+        onToggleFullscreen = { app.isFullscreen = !app.isFullscreen },
+        onDrag = onDrag,
+        onMenuOpen = onMenuOpen,
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
+}
+
+@Composable
+internal fun PlayerBottomBar(
+    state: PlaybackState,
+    isFullscreen: Boolean,
+    skipBackSeconds: Int,
+    skipForwardSeconds: Int,
+    hasNext: Boolean,
+    s: Strings,
+    onSeekTo: (Double) -> Unit,
+    onSeekBack: () -> Unit,
+    onPlayPause: () -> Unit,
+    onSeekForward: () -> Unit,
+    onNext: () -> Unit,
+    onSpeedSelected: (Double) -> Unit,
+    onToggleMute: () -> Unit,
+    onVolumeChange: (Double) -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onDrag: (Boolean) -> Unit,
+    onMenuOpen: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onControlBounds: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
 ) {
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val duration = state.duration
     val position = state.timePos
     val fraction = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
+    fun Modifier.track(key: String): Modifier =
+        if (onControlBounds == null) this else onGloballyPositioned { onControlBounds(key, it.boundsInRoot()) }
+
     Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        modifier.fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to ChillColors.background.copy(alpha = 0.85f)))
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 10.dp),
     ) {
@@ -401,7 +536,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
             value = dragValue ?: fraction,
             onValueChange = { dragValue = it; onDrag(true) },
             onValueChangeFinished = {
-                dragValue?.let { if (duration > 0) controller.mpv.seekTo(it * duration) }
+                dragValue?.let { if (duration > 0) onSeekTo(it * duration) }
                 dragValue = null
                 onDrag(false)
             },
@@ -409,28 +544,72 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
             modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BarButton(ChillIcons.Replay, s.rewind10, overlay = "10") { controller.mpv.seekBy(-10.0) }
-            BarButton(if (state.paused) ChillIcons.Play else ChillIcons.Pause, if (state.paused) s.play else s.pause, size = 44.dp, onClick = onPlayPause)
-            BarButton(ChillIcons.Forward, s.forward10, overlay = "10") { controller.mpv.seekBy(10.0) }
-            Spacer(Modifier.width(12.dp))
+            BarButton(
+                ChillIcons.Replay,
+                s.rewind(skipBackSeconds),
+                overlay = skipBackSeconds.toString(),
+                modifier = Modifier.track(PlayerControlKeys.REWIND),
+                onClick = onSeekBack,
+            )
+            BarButton(
+                if (state.paused) ChillIcons.Play else ChillIcons.Pause,
+                if (state.paused) s.play else s.pause,
+                size = 44.dp,
+                modifier = Modifier.track(PlayerControlKeys.PLAY_PAUSE),
+                onClick = onPlayPause,
+            )
+            BarButton(
+                ChillIcons.Forward,
+                s.forward(skipForwardSeconds),
+                overlay = skipForwardSeconds.toString(),
+                modifier = Modifier.track(PlayerControlKeys.FORWARD),
+                onClick = onSeekForward,
+            )
+            if (hasNext) {
+                BarButton(
+                    ChillIcons.SkipNext,
+                    s.nextVideo,
+                    modifier = Modifier.track(PlayerControlKeys.NEXT),
+                    onClick = onNext,
+                )
+            }
+            SpeedMenu(
+                speed = state.speed,
+                s = s,
+                onOpen = onMenuOpen,
+                onSelect = onSpeedSelected,
+                modifier = Modifier.track(PlayerControlKeys.SPEED),
+            )
+            Spacer(Modifier.width(8.dp))
             val shown = dragValue?.let { it * duration } ?: position
-            Text("${formatTime(shown)} / ${formatTime(duration)}", color = Color.White, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
+            Text(
+                "${formatTime(shown)} / ${formatTime(duration)}",
+                color = Color.White,
+                fontSize = 14.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp).track(PlayerControlKeys.TIME),
+            )
             BarButton(
                 if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp,
                 if (state.muted) s.unmute else s.mute,
-            ) { controller.mpv.setMuted(!state.muted) }
+                modifier = Modifier.track(PlayerControlKeys.MUTE),
+                onClick = onToggleMute,
+            )
             SlimSlider(
                 value = if (state.muted) 0f else (state.volume / 100.0).toFloat().coerceIn(0f, 1f),
-                onValueChange = { controller.mpv.setVolume(it * 100.0); if (state.muted) controller.mpv.setMuted(false) },
+                onValueChange = { onVolumeChange(it * 100.0) },
                 label = s.volume,
-                modifier = Modifier.width(96.dp).pointerHoverIcon(PointerIcon.Hand),
+                modifier = Modifier.width(96.dp).pointerHoverIcon(PointerIcon.Hand).track(PlayerControlKeys.VOLUME),
             )
             Spacer(Modifier.width(8.dp))
             BarButton(
-                if (app.isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
-                if (app.isFullscreen) s.exitFullscreen else s.fullscreen,
-            ) { app.isFullscreen = !app.isFullscreen }
+                if (isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
+                if (isFullscreen) s.exitFullscreen else s.fullscreen,
+                modifier = Modifier.track(PlayerControlKeys.FULLSCREEN),
+                onClick = onToggleFullscreen,
+            )
         }
     }
 }
@@ -473,23 +652,33 @@ private fun TrackMenu(
 }
 
 @Composable
-private fun SpeedMenu(controller: PlayerController, speed: Double, s: Strings, onOpen: (Boolean) -> Unit) {
+private fun SpeedMenu(
+    speed: Double,
+    s: Strings,
+    onOpen: (Boolean) -> Unit,
+    onSelect: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var open by remember { mutableStateOf(false) }
-    fun label(value: Double) = value.toString().removeSuffix(".0").let { if (s.code == "de") it.replace('.', ',') else it } + "×"
-    Box {
+    Box(modifier) {
         TextButton(
             onClick = { open = true; onOpen(true) },
-            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).semantics { contentDescription = s.playbackSpeed },
-        ) { Text(label(speed), color = Color.White) }
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.height(40.dp).widthIn(min = 44.dp).pointerHoverIcon(PointerIcon.Hand).semantics {
+                contentDescription = s.playbackSpeed
+            },
+        ) {
+            Text(speedLabel(speed, s), color = Color.White, maxLines = 1, softWrap = false)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false; onOpen(false) }) {
             listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0).forEach { value ->
                 DropdownMenuItem(
-                    text = { Text(label(value)) },
+                    text = { Text(speedLabel(value, s)) },
                     leadingIcon = { CheckMark(speed == value) },
                     onClick = {
                         open = false
                         onOpen(false)
-                        controller.mpv.setProperty("speed", value.toString())
+                        onSelect(value)
                     },
                 )
             }

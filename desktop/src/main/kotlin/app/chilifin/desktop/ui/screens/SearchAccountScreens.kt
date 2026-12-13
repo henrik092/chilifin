@@ -220,8 +220,18 @@ fun AccountScreen(app: AppState) {
                     }
                 }
             }
-            PlaybackPreferences(app, Modifier.padding(horizontal = m.margin).widthIn(max = 640.dp).fillMaxWidth())
-            Text(s.keyboardHelp, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = m.margin, vertical = 16.dp))
+            var playback by remember(app) { mutableStateOf(app.sessions.settings.playback.normalized()) }
+            PlaybackPreferences(
+                app,
+                Modifier.padding(horizontal = m.margin).widthIn(max = 640.dp).fillMaxWidth(),
+                onChanged = { playback = it },
+            )
+            Text(
+                s.keyboardHelp(playback.skipBackSeconds, playback.skipForwardSeconds),
+                color = ChillColors.text2,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = m.margin, vertical = 16.dp),
+            )
         }
     }
 }

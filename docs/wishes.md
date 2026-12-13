@@ -10,6 +10,8 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Linux and Windows | Bring the new player controls to the PC and let me minimize in fullscreen. | Choose separate jumps in Playback, use Next before speed and minimize from the top bar or with Ctrl+M. |
+| 2026-12-13 | PC | Keep the PC version up to date with every release. | Check both desktop packages and the installed Linux build. The Linux menu can catch up on launch. |
 | 2026-12-13 | Browser | Click the video to play or pause and keep double-click for entering and leaving fullscreen. | Mouse controls work with the toolbar hidden. Touch gestures stay separate. |
 | 2026-12-13 | Releases | Ship the new player features together. F-Droid is enough for the phone, keep the separate APK page unchanged. | Use the [release workflow](development.md#releases) with `--skip-phone-page` for 1.0.4. |
 | 2026-12-13 | Phone | Return from Home through the app icon and press Play in the same video | Keep automatic picture-in-picture and return paused on exit. |

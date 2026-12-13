@@ -81,9 +81,11 @@ class PlayerController(
     private val options: PlayerOptions,
     initialVolume: Int,
     private val onVolumeChanged: (Int) -> Unit,
-    val settings: PlaybackSettings,
+    settings: PlaybackSettings,
     private val episodeTitle: (MediaItem) -> String?,
 ) {
+    val settings: PlaybackSettings = settings.normalized()
+
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
 
@@ -109,7 +111,7 @@ class PlayerController(
     private val addedExternal = mutableMapOf<Int, Int>()
     private var lastPosition = 0.0
     private var lastVolume = initialVolume
-    private val nextUp = NextUp(settings)
+    private val nextUp = NextUp(this.settings)
 
     /** Set once by [shutdown]; a load that finishes later must not start anything. */
     @Volatile private var shutDown = false
@@ -337,6 +339,10 @@ class PlayerController(
             if (_ui.value.subtitleIndex == track.index) mpv.setSubtitleTrack(id)
         }
     }
+
+    fun seekBack() = mpv.seekBy(-settings.skipBackSeconds.toDouble())
+
+    fun seekForward() = mpv.seekBy(settings.skipForwardSeconds.toDouble())
 
     fun skipSegment() {
         val seg = _ui.value.skippable ?: return
