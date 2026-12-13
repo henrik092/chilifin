@@ -22,6 +22,11 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
+- **December 13, before upgrading build 2197.** After a phone emulator paused a
+  stream at 0:02 and went Home, opening the app from its icon returned to the list.
+  On the Fire TV Stick, Jellyfin still reported no remote or media control after
+  100 seconds in the foreground. In a separate scrolling test on the Continue
+  Watching row, the median and 90th percentile frame times were both 16.7 ms.
 - **December 13, browser update from build 2197 to 1.0.4.** In Chromium, the
   old tab kept working while the new service worker waited. After closing the
   tab and reopening the app, the saved account and a downloaded episode were
