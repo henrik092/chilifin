@@ -334,7 +334,7 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
         f"Run `(cd {web.name} && sha256sum -c ../{manifest.name})` to check the active files.\n"
         f"Previous {saved} are in `{backup.name}`. Restore assets first, index.html and sw.js last. "
         "Retain older assets for open tabs. Reload the web app to show the update. "
-        "Browsers still running a worker from 1.0.5 or earlier need a second reload.\n\n"
+        "Browsers still running a worker from 1.0.6 or earlier need a second reload.\n\n"
     )
     sums = "".join(f"{checksum(b)}  ./{n}\n" for n, b in sorted(files.items()))
     with tempfile.TemporaryDirectory(dir=base) as temp:
