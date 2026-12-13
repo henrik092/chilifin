@@ -93,8 +93,24 @@ class HandyPlayerRecompositionTest {
         verify(exactly = 1) { player.seekTo(80_000L) }
     }
 
+    @Test
+    fun `the time bar follows a change of the available commands between ticks`() {
+        val player = showPlayer()
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns false
+        compose.runOnIdle { listeners.forEach { it.onAvailableCommandsChanged(Player.Commands.EMPTY) } }
+        compose.onNodeWithContentDescription("Playback position").performTouchInput {
+            down(centerLeft + Offset(4f, 0f))
+            moveBy(Offset(60f, 0f))
+            up()
+        }
+        compose.runOnIdle { verify(exactly = 0) { player.seekTo(any<Long>()) } }
+    }
+
+    private val listeners = mutableListOf<Player.Listener>()
+
     private fun showPlayer(): Player {
         val player = mockk<Player>(relaxed = true)
+        every { player.addListener(capture(listeners)) } returns Unit
         every { player.playbackState } returns Player.STATE_READY
         every { player.applicationLooper } returns android.os.Looper.getMainLooper()
         every { player.currentTimeline } returns Timeline.EMPTY

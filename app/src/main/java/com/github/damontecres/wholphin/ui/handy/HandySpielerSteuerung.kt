@@ -44,7 +44,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,13 +272,27 @@ internal fun Steuerung(
             }
         }
     }
+    // The controls no longer recompose with every position tick. Media3 can change the available
+    // commands while the duration stays the same, so the time bar follows the player's listener.
+    var befehlsStand by remember(player) { mutableIntStateOf(0) }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                    befehlsStand++
+                }
+            }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     val zeitleiste: @Composable (Modifier) -> Unit = { modifier ->
+        val spulbar = befehlsStand.let { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }
         ZeitZeile(
             liesPosition = position,
             dauer = dauer,
             liesZiehenAnteil = ziehenAnteil,
             kapitel = kapitel,
-            aktiv = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+            aktiv = dauer > 0 && spulbar,
             vorschau = vorschau,
             onZiehen = onZiehen,
             onZiehenFertig = onZiehenFertig,
