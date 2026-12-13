@@ -122,7 +122,9 @@ test('a mouse click on the video pauses with hidden controls and resumes', async
     .poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(pausedAt + 0.1)
 })
-test('mouse double-click changes fullscreen without changing playback, and dismisses an open menu', async ({ page }, testInfo) => {
+test('mouse double-click changes fullscreen without changing playback, and dismisses an open menu', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
   await page.clock.install()
   await mock(page)
@@ -136,7 +138,8 @@ test('mouse double-click changes fullscreen without changing playback, and dismi
     v.addEventListener('pause', () => events.push('pause'))
     return events
   })
-  const fullscreen = () => page.evaluate(() => document.fullscreenElement?.classList.contains('player') ?? false)
+  const fullscreen = () =>
+    page.evaluate(() => document.fullscreenElement?.classList.contains('player') ?? false)
   const { x, y } = desktopSurface
   const options = page.getByRole('button', { name: 'Playback options', exact: true })
   await options.click()
@@ -159,12 +162,22 @@ test('mouse double-click changes fullscreen without changing playback, and dismi
 
   await page.keyboard.press('k')
   await expect(media).toHaveJSProperty('paused', true)
-  await page.mouse.dblclick(x, y)
+  // The second press starts in time, even if the user holds the button past the deadline.
+  await page.mouse.click(x, y)
+  await page.mouse.down({ clickCount: 2 })
+  await page.clock.fastForward(600)
+  await page.mouse.up({ clickCount: 2 })
   await expect.poll(fullscreen).toBe(true)
   await page.clock.fastForward(600)
+  await page.mouse.dblclick(x, y)
+  await expect.poll(fullscreen).toBe(false)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
   expect(await playbackEvents.jsonValue()).toEqual(['pause'])
 })
-test('later controls, seeking and keyboard input discard a pending video click', async ({ page }, testInfo) => {
+test('later controls, seeking and keyboard input discard a pending video click', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
   await page.clock.install()
   await mock(page)
@@ -224,7 +237,9 @@ test('pending video clicks do not carry across episodes or a closed player', asy
   await page.clock.fastForward(600)
   await expect(media).toHaveJSProperty('paused', false)
 })
-test('touch shows the controls and double-taps seek without toggling playback or fullscreen', async ({ page }, testInfo) => {
+test('touch shows the controls and double-taps seek without toggling playback or fullscreen', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'touch', 'Touch playback controls')
   await mock(page)
   await login(page)

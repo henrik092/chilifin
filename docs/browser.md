@@ -36,8 +36,9 @@ may also ask for local-network access. No public host, certificate or proxy was 
 Use the side rail on desktop and the bottom bar and **More** on phones. Home has library
 chips, a featured title and a row editor. Swipe a row, use the arrows or tab to a card and
 use Left/Right. Press `/` to search. Browser Back and Escape return to the previous page.
-Tap the picture for controls, double-tap near either edge to seek or double-click for
-fullscreen. In the player use Space or K for play/pause, Left/Right for ten-second skips,
+Click the picture to play or pause. Double-click to enter or leave fullscreen while
+keeping the current playback state. On touchscreens tap for controls or double-tap
+near either edge to seek. Use Space or K for play/pause, Left/Right for ten-second skips,
 Up/Down for volume, M for mute, F for fullscreen, S for a marked segment, N/P for next or
 previous and Escape to leave the menu, fullscreen or player.
 

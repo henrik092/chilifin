@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Browser | Click the video to play or pause and keep double-click for entering and leaving fullscreen. | Mouse controls work with the toolbar hidden. Touch gestures stay separate. |
 | 2026-12-13 | Releases | Ship the new player features together. F-Droid is enough for the phone, keep the separate APK page unchanged. | Use the [release workflow](development.md#releases) with `--skip-phone-page` for 1.0.4. |
 | 2026-12-13 | Phone | Return from Home through the app icon and press Play in the same video | Keep automatic picture-in-picture and return paused on exit. |
 | 2026-12-13 | Phone and TV | The TV is missing from the phone’s device picker | The TV checks remote availability while visible and the open picker refreshes automatically. |

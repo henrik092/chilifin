@@ -432,8 +432,11 @@ export function Player({ ctx, request, close }: Props) {
       return
     }
 
-    const nativeEvent = event.nativeEvent as PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }
-    const touch = nativeEvent.sourceCapabilities?.firesTouchEvents ?? window.matchMedia('(pointer: coarse)').matches
+    const nativeEvent = event.nativeEvent as PointerEvent & {
+      sourceCapabilities?: { firesTouchEvents?: boolean }
+    }
+    const touch =
+      nativeEvent.sourceCapabilities?.firesTouchEvents ?? window.matchMedia('(pointer: coarse)').matches
     const pointerType = nativeEvent.pointerType || pointerDownType || (touch ? 'touch' : 'mouse')
     const mouseClickPending = surfaceClickTimeout.current !== undefined
     cancelSurfaceClick()
@@ -925,7 +928,17 @@ export function Player({ ctx, request, close }: Props) {
               <Music2 strokeWidth={1.3} />
             </div>
           )}
-          <div className="player-touch" aria-hidden="true" ref={surface} onClick={onSurface} />
+          <div
+            className="player-touch"
+            aria-hidden="true"
+            ref={surface}
+            onMouseDown={(event) => {
+              // Keep the first click pending until the second button release, even on a long press.
+              if (event.detail === 2 && event.button === 0) window.clearTimeout(surfaceClickTimeout.current)
+            }}
+            onPointerCancel={cancelSurfaceClick}
+            onClick={onSurface}
+          />
           {notice && (
             <span className="player-notice" role="status">
               {notice}
