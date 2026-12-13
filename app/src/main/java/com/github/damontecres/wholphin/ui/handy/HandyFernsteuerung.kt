@@ -21,6 +21,7 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -248,10 +249,13 @@ class HandyFernsteuerungViewModel
             return api.sessionApi.getSessions(controllableByUserId = userId).content
         }
 
-        /** Loads the targets for the selection sheet. */
-        fun zieleLaden() {
-            _ziele.value = DataLoadingState.Loading
-            viewModelScope.launchIO {
+        private var suche: Job? = null
+
+        /** Keep the existing rows in place during automatic refreshes. */
+        fun zieleLaden(leise: Boolean = false) {
+            if (suche?.isActive == true) return
+            if (!leise) _ziele.value = DataLoadingState.Loading
+            suche = viewModelScope.launchIO {
                 _ziele.value =
                     try {
                         DataLoadingState.Success(steuerbareZiele(sitzungen(), api.deviceInfo.id))

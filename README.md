@@ -3,10 +3,17 @@
 Henrik's Jellyfin client for Fire TV, Android phones, PCs and browsers. Your server holds the library,
 accounts and viewing history. ChiliFin provides the interface and player.
 
-## Status on 2026-12-12
+## Status on 2026-12-13
 
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
-  second when scrolling on the Stick. The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
+  second when scrolling on the Stick. In builds after 2197, go to Settings → About →
+  Check for updates and choose Install now. If Fire OS asks, allow ChiliFin under
+  My Fire TV → Developer options → Install unknown apps. If Developer options is hidden,
+  select the device name seven times under My Fire TV → About
+  ([Amazon instructions](https://developer.amazon.com/docs/fire-tv/connecting-adb-to-device)).
+  Return to ChiliFin and check again if the app restarted.
+  Confirm the update in the system installer. Your accounts and settings stay in place.
+  The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
 - **Android phones** use the same APK with a touch interface in English and German, offline
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.
@@ -21,9 +28,19 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.3 improves offline resume and episode transitions. ARM64 phones can get
-[updates via F-Droid](docs/development.md#f-droid). Once F-Droid installs ChiliFin or
-an update, it takes over automatic checks. The manual GitHub check stays available.
+Version 1.0.4 adds manual updates on Fire TV. If a video stalls in ExoPlayer,
+ChiliFin protects your place and can retry the stream once. A TV that reconnects
+can reappear in the phone's device list while it is open.
+
+On Android, set forward and backward skips independently from 5 to 60 seconds.
+In the phone player, swipe vertically on the left for brightness or on the right
+for media volume. In a queue, Next now sits between forward skip and playback speed.
+If you pause a video and go Home, reopen ChiliFin on the same account within
+12 hours and press Play to continue. Back closes the video.
+
+ARM64 phones can get [updates via F-Droid](docs/development.md#f-droid).
+Once F-Droid installs ChiliFin or an update, it takes over automatic checks.
+The manual GitHub check stays available.
 See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo

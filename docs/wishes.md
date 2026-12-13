@@ -10,6 +10,17 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Releases | Ship the new player features together. F-Droid is enough for the phone, keep the separate APK page unchanged. | Use the [release workflow](development.md#releases) with `--skip-phone-page` for 1.0.4. |
+| 2026-12-13 | Phone | Return from Home through the app icon and press Play in the same video | Keep automatic picture-in-picture and return paused on exit. |
+| 2026-12-13 | Phone and TV | The TV is missing from the phone’s device picker | The TV checks remote availability while visible and the open picker refreshes automatically. |
+| 2026-12-13 | Phone and TV | Limit manual forward and backward skips to 5–60 seconds. | Both settings use five-second steps. Older longer skips play as 60 seconds. |
+| 2026-12-13 | Phone | Swipe to change brightness and volume as in VLC | Swipe vertically on the left for player brightness or on the right for media volume. |
+| 2026-12-13 | Phone | Swap playback speed and the next video button | Forward skip, next video, then speed in portrait and landscape. |
+| 2026-12-13 | Fire TV | Check for updates in the app and install one directly with the remote | Settings → About → Check for updates. The nightly updater stays active. |
+| 2026-12-13 | TV | The video timer kept moving while I saw only a spinner. Explain long waits, improve logs, protect my place and try recovering. | TV ExoPlayer tracks rendered frames and can reopen a stalled video once. |
+| 2026-12-13 | Phone | Swipe across the video like in Samsung Video Player. A longer swipe should skip more seconds. | Implemented for streams and downloads. Sensitivity on the S25 is still open. |
+| 2026-12-12 | Phone | Let the page shrink away completely when going back, without the abrupt cutoff | The back gesture and back arrow use the same shrinking and fading transition. |
+| 2026-12-12 | Phone | Show playback speed directly to the right of the forward skip button | Tap the speed in the controls to choose a rate for a stream or a download. The More menu shows the same choice. |
 | 2026-12-12 | Releases | Publish 1.0.3 across the existing channels after successful checks | [Release workflow](development.md#releases) checks all packages and both browser origins. |
 | 2026-12-12 | Operations | Back up both signing keys and test recovery | Encrypted copies stored separately from the recovery identity. Both restored keys signed successfully. |
 | 2026-12-12 | Android | Remove the home server address and the build username from distributed APKs | Updated the server example and native build directory for 1.0.2. |

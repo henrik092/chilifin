@@ -48,7 +48,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -415,19 +414,52 @@ fun HandyOfflineBereich(
     verbindet: Boolean,
     onVerbinden: () -> Unit,
 ) {
-    var spielt by rememberSaveable { mutableStateOf<String?>(null) }
-    val id = spielt
-    if (id != null) {
-        val ziel = remember(id) { HandyZiel.OfflineAbspielen(UUID.fromString(id), null, null, 0) }
+    val viewModel: HandyDownloadsViewModel = hiltViewModel()
+    val context = LocalContext.current
+    val store = remember(context) { PhoneVideoReturn(context, "offline") }
+    fun available(page: PausedVideo): Boolean {
+        val target = page.download ?: return false
+        val file = viewModel.alle.value[target.id] ?: return false
+        return target.fileIdentity == file.returnIdentity() && viewModel.lokalAbspielbar(file.itemId, file.serverId, file.userId)
+    }
+    // Before sign-in only restore a video opened here, with the very same local download.
+    var spielt by remember { mutableStateOf<HandyZiel.OfflineAbspielen?>(null) }
+    var paused by remember(store) {
+        val saved = store.read()
+        val valid = saved?.takeIf(::available)
+        if (saved != null && valid == null) store.clear()
+        mutableStateOf(valid)
+    }
+    fun closePage() {
+        store.clear()
+        paused = null
+    }
+    val ziel = spielt
+    val page = paused
+    if (page != null) {
+        BackHandler { closePage() }
+        PausedPlayer(page, ::closePage) {
+            val valid = store.read() == page && available(page)
+            closePage()
+            if (valid) spielt = page.download?.copy(nr = neueNr())
+        }
+    } else if (ziel != null) {
         BackHandler { spielt = null }
-        // Outside the page navigation there is no ViewModel store per page; without its own, the
-        // activity's store would hand the next title the old player and never release it.
-        EigenerViewModelSpeicher(id) {
-            HandyOfflineSpieler(ziel, onSchliessen = { spielt = null })
+        EigenerViewModelSpeicher(ziel) {
+            HandyOfflineSpieler(
+                ziel,
+                onPauseVideo = { target, title ->
+                    if (spielt == ziel) {
+                        paused = PausedVideo("offline", System.currentTimeMillis(), title, download = target).also(store::save)
+                        spielt = null
+                    }
+                },
+                onSchliessen = { spielt = null },
+            )
         }
     } else {
         HandyDownloadsSeite(
-            onAbspielen = { spielt = it.toString() },
+            onAbspielen = { spielt = HandyZiel.OfflineAbspielen(it, null, null, neueNr()) },
             titel = stringResource(R.string.handy_downloads_offline),
             kopfAktion = {
                 if (verbindet) {

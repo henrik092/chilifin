@@ -345,7 +345,10 @@ class MainActivity : AppCompatActivity() {
         super.onRestart()
         Timber.d("onRestart")
         // Keep the same player across a screen lock, without bypassing a required sign-in.
-        if (phoneVideo.keptOnStop && canKeepPhoneSession()) return
+        if (phoneVideo.keptOnStop) {
+            if (handyAnmeldungLaeuft() || canKeepPhoneSession()) return
+            phoneVideo.parkBeforeLogin?.invoke()
+        }
         if (!handyAnmeldungLaeuft()) viewModel.appStart(null)
         if (!playExternalViewModel.launched.value) {
             // If restarting during playback that is not external, go back a page
@@ -381,6 +384,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         Timber.d("onPictureInPictureModeChanged: %s", isInPictureInPictureMode)
+        if (handy && PopOut.imFenster && !isInPictureInPictureMode) phoneVideo.onPictureInPictureExit()
         PopOut.fensterGeaendert(isInPictureInPictureMode)
     }
 
@@ -445,6 +449,9 @@ class MainActivity : AppCompatActivity() {
                 intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
                 intent.data == null
         if (nurStart && (handyAnmeldungLaeuft() || canKeepPhoneSession())) return
+        // A launcher intent can also expand PiP without an intervening ON_STOP. Save before
+        // the sign-in flow removes the player, retaining the usual PIN and login checks.
+        if (nurStart && handy && phoneVideo.active) phoneVideo.parkBeforeLogin?.invoke()
         viewModel.appStart(intent)
     }
 

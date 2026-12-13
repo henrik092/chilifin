@@ -19,4 +19,10 @@
     </string-array>
     <string name="still_watching">Schaust du noch?</string>
     <string name="still_watching_continue">Weiterschauen</string>
+    <string name="chili_server_wait">Warte auf den Server …</string>
+    <string name="chili_buffering">Warte auf Videodaten …</string>
+    <string name="chili_wait_picture">Warte auf ein Videobild …</string>
+    <string name="chili_reopening">Öffne Video erneut …</string>
+    <string name="chili_retry_wait">Warte weiter auf das Video. Mit Zurück beenden.</string>
+    <string name="chili_early_end">Die Wiedergabe endete vor dem letzten Videobild.</string>
 </resources>

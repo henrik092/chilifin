@@ -22,4 +22,10 @@
     </string-array>
     <string name="still_watching">Still watching?</string>
     <string name="still_watching_continue">Keep watching</string>
+    <string name="chili_server_wait">Waiting for the server…</string>
+    <string name="chili_buffering">Buffering video…</string>
+    <string name="chili_wait_picture">Waiting for a video frame…</string>
+    <string name="chili_reopening">Reopening video…</string>
+    <string name="chili_retry_wait">Still waiting for video. Press Back to exit.</string>
+    <string name="chili_early_end">Video ended before the picture caught up.</string>
 </resources>

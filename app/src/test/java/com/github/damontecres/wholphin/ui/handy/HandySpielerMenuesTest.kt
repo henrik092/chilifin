@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,6 +29,8 @@ class HandySpielerMenuesTest {
         assertEquals("0.25×", geschwindigkeitText(0.25f))
         assertEquals("1.5×", geschwindigkeitText(1.5f))
         assertEquals("2×", geschwindigkeitText(2f))
+        assertEquals("1,25×", geschwindigkeitText(1.25f, Locale.GERMAN))
+        assertEquals("1.25×", geschwindigkeitText(1.25f, Locale.ENGLISH))
     }
 
     @Test
@@ -115,6 +118,8 @@ class HandySpielerMenuesTest {
     fun `skip amounts from preferences`() {
         assertEquals(SpielerSpruenge(30.seconds, 10.seconds, null), spielerSpruenge(30_000, 10_000, 0))
         assertEquals(SpielerSpruenge(10.seconds, 10.seconds, 2.seconds), spielerSpruenge(0, -1, 2_000))
+        assertEquals(SpielerSpruenge(60.seconds, 5.seconds, 2.seconds), spielerSpruenge(300_000, 5_000, 2_000))
+        assertEquals(SpielerSpruenge(5.seconds, 60.seconds, null), spielerSpruenge(5_000, 65_000, 0))
         assertEquals(30, sprungZahl(30.seconds))
         assertEquals(7, sprungZahl(7_500.milliseconds))
         assertEquals(1, sprungZahl(200.milliseconds))

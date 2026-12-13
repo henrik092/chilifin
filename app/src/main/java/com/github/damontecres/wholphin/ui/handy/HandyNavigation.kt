@@ -8,6 +8,12 @@ package com.github.damontecres.wholphin.ui.handy
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
@@ -23,6 +29,21 @@ import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
 import java.util.UUID
 import kotlin.random.Random
+
+/**
+ * Use the same timeline while dragging and after release. Navigation 3's predictive
+ * default removes a still-opaque page at 70% scale. Reveal the previous page early,
+ * then fade the outgoing one as it shrinks to the center. NavDisplay owns cancellation.
+ */
+internal fun handyZurueckUebergang(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = fadeIn(tween(160)),
+        initialContentExit =
+            scaleOut(
+                animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0.05f, 0.6f, 1f)),
+                targetScale = 0f,
+            ) + fadeOut(tween(durationMillis = 160, delayMillis = 160)),
+    )
 
 /**
  * A page of the phone UI. Pages that can be on the stack more than once carry a random
@@ -43,7 +64,7 @@ sealed interface HandyZiel : NavKey {
         fun Inhalt()
     }
 
-    /** A full-screen player page: no bar, not restored after the app was killed. */
+    /** A full-screen player page: no bar. Only PausedVideo may be restored. */
     sealed interface SpielerZiel : HandyZiel
 
     @Serializable
@@ -98,6 +119,9 @@ sealed interface HandyZiel : NavKey {
         val transkodieren: Boolean = false,
         /** "Play with": this player instead of the one from the settings; null = setting. */
         val backend: PlayerBackend? = null,
+        val exact: Boolean = false,
+        val queueIds: List<UUID> = emptyList(),
+        val queueIndex: Int = 0,
     ) : SpielerZiel
 
     /** Settings of the phone (quality per network). */
@@ -119,6 +143,8 @@ sealed interface HandyZiel : NavKey {
         val serverPositionMs: Long?,
         val serverAm: Long?,
         val nr: Long,
+        val resumeMs: Long? = null,
+        val fileIdentity: String? = null,
     ) : SpielerZiel
 
     /**
@@ -177,6 +203,33 @@ class HandyNavigator(
     /** true if the item is downloaded completely (step 2.7): then it plays from the phone. */
     private val heruntergeladen: (UUID) -> Boolean = { false },
 ) {
+    internal var videoReturn: PhoneVideoReturn? = null
+
+    internal fun parkVideo(
+        source: HandyZiel.SpielerZiel,
+        target: HandyZiel.SpielerZiel = source,
+        title: String? = null,
+    ) {
+        if (stapel.lastOrNull() != source) return
+        val store = videoReturn ?: return
+        val paused = PausedVideo(
+            store.owner, System.currentTimeMillis(), title,
+            target as? HandyZiel.Abspielen, target as? HandyZiel.OfflineAbspielen, target as? HandyZiel.AbspielenListe,
+        )
+        store.save(paused)
+        stapel[stapel.lastIndex] = paused
+    }
+
+    internal fun resumeVideo(video: PausedVideo) {
+        if (stapel.lastOrNull() != video) return
+        if (videoReturn?.read() != video || video.download?.let { !heruntergeladen(it.id) } == true) {
+            zurueck()
+            return
+        }
+        videoReturn?.clear()
+        stapel[stapel.lastIndex] = video.target()
+    }
+
     private var onHomeEditorTabSelection: ((HandyReiter) -> Boolean)? = null
 
     internal fun interceptHomeEditorTabs(intercept: (HandyReiter) -> Boolean): () -> Unit {
@@ -206,6 +259,7 @@ class HandyNavigator(
     val nurStart: Boolean get() = stapel.size == 1
 
     fun zurueck() {
+        if (stapel.lastOrNull() is PausedVideo) videoReturn?.clear()
         if (stapel.size > 1) stapel.removeAt(stapel.lastIndex)
     }
 
@@ -390,6 +444,7 @@ class HandyNavigator(
         positionMs: Long,
         zufall: Boolean = false,
     ) {
+        videoReturn?.clear()
         stapel.removeAll { it is HandyZiel.SpielerZiel }
         stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr(), zufall = zufall))
     }

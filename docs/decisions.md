@@ -2,6 +2,134 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Distribute 1.0.4 through F-Droid without updating the private APK page
+
+The phone can receive this release from the signed F-Droid repository. Keep the
+stable GitHub assets that supply F-Droid and the built-in updaters. The browser
+origins share a deployment directory and can update independently of the private
+APK mirror. Require an explicit channel choice so an omitted URL cannot silently
+drop an intended download check. A browser rollback only restores the selected sites.
+
+## 2026-12-13 – Return to a paused video on the phone
+
+Keep automatic picture-in-picture while the video is visible, as Henrik requested.
+Expanding the window pauses with controls visible. Closing it or leaving the
+app without picture-in-picture stops playback until the user presses Play.
+Locking the screen during playback still uses the existing audio service.
+
+On stop, replace the player with a paused page and release the stream or file.
+Play creates a fresh player for the current video at its local position,
+even in the first second before Jellyfin stores a resume point. That position
+wins even if another device has played the same title since. Restore the
+resolved queue by ID after starting the selected item. If the lookup fails,
+keep playing that item.
+Before a title is known, Play retries the original request. A shuffled request
+can then choose a different title. Back, completion and remote replacement
+discard the page. A private snapshot survives normal process death and task
+removal, expires after 12 hours to avoid reopening old sessions and is excluded
+from backup. Only the same signed-in server and user can restore it. A download
+also has to be present and owned by that account. Android's saved stack alone
+cannot authorize playback, since it can predate the final stop event. Before
+sign-in, the offline area restores only its own paused downloads, matching
+server, user, item and download creation time against the local file record.
+
+## 2026-12-13 – Restore missing TV remote targets
+
+A TV reporting playback over HTTP can lose its Jellyfin command socket. The server
+then reports video capability but no active media or remote control. Keep filtering
+those sessions on the phone because commands cannot reach them. Refresh the open
+picker every four seconds so it picks up a recovered TV without another tap.
+
+A resumed TV checks its own session after three seconds and every fifteen seconds
+thereafter. If the server no longer lists a video target, register capabilities
+again and recheck. If still unavailable, replace the SDK socket and detach
+its old listener so a late failure cannot reset the new connection. Ignore stale
+checks after a connection change and leave a healthy socket alone. A failed HTTP
+check alone does not establish a lost socket. This complements the SDK retries
+during network outages. It cannot restore network access while the server is offline.
+
+## 2026-12-13 – Manual video skips on Android
+
+Henrik found five-minute jumps too long for manual skips. Offer 5–60 seconds
+in five-second steps in each direction. Apply the limit when
+reading preferences for settings and playback so an old five-minute skip takes
+effect as one minute immediately, without rewriting stored data on upgrade.
+Keep the 30-second forward and 10-second back defaults and the separate resume setting.
+
+## 2026-12-13 – Vertical swipes in the phone player
+
+Use the initial touch to select the side and the existing drag detector to
+separate vertical gestures from seeking and zoom. Half the player height
+covers the full range in either orientation. Override only window brightness
+(minimum 1%) and restore its previous value on exit or picture-in-picture
+so playback cannot change the global brightness setting. Use Android media
+volume instead of player gain so hardware keys and swipes share one level.
+
+## 2026-12-13 – Keep the phone navigation buttons together
+
+At Henrik’s request, put Next between forward skip and playback speed in both
+orientations. This keeps the navigation buttons together instead of separating
+them with the speed shortcut. Without queue controls, speed still follows forward skip.
+
+## 2026-12-13 – Manual updates on Fire TV
+
+The TV only contacts the ChiliFin release feed when someone checks from About.
+Keep the external nightly service independent and leave phone reminders and
+F-Droid ownership alone. Wholphin uses a different release feed and version scheme.
+Compare the build in the stable tag because consecutive builds may share a version name.
+Prefer the Fire TV APK for the primary ABI and fall back to the universal APK.
+Use the installed signing identity as the trust anchor. A matching download hash
+alone cannot establish who signed an APK. Android still requires confirmation and
+updates the same package in place to preserve accounts and settings.
+
+## 2026-12-13 – Protect the TV resume position during video stalls
+
+A Fire TV reported playback time while the viewer saw a spinner. On the TV, sample
+ExoPlayer's rendered video counter every 250 ms for on-demand video. Start reporting
+only after a first frame. Use the same position for the time bar, playback reports,
+stream changes and segment checks. Explicit seeks set a new target. A renderer
+counter is evidence of output to the surface, not proof of what reached the panel.
+
+After five seconds show which stage is waiting. After 20 seconds without a frame,
+reopen the same stream once at the last confirmed position. Give a growing buffer
+time to fill. Pauses and playback suppression suspend recovery. Never restart a
+live or dynamic stream, or rewind a non-seekable video. A picture returning after
+a visible freeze can reveal a clock jump. Allow one corrective seek for that gap.
+Keep both limits for the lifetime of the loaded stream to avoid retry loops.
+
+When the video renderer has finished cleanly, allow audio to continue through the
+end of the container. A long static frame without an end signal can still look
+like a freeze. Only the player knows which output buffers it submitted.
+
+Record bounded video diagnostics at info level. Fire OS may filter debug
+events and rotate logcat before the user reaches Settings. Keep the recent timeline
+in memory for manual log submission. The timeline contains no URLs or item names.
+
+## 2026-12-13 – Swipe across the video to seek on phones
+
+A horizontal drag on the picture previews the target time and the change in seconds.
+Use 6.4 dp per second (roughly a millimetre) so the same motion works across orientations
+and movie lengths. The time bar still covers the entire video. Keep the starting position
+fixed while dragging and seek once on release to avoid repeatedly buffering a stream.
+A second finger cancels the preview and allows pinch zoom. Streams and downloads share
+the gesture. The existing tap and double tap actions keep their settings.
+
+## 2026-12-12 – Finish the phone's back animation
+
+The default predictive back gesture removed an opaque page at 70% of its original
+size. A recording showed the title and controls disappearing together at that point.
+Use one 320 ms transition for the gesture and the back button. The previous page
+appears first. The outgoing page shrinks to the center and fades in the second half.
+Navigation 3 controls progress and cancellation so a reversed swipe restores the page.
+
+## 2026-12-12 – Put the speed next to forward skip
+
+Opening More to change the speed takes attention away from the video. The phone
+now shows the current rate immediately after forward skip in both orientations.
+Tap it for all eight choices in two rows. The shortcut and More share the same
+session setting for streams and downloads. Keep the existing restriction for audio
+passthrough and leave the user's skip intervals unchanged.
+
 ## 2026-12-12 – Protect offline playback and episode progress in 1.0.3
 
 A paused ExoPlayer can adjust its last reported time slightly. In the emulator, closing a

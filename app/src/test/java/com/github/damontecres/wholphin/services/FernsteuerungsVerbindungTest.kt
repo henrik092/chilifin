@@ -6,6 +6,7 @@ package com.github.damontecres.wholphin.services
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,7 @@ private class FalscheVerbindung : SocketConnection {
     /** No network: every connect fails. */
     @Volatile
     var offline = false
+    var silent = false
 
     override suspend fun connect(
         url: String,
@@ -63,6 +65,10 @@ private class FalscheVerbindung : SocketConnection {
     ): Boolean {
         token = accessToken
         verbindungen.incrementAndGet()
+        if (silent) {
+            zustand.value = SocketConnectionState.Connecting
+            awaitCancellation()
+        }
         if (offline) {
             zustand.value = SocketConnectionState.Connecting
             zustand.value = SocketConnectionState.Disconnected(java.io.IOException("offline"))
@@ -357,6 +363,99 @@ class FernsteuerungsVerbindungTest {
             warten({ huelle.state.value is SocketConnectionState.Message }, "first connection")
             verbindung.serverSchliesst()
             warten({ (huelle.state.value as? SocketConnectionState.Disconnected)?.error is ServerHatGetrennt }, "reported after the wait")
+        }
+
+    @Test
+    fun `server lost the TV while the socket still shows the last message`() =
+        runBlocking {
+            val socket = FalscheVerbindung()
+            val fabrik = ServerTrennungMeldenFabrik { _, _ -> socket }
+            val api = TestApiClient(fabrik)
+            zuhoerer(api)
+            warten({ socket.verbunden }, "first connection")
+            fabrik.create(HttpClientOptions(), scope)
+            fabrik.pruefen { true }
+            assertEquals(1, socket.verbindungen.get())
+            fabrik.pruefen { false }
+            assertEquals(2, socket.verbindungen.get())
+            assertEquals("token-1", socket.token)
+            fabrik.pruefen { true }
+            assertEquals(2, socket.verbindungen.get())
+        }
+
+    @Test
+    fun `failed replacement of a seemingly live socket triggers an SDK retry without another TV check`() =
+        runBlocking {
+            val first = FalscheVerbindung()
+            val replacement = FalscheVerbindung().apply { offline = true }
+            val factory = ServerTrennungMeldenFabrik { _, _ -> if (first.verbunden) replacement else first }
+            val api = TestApiClient(factory, pause = 300.milliseconds)
+            zuhoerer(api)
+            warten({ first.verbunden }, "first connection")
+            factory.pruefen { false }
+            assertEquals(1, replacement.verbindungen.get())
+            replacement.offline = false
+            warten({ replacement.verbunden && replacement.verbindungen.get() == 2 }, "SDK retry after failed replacement")
+        }
+
+    @Test
+    fun `recover missed capabilities before replacing a socket and ignore late failure of its predecessor`() =
+        runBlocking {
+            val old = FalscheVerbindung()
+            val replacement = FalscheVerbindung()
+            val wrapper = ServerTrennungMelden(old, scope, newSocket = { replacement })
+            wrapper.connect("http://server", "ChiliFin", "1", "tv", "TV", "first")
+            var registered = false
+            wrapper.pruefen {
+                ensureRemoteCapabilities({ registered }, { registered = true })
+            }
+            assertTrue(registered && old.verbunden)
+            assertEquals(0, replacement.verbindungen.get())
+            wrapper.pruefen { ensureRemoteCapabilities({ false }, {}) }
+            assertTrue(replacement.verbunden)
+            old.zustand.value = SocketConnectionState.Disconnected(java.io.IOException("late failure"))
+            assertTrue(wrapper.state.value is SocketConnectionState.Message)
+            replacement.zustand.value = SocketConnectionState.Disconnected(java.io.IOException("real failure"))
+            assertTrue(wrapper.state.value is SocketConnectionState.Disconnected)
+        }
+
+    @Test
+    fun `a silent websocket cannot block the next connection`() =
+        runBlocking {
+            val silent = FalscheVerbindung().apply { silent = true }
+            val replacement = FalscheVerbindung()
+            val wrapper = ServerTrennungMelden(silent, scope, connectTimeout = 100.milliseconds, newSocket = { replacement })
+            withTimeout(3.seconds) {
+                assertTrue(!wrapper.connect("http://server", "ChiliFin", "1", "tv", "TV", "first"))
+                assertTrue((wrapper.state.value as SocketConnectionState.Disconnected).error is java.net.SocketTimeoutException)
+                assertEquals(1, silent.trennungen.get())
+                val loss = wrapper.state.value
+                replacement.silent = true
+                assertTrue(wrapper.sofortNeuVerbinden())
+                assertTrue(wrapper.state.value === loss)
+                replacement.silent = false
+                assertTrue(wrapper.connect("http://server", "ChiliFin", "1", "tv", "TV", "first"))
+                assertTrue(replacement.verbunden)
+            }
+        }
+
+    @Test
+    fun `a late session response cannot reconnect after disconnect or replace a new socket`() =
+        runBlocking {
+            val socket = FalscheVerbindung()
+            val wrapper = ServerTrennungMelden(socket, scope)
+            wrapper.connect("http://server", "ChiliFin", "1", "tv", "TV", "first")
+            wrapper.pruefen {
+                wrapper.connect("http://server", "ChiliFin", "1", "tv", "TV", "second")
+                false
+            }
+            assertEquals("second", socket.token)
+            wrapper.pruefen {
+                wrapper.disconnect()
+                false
+            }
+            assertTrue(!socket.verbunden)
+            assertEquals(2, socket.verbindungen.get())
         }
 
     @Test

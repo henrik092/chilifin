@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -44,6 +45,7 @@ import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
 import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
+import com.github.damontecres.wholphin.preferences.manualSkip
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
@@ -57,8 +59,11 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
+import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
+import com.github.damontecres.wholphin.ui.DetailItemFields
+import com.github.damontecres.wholphin.ui.handy.istHandy
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -96,11 +101,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.mediaSegmentsApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -132,6 +139,9 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+// A phone return creates a new ViewModel. Its start report must wait for the previous stop.
+private val phoneReportOrder = Mutex()
 
 /**
  * This [ViewModel] is responsible for playing media including moving through playlists (including next up episodes)
@@ -192,7 +202,7 @@ class PlaybackViewModel
         internal var forceTranscoding: Boolean = false
         private var activityListener: TrackActivityPlaybackListener? = null
         // ChiliFin: keep the previous stop ahead of the next start even when the player changes.
-        private val reportOrder = Mutex()
+        private val reportOrder by lazy { if (istHandy(context)) phoneReportOrder else Mutex() }
         private var trackChangeListener: TracksChangedListener? = null
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
@@ -217,6 +227,13 @@ class PlaybackViewModel
                 }
         }
 
+        private fun videoPosition() = controllerViewState.position(player)
+
+        private fun closeVideoWatch() {
+            controllerViewState.videoWatch?.close()
+            controllerViewState.videoWatch = null
+        }
+
         private fun disconnectPlayer() {
             if (this@PlaybackViewModel::player.isInitialized) {
                 player.removeListener(this@PlaybackViewModel)
@@ -227,6 +244,7 @@ class PlaybackViewModel
                     player.removeListener(it)
                 }
                 activityListener = null
+                closeVideoWatch()
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
@@ -283,7 +301,7 @@ class PlaybackViewModel
             player.addListener(this)
             (player as? ExoPlayer)?.addAnalyticsListener(this)
             // ChiliFin: undo the jump to 0 when a slow subtitle load restarts a resumed stream
-            player.addListener(ChiliStartJumpGuard(player))
+            player.addListener(ChiliStartJumpGuard(player) { controllerViewState.videoWatch?.positionMs })
             subscribeToWebSocket()
             jobs.add(listenForTranscodeReason())
             // ChiliFin: skip back on resume only after a long enough pause
@@ -295,6 +313,7 @@ class PlaybackViewModel
                 MediaSessionPlayer(
                     player,
                     preferences.appPreferences.playbackPreferences,
+                    controllerViewState,
                 )
             mediaSession = playerFactory.createMediaSession(sessionPlayer)
         }
@@ -401,7 +420,7 @@ class PlaybackViewModel
                 // If not resuming playback & cinema mode is enabled, get potential intros
                 // chillfin: below 1 s, not 0: a remote start adds a running number of 1 to 999 ms to
                 // the position so every remote start gets its own player page (FernsteuerungEmpfaenger).
-                if (positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
+                if ((destination as? Destination.Playback)?.exact != true && positionMs < 1_000L && preferences.appPreferences.playbackPreferences.cinemaMode) {
                     api.userLibraryApi
                         .getIntros(
                             itemId = playlistItem.id,
@@ -434,7 +453,28 @@ class PlaybackViewModel
                 playNextUp()
             }
 
-            if (!isPlaylist) {
+            // Restore the resolved order, including duplicates. Start the selected title first
+            // so that even a slow or unavailable queue lookup cannot delay Play.
+            val resume = destination as? Destination.Playback
+            if (resume != null && resume.queueIds.getOrNull(resume.queueIndex) == itemId) {
+                val items = try {
+                    resume.queueIds.distinct().filterNot { it == itemId }.chunked(50).flatMap { ids ->
+                        api.itemsApi.getItems(ids = ids, userId = serverRepository.currentUser?.id, fields = DetailItemFields)
+                            .content.items
+                    }.associateBy { it.id }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    // Leave the queue unresolved so another Home/Play retries the original IDs.
+                    Timber.w(ex, "Could not reload the phone queue")
+                    return
+                }
+                val order = resume.queueIds.mapNotNull { id ->
+                    if (id == itemId) playlistItem else items[id]?.let { PlaylistItem.Media(BaseItem(it, false)) }
+                }
+                val index = resume.queueIds.take(resume.queueIndex).count { it == itemId || it in items }
+                _state.update { it.copy(playlist = Playlist(order), playlistIndex = index) }
+            } else if (!isPlaylist) {
                 val result = playlistCreator.createFrom(queriedItem)
                 if (result is PlaylistCreationResult.Success && result.playlist.items.isNotEmpty()) {
                     _state.update {
@@ -725,6 +765,20 @@ class PlaybackViewModel
                 }
                 val source = response.mediaSources.firstOrNull()
                 source?.let { source ->
+                    // PlaybackInfo can open a live stream before the main thread installs the
+                    // listener. Reuse its pre-start cleanup on cancellation or setup failure.
+                    val pending = if (istHandy(context) && !source.liveStreamId.isNullOrBlank()) {
+                        val unopened = PlaybackItemState(
+                            itemId = item.id,
+                            playMethod = if (source.supportsDirectPlay) PlayMethod.DIRECT_PLAY else PlayMethod.TRANSCODE,
+                            playSessionId = response.playSessionId,
+                            liveStreamId = source.liveStreamId,
+                        )
+                        val cleanup = TrackActivityPlaybackListener(api, player, reportOrder) { unopened }
+                        coroutineContext.job.invokeOnCompletion { cleanup.release() }
+                    } else {
+                        null
+                    }
                     val mediaUrl =
                         if (source.supportsDirectPlay) {
                             if (source.isRemote && source.path.isNotNullOrBlank()) {
@@ -846,7 +900,7 @@ class PlaybackViewModel
                             if (state.value.currentPlayback?.itemId == itemId &&
                                 (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
                             ) {
-                                player.currentPosition.takeIf { it >= 0 } ?: positionMs
+                                videoPosition().takeIf { it >= 0 } ?: positionMs
                             } else {
                                 positionMs
                             }
@@ -856,6 +910,14 @@ class PlaybackViewModel
                             player.removeListener(it)
                         }
 
+                        closeVideoWatch()
+                        player.setMediaItem(mediaItem, startPosition)
+                        val exo = player as? ExoPlayer
+                        if (exo != null && item.type != BaseItemKind.TV_CHANNEL && source.isInfiniteStream != true &&
+                            source.mediaStreams?.any { it.type == MediaStreamType.VIDEO } == true && !istHandy(context)
+                        ) {
+                            controllerViewState.videoWatch = ChiliVideoWatch(exo, viewModelScope, startPosition, mediaItem)
+                        }
                         val playbackItemState = PlaybackItemState(playback)
                         val activityListener =
                             TrackActivityPlaybackListener(
@@ -864,19 +926,18 @@ class PlaybackViewModel
                                 reportOrder = reportOrder,
                                 getState = { playbackItemState },
                             )
+                        activityListener.videoWatch = controllerViewState.videoWatch
                         player.addListener(activityListener)
                         this@PlaybackViewModel.activityListener = activityListener
+                        pending?.dispose()
 
                         _state.update {
                             it.copy(
                                 loading = LoadingState.Success,
                                 currentPlayback = playback,
+                                requestedPositionMs = startPosition.coerceAtLeast(0),
                             )
                         }
-                        player.setMediaItem(
-                            mediaItem,
-                            startPosition,
-                        )
                         val onFailure: () -> Unit = {
                             if (player is MpvPlayer && externalSubtitle != null) {
                                 // MpvPlayer may change tracks more than once to add external subtitles
@@ -1018,7 +1079,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = index,
                         subtitleIndex = resolvedSubtitleIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                     )
                 } else {
@@ -1054,7 +1115,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = currentPlayback.audioIndex,
                         subtitleIndex = resolvedIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                     )
                 } else {
@@ -1072,7 +1133,7 @@ class PlaybackViewModel
                         sourceId = currentPlayback.mediaSourceInfo.id,
                         audioIndex = currentPlayback.audioIndex,
                         subtitleIndex = currentPlayback.subtitleIndex,
-                        positionMs = onMain { player.currentPosition },
+                        positionMs = onMain { videoPosition() },
                         enableDirectPlay = true,
                         maxBitrate = newMaxBitrate,
                     )
@@ -1141,8 +1202,20 @@ class PlaybackViewModel
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
+                if (controllerViewState.videoWatch?.confirmedEnd() == false) {
+                    Timber.w("Video ended without corresponding frame progress")
+                    _state.update { it.copy(loading = LoadingState.Error(context.getString(R.string.chili_early_end))) }
+                    return
+                }
                 Timber.v("Playback state is STATE_ENDED")
                 viewModelScope.launchDefault {
+                    // A short remaining clip can end before the restored queue has arrived.
+                    if (destination is Destination.Playback && destination.queueIds.isNotEmpty() &&
+                        state.value.playlist.items.isEmpty()
+                    ) {
+                        initJob.join()
+                        if (onMain { player.playbackState != Player.STATE_ENDED }) return@launchDefault
+                    }
                     when (val nextItem = state.value.nextItem()) {
                         is PlaylistItem.Intro -> {
                             Timber.v("Next item is intro, so playing immediately")
@@ -1211,7 +1284,7 @@ class PlaybackViewModel
                         while (isActive) {
                             delay(500L)
                             val currentTicks =
-                                onMain { player.currentPosition.milliseconds.inWholeTicks }
+                                onMain { videoPosition().milliseconds.inWholeTicks }
                             val currentSegment =
                                 segments.items
                                     .firstOrNull {
@@ -1379,11 +1452,11 @@ class PlaybackViewModel
                         cancelUpNextEpisode()
                         val nextIndex = state.playlistIndex + 1
                         val item = state.playlist.items[nextIndex]
-                        _state.update { it.copy(playlistIndex = nextIndex) }
+                        val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
+                        _state.update { it.copy(playlistIndex = nextIndex, requestedPositionMs = position) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
-                                val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
                                 val played = play(item, position)
                                 if (!played) {
                                     playNextUp()
@@ -1405,7 +1478,7 @@ class PlaybackViewModel
                         cancelUpNextEpisode()
                         val previousIndex = state.playlistIndex - 1
                         val item = state.playlist.items[previousIndex]
-                        _state.update { it.copy(playlistIndex = previousIndex) }
+                        _state.update { it.copy(playlistIndex = previousIndex, requestedPositionMs = 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1433,7 +1506,7 @@ class PlaybackViewModel
                     val state = state.value
                     if (index in state.playlist.items.indices) {
                         val toPlay = state.playlist.items[index]
-                        _state.update { it.copy(playlistIndex = index, nextUp = null) }
+                        _state.update { it.copy(playlistIndex = index, nextUp = null, requestedPositionMs = 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1490,7 +1563,7 @@ class PlaybackViewModel
                                 sourceId = currentPlayback?.mediaSourceInfo?.id,
                                 audioIndex = currentPlayback?.audioIndex,
                                 subtitleIndex = currentPlayback?.subtitleIndex,
-                                positionMs = player.currentPosition,
+                                positionMs = videoPosition(),
                                 enableDirectPlay = false,
                                 enableDirectStream = false,
                             )
@@ -1572,13 +1645,15 @@ class PlaybackViewModel
 
                     PlaystateCommand.REWIND -> {
                         player.seekBack(
-                            preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                            preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds.manualSkip(),
+                            videoPosition(),
                         )
                     }
 
                     PlaystateCommand.FAST_FORWARD -> {
                         player.seekForward(
-                            preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
+                            preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds.manualSkip(),
+                            videoPosition(),
                         )
                     }
 

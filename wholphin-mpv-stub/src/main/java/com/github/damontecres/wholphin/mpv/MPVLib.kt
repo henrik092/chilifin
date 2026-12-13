@@ -4,6 +4,8 @@ package com.github.damontecres.wholphin.mpv
  * Stubs out MPVLib in wholphin-mpv
  */
 object MPVLib {
+    fun getPropertyDouble(key: String): Double? = throw MpvStubException()
+
     fun setPropertyString(
         key: String,
         value: String,

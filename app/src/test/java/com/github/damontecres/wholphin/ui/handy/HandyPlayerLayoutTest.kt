@@ -11,24 +11,41 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.VideoSize
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
 import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
+import com.github.damontecres.wholphin.ui.playback.PlayerInstance
 import com.github.damontecres.wholphin.ui.playback.StillWatching
 import io.mockk.every
 import io.mockk.mockk
@@ -45,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -55,6 +73,115 @@ class HandyPlayerLayoutTest {
     val compose = createComposeRule()
 
     @Test
+    @Config(qualifiers = "en-w900dp-h500dp-land-mdpi")
+    fun `dragging the picture previews a relative jump and seeks once on release`() {
+        val player = showPlayer()
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(center)
+            moveBy(Offset(128f, 0f))
+        }
+        compose.onNodeWithText("+20 s").assertIsDisplayed()
+        compose.onAllNodesWithText("1:20")[0].assertIsDisplayed()
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        every { player.currentPosition } returns 62_000L
+        picture.performTouchInput {
+            moveBy(Offset(-64f, 0f))
+        }
+        compose.onNodeWithText("+10 s").assertIsDisplayed()
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        picture.performTouchInput { up() }
+        compose.onNodeWithText("+10 s").assertDoesNotExist()
+        verify(exactly = 1) { player.seekTo(70_000L) }
+        picture.performTouchInput { swipe(center, center - Offset(128f, 0f)) }
+        verify(exactly = 1) { player.seekTo(42_000L) }
+        verify(exactly = 2) { player.seekTo(any<Long>()) }
+        compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+    }
+
+    @Test
+    fun `pinch and cancelled or vertical drags do not seek and taps still work`() {
+        var scale: ContentScale? = null
+        var interactions = 0
+        val player = showPlayer(onInteraction = { interactions++ }) { scale = it }
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(center)
+            moveBy(Offset(64f, 0f))
+            cancel()
+        }
+        compose.onNodeWithText("+10 s").assertDoesNotExist()
+        picture.performTouchInput {
+            swipe(center, center + Offset(16f, 80f))
+        }
+        compose.runOnIdle { assertEquals(1, interactions) }
+        picture.performTouchInput { swipe(Offset(center.x, 5f), center) }
+        compose.runOnIdle { assertEquals(1, interactions) }
+        picture.performTouchInput {
+            down(0, center)
+            moveBy(0, Offset(32f, 0f))
+            down(1, center - Offset(32f, 0f))
+            moveBy(1, Offset(-48f, 0f))
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle { assertEquals(ContentScale.Crop, scale) }
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
+        picture.performTouchInput { doubleClick(center + Offset(40f, 0f)) }
+        verify(exactly = 1) { player.seekTo(70_000L) }
+        picture.performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Playback position").assertDoesNotExist()
+        every { player.currentPosition } returns 3_000L
+        picture.performTouchInput { swipe(center, center - Offset(64f, 0f)) }
+        verify(exactly = 1) { player.seekTo(0L) }
+        compose.onNodeWithContentDescription("Playback position").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the time bar still seeks absolutely and unseekable videos ignore swipes`() {
+        val player = showPlayer()
+        compose.onNodeWithContentDescription("Playback position").performTouchInput {
+            swipe(center, percentOffset(0.75f, 0.5f))
+        }
+        verify(exactly = 1) { player.seekTo(range(89_000L, 93_000L)) }
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns false
+        compose.onNodeWithTag("picture").performTouchInput { swipe(center, center + Offset(64f, 0f)) }
+        verify(exactly = 1) { player.seekTo(any<Long>()) }
+    }
+
+    private fun showPlayer(onInteraction: () -> Unit = {}, onZoom: (ContentScale) -> Unit = {}): Player {
+        val player = mockk<Player>(relaxed = true)
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.applicationLooper } returns android.os.Looper.getMainLooper()
+        every { player.currentTimeline } returns Timeline.EMPTY
+        every { player.currentMediaItem } returns MediaItem.EMPTY
+        every { player.videoSize } returns VideoSize(1280, 720)
+        every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        every { player.currentPosition } returns 60_000L
+        every { player.duration } returns 120_000L
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(760.dp, 360.dp).testTag("picture")) {
+                    SpielerFlaeche(
+                        instanz = PlayerInstance(player, PlayerBackend.EXO_PLAYER, null),
+                        tempo = rememberSpielerTempo(player, true),
+                        anzeige = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, false),
+                        onTon = {},
+                        onUntertitel = {},
+                        onNaechste = {},
+                        onZurueck = {},
+                        onInteraktion = onInteraction,
+                        untertitel = { _, _ -> },
+                        onSkalierung = onZoom,
+                    )
+                }
+            }
+        }
+        return player
+    }
+
+    @Test
     fun `portrait fill keeps skip above controls and seeking across one hour keeps its target`() {
         checkControls(landscape = false)
     }
@@ -62,6 +189,48 @@ class HandyPlayerLayoutTest {
     @Test
     fun `landscape keeps skip and the seek bar independently operable at large font size`() {
         checkControls(landscape = true)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "de-w780dp-h360dp-land-mdpi")
+    fun `German speed heading fits on one line in landscape with larger text`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                MaterialTheme {
+                    TempoKnopf(SpielerTempo(1f, true) {}, offen = true, onOffen = {})
+                }
+            }
+        }
+        assertSingleLine("Wiedergabegeschwindigkeit")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "de-w360dp-h780dp-port-mdpi")
+    fun `speed shortcut keeps its decimal separator and multiplication sign at accessibility size`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2.5f)) {
+                MaterialTheme {
+                    TempoKnopf(SpielerTempo(1.75f, true) {}, offen = false, onOffen = {})
+                }
+            }
+        }
+        assertSingleLine("1,75×")
+    }
+
+    private fun assertSingleLine(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        assertTrue("$text is clipped", !layout.hasVisualOverflow)
+    }
+
+    @Test
+    fun `next fits between forward and speed on a compact phone with large text`() {
+        checkControls(landscape = false, portraitWidth = 320)
     }
 
     @Test
@@ -96,9 +265,15 @@ class HandyPlayerLayoutTest {
         verify(exactly = 0) { viewModel.playNextUpAutomatically() }
     }
 
-    private fun checkControls(landscape: Boolean) {
+    private fun checkControls(
+        landscape: Boolean,
+        portraitWidth: Int = 360,
+    ) {
         val player = mockk<Player>()
         every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        every { player.setPlaybackSpeed(any()) } returns Unit
+        val menu = mutableStateOf<Menue?>(null)
+        val canChangeSpeed = mutableStateOf(true)
         val intro = MediaSegmentDto(UUID.randomUUID(), UUID.randomUUID(), MediaSegmentType.INTRO, 0, 60_000_000L)
         val position = mutableLongStateOf(3_599_000L)
         val preview = mutableStateOf<Float?>(null)
@@ -108,7 +283,7 @@ class HandyPlayerLayoutTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
                 MaterialTheme {
-                    Box(Modifier.requiredSize(if (landscape) 780.dp else 360.dp, if (landscape) 360.dp else 780.dp)) {
+                    Box(Modifier.requiredSize(if (landscape) 780.dp else portraitWidth.dp, if (landscape) 360.dp else 780.dp)) {
                         SteuerungMitSegment(
                             segmentKnopf = {
                                 SegmentKnopf(MediaSegmentState(intro, true), 5.seconds, { skipped++ }, {})
@@ -119,18 +294,19 @@ class HandyPlayerLayoutTest {
                             Steuerung(
                                 player = player,
                                 anzeige = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, true),
+                                tempo = rememberSpielerTempo(player, canChangeSpeed.value),
                                 zeigePlay = false,
                                 puffert = false,
                                 position = position.longValue,
                                 dauer = 7_200_000L,
                                 quer = landscape,
                                 bild = BildLage(16f / 9f, fuellt = true),
-                                spruenge = SpielerSpruenge.STANDARD,
+                                spruenge = SpielerSpruenge.STANDARD.copy(vor = 30.seconds),
                                 ziehenAnteil = preview.value,
                                 kapitel = emptyList(),
                                 vorschau = { Text("Preview") },
-                                menue = null,
-                                onMenue = {},
+                                menue = menu.value,
+                                onMenue = { menu.value = it },
                                 onMehr = null,
                                 onPlayPause = {},
                                 onSprung = {},
@@ -151,6 +327,22 @@ class HandyPlayerLayoutTest {
         }
         val skip = compose.onNodeWithText("Skip intro").assertHasClickAction().assertIsDisplayed()
         val bar = compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+        val speed = compose.onNodeWithContentDescription("Playback Speed").assertHasClickAction().assertIsDisplayed()
+        val forward = compose.onNodeWithContentDescription("Forward 30 seconds").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val next = compose.onNodeWithContentDescription("Next").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bounds = speed.fetchSemanticsNode().boundsInRoot
+        assertTrue("Speed target is too small: $bounds", bounds.width >= 48f && bounds.height >= 48f)
+        assertTrue("Unexpected button order or overlap: $forward, $next, $bounds", forward.right <= next.left && next.right <= bounds.left)
+        assertTrue("Next item target is clipped: $next", next.width >= 44f)
+        speed.assertTextEquals("1×").performClick()
+        compose.onNodeWithText("1.25×").assertIsDisplayed().performClick()
+        speed.assertTextEquals("1.25×")
+        verify(exactly = 1) { player.setPlaybackSpeed(1.25f) }
+        compose.runOnIdle {
+            assertEquals(null, menu.value)
+            canChangeSpeed.value = false
+        }
+        speed.assertIsNotEnabled()
         val button = skip.fetchSemanticsNode().boundsInRoot
         val before = bar.fetchSemanticsNode().boundsInRoot
         assertTrue("Skip target is too small: $button", button.height >= 48f)

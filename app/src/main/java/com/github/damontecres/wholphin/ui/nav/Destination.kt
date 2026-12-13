@@ -93,6 +93,9 @@ sealed class Destination(
         val shuffle: Boolean = false,
         // chillfin: the phone player passes the limit for the current network (step 2.5); null = setting
         val maxBitrate: Long? = null,
+        val exact: Boolean = false,
+        val queueIds: List<UUID> = emptyList(),
+        val queueIndex: Int = 0,
     ) : Destination(true) {
         constructor(item: BaseItem) : this(item.id, item.resumeMs)
     }

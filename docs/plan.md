@@ -1,6 +1,6 @@
 # Plan
 
-Status on 2026-12-12. Henrik set the approach, order and scope on 2026-12-06. The reasons are in
+Status on 2026-12-13. Henrik set the approach, order and scope on 2026-12-06. The reasons are in
 [`decisions.md`](decisions.md). The analysis of the base is in
 [`wholphin-base.md`](wholphin-base.md), building and measuring in
 [`development.md`](development.md).
@@ -22,6 +22,29 @@ rebuild it instead of rewriting it.
 
 These are dated observations. The step reports below describe earlier builds.
 
+- **December 13, before upgrading build 2197.** After a phone emulator paused a
+  stream at 0:02 and went Home, opening the app from its icon returned to the list.
+  On the Fire TV Stick, Jellyfin still reported no remote or media control after
+  100 seconds in the foreground. In a separate scrolling test on the Continue
+  Watching row, the median and 90th percentile frame times were both 16.7 ms.
+- **December 13, browser update from build 2197 to 1.0.4.** In Chromium, the
+  old tab kept working while the new service worker waited. After closing the
+  tab and reopening the app, the saved account and a downloaded episode were
+  still available. The episode played offline and progress synchronized on
+  reconnect. Two 1.0.4 browser sessions also tested pause, resume and stop
+  after a ten-second seek. Both checks used generated videos on an isolated
+  Jellyfin 12.4.0 server.
+- **December 12–13, phone controls.** In the emulator, the speed picker showed all eight
+  rates in portrait and landscape. At 2×, a stream advanced 19 seconds in 9.4 seconds.
+  At 1.5×, the next episode advanced 14 seconds in 9.5 seconds. A download in airplane
+  mode advanced 16 seconds in 9.1 seconds at 1.75× in landscape. The 30-second button
+  still jumped exactly 30 seconds. Recordings of the back arrow and edge swipes show
+  the page shrinking and fading to the center. The playing video and its controls
+  shrank together in landscape. Reversing even a wide swipe kept the film open.
+- **December 12, Fire TV Stick with 1.0.3 candidate 2193.** With the TV awake, Direct
+  Play saved episode six at 5:16 through a paused switch, resumed seven at 7:00 and
+  reopened six at 5:16. With the TV in standby the player stalled after ten seconds
+  in both Direct Play and transcoding. The test account was restored afterwards.
 - **December 12, 1.0.3 on Android.** An isolated Jellyfin 12.4.0 server served generated
   media to phone and TV emulators. F-Droid upgraded the signed 1.0.2 phone installation
   in place using a temporary signed x86_64 repository. Its original download survived
@@ -39,8 +62,8 @@ These are dated observations. The step reports below describe earlier builds.
   reported the changed audio track and disabled subtitles. MPV kept 5:04 on six,
   resumed seven and preserved progress on stop. At the natural end of six, the
   countdown started seven at its own saved position and Jellyfin marked six played.
-  These tests used generated files and the test account. Physical hardware and
-  Samsung's background restrictions require separate checks.
+  These tests used generated files and the test account. See the separate physical
+  Stick check above. Samsung's background restrictions still need a device check.
 
 - **December 12, joint release candidate.** The phone build 2167 changes (`6066d727`)
   and account themes from [PR #39](https://github.com/henrik092/chilifin/pull/39) are now
@@ -1015,14 +1038,15 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 | Crash reports without the question | checked in the emulator 2026-12-08: a forced crash (`am crash`) sends the report without a dialog within a second, the collector files it as a crash |
 | Collector timer on the T3 Box (`tools/systemd/`) | active since 2026-12-08 18:43, every 15 minutes; first run found nothing new (the test documents were marked as seen) |
 | TV update over ADB at night | Active since December 8. The journal confirms an installation from 2075 to 2088. The Stick reported 2149 on the evening of December 11. |
-| Release | Use the [latest stable release](https://github.com/henrik092/chilifin/releases/latest) and the [release checklist](development.md#releases) to compare GitHub, F-Droid, the phone link and both web origins. |
+| Release | Use the [latest stable release](https://github.com/henrik092/chilifin/releases/latest) and the [release checklist](development.md#releases) to compare GitHub, F-Droid and both web origins. Check the separate APK page when included in the rollout. |
 
 ## Ongoing
 
 - **[Review Wholphin weekly](wholphin-review.md)** during active development and before
-  releases. The December 12 review covered 30 commits through `9a63c016`. Early fixes
+  releases. The December 13 check found no new commits after the December 12
+  review of 30 commits through `9a63c016`. Early fixes
   cover decoder limits, discarded home loads, playlist order and Android URL handling.
-- **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 12. The
+- **Merge Wholphin 1.2.0 when released.** Its tag was absent on December 13. The
   [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-12) with the early fixes resolved
   seven conflicts against development commit `3a51d229` in isolation, built four debug APKs
   and passed 781 Android tests.

@@ -86,10 +86,11 @@ object ResumeSkipBack : Player.Listener {
     fun resume(
         player: Player,
         skipBack: Duration?,
+        fromMs: Long = player.currentPosition,
         resume: () -> Unit,
     ) {
         val amount = amountNow(skipBack)
         resume()
-        amount?.let { player.seekBack(it) }
+        amount?.let { player.seekBack(it, fromMs) }
     }
 }
