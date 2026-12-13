@@ -97,7 +97,6 @@ function button(label: string, action: () => void, icon: ReactNode, extra?: stri
 }
 
 function PlayerTimeline({
-  controlsVisible,
   duration,
   ready,
   request,
@@ -114,7 +113,6 @@ function PlayerTimeline({
   onSeek,
   onScrubbingChange,
 }: {
-  controlsVisible: boolean
   duration: number
   ready: boolean
   request: Play
@@ -139,11 +137,12 @@ function PlayerTimeline({
     setSeekPreview(undefined)
     setPosition(getPosition())
   }
+  // Stay subscribed while hidden: keyboard focus keeps the controls on screen (player.css),
+  // and only this small component renders per tick.
   useEffect(() => {
     setPosition(getPosition())
-    if (!controlsVisible) return
     return subscribePosition(setPosition)
-  }, [controlsVisible, getPosition, subscribePosition, request, ready, duration])
+  }, [getPosition, subscribePosition, request, ready, duration])
 
   const seekPosition = Math.min(duration, seekPreview ?? position)
   const seekDisabled = !ready || !(duration > 0)
@@ -1143,7 +1142,6 @@ export function Player({ ctx, request, close }: Props) {
 
         <footer className="player-controls player-overlay">
           <PlayerTimeline
-            controlsVisible={controlsVisible}
             duration={duration}
             ready={ready}
             request={request}

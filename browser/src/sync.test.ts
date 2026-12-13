@@ -185,6 +185,18 @@ it('skips state updates and storage writes when periodic theme sync is unchanged
   await store.sync()
   expect(updates).toHaveBeenCalledTimes(1)
 })
+it('applies a server theme that another tab stored first', async () => {
+  const updates = vi.fn()
+  const store = themeStore(session, updates)
+  data = { CustomPrefs: { theme: 'GREEN' } }
+  await store.sync()
+  // A second tab synced the new color before this one did.
+  data = { CustomPrefs: { theme: 'RED' } }
+  localStorage.setItem('chili.theme.a', JSON.stringify({ name: 'RED' }))
+  await store.sync()
+  expect(updates).toHaveBeenLastCalledWith({ name: 'RED' })
+  expect(updates).toHaveBeenCalledTimes(2)
+})
 it('builds item and backdrop image URLs identically to the SDK ImageUrlsApi', () => {
   const sdkImages = getImageApi(session.api)
   const item = {
