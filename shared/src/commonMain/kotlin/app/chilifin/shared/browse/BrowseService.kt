@@ -186,9 +186,14 @@ class BrowseService(private val session: Session) {
 
     /**
      * The episode the series page offers to play: the started or next episode from "next up",
-     * else episode 1 of the first regular season (not the specials).
+     * else episode 1 of the first regular season (not the specials). [seasons] and [episodes]
+     * let the series page hand in the lists it loads anyway ([SeriesRequests]).
      */
-    suspend fun episodeToPlay(seriesId: String): MediaItem? {
+    suspend fun episodeToPlay(
+        seriesId: String,
+        seasons: suspend () -> List<MediaItem> = { this.seasons(seriesId) },
+        episodes: suspend (seasonId: String) -> List<MediaItem> = { this.episodes(seriesId, it) },
+    ): MediaItem? {
         val next = api.tvShowsApi.getNextUp(
             userId = userId,
             seriesId = seriesId.toUUID(),
@@ -198,9 +203,8 @@ class BrowseService(private val session: Session) {
             enableResumable = true,
         ).content.items.firstOrNull()?.toMediaItem()
         if (next != null) return next
-        val seasons = seasons(seriesId)
-        val first = firstRegularSeason(seasons) ?: return null
-        return episodes(seriesId, first.id).firstOrNull()
+        val first = firstRegularSeason(seasons()) ?: return null
+        return episodes(first.id).firstOrNull()
     }
 
     /** The episode after [episode] in the series, across seasons; null at the end. */

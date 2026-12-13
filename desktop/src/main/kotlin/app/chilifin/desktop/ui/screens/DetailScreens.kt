@@ -214,8 +214,9 @@ private fun FavoriteButton(app: AppState, item: MediaItem) {
 fun SeriesScreen(app: AppState, page: Page.Series) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    val browse = app.browse ?: return
+    app.browse ?: return
     LaunchedEffect(app.refreshTick) {
+        page.startRefresh()
         launch { page.series.refresh() }
         launch { page.toPlay.refresh() }
         page.seasons.refresh()
@@ -226,13 +227,13 @@ fun SeriesScreen(app: AppState, page: Page.Series) {
         page.seasonId?.let { id -> page.episodes[id]?.refresh() }
     }
     val seasonId = page.seasonId
-    val episodes = seasonId?.let { id -> page.episodes.getOrPut(id) { Loader { browse.episodes(page.itemId, id) } } }
+    val episodes = seasonId?.let { id -> page.episodesOf(id) }
     LaunchedEffect(seasonId) { episodes?.let { if (it.state !is Load.Ready) it.refresh() } }
 
     when (val st = page.series.state) {
         Load.Loading -> Box(Modifier.fillMaxSize()) { Loading(); BackButton(app) }
         is Load.Failed -> Box(Modifier.fillMaxSize()) {
-            ErrorBox(s.errorShow, st.error, onRetry = { scope.launch { page.series.reload(); page.seasons.reload(); page.toPlay.reload() } })
+            ErrorBox(s.errorShow, st.error, onRetry = { scope.launch { page.startRefresh(); page.series.reload(); page.seasons.reload(); page.toPlay.reload() } })
             BackButton(app)
         }
         is Load.Ready -> BoxWithConstraints(Modifier.fillMaxSize()) {

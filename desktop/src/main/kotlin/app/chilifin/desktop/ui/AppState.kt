@@ -18,6 +18,7 @@ import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.LibraryQuery
+import app.chilifin.shared.browse.SeriesRequests
 import app.chilifin.shared.desktop.DesktopThemeSettings
 import app.chilifin.shared.model.ImageUrls
 import app.chilifin.shared.model.ItemKind
@@ -111,13 +112,29 @@ sealed class Page(val tab: Tab) {
         val scroll = ScrollState(0)
     }
 
-    class Series(val itemId: String, initialSeasonId: String?, browse: BrowseService, tab: Tab) : Page(tab) {
+    class Series(val itemId: String, initialSeasonId: String?, private val browse: BrowseService, tab: Tab) : Page(tab) {
+        /** Seasons and episodes shared by the loaders below within one refresh. */
+        private var requests = SeriesRequests(browse, itemId)
+        private var requestsInUse = false
         val series = Loader { browse.item(itemId) }
-        val seasons = Loader { browse.seasons(itemId) }
-        val toPlay = Loader { browse.episodeToPlay(itemId) }
+        val seasons = Loader { requests.seasons() }
+        val toPlay = Loader { requests.episodeToPlay() }
         var seasonId by mutableStateOf(initialSeasonId)
         val episodes = mutableStateMapOf<String, Loader<List<MediaItem>>>()
         val list = LazyListState()
+
+        fun episodesOf(seasonId: String): Loader<List<MediaItem>> =
+            episodes.getOrPut(seasonId) { Loader { requests.episodes(seasonId) } }
+
+        /**
+         * Called before each refresh and retry: loads after it ask Jellyfin again instead of
+         * reusing answers of an earlier refresh. The first refresh keeps the initial requests,
+         * which an episode list loading before it may already use.
+         */
+        fun startRefresh() {
+            if (requestsInUse) requests = SeriesRequests(browse, itemId)
+            requestsInUse = true
+        }
     }
 
     class Search(val browse: BrowseService) : Page(Tab.SEARCH) {
