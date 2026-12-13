@@ -102,7 +102,8 @@ class HandyPlayerLayoutTest {
     @Test
     fun `pinch and cancelled or vertical drags do not seek and taps still work`() {
         var scale: ContentScale? = null
-        val player = showPlayer { scale = it }
+        var interactions = 0
+        val player = showPlayer(onInteraction = { interactions++ }) { scale = it }
         val picture = compose.onNodeWithTag("picture")
         picture.performTouchInput {
             down(center)
@@ -112,6 +113,11 @@ class HandyPlayerLayoutTest {
         compose.onNodeWithText("+10 s").assertDoesNotExist()
         picture.performTouchInput {
             swipe(center, center + Offset(16f, 80f))
+        }
+        compose.runOnIdle { assertEquals(1, interactions) }
+        picture.performTouchInput { swipe(Offset(center.x, 5f), center) }
+        compose.runOnIdle { assertEquals(1, interactions) }
+        picture.performTouchInput {
             down(0, center)
             moveBy(0, Offset(32f, 0f))
             down(1, center - Offset(32f, 0f))
@@ -144,7 +150,7 @@ class HandyPlayerLayoutTest {
         verify(exactly = 1) { player.seekTo(any<Long>()) }
     }
 
-    private fun showPlayer(onZoom: (ContentScale) -> Unit = {}): Player {
+    private fun showPlayer(onInteraction: () -> Unit = {}, onZoom: (ContentScale) -> Unit = {}): Player {
         val player = mockk<Player>(relaxed = true)
         every { player.playbackState } returns Player.STATE_READY
         every { player.applicationLooper } returns android.os.Looper.getMainLooper()
@@ -165,7 +171,7 @@ class HandyPlayerLayoutTest {
                         onUntertitel = {},
                         onNaechste = {},
                         onZurueck = {},
-                        onInteraktion = {},
+                        onInteraktion = onInteraction,
                         untertitel = { _, _ -> },
                         onSkalierung = onZoom,
                     )

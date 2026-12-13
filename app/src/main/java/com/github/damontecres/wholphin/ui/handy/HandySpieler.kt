@@ -755,6 +755,8 @@ internal fun SpielerFlaeche(
     var menue by remember { mutableStateOf<Menue?>(null) }
     var ziehen by remember { mutableStateOf<Float?>(null) }
     var swipe by remember(player) { mutableStateOf<SwipeSeek?>(null) }
+    val levels = rememberPlayerLevels(popOut)
+    var level by remember(player) { mutableStateOf<PlayerLevel?>(null) }
     val interaktion = {
         beruehrt++
         onInteraktion()
@@ -806,6 +808,12 @@ internal fun SpielerFlaeche(
                 player = player,
                 enabled = !popOut && !festhalten && !verbergen && menue == null,
                 onPreview = { swipe = it },
+                levels = levels,
+                onLevel = { next ->
+                    // Count each level drag once, including a swipe at the volume limit.
+                    if (level == null && next != null) interaktion()
+                    level = next
+                },
                 onSeek = {
                     position = it
                     interaktion()
@@ -923,6 +931,7 @@ internal fun SpielerFlaeche(
         }
 
         if (!popOut) swipe?.let { SwipeSeekPreview(it, Modifier.align(Alignment.Center)) }
+        if (!popOut) level?.let { PlayerLevelPreview(it, Modifier.align(Alignment.Center)) }
 
         // Hide overlays in picture-in-picture. The player session owns the countdown.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {

@@ -13,6 +13,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | 2026-12-13 | Phone | Return from Home through the app icon and press Play in the same video | Keep automatic picture-in-picture and return paused on exit. |
 | 2026-12-13 | Phone and TV | The TV is missing from the phone’s device picker | The TV checks remote availability while visible and the open picker refreshes automatically. |
 | 2026-12-13 | Phone and TV | Limit manual forward and backward skips to 5–60 seconds. | Both settings use five-second steps. Older longer skips play as 60 seconds. |
+| 2026-12-13 | Phone | Swipe to change brightness and volume as in VLC | Swipe vertically on the left for player brightness or on the right for media volume. |
 | 2026-12-13 | Phone | Swap playback speed and the next video button | Forward skip, next video, then speed in portrait and landscape. |
 | 2026-12-13 | Fire TV | Check for updates in the app and install one directly with the remote | Settings → About → Check for updates. The nightly updater stays active. |
 | 2026-12-13 | TV | The video timer kept moving while I saw only a spinner. Explain long waits, improve logs, protect my place and try recovering. | TV ExoPlayer tracks rendered frames and can reopen a stalled video once. |

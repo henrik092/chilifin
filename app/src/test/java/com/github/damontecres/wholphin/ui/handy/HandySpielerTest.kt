@@ -31,6 +31,17 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HandySpielerTest {
+    @Test
+    fun verticalDragsUseTheStartingLevelAndRespectBoundsInBothOrientations() {
+        for (height in listOf(800, 1600)) {
+            assertEquals(75, draggedLevel(50, 1..100, -height / 8f, height))
+            assertEquals(1, draggedLevel(50, 1..100, height.toFloat(), height))
+            assertEquals(15, draggedLevel(7, 0..15, -height.toFloat(), height))
+            assertEquals(4, draggedLevel(7, 0..15, height / 10f, height))
+            assertEquals(7, draggedLevel(7, 0..15, 0f, height))
+        }
+    }
+
     private val dispatcher = StandardTestDispatcher()
     private val store = ViewModelStore()
     private val api = mockk<ApiClient>()
