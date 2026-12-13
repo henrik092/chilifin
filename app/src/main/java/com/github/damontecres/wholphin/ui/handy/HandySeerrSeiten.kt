@@ -460,7 +460,8 @@ class HandySeerrAnfragenViewModel
             val session = seerrServerRepository.requestSession(expected)
             if (session == null) {
                 pageOwner = null
-                _zustand.value = AnfragenZustand(liste = DataLoadingState.Success(emptyList()), ohneNutzer = true)
+                // Keep the selected tab: after "Retry" the user is back where they were.
+                _zustand.update { AnfragenZustand(alle = it.alle, liste = DataLoadingState.Success(emptyList()), ohneNutzer = true) }
             }
             return session
         }
