@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Check desktop installations with each release
+
+The Linux menu could stay on an old build even when the current Linux and Windows
+archives were available on GitHub. Include an installation check in the release
+steps and let the opted-in menu catch up when the PC was offline. Stage a verified
+Linux archive alongside the previous build. Replacing libraries in place can
+break a running JVM that loads classes later. Keep the original launcher available
+for recovery. Windows continues to use the portable ZIP with the same application JAR.
+
 ## 2026-12-13 – Distinguish mouse clicks from fullscreen and touch gestures
 
 Clicking the video should play or pause even with hidden controls. Acting immediately

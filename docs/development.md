@@ -561,7 +561,14 @@ python3 tools/release.py check --commit "$commit" "${phone[@]}" \
   --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
 ```
 
-Both commands compare the tag, GitHub asset names and digests, the public F-Droid files
+5. Check the PC installation for the same build. On a reachable, opted-in Linux PC run
+   `~/.local/bin/chilifin-update --update "$code"` followed by
+   `~/.local/bin/chilifin-update --check "$code"` with `code` set to the published
+   build number. Record the installed build separately from the published downloads.
+   If the PC is offline, report the installation as pending. The menu checks for
+   missed releases on the next launch. Verify the Windows archive separately.
+
+`release.py deploy` and `release.py check` compare the tag, GitHub asset digests, the public F-Droid files
 and all active browser files. They also check the Jellyfin proxy on both origins.
 Only `deploy` starts the existing F-Droid service and changes the selected sites.
 It keeps older immutable assets for open tabs, installs the service worker last
@@ -698,10 +705,20 @@ Include both tasks when checking the PC application, as the CI desktop job does.
 `~/.local/share/chilifin-desktop/` with a start menu entry
 (`~/.local/share/applications/chilifin.desktop`, icon `docs/images/logo/chilifin-icon.svg` as
 `~/.local/share/icons/hicolor/scalable/apps/chilifin.svg`); libmpv2 and OpenJDK 21 (full JRE)
-were already there. Update: run `stage` on the T3 Box and copy it again
-(`rsync -a --delete desktop/build/stage/ rik-pc:.local/share/chilifin-desktop/`). Checked
-without a window over SSH: `--help`, and the bench with `sw` and `egl` (AMD RX 6800 XT, VA-API:
-30 fps, 8 % of one core with `egl`). The window itself is checked by Henrik.
+were already there. The initial headless checks included `--help` and the bench with
+`sw` and `egl` (AMD RX 6800 XT, VA-API, 30 fps, 8 % of one core with `egl`).
+
+**Linux menu updates (opt-in).** Start with a working installation as above.
+Install `tools/desktop_update.py` as `~/.local/bin/chilifin-update` (executable,
+Python 3.11+ and curl). Back up the menu entry, set `Exec` to the absolute path
+of this helper followed by `--launch` and run `desktop-file-validate` on the entry.
+The helper checks the latest stable GitHub release. It verifies the archive against
+both GitHub's asset digest and SHA256SUMS, checks the embedded version and build,
+and runs `--help` before switching `~/.local/share/chilifin-desktop-releases/current`.
+Those checks trust the repository's release publisher. The helper itself is updated
+separately. A network error keeps playback available from the local installation.
+Running players retain their original files. For rollback, restore the saved menu
+entry pointing at the initial installation before starting the player again.
 
 **Windows x64.** Unpack the ZIP and use a 64-bit [Java 21 runtime](https://adoptium.net/temurin/releases/?version=21&os=windows&arch=x64&package=jre).
 Copy `libmpv-2.dll` from the regular `mpv-dev-x86_64` build by

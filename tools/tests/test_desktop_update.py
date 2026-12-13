@@ -2,14 +2,17 @@
 
 import hashlib
 import io
+import os
 import sys
 import tarfile
 import unittest
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import desktop_update as updater
 from desktop_update import release_info, unpack
 
 BUILD = 2205
@@ -57,9 +60,16 @@ class ReleaseInfoTest(unittest.TestCase):
                 release_info({**self.release, "assets": assets})
 
     def test_rejects_invalid_sha256(self):
-        for digest in (DIGEST, f"sha512:{DIGEST}", "sha256:abc", f"sha256:{DIGEST.upper()}"):
+        for digest in (
+            DIGEST,
+            f"sha512:{DIGEST}",
+            "sha256:abc",
+            f"sha256:{DIGEST.upper()}",
+        ):
             with self.subTest(digest=digest), self.assertRaises(ValueError):
-                release_info({**self.release, "assets": [{**self.asset, "digest": digest}]})
+                release_info(
+                    {**self.release, "assets": [{**self.asset, "digest": digest}]}
+                )
 
 
 class UnpackTest(unittest.TestCase):
@@ -75,7 +85,8 @@ class UnpackTest(unittest.TestCase):
         jar = io.BytesIO()
         with zipfile.ZipFile(jar, "w") as archive:
             archive.writestr(
-                "chilifin-version.properties", f"version={version}\nbuildNumber={build}\n"
+                "chilifin-version.properties",
+                f"version={version}\nbuildNumber={build}\n",
             )
         with tarfile.open(self.archive, "w:gz") as archive:
             for name, mode, contents in (
@@ -112,13 +123,18 @@ class UnpackTest(unittest.TestCase):
 
     def test_rejects_wrong_embedded_build_and_version(self):
         for properties in ({"build": BUILD + 1}, {"version": "1.0.5"}):
-            with self.subTest(properties=properties), TemporaryDirectory(dir=self.root) as dest:
+            with (
+                self.subTest(properties=properties),
+                TemporaryDirectory(dir=self.root) as dest,
+            ):
                 digest = self.write_archive(**properties)
                 with self.assertRaises(ValueError):
                     unpack(self.archive, Path(dest), BUILD, VERSION, digest)
 
     def test_rejects_path_escape(self):
-        digest = self.write_archive(extra=tarfile.TarInfo("chilifin-desktop/../../escaped"))
+        digest = self.write_archive(
+            extra=tarfile.TarInfo("chilifin-desktop/../../escaped")
+        )
         with self.assertRaises(ValueError):
             self.unpack(digest)
         self.assertFalse(list(self.root.rglob("escaped")))
@@ -129,3 +145,72 @@ class UnpackTest(unittest.TestCase):
         link.linkname = "chilifin-desktop.jar"
         with self.assertRaises(ValueError):
             self.unpack(self.write_archive(extra=link))
+
+    def prepare_update(self):
+        self.seed = self.root / "chilifin-desktop"
+        self.base = self.root / "chilifin-desktop-releases"
+        self.seed.mkdir()
+        old = self.write_archive(build=BUILD - 1)
+        unpack(self.archive, self.seed, BUILD - 1, VERSION, old)
+        digest = self.write_archive()
+        self.release = (BUILD, VERSION, digest)
+
+        def download(url, timeout, size, output=None):
+            if url.endswith("/SHA256SUMS"):
+                return f"{digest}  {updater.asset_name(BUILD)}\n".encode()
+            self.assertTrue(url.endswith("/" + updater.asset_name(BUILD)))
+            output.write(self.archive.read_bytes())
+
+        self.fetch = self.enterContext(
+            patch.object(updater, "fetch", side_effect=download)
+        )
+
+    def test_updating_preserves_running_installation_and_skips_repeat_download(self):
+        self.prepare_update()
+        with patch.object(updater, "verify_launch") as verify:
+            app = updater.update(self.base, self.release)
+        verify.assert_called_once()
+        self.assertEqual(updater.current(self.base), app)
+        self.assertEqual(updater.installed(app), (BUILD, VERSION))
+        self.assertEqual(updater.installed(self.seed), (BUILD - 1, VERSION))
+        self.fetch.reset_mock()
+        self.assertEqual(updater.update(self.base, self.release), app)
+        self.fetch.assert_not_called()
+
+    def test_check_and_downgrade_do_not_modify_the_installation(self):
+        self.prepare_update()
+        with self.assertRaises(ValueError):
+            updater.update(self.base, self.release, check_only=True)
+        with self.assertRaises(ValueError):
+            updater.update(self.base, (BUILD - 2, VERSION, DIGEST))
+        self.fetch.assert_not_called()
+        self.assertFalse(self.base.exists())
+
+    def test_failed_checks_leave_the_previous_launcher_selected(self):
+        self.prepare_update()
+        with (
+            patch.object(updater, "fetch", return_value=b"wrong"),
+            self.assertRaises(ValueError),
+        ):
+            updater.update(self.base, self.release)
+        with (
+            patch.object(updater, "verify_launch", side_effect=OSError),
+            self.assertRaises(OSError),
+        ):
+            updater.update(self.base, self.release)
+        self.assertEqual(updater.current(self.base), self.seed)
+        self.assertFalse(list(self.base.glob("build-*")))
+
+    def test_offline_launch_passes_original_arguments_to_local_copy(self):
+        with (
+            patch.object(Path, "home", return_value=self.root),
+            patch.object(updater, "latest", side_effect=OSError("offline")),
+            patch.object(os, "execv", side_effect=SystemExit) as execute,
+            patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(SystemExit),
+        ):
+            updater.main(["--launch", "--mute", "--play=test video.mp4"])
+        launcher = self.root / ".local/share/chilifin-desktop" / updater.LAUNCHER
+        execute.assert_called_once_with(
+            launcher, [str(launcher), "--mute", "--play=test video.mp4"]
+        )
