@@ -237,14 +237,13 @@ class ServerRepository
                         authedUser?.let {
                             // ChiliFin: Quick Connect may have been approved by a different account.
                             // A profile row belongs to one user on one server, including its local settings.
-                            val profile =
-                                existingUser?.takeIf { selected -> selected.serverId == server.id && selected.id == it.id }
-                                    ?: serverDao.getUser(server.id, it.id)
+                            val selected = existingUser?.takeIf { profile -> profile.serverId == server.id && profile.id == it.id }
+                            val profile = selected ?: serverDao.getUser(server.id, it.id)
                             if (profile != null) {
                                 Timber.d("Re-using existing user")
                                 profile.copy(
-                                    // If the server authenticated via the server, always remove the PIN
-                                    pin = null,
+                                    // ChiliFin: only an explicit re-login to the selected profile resets its PIN.
+                                    pin = if (selected != null) null else profile.pin,
                                     accessToken = accessToken,
                                     lastUsed = ZonedDateTime.now(),
                                 )

@@ -351,6 +351,7 @@ class ServerRepositoryTest {
             val current = create().changeUser(server.url, auth, selected)
             assertEquals(user.id, current.user.id)
             assertEquals(user.rowId, current.user.rowId)
+            assertEquals(user.pin, current.user.pin)
             assertEquals("new", current.user.accessToken)
             verify(exactly = 0) { mockJellyfinServerDao.addOrUpdateUser(match { it.rowId == selected.rowId }) }
         }

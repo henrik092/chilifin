@@ -17,7 +17,9 @@ tied to the screen and ignore late status results for removed servers.
 
 Quick Connect can be approved by someone other than the highlighted user.
 Only reuse a profile matching the authenticated server and user IDs so the
-selected account keeps its own row and preferences.
+selected account keeps its own row and preferences. Reset a local PIN only
+when the selected profile itself signs in again. An approving account found
+by ID keeps its existing PIN.
 
 ## 2026-12-13 – Match player controls on Linux and Windows
 
