@@ -4,7 +4,9 @@ ChiliFin for Windows x64 (PC app, plan step 3.3)
 ChiliFin is a Jellyfin client: sign in to your Jellyfin server, browse, and play with mpv.
 
 The ZIP contains the app and its Java libraries. Install Java and add libmpv separately.
-Startup and local playback were tested under Wine on Linux. Native Windows testing is pending.
+In a Windows 11 VM, local video playback, seeking, minimizing from fullscreen and
+restoring the player worked with software rendering. Windows hardware decoding
+and sound still need testing.
 
 1. Java 21 (64-bit). For example Eclipse Temurin 21 JRE from https://adoptium.net
    (installer option "Set JAVA_HOME"). Check in a terminal: java -version

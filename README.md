@@ -18,8 +18,9 @@ accounts and viewing history. ChiliFin provides the interface and player.
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.
 - **PC** uses Compose Desktop and mpv. The Linux app supports library filters, favorites, playback
-  settings, subtitles, episode transitions and resume. The Windows ZIP played a local video
-  under Wine. Native Windows and a physical desktop still need testing.
+  settings, subtitles, episode transitions and resume. Local playback and fullscreen
+  controls were tested in a Windows 11 VM with software rendering. Windows hardware
+  decoding and audio still need a device test.
 - **Browser** runs as a [standalone web app](docs/browser.md). From a fresh checkout with
   Node.js 22, run `cd browser && npm ci && npm run build && npm start` and open the local
   address printed by Vite. Enter the Jellyfin server address at sign-in.
@@ -28,13 +29,22 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.4 adds manual updates on Fire TV. If a video stalls in ExoPlayer,
-ChiliFin protects your place and can retry the stream once. A TV that reconnects
-can reappear in the phone's device list while it is open.
+Version 1.0.5 opens Home after switching Jellyfin servers on TV and phone.
+Removing the active server or profile leaves the remaining choices accessible.
+If another account approves Quick Connect, it keeps its own profile and PIN.
+
+On Linux and Windows, set each skip to 5–60 seconds in Account → Playback.
+Use the minimize button in fullscreen or press Ctrl+M. A configured
+[Linux menu launcher](docs/development.md#pc-application-steps-31-to-33) checks for updates
+in the background and activates them on a later start.
+
+In the browser, click the video to play or pause. Double-click to enter or leave
+fullscreen without changing playback. After rapid seeks, the browser sends the
+latest waiting position before reporting that playback stopped.
 
 On Android, set forward and backward skips independently from 5 to 60 seconds.
 In the phone player, swipe vertically on the left for brightness or on the right
-for media volume. In a queue, Next now sits between forward skip and playback speed.
+for media volume. In a queue, Next sits between forward skip and playback speed.
 If you pause a video and go Home, reopen ChiliFin on the same account within
 12 hours and press Play to continue. Back closes the video.
 

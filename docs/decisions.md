@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Release 1.0.5 after the browser progress fix
+
+Use the merged tree including [the browser progress fix](https://github.com/henrik092/chilifin/pull/55)
+for all platforms. Building the browser ZIP and both hosted sites from one commit
+keeps the click controls and the order of progress updates consistent. The earlier
+desktop proposals [#24](https://github.com/henrik092/chilifin/pull/24) and
+[#30](https://github.com/henrik092/chilifin/pull/30) were closed without merging.
+
 ## 2026-12-13 – Require the aggregate check for every change to main
 
 Require a pull request and the GitHub Actions result `All affected checks`
