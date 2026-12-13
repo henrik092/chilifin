@@ -79,7 +79,9 @@ No branch was merged.
   separate Cache API store under random local keys when file access is unavailable. The browser
   can decline persistent storage or evict data. Removing a download leaves pending progress
   intact. Clearing site data removes sign-ins, downloads and unsent changes.
-- Start, periodic progress, pause, seek and stop are serialized. A local checkpoint survives
+- Start, progress and stop are serialized. While a report is in flight, newer progress,
+  pause and seek updates replace the waiting position and pause state for that playback.
+  The browser saves each position locally before queuing it. A local checkpoint survives
   failed requests. The app retries on reconnect, returning to the foreground and while open.
   A newer server timestamp wins. A positive resume point is kept when rewatching a played
   item. The app samples server UTC time when available and stores a fallback clock offset.

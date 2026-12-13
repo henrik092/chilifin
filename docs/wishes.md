@@ -12,6 +12,7 @@ Henrik's yes; for visible changes he sees drafts first.
 |---|---|---|---|
 | 2026-12-13 | Development | Check the affected components and avoid repeating routine delivery tests. | [CI selection](development.md#continuous-integration) and [F-Droid verification](development.md#f-droid) distinguish publication from installation. |
 | 2026-12-13 | TV and phone | Finish the server-switch checks left open after 1.0.4. | Start at Home after a successful server switch and keep the server list usable after removing the active server. |
+| 2026-12-13 | Browser | Keep old progress updates from delaying the stop report after rapid skips. | Each playback keeps only the latest waiting position and pause state. |
 | 2026-12-13 | Linux and Windows | Bring the new player controls to the PC and let me minimize in fullscreen. | Choose separate jumps in Playback, use Next before speed and minimize from the top bar or with Ctrl+M. |
 | 2026-12-13 | PC | Keep the PC version up to date with every release. | Check both desktop packages and the installed Linux build. The Linux menu can catch up on launch. |
 | 2026-12-13 | Browser | Click the video to play or pause and keep double-click for entering and leaving fullscreen. | Mouse controls work with the toolbar hidden. Touch gestures stay separate. |

@@ -8,6 +8,7 @@ import { localPoint, pending, reconcile, reporter, resumeSeconds } from './progr
 const requests: { url: string; body: Record<string, unknown> }[] = []
 let data: Record<string, unknown>
 let session: Session
+let onRequest: (url: string) => Promise<void>
 beforeEach(() => {
   const store: Record<string, string> = {}
   vi.stubGlobal(
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('navigator', { onLine: false })
   data = {}
+  onRequest = async () => {}
   requests.length = 0
   const api = new Api(
     'https://example.org',
@@ -30,7 +32,9 @@ beforeEach(() => {
   )
   api.axiosInstance.interceptors.request.use((config) => {
     config.adapter = async (c) => {
-      requests.push({ url: new URL(c.url!).pathname, body: JSON.parse(c.data ?? '{}') })
+      const url = new URL(c.url!).pathname
+      requests.push({ url, body: JSON.parse(c.data ?? '{}') })
+      await onRequest(url)
       return { data, status: 200, statusText: 'OK', headers: {}, config: c }
     }
     return config
@@ -57,6 +61,76 @@ it('orders start, progress and stop and ignores late reports', async () => {
   ])
   expect(requests.map((r) => r.body.PositionTicks)).toEqual([32e7, 60e7, 90e7])
   expect(pending(session)).toHaveLength(0)
+})
+it('keeps only the latest waiting position and pause state behind a slow report', async () => {
+  vi.useFakeTimers()
+  try {
+    onRequest = async (url) => {
+      if (url.endsWith('/Progress')) await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    const p = reporter(session, { item: { Id: 'id' } })
+    p.start({ method: 'DirectPlay' }, 30)
+    for (const seconds of [40, 50, 60, 70, 80]) {
+      p.progress(seconds, seconds === 80)
+      expect(resumeSeconds(session, { Id: 'id' })).toBe(seconds)
+      await vi.advanceTimersByTimeAsync(seconds === 80 ? 100 : 200)
+    }
+    p.stop(80, false)
+    expect(localPoint(session, 'id')).toMatchObject({ ticks: 80e7, pending: true })
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(requests.map((r) => [r.url, r.body.PositionTicks, r.body.IsPaused])).toEqual([
+      ['/Sessions/Playing', 30e7, undefined],
+      ['/Sessions/Playing/Progress', 40e7, false],
+      ['/Sessions/Playing/Progress', 80e7, true],
+      ['/Sessions/Playing/Stopped', 80e7, undefined],
+    ])
+    expect(pending(session)).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('uses a fresh position when playback advances during a start retry', async () => {
+  const p = reporter(session, { item: { Id: 'id' } })
+  onRequest = async (url) => {
+    if (url !== '/Sessions/Playing') return
+    if (requests.length === 1) throw new Error('Temporary outage')
+    p.progress(60, true)
+  }
+  p.start({ method: 'DirectPlay' }, 10)
+  p.progress(20, false)
+  await reconcile(session)
+  p.stop(60, false)
+  await reconcile(session)
+  expect(requests.map((r) => [r.url, r.body.PositionTicks])).toEqual([
+    ['/Sessions/Playing', 10e7],
+    ['/Sessions/Playing', 20e7],
+    ['/Sessions/Playing/Progress', 60e7],
+    ['/Sessions/Playing/Stopped', 60e7],
+  ])
+})
+it('keeps playback boundaries when the same title starts again before stop is sent', async () => {
+  const first = reporter(session, { item: { Id: 'id', RunTimeTicks: 90e7 } })
+  first.start({ method: 'DirectPlay', playSessionId: 'first' }, 30)
+  first.progress(70, false)
+  first.progress(89, false)
+  first.stop(90, true)
+  const next = reporter(session, { item: { Id: 'id' } })
+  next.start({ method: 'DirectPlay', playSessionId: 'next' }, 10)
+  next.progress(10, false)
+  next.progress(11, false)
+  next.progress(12, false)
+  next.progress(0, true)
+  await reconcile(session)
+  expect(requests.map((r) => [r.body.PlaySessionId, r.body.PositionTicks])).toEqual([
+    ['first', 30e7],
+    ['first', 89e7],
+    ['first', 90e7],
+    ['next', 10e7],
+    ['next', 0],
+  ])
+  expect(localPoint(session, 'id')).toMatchObject({ ticks: 0, pending: true, ended: false })
+  next.stop(0, false)
+  await reconcile(session)
 })
 it('keeps unsent progress by owner and preserves Played for rewatches', async () => {
   const p = reporter(session, { item: { Id: 'id' }, offline: true })
