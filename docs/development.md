@@ -533,21 +533,24 @@ Wholphin.
    folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip`, `chilifin-browser-<code>.zip` and `SHA256SUMS`.
    The x86_64 APK is left out (emulator only).
 4. With deployment approval, publish the verified draft as the latest stable release.
-   Use the operator's two browser origins and private phone URL over HTTPS.
+   The signed F-Droid repository takes its APK from that release. Supply both
+   HTTPS browser origins. For 1.0.4 leave the private APK page on its previous build.
 
 ```bash
-python3 tools/release.py deploy --commit "$commit" --phone "$PHONE_URL" \
+python3 tools/release.py deploy --commit "$commit" --skip-phone-page \
   --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
-python3 tools/release.py check --commit "$commit" --phone "$PHONE_URL" \
+python3 tools/release.py check --commit "$commit" --skip-phone-page \
   --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
 ```
 
-Both commands compare the tag, GitHub asset names and digests, the public F-Droid files,
-the primary phone download and all active browser files. They also check the Jellyfin
-proxy on both origins. Only `deploy` starts the existing F-Droid service and changes the
-sites. It keeps older immutable assets for open tabs, installs the service worker last
+Both commands compare the tag, GitHub asset names and digests, the public F-Droid files
+and all active browser files. They also check the Jellyfin proxy on both origins.
+When the private APK page is part of an approved rollout, replace `--skip-phone-page`
+with `--phone "$PHONE_URL"` in both commands to include its primary link and download.
+Only `deploy` starts the existing F-Droid service and changes the selected sites.
+It keeps older immutable assets for open tabs, installs the service worker last
 and saves a private snapshot next to the web directory. Failed site verification restores
-both pages and the previous browser entry points. GitHub and F-Droid stay on the signed
+the previous browser entry points and any updated phone page. GitHub and F-Droid stay on the signed
 release. Fix the site problem and repeat deployment from the same commit and artifacts.
 Close all tabs and reopen the web app to pick up a waiting service worker.
 

@@ -285,7 +285,7 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
     # The server bind-mounts the web directory. Keep old hashed assets for existing tabs.
     base = web.parent
     check(
-        all(p.resolve() == p for p in (web, web / "assets", phone)),
+        all(p.resolve() == p for p in (web, web / "assets", phone) if p is not None),
         "Unexpected site link",
     )
     manifest = base / f"release-{code}.sha256"
@@ -303,27 +303,31 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
             "Invalid deployed file name",
         )
         check(FDROID["digest"](web / name) == sha, "Browser files have local changes")
-    old = (phone / "index.html").read_text()
-    page = phone_page(old, apk, len(blob), version, code).encode()
-    immutable = [(web / n, b) for n, b in files.items() if n not in SHELL] + [
-        (phone / apk, blob)
-    ]
+    immutable = [(web / n, b) for n, b in files.items() if n not in SHELL]
+    phone_current = True
+    if phone is not None:
+        old = (phone / "index.html").read_text()
+        page = phone_page(old, apk, len(blob), version, code).encode()
+        immutable.append((phone / apk, blob))
+        phone_current = old.encode() == page
     for path, data in immutable:
         check(
             not path.is_symlink() and (not path.exists() or path.read_bytes() == data),
             "Immutable file changed",
         )
-    if current[0] == manifest.name and old.encode() == page:
+    if current[0] == manifest.name and phone_current:
         verify()
         return
     backup = Path(tempfile.mkdtemp(prefix=f"backup-before-{code}-", dir=base))
     shutil.copytree(web, backup / web.name)
     shutil.copy2(readme, backup / readme.name)
-    shutil.copy2(phone / "index.html", backup / "phone-index.html")
+    if phone is not None:
+        shutil.copy2(phone / "index.html", backup / "phone-index.html")
+    saved = "browser files and phone page" if phone is not None else "browser files"
     note = (
         f"# ChiliFin browser service\n\nChiliFin {version} ({code}, {commit[:8]}). "
         f"Run `(cd {web.name} && sha256sum -c ../{manifest.name})` to check the active files.\n"
-        f"Previous files and phone page are in `{backup.name}`. Restore assets first, index.html and sw.js last. "
+        f"Previous {saved} are in `{backup.name}`. Restore assets first, index.html and sw.js last. "
         "Retain older assets for open tabs. Close all tabs after the service worker update, then reopen.\n\n"
     )
     sums = "".join(f"{checksum(b)}  ./{n}\n" for n, b in sorted(files.items()))
@@ -335,18 +339,20 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
         try:
             for name in SHELL:
                 replace(web / name, files[name], private)
-            replace(phone / "index.html", page, private)
+            if phone is not None:
+                replace(phone / "index.html", page, private)
             replace(manifest, sums.encode(), private)
             replace(readme, (note + separator + details).encode(), private)
             verify()
         except BaseException:
             for name in SHELL:
                 replace(web / name, (backup / web.name / name).read_bytes(), private)
-            replace(
-                phone / "index.html",
-                (backup / "phone-index.html").read_bytes(),
-                private,
-            )
+            if phone is not None:
+                replace(
+                    phone / "index.html",
+                    (backup / "phone-index.html").read_bytes(),
+                    private,
+                )
             replace(readme, (backup / readme.name).read_bytes(), private)
             raise
     print("Rollback files in", backup)
@@ -357,7 +363,13 @@ def main():
     parser.add_argument("action", choices=["package", "check", "deploy"])
     parser.add_argument("--commit", required=True, help="Full approved commit ID")
     parser.add_argument("--site", action="append", default=[])
-    parser.add_argument("--phone")
+    phone = parser.add_mutually_exclusive_group()
+    phone.add_argument("--phone", help="Private APK download page URL")
+    phone.add_argument(
+        "--skip-phone-page",
+        action="store_true",
+        help="Leave the private APK page untouched. Still verify GitHub and F-Droid.",
+    )
     args = parser.parse_args()
     check(
         command("git", "rev-parse", "HEAD") == args.commit
@@ -376,8 +388,8 @@ def main():
         package(output, code, version)
         return
     check(
-        len(set(args.site)) == 2 and args.phone,
-        "Supply both browser origins and the private phone URL",
+        len(set(args.site)) == 2 and (args.phone or args.skip_phone_page),
+        "Supply both browser origins and either --phone URL or --skip-phone-page",
     )
     files, apk, sha = released(output, code, version, args.commit)
     if args.action == "deploy":
@@ -405,20 +417,21 @@ def main():
                 and fetch(base + "System/Ping").strip(b'"\r\n') == b"Jellyfin Server",
                 "Browser or Jellyfin unavailable",
             )
-        base = args.phone.rstrip("/") + "/"
-        check(
-            current_phone(fetch(base).decode(), apk, version, code)
-            and checksum(fetch(base + apk)) == sha,
-            "Phone download mismatch",
-        )
+        if args.phone:
+            base = args.phone.rstrip("/") + "/"
+            check(
+                current_phone(fetch(base).decode(), apk, version, code)
+                and checksum(fetch(base + apk)) == sha,
+                "Phone download mismatch",
+            )
 
     if args.action == "deploy":
         deliver(
             WEB,
-            PHONE,
+            PHONE if args.phone else None,
             files,
             apk,
-            (output / apk).read_bytes(),
+            (output / apk).read_bytes() if args.phone else None,
             code,
             version,
             args.commit,
@@ -426,8 +439,9 @@ def main():
         )
     else:
         verify()
+    phone_status = ", private phone page" if args.phone else ""
     print(
-        f"Verified GitHub, F-Droid, phone and both browser origins for {version} ({code})"
+        f"Verified GitHub, F-Droid{phone_status} and both browser origins for {version} ({code})"
     )
 
 

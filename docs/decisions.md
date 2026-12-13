@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Distribute 1.0.4 through F-Droid without updating the private APK page
+
+The phone can receive this release from the signed F-Droid repository. Keep the
+stable GitHub assets that supply F-Droid and the built-in updaters. The browser
+origins share a deployment directory and can update independently of the private
+APK mirror. Require an explicit channel choice so an omitted URL cannot silently
+drop an intended download check. A browser rollback only restores the selected sites.
+
 ## 2026-12-13 – Return to a paused video on the phone
 
 Keep automatic picture-in-picture while the video is visible, as Henrik requested.
