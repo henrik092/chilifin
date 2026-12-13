@@ -13,6 +13,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -114,7 +115,13 @@ class HandyDownloadWorker
                 .readTimeout(90, TimeUnit.SECONDS)
                 .build()
 
-        private var letzteMeldung = 0L
+        private data class DownloadNotification(
+            val title: String,
+            val remaining: String?,
+            val percent: Int?,
+        )
+
+        private var shown: DownloadNotification? = null
 
         override suspend fun doWork(): Result =
             // A replaced worker may still be putting its download back into the queue; wait for it.
@@ -134,32 +141,44 @@ class HandyDownloadWorker
             }
 
         /** Starts the foreground service with the notification. May be refused in the background. */
-        private suspend fun vordergrund(d: HandyDownload?) {
+        private suspend fun vordergrund(
+            d: HandyDownload?,
+            progressOnly: Boolean = false,
+        ) {
             try {
-                setForeground(foregroundInfo(d))
+                val rest = downloads.alle.value.values.count { it.zustand == DownloadZustand.WARTET }
+                val notification =
+                    DownloadNotification(
+                        d?.let { anzeigeTitel(it) } ?: context.getString(R.string.handy_download_notification_title),
+                        if (rest > 0) context.resources.getQuantityString(R.plurals.handy_download_more_queued, rest, rest) else null,
+                        d?.anteil()?.let { (it * 100).toInt() },
+                    )
+                // Always start each title, and retry a refused update on the next sample.
+                if (progressOnly && notification == shown) return
+                setForeground(foregroundInfo(notification))
+                shown = notification
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
                 // Android 12+ refuses a foreground service started from the background. The work
                 // still runs (WorkManager's normal time limit); a stopped original resumes later.
+                shown = null
                 Timber.w(ex, "chillfin: download notification not shown")
             }
         }
 
-        private fun foregroundInfo(d: HandyDownload?): ForegroundInfo {
-            val anteil = d?.anteil()
-            val rest = downloads.alle.value.values.count { it.zustand == DownloadZustand.WARTET }
+        private fun foregroundInfo(state: DownloadNotification): ForegroundInfo {
             val builder =
                 NotificationCompat
                     .Builder(context, KANAL)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle(d?.let { anzeigeTitel(it) } ?: context.getString(R.string.handy_download_notification_title))
+                    .setContentTitle(state.title)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setSilent(true)
-                    .setProgress(100, ((anteil ?: 0f) * 100).toInt(), anteil == null)
+                    .setProgress(100, state.percent ?: 0, state.percent == null)
                     .setContentIntent(appOeffnen(context))
-            if (rest > 0) builder.setContentText(context.resources.getQuantityString(R.plurals.handy_download_more_queued, rest, rest))
+            state.remaining?.let { builder.setContentText(it) }
             val notification = builder.build()
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(MELDUNG_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -447,37 +466,30 @@ class HandyDownloadWorker
                             start,
                             gesamt,
                         )
-                        var geladen = start
                         // Saved at once: a resume later compares the server's size with this one.
                         val stand = antwort.header("ETag") ?: antwort.header("Last-Modified")
                         // Truncate a replaced file before saving its new validator. After a crash,
                         // old bytes must never be resumed with the validator of the new file.
-                        FileOutputStream(teil, fortsetzen).use { aus ->
-                            downloads.aendern(d) { it.copy(geladenBytes = geladen, gesamtBytes = gesamt, stand = stand) } ?: throw Entfernt()
-                            antwort.body.byteStream().use { ein ->
-                                val puffer = ByteArray(256 * 1024)
-                                var letzteSicherung = System.currentTimeMillis()
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    if (downloads.eintrag(id) == null) throw Entfernt()
-                                    val n = ein.read(puffer)
-                                    if (n < 0) break
-                                    aus.write(puffer, 0, n)
-                                    geladen += n
-                                    val jetzt = System.currentTimeMillis()
-                                    if (jetzt - letzteMeldung >= 1000) {
-                                        letzteMeldung = jetzt
-                                        platzPruefen()
-                                        val sichern = jetzt - letzteSicherung >= 10_000
-                                        if (sichern) letzteSicherung = jetzt
-                                        val neu =
-                                            downloads.aendern(d, sichern = sichern) { it.copy(geladenBytes = geladen) }
-                                                ?: throw Entfernt()
-                                        vordergrund(neu)
+                        val geladen =
+                            FileOutputStream(teil, fortsetzen).use { aus ->
+                                downloads.aendern(d) { it.copy(geladenBytes = start, gesamtBytes = gesamt, stand = stand) } ?: throw Entfernt()
+                                antwort.body.byteStream().use { ein ->
+                                    copyDownload(
+                                        input = ein,
+                                        output = aus,
+                                        start = start,
+                                        elapsedMs = SystemClock::elapsedRealtime,
+                                        beforeRead = {
+                                            currentCoroutineContext().ensureActive()
+                                            if (downloads.eintrag(id) == null) throw Entfernt()
+                                        },
+                                        checkSpace = ::platzPruefen,
+                                    ) { bytes, sichern ->
+                                        val neu = downloads.aendern(d, sichern = sichern) { it.copy(geladenBytes = bytes) } ?: throw Entfernt()
+                                        vordergrund(neu, progressOnly = true)
                                     }
                                 }
                             }
-                        }
                         if (gesamt != null && geladen < gesamt) throw IOException("incomplete: $geladen of $gesamt")
                         gesamt
                     }

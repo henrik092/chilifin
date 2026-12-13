@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
+import java.io.Closeable
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -241,6 +244,56 @@ fun HandyDownload.anteil(): Float? {
     return (geladenBytes.toFloat() / gesamt).coerceIn(0f, 0.99f)
 }
 
+/**
+ * Fill the same buffer across short network reads. Publish only bytes already written to the
+ * part file. The caller saves the final file length on completion or interruption.
+ */
+internal inline fun copyDownload(
+    input: InputStream,
+    output: OutputStream,
+    start: Long,
+    elapsedMs: () -> Long,
+    beforeRead: () -> Unit,
+    checkSpace: () -> Unit,
+    progress: (bytes: Long, save: Boolean) -> Unit,
+): Long {
+    val buffer = ByteArray(256 * 1024)
+    var pending = 0
+    var loaded = start
+    var lastSave = elapsedMs()
+    var lastProgress = lastSave - 500
+    var lastSpaceCheck = lastSave - 1_000
+    // Drain the tail even on a failed read or cancellation. use preserves the original exception
+    // if writing that tail also fails.
+    Closeable { if (pending > 0) output.write(buffer, 0, pending) }.use {
+        while (true) {
+            beforeRead()
+            val n = input.read(buffer, pending, buffer.size - pending)
+            if (n < 0) break
+            pending += n
+            loaded += n
+            val now = elapsedMs()
+            val publish = now - lastProgress >= 500
+            val check = now - lastSpaceCheck >= 1_000
+            if (pending < buffer.size && !publish && !check) continue
+            val count = pending
+            pending = 0 // Never repeat a partially failed write on close.
+            output.write(buffer, 0, count)
+            if (check) {
+                lastSpaceCheck = now
+                checkSpace()
+            }
+            if (publish) {
+                lastProgress = now
+                val save = now - lastSave >= 10_000
+                if (save) lastSave = now
+                progress(loaded, save)
+            }
+        }
+    }
+    return loaded
+}
+
 // Settings of "smaller" (Henrik: about 4 Mbit/s, at most 1080p).
 const val KLEINER_VIDEO_BITRATE = 3_800_000
 const val KLEINER_AUDIO_BITRATE = 192_000
@@ -466,16 +519,26 @@ fun dateiEndung(container: String?): String =
         ?.takeIf { it.isNotBlank() && it.all { c -> c.isLetterOrDigit() } }
         ?: "bin"
 
+private val episodeOrder =
+    compareBy<HandyDownload>({ it.staffelNummer ?: Int.MAX_VALUE }, { it.folgenNummer ?: Int.MAX_VALUE }, { it.titel })
+
 /** Downloads sorted for the list: series by name, then season and episode; movies by title. */
 fun fuerListe(alle: Collection<HandyDownload>): Pair<List<List<HandyDownload>>, List<HandyDownload>> {
-    val (folgen, filme) = alle.partition { it.serienId != null }
-    val serien =
-        folgen
-            .groupBy { it.serienId }
-            .values
-            .map { liste -> liste.sortedWith(compareBy({ it.staffelNummer ?: Int.MAX_VALUE }, { it.folgenNummer ?: Int.MAX_VALUE }, { it.titel })) }
-            .sortedBy { it.first().serienName?.lowercase() ?: "" }
-    return serien to filme.sortedBy { it.titel.lowercase() }
+    // Called on progress updates. Group directly into the result lists and sort only those copies.
+    val folgen = mutableMapOf<UUID, MutableList<HandyDownload>>()
+    val filme = mutableListOf<HandyDownload>()
+    for (d in alle) {
+        if (d.serienId == null) {
+            filme.add(d)
+        } else {
+            folgen.getOrPut(d.serienId) { mutableListOf() }.add(d)
+        }
+    }
+    val serien = folgen.values.toMutableList()
+    serien.forEach { it.sortWith(episodeOrder) }
+    serien.sortBy { it.first().serienName?.lowercase() ?: "" }
+    filme.sortBy { it.titel.lowercase() }
+    return serien to filme
 }
 
 /** Use the offset of the SDK field that supplied the date. The device may have moved. */
