@@ -9,7 +9,7 @@ export function itemImageUrl(
   api: Session['api'],
   id: string,
   type: 'Primary' | 'Backdrop' | 'Thumb',
-  params: { maxWidth?: number; tag?: string | null },
+  params: { maxWidth?: number; quality?: number; tag?: string | null },
 ) {
   return api.getUri(`/Items/${id}/Images/${type}`, {
     ...params,
@@ -17,13 +17,17 @@ export function itemImageUrl(
   })
 }
 
-export function backdropImageUrl(api: Session['api'], item: Item, maxWidth: number) {
+// Without a quality the server encodes at full quality: a 360 px WebP poster is about 270 KB
+// instead of about 90 KB at 96, the quality Wholphin requests.
+const imageQuality = 96
+
+export function backdropImageUrl(api: Session['api'], item: Item, maxWidth: number, quality?: number) {
   if (!item.Id) return undefined
   const own = item.BackdropImageTags?.[0]
-  if (own) return itemImageUrl(api, item.Id, 'Backdrop', { maxWidth, tag: own })
+  if (own) return itemImageUrl(api, item.Id, 'Backdrop', { maxWidth, quality, tag: own })
   const parentTag = item.ParentBackdropImageTags?.[0]
   if (item.ParentBackdropItemId && parentTag)
-    return itemImageUrl(api, item.ParentBackdropItemId, 'Backdrop', { maxWidth, tag: parentTag })
+    return itemImageUrl(api, item.ParentBackdropItemId, 'Backdrop', { maxWidth, quality, tag: parentTag })
   return undefined
 }
 
@@ -40,13 +44,21 @@ export function Art({
 }) {
   const { api } = ctx.session
   const wide = kind !== 'Primary' && kind !== 'Poster'
-  const back = backdropImageUrl(api, item, kind === 'Backdrop' ? 1600 : 560)
+  const back = backdropImageUrl(api, item, kind === 'Backdrop' ? 1600 : 560, imageQuality)
   const primary = item.Id
-    ? itemImageUrl(api, item.Id, 'Primary', { maxWidth: wide ? 720 : 360, tag: item.ImageTags?.Primary })
+    ? itemImageUrl(api, item.Id, 'Primary', {
+        maxWidth: wide ? 720 : 360,
+        quality: imageQuality,
+        tag: item.ImageTags?.Primary,
+      })
     : undefined
   const thumb =
     item.Id && item.ImageTags?.Thumb
-      ? itemImageUrl(api, item.Id, 'Thumb', { maxWidth: 640, tag: item.ImageTags.Thumb })
+      ? itemImageUrl(api, item.Id, 'Thumb', {
+          maxWidth: 640,
+          quality: imageQuality,
+          tag: item.ImageTags.Thumb,
+        })
       : undefined
   let sources = [primary, back]
   if (kind === 'Backdrop') sources = [back, thumb, primary]
@@ -55,7 +67,7 @@ export function Art({
   if (kind === 'Poster' && item.Type === 'Episode') {
     // Episode Primary is a still. Jellyfin supplies the poster owners and tags on the episode.
     const poster = (id?: string | null, tag?: string | null) =>
-      id && tag ? itemImageUrl(api, id, 'Primary', { tag, maxWidth: 360 }) : undefined
+      id && tag ? itemImageUrl(api, id, 'Primary', { tag, maxWidth: 360, quality: imageQuality }) : undefined
     sources.unshift(
       poster(item.SeriesId, item.SeriesPrimaryImageTag),
       poster(item.ParentPrimaryImageItemId, item.ParentPrimaryImageTag),
