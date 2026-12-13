@@ -24,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,7 +120,7 @@ class PlayerController(
 
     init {
         mpv.setVolume(initialVolume.toDouble())
-        ticker = scope.launch { tickLoop() }
+        ticker = scope.launch { tickLoop(progressUpdates()) }
     }
 
     private fun createRenderer(choice: RendererChoice): VideoRenderer {
@@ -252,7 +254,7 @@ class PlayerController(
         )
     }
 
-    private suspend fun tickLoop() {
+    private suspend fun tickLoop(updates: SendChannel<suspend () -> Unit>) {
         while (scope.isActive) {
             delay(500)
             val s = mpv.state.value
@@ -272,7 +274,9 @@ class PlayerController(
             }
             reporter?.let { active ->
                 val sample = snapshot()
-                reportWhilePlaying { active.tick(sample) }
+                updates.trySend {
+                    if (reporter === active) reportWhilePlaying { active.tick(sample) }
+                }
             }
             val plan = u.plan
             val pos = s.timePos
@@ -280,7 +284,7 @@ class PlayerController(
             val nearEnd = s.duration > 0 && s.duration - pos < 30
             val inOutro = plan?.segments?.activeAt(pos, MediaSegmentType.OUTRO) != null
             val showNext = u.nextEpisode != null && s.loaded && (nearEnd || inOutro || s.ended)
-            // A network request above may have suspended while a different episode was selected.
+            // A load or error update above can already have replaced this UI state.
             if (u !== _ui.value) continue
             val countdown = nextUp.countdown(showNext && s.ended, System.nanoTime() / 1_000_000)
             if (countdown == 0) {
@@ -394,4 +398,14 @@ class PlayerController(
         fun titleOf(item: MediaItem): String =
             if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
     }
+}
+
+/** Keep the local half-second ticker independent of Jellyfin latency. Only periodic
+ * samples use this channel. Start and stop stay ordered by the playback reporter. */
+internal fun CoroutineScope.progressUpdates(): SendChannel<suspend () -> Unit> {
+    val channel = Channel<suspend () -> Unit>(Channel.CONFLATED)
+    launch {
+        for (send in channel) send()
+    }
+    return channel
 }
