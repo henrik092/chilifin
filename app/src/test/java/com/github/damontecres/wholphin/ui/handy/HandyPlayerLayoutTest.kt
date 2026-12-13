@@ -223,7 +223,7 @@ class HandyPlayerLayoutTest {
     }
 
     @Test
-    fun `speed fits between forward and next on a compact phone with large text`() {
+    fun `next fits between forward and speed on a compact phone with large text`() {
         checkControls(landscape = false, portraitWidth = 320)
     }
 
@@ -326,7 +326,7 @@ class HandyPlayerLayoutTest {
         val next = compose.onNodeWithContentDescription("Next").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val bounds = speed.fetchSemanticsNode().boundsInRoot
         assertTrue("Speed target is too small: $bounds", bounds.width >= 48f && bounds.height >= 48f)
-        assertTrue("Buttons overlap: $forward, $bounds, $next", forward.right <= bounds.left && bounds.right <= next.left)
+        assertTrue("Unexpected button order or overlap: $forward, $next, $bounds", forward.right <= next.left && next.right <= bounds.left)
         assertTrue("Next item target is clipped: $next", next.width >= 44f)
         speed.assertTextEquals("1×").performClick()
         compose.onNodeWithText("1.25×").assertIsDisplayed().performClick()

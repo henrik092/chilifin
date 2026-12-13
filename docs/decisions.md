@@ -2,6 +2,12 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Keep the phone navigation buttons together
+
+At Henrik’s request, put Next between forward skip and playback speed in both
+orientations. This keeps the navigation buttons together instead of separating
+them with the speed shortcut. Without queue controls, speed still follows forward skip.
+
 ## 2026-12-13 – Manual updates on Fire TV
 
 The TV only contacts the ChiliFin release feed when someone checks from About.
