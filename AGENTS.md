@@ -85,12 +85,13 @@ needed for measuring and playback.
 - Remote `origin` = `git@github.com:henrik092/chilifin.git` (public since 2026-12-06), main branch `main`.
 - Commit email in the repo: `69328163+henrik092@users.noreply.github.com` (set it in every new
   clone before the first commit, otherwise GitHub rejects the push).
-- **Automatic sync (since 2026-12-06, Henrik's request):** `repo-sync` syncs the main folder on
-  the T3 Box and the main PC with GitHub every 5 minutes: auto-commit
-  "auto: <host> <time>", rebase, push. Own commits with a meaningful message are welcome;
-  the rest is committed automatically. In the main folder `main` stays checked out; branch work
-  belongs in a T3 worktree. On a conflict or a suspected secret the sync stops with an
-  ntfy message. Operation: prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
+- All changes to `main` go through a PR with the GitHub Actions check
+  `All affected checks` on the current base, including changes by admins.
+  Keep both main folders clean. Work in a T3 worktree and push only your PR branch.
+  The five-minute `repo-sync` timer picks up merged changes on the T3 Box and main PC.
+  Its generic auto-commit and push path cannot publish changes to protected `main`.
+  If local work appears there, preserve it and move it to a branch for review.
+  See prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
 - Push branches, open pull requests and publish only with Henrik's approval.
 - Do not commit secrets, keystores (`*.jks`, `*.keystore`), `local.properties` or `.env`.
 

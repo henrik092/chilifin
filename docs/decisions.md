@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Require the aggregate check for every change to main
+
+Require a pull request and the GitHub Actions result `All affected checks`
+against the current base, with no administrator exemption. An unchecked push
+from the sync timer would bypass the checks. Keep the main folders clean for
+incoming updates and publish changes from worktree branches. Preserve upstream
+history by using a merge commit for Wholphin updates.
+
 ## 2026-12-13 – Select CI checks by affected component and reuse delivery evidence
 
 A browser-only fix waited for unrelated Android dependencies while CI omitted

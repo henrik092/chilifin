@@ -534,7 +534,10 @@ from verified releases. Compare the signed index with the pinned fingerprint bel
 ## Releases
 
 Publishing a GitHub release from `main` is a separate manual step. Require a successful full CI run on the release commit.
-The version bump selects all jobs. If needed, use the manual workflow on that commit.
+In the **Select affected checks** log, confirm that all six targets are `true`
+for that exact commit. The version bump normally selects all jobs. If any target
+is missing or false, run the manual workflow on a branch or tag at that commit
+and wait for the full suite to pass before publishing.
 The first release was `chilifin-2083` on 2026-12-08. A published
 release is visible to the phone updater and both manual and nightly Fire TV checks.
 

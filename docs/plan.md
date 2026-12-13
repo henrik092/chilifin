@@ -155,7 +155,7 @@ The details of every step (which place, which value) are in
 | No. | Step | Acceptance |
 |---|---|---|
 | 1.1 | Fetch Wholphin `v1.1.2` with history, **in a T3 worktree, never in the main folder**: `git remote add wholphin …`, fetch only this tag, `git merge --allow-unrelated-histories v1.1.2`. In the same merge: remove Wholphin's workflows and `renovate.json`, merge `.gitignore` (without the line `docs/`), keep our `README.md` | Repo builds as in Phase 0, Wholphin's unit tests run as before the import (baseline in `development.md`). `git status` shows a new file under `docs/` as untracked. No workflow in the repo |
-| 1.2 | The import goes to `main` as a **real merge commit** (no squash, no rebase), **directly from the worktree** to GitHub (procedure below the table). The main folder then picks it up by itself. **Needs Henrik's approval**, because it is a push. Before that, turn off GitHub Actions in the repo (ChiliFin has no workflows of its own) | On GitHub, Wholphin's history is an ancestor of `main`, no Actions run was started, `repo-sync` keeps running in the main folder without a message |
+| 1.2 | The import goes to `main` as a **real merge commit** (no squash, no rebase), through a worktree PR (procedure below the table). The main folder then picks it up by itself. **Needs Henrik's approval** for push, PR and merge | On GitHub, Wholphin's history is an ancestor of `main`, required CI passed, `repo-sync` keeps running in the main folder without a message |
 | 1.3 | Rename externally: package ID `app.chilifin`, app name in the normal and debug version, `DEFAULT_CLIENT`, provisional icon and banner, URL scheme, action `PLAYBACK` | Installs next to Wholphin without conflict. Shows as "chillfin" in the Jellyfin dashboard. Wholphin's settings on the server stay unchanged: sign in in the emulator with **Henrik's account**, only browse, read the settings of the client "Wholphin" before and after. Unit tests green |
 | 1.4 | Update check and release notes off. Launcher tiles off, via a build switch (like `UPDATING_ENABLED`), not via a new setting | No call to `api.github.com/repos/damontecres` in the app log. ChiliFin creates no tiles. Unit tests green |
 | 1.5 | Version number from the number of commits instead of tags. Until then only a clone that has the tag `v1.1.2` builds | A build in a fresh clone without tags gives the same number as on the T3 Box, the app starts. Unit tests green |
@@ -177,9 +177,12 @@ open merge alone already stops the sync. Therefore:
 # in the worktree, after Henrik's approval
 git fetch origin main
 git merge-base --is-ancestor origin/main HEAD || git merge origin/main   # never rebase
-git push origin HEAD:main        # rejected? Repeat the two lines before. Never --force
+git push origin HEAD:refs/heads/wholphin-update-v1.2.0  # example branch for the new release
 ```
 
+Open a PR from that branch to `main`. Keep the shared history by choosing
+**Create a merge commit** after `All affected checks` passes. If the base
+moves, merge it into the worktree branch and recheck before merging the PR.
 The main folder on the T3 Box and the main PC get the state at the next sync. There the merge is
 already part of `origin/main` and is not rebuilt.
 

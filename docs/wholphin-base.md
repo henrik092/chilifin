@@ -81,7 +81,7 @@ During the import itself:
 
 | What comes along | Handling |
 |---|---|
-| `.github/workflows/` (three workflows: on every push to `main`, on every PR, on every tag `v*`) | **remove.** GitHub Actions is on in the repo `henrik092/chilifin` (checked 2026-12-06), and `repo-sync` pushes to `main` every 5 minutes |
+| `.github/workflows/` (three workflows: on every push to `main`, on every PR, on every tag `v*`) | **remove.** GitHub Actions is on in the repo `henrik092/chilifin` (checked 2026-12-06), and ChiliFin runs its own required PR checks |
 | `renovate.json` | remove |
 | `.gitignore` with the lines `docs/`, `app/libs/`, `local_scripts/` | merge, do **not** take over `docs/`. Otherwise new doc files would be silently ignored |
 | 63 tags `v*`/`p*`, 25 tags `develop*` | only fetch the one tag being merged; push none of them |
