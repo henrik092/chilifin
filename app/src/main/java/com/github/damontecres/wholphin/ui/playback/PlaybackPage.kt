@@ -76,6 +76,7 @@ import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.preferences.manualSkip
 import com.github.damontecres.wholphin.preferences.skipBackOnResume
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
@@ -266,8 +267,8 @@ fun PlaybackPageContent(
                 player = player,
                 controlsEnabled = state.nextUp == null,
                 skipWithLeftRight = true,
-                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
-                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds.manualSkip(),
+                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds.manualSkip(),
                 getDurationMs = { player.duration.coerceAtLeast(0L) },
                 controllerViewState = controllerViewState,
                 updateSkipIndicator = updateSkipIndicator,
@@ -502,8 +503,8 @@ fun PlaybackPageContent(
                 previousEnabled = true,
                 nextEnabled = state.hasNext,
                 seekEnabled = true,
-                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
-                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds.manualSkip(),
+                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds.manualSkip(),
                 skipBackOnResume = preferences.appPreferences.playbackPreferences.skipBackOnResume,
                 onPlaybackActionClick = onPlaybackActionClick,
                 onClickPlaybackDialogType = { playbackDialog = it },

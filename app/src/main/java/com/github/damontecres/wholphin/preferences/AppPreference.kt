@@ -18,7 +18,6 @@ import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
 import com.github.damontecres.wholphin.util.DebugLogTree
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -64,16 +63,15 @@ sealed interface AppPreference<Pref, T> {
             AppSliderPreference<AppPreferences>(
                 title = R.string.skip_forward_preference,
                 defaultValue = 30,
-                min = 5,
-                max = 5.minutes.inWholeSeconds,
+                min = manualSkipSeconds.first,
+                max = manualSkipSeconds.last,
                 interval = 5,
                 getter = {
-                    it.playbackPreferences.skipForwardMs
-                        .milliseconds.inWholeSeconds
+                    it.playbackPreferences.skipForwardMs.milliseconds.manualSkip().inWholeSeconds
                 },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences {
-                        skipForwardMs = value.seconds.inWholeMilliseconds
+                        skipForwardMs = value.seconds.manualSkip().inWholeMilliseconds
                     }
                 },
                 summarizer = { value ->
@@ -93,16 +91,15 @@ sealed interface AppPreference<Pref, T> {
             AppSliderPreference<AppPreferences>(
                 title = R.string.skip_back_preference,
                 defaultValue = 10,
-                min = 5,
-                max = 5.minutes.inWholeSeconds,
+                min = manualSkipSeconds.first,
+                max = manualSkipSeconds.last,
                 interval = 5,
                 getter = {
-                    it.playbackPreferences.skipBackMs
-                        .milliseconds.inWholeSeconds
+                    it.playbackPreferences.skipBackMs.milliseconds.manualSkip().inWholeSeconds
                 },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences {
-                        skipBackMs = value.seconds.inWholeMilliseconds
+                        skipBackMs = value.seconds.manualSkip().inWholeMilliseconds
                     }
                 },
                 summarizer = { value ->

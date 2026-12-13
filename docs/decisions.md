@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Manual video skips on Android
+
+Henrik found five-minute jumps too long for manual skips. Offer 5–60 seconds
+in five-second steps in each direction. Apply the limit when
+reading preferences for settings and playback so an old five-minute skip takes
+effect as one minute immediately, without rewriting stored data on upgrade.
+Keep the 30-second forward and 10-second back defaults and the separate resume setting.
+
 ## 2026-12-13 – Keep the phone navigation buttons together
 
 At Henrik’s request, put Next between forward skip and playback speed in both
