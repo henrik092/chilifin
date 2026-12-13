@@ -98,7 +98,8 @@ configure<ApplicationExtension> {
         buildConfigField("String", "WHOLPHIN_VERSION", "\"$wholphinBase-0-g$gitShortHash\"")
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
-        buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
+        // Keep the real build time out of the compiler inputs on every invocation.
+        resValue("string", "chili_build_time_ms", System.currentTimeMillis().toString())
         // ChiliFin: keine Kacheln im Launcher, solange ChiliFin neben Wholphin läuft
         buildConfigField("boolean", "TV_PROVIDER_ENABLED", "false")
     }
@@ -206,6 +207,7 @@ configure<ApplicationExtension> {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
         compose = true
     }
 
@@ -339,6 +341,36 @@ openApiGenerate {
         // Note: this is only for downloading files, so it's not necessary to enable
         put("supportAndroidApiLevel25AndBelow", false)
     }
+}
+
+// Resolve each SDK separately so Gradle does not select just the newest version.
+// The versions correspond to @Config(sdk = ...) on Robolectric 4.17.
+val robolectricSdks =
+    listOf(
+        "9-robolectric-4913185-2-i7", // API 28
+        "11-robolectric-6757853-i7", // API 30
+        "14-robolectric-10818077-i7", // API 34
+    ).associate { version ->
+        val coordinate = "org.robolectric:android-all-instrumented:$version"
+        coordinate to configurations.detachedConfiguration(dependencies.create("$coordinate@jar"))
+    }
+
+// Point Robolectric at Gradle's jars without copying hundreds of MB per worktree.
+val sdkIndex = layout.buildDirectory.file("robolectric-deps.properties")
+val prepareRobolectricSdks =
+    tasks.register<WriteProperties>("prepareRobolectricSdks") {
+        destinationFile.set(sdkIndex)
+        robolectricSdks.forEach { (coordinate, sdk) ->
+            property(coordinate, sdk.elements.map { it.single().asFile.absolutePath })
+        }
+        outputs.doNotCacheIf("Contains machine-specific paths") { true }
+    }
+
+tasks.withType<Test>().configureEach {
+    inputs.files(prepareRobolectricSdks)
+    systemProperty("robolectric-deps.properties", sdkIndex.get().asFile.absolutePath)
+    // Reuse compiled classes across checkouts, but actually run the tests.
+    outputs.doNotCacheIf("Run tests in each checkout") { true }
 }
 
 tasks.named("preBuild") {
