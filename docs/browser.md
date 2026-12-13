@@ -79,6 +79,9 @@ No branch was merged.
   separate Cache API store under random local keys when file access is unavailable. The browser
   can decline persistent storage or evict data. Removing a download leaves pending progress
   intact. Clearing site data removes sign-ins, downloads and unsent changes.
+- Download sizes update locally up to four times a second. Refreshing saved titles runs
+  separately from playback. A late server read cannot replace a pending local position.
+  A title whose stop is still being sent can show its local checkpoint until the next sync.
 - Start, progress and stop are serialized. While a report is in flight, newer progress,
   pause and seek updates replace the waiting position and pause state for that playback.
   The browser saves each position locally before queuing it. A local checkpoint survives

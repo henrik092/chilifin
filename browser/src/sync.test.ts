@@ -152,6 +152,127 @@ it('adopts newer playback on another device without uploading', async () => {
   expect(requests).toHaveLength(1)
   expect(resumeSeconds(session, { Id: 'id' }, true)).toBe(345)
 })
+// GET requests carry no body; uploads of unsent positions do.
+const reads = () =>
+  requests
+    .filter((r) => r.url.endsWith('/UserData') && !Object.keys(r.body).length)
+    .map((r) => r.url.split('/')[2])
+it('refreshes saved titles beside the playback queue without overwriting newer playback', async () => {
+  vi.useFakeTimers()
+  try {
+    onRequest = async (url) => {
+      if (url.endsWith('/UserData')) await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    data = { PlaybackPositionTicks: 5e7, LastPlayedDate: '2020-01-01T00:00:00Z' }
+    // Opening the downloads page reads every saved title, starting with the one about to play.
+    void reconcile(session, ['id', 'a'])
+    await vi.advanceTimersByTimeAsync(10)
+    const p = reporter(session, { item: { Id: 'id' } })
+    p.start({ method: 'DirectPlay' }, 30)
+    p.progress(40, false)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(requests.map((r) => r.url)).toEqual([
+      '/UserItems/id/UserData',
+      '/Sessions/Playing',
+      '/Sessions/Playing/Progress',
+    ])
+    await vi.advanceTimersByTimeAsync(3000)
+    // The late answer for the playing title is dropped; other titles are still refreshed.
+    expect(reads()).toEqual(['id', 'a'])
+    expect(localPoint(session, 'id')).toMatchObject({ ticks: 40e7, pending: true })
+    expect(localPoint(session, 'a')).toMatchObject({ ticks: 5e7, pending: false })
+    p.stop(50, false)
+    await reconcile(session)
+    expect(requests.at(-1)?.url).toBe('/Sessions/Playing/Stopped')
+    expect(localPoint(session, 'id')).toMatchObject({ ticks: 50e7, pending: false })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('keeps an offline checkpoint made while a refresh answer is outstanding', async () => {
+  vi.useFakeTimers()
+  try {
+    data = { PlaybackPositionTicks: 5e7, LastPlayedDate: '2020-01-01T00:00:00Z' }
+    await reconcile(session, ['id'])
+    onRequest = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    void reconcile(session, ['id'])
+    await vi.advanceTimersByTimeAsync(10)
+    const p = reporter(session, { item: { Id: 'id' }, offline: true })
+    p.start({ method: 'DirectPlay' }, 5)
+    p.stop(123, false)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(localPoint(session, 'id')).toMatchObject({ ticks: 123e7, pending: true })
+    expect(resumeSeconds(session, { Id: 'id' }, true)).toBe(123)
+    // The next sync uploads the checkpoint instead of adopting the older server position.
+    onRequest = async () => {}
+    await reconcile(session)
+    expect(requests.at(-1)?.body).toEqual({
+      LastPlayedDate: expect.any(String),
+      PlaybackPositionTicks: 123e7,
+    })
+    expect(pending(session)).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('merges repeated refreshes and syncs into the waiting run', async () => {
+  vi.useFakeTimers()
+  try {
+    onRequest = async (url) => {
+      if (url.endsWith('/UserData')) await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    const p = reporter(session, { item: { Id: 'id' }, offline: true })
+    p.start({ method: 'DirectPlay' }, 0)
+    p.stop(60, false)
+    data = { LastPlayedDate: '2020-01-01T00:00:00Z' }
+    void reconcile(session, ['a', 'b'])
+    await vi.advanceTimersByTimeAsync(10)
+    // While the first batch runs, later requests share one waiting batch and one waiting sync.
+    void reconcile(session, ['a', 'b'])
+    void reconcile(session, ['b', 'c'])
+    void reconcile(session)
+    await vi.advanceTimersByTimeAsync(10_000)
+    // The first sync reads and uploads the checkpoint; the merged sync finds nothing left to send.
+    expect(reads().filter((id) => id !== 'id')).toEqual(['a', 'b', 'a', 'b', 'c'])
+    expect(reads().filter((id) => id === 'id')).toHaveLength(1)
+    expect(requests.filter((r) => r.body.PlaybackPositionTicks === 60e7)).toHaveLength(1)
+    expect(pending(session)).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('does not merge a sync requested after stop into one waiting before it', async () => {
+  vi.useFakeTimers()
+  try {
+    onRequest = async (url) => {
+      if (url.endsWith('/Progress')) await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+    const p = reporter(session, { item: { Id: 'id' } })
+    p.start({ method: 'DirectPlay' }, 10)
+    p.progress(20, false)
+    const early = reconcile(session)
+    p.stop(30, false)
+    const stopped = () => requests.some((r) => r.url === '/Sessions/Playing/Stopped')
+    const order: string[] = []
+    void early.then(() => order.push('early, stop sent: ' + stopped()))
+    void reconcile(session).then(() => order.push('late, stop sent: ' + stopped()))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(order).toEqual(['early, stop sent: false', 'late, stop sent: true'])
+    expect(pending(session)).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('keeps refreshes of different sessions apart', async () => {
+  const other = { ...session, key: 'b', userId: '2' }
+  data = { PlaybackPositionTicks: 7e7, LastPlayedDate: '2020-01-01T00:00:00Z' }
+  await Promise.all([reconcile(session, ['id']), reconcile(other, ['id'])])
+  expect(reads()).toEqual(['id', 'id'])
+  expect(localPoint(session, 'id')?.ticks).toBe(7e7)
+  expect(localPoint(other, 'id')?.ticks).toBe(7e7)
+})
 it('merges explicit colors into the native clients’ display document', async () => {
   const theme = themeStore(session, () => {})
   data = { CustomPrefs: { theme: 'PURPLE', other: 'kept' } }

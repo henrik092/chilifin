@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
@@ -236,23 +236,21 @@ fun FernBedienung(
     viewModel: HandyFernsteuerungViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val lebenszyklus = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lebenszyklus) {
+        lebenszyklus.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.statusVerfolgen()
+        }
+    }
+
     val ziel by viewModel.ziel.collectAsState()
     val z = ziel ?: return
     val anzeige by viewModel.anzeige.collectAsState()
     var offen by rememberSaveable { mutableStateOf(false) }
 
-    val lebenszyklus = LocalLifecycleOwner.current
-    LaunchedEffect(z.geraeteId, lebenszyklus) {
-        lebenszyklus.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                viewModel.aktualisieren()
-                delay(ABFRAGE_MS)
-            }
-        }
-    }
     // The shown position runs on between two server updates.
-    var position by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(z.geraeteId, lebenszyklus) {
+    var position by remember(viewModel, z.geraeteId) { mutableLongStateOf(viewModel.position()) }
+    LaunchedEffect(viewModel, z.geraeteId, lebenszyklus) {
         lebenszyklus.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 position = viewModel.position()
@@ -455,5 +453,4 @@ private fun FernSprung(
     }
 }
 
-private const val ABFRAGE_MS = 2_000L
 private const val SPRUNG_MS = 10_000L

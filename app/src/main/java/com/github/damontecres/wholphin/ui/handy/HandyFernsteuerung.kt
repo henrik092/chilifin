@@ -7,6 +7,7 @@ package com.github.damontecres.wholphin.ui.handy
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.MainThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
@@ -21,10 +22,16 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -37,6 +44,8 @@ import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.abs
+
+private const val ABFRAGE_MS = 2_000L
 
 /** A device the phone can control. Identified by its device ID, which stays the same when the
  * server creates a new session for it (the session ID does not). */
@@ -239,15 +248,25 @@ class HandyFernsteuerungViewModel
         private val _anzeige = MutableStateFlow<FernAnzeige?>(null)
         val anzeige: StateFlow<FernAnzeige?> = _anzeige
 
-        private val uhr = FernUhr()
-        private var sitzungId: String? = null
+        // A new selection has its own identity, even when returning to the same device.
+        // Selection changes, request bookkeeping and publication all run on Main.
+        private class Auswahl(val geraeteId: String) {
+            val uhr = FernUhr()
+            var sitzungId: String? = null
+            val abfrage = MutableStateFlow<Job?>(null)
+            var offeneBefehle = 0
+        }
+
+        private val auswahl = MutableStateFlow<Auswahl?>(null)
+        private val letzteBefehle = mutableMapOf<String, Job>()
 
         private fun jetzt() = SystemClock.elapsedRealtime()
 
-        private suspend fun sitzungen(): List<SessionInfoDto> {
-            val userId = serverRepository.currentUser?.id ?: error(context.getString(R.string.handy_no_user))
-            return api.sessionApi.getSessions(controllableByUserId = userId).content
-        }
+        private suspend fun sitzungen(): List<SessionInfoDto> =
+            withContext(WholphinDispatchers.IO) {
+                val userId = serverRepository.currentUser?.id ?: error(context.getString(R.string.handy_no_user))
+                api.sessionApi.getSessions(controllableByUserId = userId).content
+            }
 
         private var suche: Job? = null
 
@@ -269,22 +288,42 @@ class HandyFernsteuerungViewModel
         }
 
         /** Chooses a target; null switches back to this phone. */
+        @MainThread
         fun waehlen(neu: HandyFernZiel?) {
-            if (neu?.geraeteId != _ziel.value?.geraeteId) {
-                sitzungId = null
+            if (neu?.geraeteId != auswahl.value?.geraeteId) {
+                auswahl.value?.abfrage?.value?.cancel()
                 _anzeige.value = null
+                auswahl.value = neu?.let { Auswahl(it.geraeteId) }
             }
             _ziel.value = neu
-            if (neu != null) viewModelScope.launchIO { aktualisieren() }
         }
 
-        /** Asks the server once for the target's state (the panel calls this every 2 s). */
-        suspend fun aktualisieren() {
-            val z = _ziel.value ?: return
+        /** Follows the current selection while the remote panel is visible. */
+        @MainThread
+        suspend fun statusVerfolgen() {
+            auswahl.collectLatest { a ->
+                if (a == null) return@collectLatest
+                abfrageStarten(a)
+                a.abfrage.collectLatest { laufendeAbfrage ->
+                    laufendeAbfrage?.join()
+                    delay(ABFRAGE_MS)
+                    abfrageStarten(a)
+                }
+            }
+        }
+
+        private fun abfrageStarten(a: Auswahl) {
+            if (auswahl.value !== a || a.offeneBefehle > 0 || a.abfrage.value?.isActive == true) return
+            val abfrage = viewModelScope.launch(start = CoroutineStart.LAZY) { aktualisieren(a) }
+            a.abfrage.value = abfrage
+            abfrage.start()
+        }
+
+        private suspend fun aktualisieren(a: Auswahl) {
             try {
-                val sitzung = sitzungVon(sitzungen(), z.geraeteId)
-                if (_ziel.value?.geraeteId != z.geraeteId) return
-                sitzungId = sitzung?.id
+                val sitzung = sitzungVon(sitzungen(), a.geraeteId)
+                currentCoroutineContext().ensureActive()
+                a.sitzungId = sitzung?.id
                 if (sitzung == null) {
                     _anzeige.value = FernAnzeige(erreichbar = false, item = null, dauerMs = null, pausiert = true)
                     return
@@ -292,7 +331,7 @@ class HandyFernsteuerungViewModel
                 val np: BaseItemDto? = sitzung.nowPlayingItem
                 val dauer = np?.runTimeTicks?.div(TICKS_PRO_MS)
                 val pausiert = sitzung.playState?.isPaused ?: true
-                uhr.meldung(
+                a.uhr.meldung(
                     np?.id,
                     (sitzung.playState?.positionTicks ?: 0L) / TICKS_PRO_MS,
                     pausiert,
@@ -304,11 +343,12 @@ class HandyFernsteuerungViewModel
                         erreichbar = true,
                         item = np?.let { BaseItem(it, false) },
                         dauerMs = dauer,
-                        pausiert = uhr.istPausiert(),
+                        pausiert = a.uhr.istPausiert(),
                     )
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
+                currentCoroutineContext().ensureActive()
                 Timber.w(ex, "chillfin: reading the target's state failed")
                 _anzeige.value = _anzeige.value?.copy(erreichbar = false)
                     ?: FernAnzeige(erreichbar = false, item = null, dauerMs = null, pausiert = true)
@@ -316,91 +356,117 @@ class HandyFernsteuerungViewModel
         }
 
         /** Current (estimated) position on the target in ms. */
-        fun position(): Long = uhr.position(jetzt())
+        fun position(): Long = auswahl.value?.uhr?.position(jetzt()) ?: 0L
 
         /**
          * Starts [item] on the chosen target at its resume position. Returns false if no target
          * is chosen (then the phone plays it itself).
          */
+        @MainThread
         fun abspielen(item: BaseItem): Boolean {
+            val a = auswahl.value ?: return false
             val z = _ziel.value ?: return false
-            viewModelScope.launchIO {
-                try {
-                    val id = sitzungId ?: sitzungVon(sitzungen(), z.geraeteId)?.id
-                    if (id == null) {
-                        hinweis(context.getString(R.string.handy_remote_unreachable, z.name))
-                        return@launchIO
-                    }
-                    sitzungId = id
-                    api.sessionApi.play(
-                        sessionId = id,
-                        playCommand = PlayCommand.PLAY_NOW,
-                        itemIds = listOf(item.id),
-                        startPositionTicks = startTicks(item),
-                    )
-                    hinweis(context.getString(R.string.handy_remote_starting, item.name ?: "", z.name))
-                    aktualisieren()
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "chillfin: remote play failed")
-                    hinweis(context.getString(R.string.handy_remote_unreachable, z.name))
-                }
+            befehlAusfuehren(
+                a,
+                meldungBeiErfolg = { context.getString(R.string.handy_remote_starting, item.name ?: "", z.name) },
+            ) { id ->
+                api.sessionApi.play(
+                    sessionId = id,
+                    playCommand = PlayCommand.PLAY_NOW,
+                    itemIds = listOf(item.id),
+                    startPositionTicks = startTicks(item),
+                )
             }
             return true
         }
 
+        @MainThread
         fun pauseUmschalten() {
-            val pausiertJetzt = uhr.istPausiert()
-            befehl(if (pausiertJetzt) PlaystateCommand.UNPAUSE else PlaystateCommand.PAUSE) {
-                uhr.pausiertGesetzt(!pausiertJetzt, jetzt())
+            val a = auswahl.value ?: return
+            val pausiertJetzt = a.uhr.istPausiert()
+            befehl(a, if (pausiertJetzt) PlaystateCommand.UNPAUSE else PlaystateCommand.PAUSE) {
+                a.uhr.pausiertGesetzt(!pausiertJetzt, jetzt())
             }
         }
 
+        @MainThread
         fun springen(deltaMs: Long) {
             suchen(position() + deltaMs)
         }
 
+        @MainThread
         fun suchen(zielMs: Long) {
+            val a = auswahl.value ?: return
             val ms = zielMs.coerceAtLeast(0)
-            befehl(PlaystateCommand.SEEK, ms * TICKS_PRO_MS) { uhr.gesucht(ms, jetzt()) }
+            befehl(a, PlaystateCommand.SEEK, ms * TICKS_PRO_MS) { a.uhr.gesucht(ms, jetzt()) }
         }
 
+        @MainThread
         fun stoppen() {
-            befehl(PlaystateCommand.STOP) {}
+            val a = auswahl.value ?: return
+            befehl(a, PlaystateCommand.STOP) {}
         }
 
         private fun befehl(
+            a: Auswahl,
             kommando: PlaystateCommand,
             ticks: Long? = null,
             vorher: () -> Unit,
         ) {
-            val z = _ziel.value ?: return
-            val id = sitzungId
-            if (id == null) {
-                viewModelScope.launchIO { hinweis(context.getString(R.string.handy_remote_unreachable, z.name)) }
-                return
-            }
             vorher()
-            _anzeige.value = _anzeige.value?.copy(pausiert = uhr.istPausiert())
-            viewModelScope.launchIO {
-                try {
-                    api.sessionApi.sendPlaystateCommand(
-                        sessionId = id,
-                        command = kommando,
-                        seekPositionTicks = ticks,
-                    )
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w(ex, "chillfin: remote command %s failed", kommando)
-                    hinweis(context.getString(R.string.handy_remote_unreachable, z.name))
-                }
+            _anzeige.value = _anzeige.value?.copy(pausiert = a.uhr.istPausiert())
+            befehlAusfuehren(a) { id ->
+                api.sessionApi.sendPlaystateCommand(
+                    sessionId = id,
+                    command = kommando,
+                    seekPositionTicks = ticks,
+                )
             }
         }
 
-        private suspend fun hinweis(text: String) =
-            withContext(WholphinDispatchers.Main) {
-                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-            }
+        private fun befehlAusfuehren(
+            a: Auswahl,
+            meldungBeiErfolg: (() -> String)? = null,
+            senden: suspend (String) -> Unit,
+        ) {
+            a.offeneBefehle++
+            a.abfrage.value?.cancel()
+            // Commands to the same device stay in order across selection changes.
+            val vorheriger = letzteBefehle[a.geraeteId]
+            val befehl =
+                viewModelScope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        vorheriger?.join()
+                        val id = a.sitzungId ?: sitzungVon(sitzungen(), a.geraeteId)?.id
+                        if (id != null) {
+                            a.sitzungId = id
+                            withContext(WholphinDispatchers.IO) { senden(id) }
+                            if (meldungBeiErfolg != null) hinweis(a, meldungBeiErfolg)
+                        } else {
+                            nichtErreichbar(a)
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "chillfin: remote command failed")
+                        nichtErreichbar(a)
+                    } finally {
+                        if (letzteBefehle[a.geraeteId] === currentCoroutineContext()[Job]) {
+                            letzteBefehle.remove(a.geraeteId)
+                        }
+                        a.offeneBefehle--
+                        // A burst of commands needs one status request, started after the last send.
+                        abfrageStarten(a)
+                    }
+                }
+            letzteBefehle[a.geraeteId] = befehl
+            befehl.start()
+        }
+
+        private fun nichtErreichbar(a: Auswahl) =
+            hinweis(a) { context.getString(R.string.handy_remote_unreachable, _ziel.value?.name.orEmpty()) }
+
+        private fun hinweis(a: Auswahl, text: () -> String) {
+            if (auswahl.value === a) Toast.makeText(context, text(), Toast.LENGTH_SHORT).show()
+        }
     }
