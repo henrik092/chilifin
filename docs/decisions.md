@@ -25,6 +25,20 @@ cannot authorize playback, since it can predate the final stop event. Before
 sign-in, the offline area restores only its own paused downloads, matching
 server, user, item and download creation time against the local file record.
 
+## 2026-12-13 – Bound Android CI and reuse Gradle build outputs
+
+Keep GitHub's standard runners for the public repository. Starting a job took
+seconds. Several Android jobs went silent for tens of minutes, while other jobs
+failed in Robolectric's Maven downloader. The logs do not establish a common cause.
+Resolve the three SDK jars through Gradle before running tests and give the entire
+Android job 15 minutes. A failed download should be distinguishable from a stalled test.
+
+Enable the build cache for Android and desktop, keeping the T3 Box's single-build
+lock and memory limits. Store the build timestamp in a string resource so the
+diagnostics page can still display it without changing a compiler constant every
+time. Keep the commit-derived version fields. Reuse compilation outputs across
+checkouts while running the test suites in each fresh checkout.
+
 ## 2026-12-13 – Restore missing TV remote targets
 
 A TV reporting playback over HTTP can lose its Jellyfin command socket. The server

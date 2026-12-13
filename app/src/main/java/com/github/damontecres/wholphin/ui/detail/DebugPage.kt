@@ -45,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.BuildConfig
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.SeriesTrackChoiceDao
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -122,7 +123,7 @@ class DebugViewModel
 
         init {
             viewModelScope.launchDefault {
-                val buildTime = Date(BuildConfig.BUILD_TIME)
+                val buildTime = Date(context.getString(R.string.chili_build_time_ms).toLong())
                 val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 val installInfo =
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
