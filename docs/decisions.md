@@ -38,6 +38,14 @@ selected account keeps its own row and preferences. Reset a local PIN only
 when the selected profile itself signs in again. An approving account found
 by ID keeps its existing PIN.
 
+## 2026-12-13 – Bound browser playback progress reports
+
+Save every valid position locally. For each playback, let one progress request finish
+and keep just the latest waiting position and pause state. Sending every intermediate
+seek delayed the stop report on slow connections. A fixed delay would also slow down
+an isolated pause on a fast connection. Keep start, the final progress update and stop
+in order, even when the next playback uses the same item.
+
 ## 2026-12-13 – Match player controls on Linux and Windows
 
 Use the same 5–60 second choices as Android for each direction. Buttons and keys

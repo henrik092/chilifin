@@ -1,7 +1,11 @@
 import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api'
 import { getUserDataApi } from '@jellyfin/sdk/lib/utils/api/user-data-api'
-import type { PlaybackStartInfo, UserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models'
+import type {
+  PlaybackProgressInfo,
+  PlaybackStartInfo,
+  UserItemDataDto,
+} from '@jellyfin/sdk/lib/generated-client/models'
 import type { Item, Play, Session } from './contracts'
 import { read } from './session'
 export { offlineUrl } from './storage'
@@ -110,6 +114,7 @@ export function reporter(s: Session, request: Play) {
   let stopped = false
   let started = false
   let previous: Point | undefined
+  let queuedProgress: PlaybackProgressInfo | undefined
   function checkpoint(seconds: number, ended = false) {
     if (!Number.isFinite(seconds) || seconds < 0) return
     const ticks = ended ? 0 : Math.round(seconds * 1e7)
@@ -146,11 +151,17 @@ export function reporter(s: Session, request: Play) {
     if (!info || stopped) return
     const p = checkpoint(seconds)
     if (!p || request.offline) return
-    const playbackProgressInfo = { ...info, PositionTicks: p.ticks, IsPaused: paused }
+    // Keep one waiting snapshot per playback. A request already on the wire owns its copy.
+    const waiting = queuedProgress !== undefined
+    queuedProgress = { ...info, PositionTicks: p.ticks, IsPaused: paused }
+    if (waiting) return
     void ordered(s, async () => {
+      const playbackProgressInfo = queuedProgress!
+      queuedProgress = undefined
       if (!started) {
         await api.reportPlaybackStart({ playbackStartInfo: playbackProgressInfo }, options)
         started = true
+        if (queuedProgress) return
       }
       await api.reportPlaybackProgress({ playbackProgressInfo }, options)
     })
