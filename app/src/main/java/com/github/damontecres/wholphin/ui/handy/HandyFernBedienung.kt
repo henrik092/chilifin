@@ -107,7 +107,16 @@ fun FernZielAuswahl(
     viewModel: HandyFernsteuerungViewModel,
     onSchliessen: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { viewModel.zieleLaden() }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.zieleLaden()
+            while (true) {
+                delay(4_000)
+                viewModel.zieleLaden(leise = true)
+            }
+        }
+    }
     val ziele by viewModel.ziele.collectAsState()
     val gewaehlt by viewModel.ziel.collectAsState()
     ModalBottomSheet(

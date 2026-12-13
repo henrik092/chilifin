@@ -2,6 +2,21 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-13 – Restore missing TV remote targets
+
+A TV reporting playback over HTTP can lose its Jellyfin command socket. The server
+then reports video capability but no active media or remote control. Keep filtering
+those sessions on the phone because commands cannot reach them. Refresh the open
+picker every four seconds so it picks up a recovered TV without another tap.
+
+A resumed TV checks its own session after three seconds and every fifteen seconds
+thereafter. If the server no longer lists a video target, register capabilities
+again and recheck. If still unavailable, replace the SDK socket and detach
+its old listener so a late failure cannot reset the new connection. Ignore stale
+checks after a connection change and leave a healthy socket alone. A failed HTTP
+check alone does not establish a lost socket. This complements the SDK retries
+during network outages. It cannot restore network access while the server is offline.
+
 ## 2026-12-13 – Manual video skips on Android
 
 Henrik found five-minute jumps too long for manual skips. Offer 5–60 seconds
