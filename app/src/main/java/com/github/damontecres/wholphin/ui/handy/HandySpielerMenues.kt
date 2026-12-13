@@ -88,6 +88,7 @@ import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.PrefContentScale
+import com.github.damontecres.wholphin.preferences.manualSkip
 import com.github.damontecres.wholphin.ui.abbreviateNumber
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
@@ -233,8 +234,8 @@ internal fun spielerSpruenge(
     fortsetzenMs: Long,
 ): SpielerSpruenge =
     SpielerSpruenge(
-        vor = if (vorMs > 0) vorMs.milliseconds else 10.seconds,
-        zurueck = if (zurueckMs > 0) zurueckMs.milliseconds else 10.seconds,
+        vor = vorMs.milliseconds.manualSkip(),
+        zurueck = zurueckMs.milliseconds.manualSkip(),
         beimFortsetzen = if (fortsetzenMs > 0) fortsetzenMs.milliseconds else null,
     )
 

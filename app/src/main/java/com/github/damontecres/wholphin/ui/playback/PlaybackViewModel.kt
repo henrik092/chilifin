@@ -45,6 +45,7 @@ import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
 import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
+import com.github.damontecres.wholphin.preferences.manualSkip
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
@@ -1594,14 +1595,14 @@ class PlaybackViewModel
 
                     PlaystateCommand.REWIND -> {
                         player.seekBack(
-                            preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                            preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds.manualSkip(),
                             videoPosition(),
                         )
                     }
 
                     PlaystateCommand.FAST_FORWARD -> {
                         player.seekForward(
-                            preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
+                            preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds.manualSkip(),
                             videoPosition(),
                         )
                     }
