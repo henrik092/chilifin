@@ -29,7 +29,7 @@ accounts and viewing history. ChiliFin provides the interface and player.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
 Version 1.0.3 improves offline resume and episode transitions. On the phone, tap
-the speed next to forward skip to change it while streaming or watching a download.
+the current playback speed to change it while streaming or watching a download.
 ARM64 phones can get
 [updates via F-Droid](docs/development.md#f-droid). Once F-Droid installs ChiliFin or
 an update, it takes over automatic checks. The manual GitHub check stays available.

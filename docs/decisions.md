@@ -17,6 +17,20 @@ checks after a connection change and leave a healthy socket alone. A failed HTTP
 check alone does not establish a lost socket. This complements the SDK retries
 during network outages. It cannot restore network access while the server is offline.
 
+## 2026-12-13 – Manual video skips on Android
+
+Henrik found five-minute jumps too long for manual skips. Offer 5–60 seconds
+in five-second steps in each direction. Apply the limit when
+reading preferences for settings and playback so an old five-minute skip takes
+effect as one minute immediately, without rewriting stored data on upgrade.
+Keep the 30-second forward and 10-second back defaults and the separate resume setting.
+
+## 2026-12-13 – Keep the phone navigation buttons together
+
+At Henrik’s request, put Next between forward skip and playback speed in both
+orientations. This keeps the navigation buttons together instead of separating
+them with the speed shortcut. Without queue controls, speed still follows forward skip.
+
 ## 2026-12-13 – Manual updates on Fire TV
 
 The TV only contacts the ChiliFin release feed when someone checks from About.

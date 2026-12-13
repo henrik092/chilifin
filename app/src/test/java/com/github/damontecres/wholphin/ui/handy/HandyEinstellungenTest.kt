@@ -6,8 +6,10 @@ import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.preferences.AppPreference
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
+import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.preferences.user.PreferredLanguageType
@@ -22,10 +24,27 @@ class HandyEinstellungenTest {
     // ------------------------------------------------ slider
 
     @Test
-    fun `slider steps match Wholphin's skip forward values`() {
-        // 5 to 300 seconds in steps of 5: 60 positions, 58 in between
-        val p = AppPreference.SkipForward
-        assertEquals(58, schiebeSchritte(p.min, p.max, p.interval))
+    fun `manual skips share twelve positions and keep independent defaults and values`() {
+        val forward = AppPreference.SkipForward
+        val back = AppPreference.SkipBack
+        assertEquals(30L, forward.defaultValue)
+        assertEquals(10L, back.defaultValue)
+        val legacy = AppPreferences.getDefaultInstance().updatePlaybackPreferences {
+            skipForwardMs = 300_000
+            skipBackMs = 65_000
+        }
+        for (p in listOf(forward, back)) {
+            assertEquals(5L, p.min)
+            assertEquals(60L, p.max)
+            assertEquals(5, p.interval)
+            assertEquals(10, schiebeSchritte(p.min, p.max, p.interval))
+            assertEquals(60L, p.getter(legacy))
+            for (seconds in 5L..60L step 5) {
+                val saved = p.setter(legacy, seconds)
+                assertEquals(seconds, p.getter(saved))
+                assertEquals(60L, (if (p == forward) back else forward).getter(saved))
+            }
+        }
     }
 
     @Test

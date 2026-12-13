@@ -228,7 +228,6 @@ internal fun Steuerung(
         SprungKnopf(vor = false, sprung = spruenge.zurueck, onClick = { onSprung(false) })
         PlayKnopf(zeigePlay = zeigePlay, puffert = puffert, groesse = playGroesse, onClick = onPlayPause)
         SprungKnopf(vor = true, sprung = spruenge.vor, onClick = { onSprung(true) })
-        TempoKnopf(tempo, offen = menue == Menue.TEMPO, onOffen = { onMenue(if (it) Menue.TEMPO else null) })
         if (mitListe) {
             ListenKnopf(
                 symbol = R.drawable.baseline_skip_next_24,
@@ -237,6 +236,7 @@ internal fun Steuerung(
                 onClick = onNaechste,
             )
         }
+        TempoKnopf(tempo, offen = menue == Menue.TEMPO, onOffen = { onMenue(if (it) Menue.TEMPO else null) })
     }
     val listeUndVollbild: @Composable () -> Unit = {
         onWarteschlange?.let { liste ->
