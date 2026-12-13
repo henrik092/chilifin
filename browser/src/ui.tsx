@@ -11,8 +11,10 @@ export function itemImageUrl(
   type: 'Primary' | 'Backdrop' | 'Thumb',
   params: { maxWidth?: number; quality?: number; tag?: string | null },
 ) {
+  // Fixed parameter order: one image must have one URL, or the browser loads and caches it twice.
   return api.getUri(`/Items/${id}/Images/${type}`, {
-    ...params,
+    maxWidth: params.maxWidth,
+    quality: params.quality,
     tag: params.tag ?? undefined,
   })
 }
