@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type Hls from 'hls.js'
 import type { Context, Play } from '../contracts'
-import { offlineUrl, reporter } from '../progress'
+import { reporter } from '../progress'
 import { clampPosition, isMobileConnection, seconds } from './model'
 import {
   hlsRequest,
@@ -309,6 +309,8 @@ export function usePlayback(ctx: Context, request: Play) {
     async function load() {
       try {
         if (offline) {
+          const { offlineUrl } = await import('../storage')
+          if (signal.aborted || hasMediaError) return
           const url = await offlineUrl(session, item)
           if (signal.aborted || hasMediaError) {
             URL.revokeObjectURL(url)

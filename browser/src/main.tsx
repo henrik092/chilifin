@@ -19,13 +19,14 @@ import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { type account, activeAccount, connect, forget, read, remember } from './session'
 import { Login } from './Login'
 import { Home, ShelfPage } from './Home'
-import { Discover } from './Discover'
-import { Settings } from './Settings'
 import { useTheme } from './theme'
-import { abortDownloads, Downloads } from './downloads'
 import { pending, reconcile, resumeSeconds, sampleClock } from './progress'
-import { Catalog } from './catalog'
-import { Receiver, Remote } from './remote'
+import { Receiver } from './receiver'
+const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })))
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
+const Downloads = lazy(() => import('./downloads').then((m) => ({ default: m.Downloads })))
+const Catalog = lazy(() => import('./catalog').then((m) => ({ default: m.Catalog })))
+const Remote = lazy(() => import('./remote').then((m) => ({ default: m.Remote })))
 const Player = lazy(() => import('./player').then((m) => ({ default: m.Player })))
 import type { Context, Play, Route, Session, Settings as Preferences } from './contracts'
 import './style.css'
@@ -188,7 +189,7 @@ function Shell({
     window.addEventListener('popstate', pop)
     return () => {
       window.removeEventListener('popstate', pop)
-      abortDownloads(session.key)
+      window.dispatchEvent(new CustomEvent('chili-abort-downloads', { detail: session.key }))
     }
   }, [session, refresh])
   useEffect(() => {
@@ -317,36 +318,38 @@ function Shell({
             </button>
           </header>
           <main>
-            {route.page === 'shelf' ? (
-              <ShelfPage ctx={ctx} />
-            ) : route.page === 'home' ? (
-              <Home ctx={ctx} />
-            ) : route.page === 'settings' ? (
-              <Settings
-                ctx={ctx}
-                theme={theme}
-                switchUser={() => exit(false)}
-                logout={() => {
-                  if (
-                    confirm(
-                      t(
-                        'Sign out? Downloads remain on this device for your next sign-in.',
-                        'Abmelden? Downloads bleiben bis zur nächsten Anmeldung auf dem Gerät.',
-                      ),
+            <Suspense fallback={<p role="status">{t('Loading…', 'Laden…')}</p>}>
+              {route.page === 'shelf' ? (
+                <ShelfPage ctx={ctx} />
+              ) : route.page === 'home' ? (
+                <Home ctx={ctx} />
+              ) : route.page === 'settings' ? (
+                <Settings
+                  ctx={ctx}
+                  theme={theme}
+                  switchUser={() => exit(false)}
+                  logout={() => {
+                    if (
+                      confirm(
+                        t(
+                          'Sign out? Downloads remain on this device for your next sign-in.',
+                          'Abmelden? Downloads bleiben bis zur nächsten Anmeldung auf dem Gerät.',
+                        ),
+                      )
                     )
-                  )
-                    exit(true)
-                }}
-              />
-            ) : route.page === 'downloads' ? (
-              <Downloads ctx={ctx} />
-            ) : route.page === 'remote' ? (
-              <Remote ctx={ctx} />
-            ) : route.page === 'discover' ? (
-              <Discover ctx={ctx} />
-            ) : (
-              <Catalog key={JSON.stringify(route)} ctx={ctx} />
-            )}
+                      exit(true)
+                  }}
+                />
+              ) : route.page === 'downloads' ? (
+                <Downloads ctx={ctx} />
+              ) : route.page === 'remote' ? (
+                <Remote ctx={ctx} />
+              ) : route.page === 'discover' ? (
+                <Discover ctx={ctx} />
+              ) : (
+                <Catalog key={JSON.stringify(route)} ctx={ctx} />
+              )}
+            </Suspense>
           </main>
         </div>
         <nav className="dock">

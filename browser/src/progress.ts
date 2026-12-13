@@ -8,7 +8,6 @@ import type {
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Item, Play, Session } from './contracts'
 import { read } from './session'
-export { offlineUrl } from './storage'
 
 type Stream = {
   playSessionId?: string
