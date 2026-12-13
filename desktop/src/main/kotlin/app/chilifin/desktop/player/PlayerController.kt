@@ -2,6 +2,7 @@ package app.chilifin.desktop.player
 
 import app.chilifin.desktop.mpv.GlContextKind
 import app.chilifin.desktop.mpv.MpvPlayer
+import app.chilifin.desktop.mpv.NativeMemory
 import app.chilifin.desktop.mpv.OpenGlRenderer
 import app.chilifin.desktop.mpv.SoftwareRenderer
 import app.chilifin.desktop.mpv.VideoRenderer
@@ -385,6 +386,8 @@ class PlayerController(
         loadJob?.cancel()
         renderer.close()
         mpv.close()
+        // glibc keeps what mpv freed; give it back (see NativeMemory).
+        NativeMemory.trim()
         withTimeoutOrNull(reportTimeoutMs) { r?.stop(position, failed = !s.loaded) }
     }
 
