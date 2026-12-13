@@ -46,7 +46,7 @@ import {
   trackName,
   tracksOf,
 } from './model'
-import { loadChapters, loadEpisodes, loadSegments } from './stream'
+import { loadEpisodes, loadPlayerMetadata, loadSegments } from './stream'
 import { usePlayback } from './usePlayback'
 import { usePlayerCommands } from './usePlayerCommands'
 import { Preview } from './Preview'
@@ -102,6 +102,7 @@ function PlayerTimeline({
   ready,
   request,
   chapterRows,
+  trickplay,
   offline,
   item,
   session,
@@ -118,6 +119,7 @@ function PlayerTimeline({
   ready: boolean
   request: Play
   chapterRows: ChapterInfo[]
+  trickplay?: Item['Trickplay']
   offline?: boolean
   item: Item
   session: Context['session']
@@ -165,7 +167,14 @@ function PlayerTimeline({
       <span className="player-time">{formatTime(seekPosition)}</span>
       <div className="player-seek">
         {!offline && item.Id && (
-          <Preview key={item.Id} session={session} item={item} source={sourceId} position={seekPreview} />
+          <Preview
+            key={item.Id}
+            session={session}
+            item={item}
+            manifest={trickplay}
+            source={sourceId}
+            position={seekPreview}
+          />
         )}
         <input
           aria-label={t('Playback position', 'Wiedergabeposition')}
@@ -226,6 +235,7 @@ export function Player({ ctx, request, close }: Props) {
   )
   const interactionTimeout = useRef<number | undefined>(undefined)
   const [chapters, setChapters] = useState<ChapterInfo[]>(item.Chapters ?? [])
+  const [trickplay, setTrickplay] = useState(item.Trickplay)
   const [segments, setSegments] = useState<MediaSegmentDto[]>([])
   const [segment, setSegment] = useState<MediaSegmentDto>()
   const [nearEnd, setNearEnd] = useState(false)
@@ -252,6 +262,7 @@ export function Player({ ctx, request, close }: Props) {
     setCountdown(undefined)
     setExpiredSegment(undefined)
     setChapters(item.Chapters ?? [])
+    setTrickplay(item.Trickplay)
     setEpisodes([])
     setSegments([])
     setQueueReady(!hasEpisodeLookup)
@@ -366,10 +377,15 @@ export function Player({ ctx, request, close }: Props) {
     const controller = new AbortController()
     const { signal } = controller
     if (!offline && item.Id) {
-      if (!item.Chapters?.length) {
-        void loadChapters(session, item.Id, signal)
-          .then((value) => {
-            if (!signal.aborted) setChapters(value)
+      const fields: ('Chapters' | 'Trickplay')[] = []
+      if (!item.Chapters?.length) fields.push('Chapters')
+      if (!item.Trickplay) fields.push('Trickplay')
+      if (fields.length) {
+        void loadPlayerMetadata(session, item.Id, fields, signal)
+          .then((meta) => {
+            if (signal.aborted) return
+            if (fields.includes('Chapters')) setChapters(meta.chapters)
+            if (fields.includes('Trickplay')) setTrickplay(meta.trickplay)
           })
           .catch(() => {})
       }
@@ -1141,6 +1157,7 @@ export function Player({ ctx, request, close }: Props) {
             ready={ready}
             request={request}
             chapterRows={chapterRows}
+            trickplay={trickplay}
             offline={offline}
             item={item}
             session={session}

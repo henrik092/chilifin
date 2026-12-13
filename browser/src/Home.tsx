@@ -30,25 +30,32 @@ export function Home({ ctx }: { ctx: Context }) {
     busy(true)
     fail(false)
     async function load() {
+      const resumeTask: Promise<Shelf> = library
+        .getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts)
+        .then((r) => ({
+          id: 'resume',
+          title: t('Continue watching', 'Weiterschauen'),
+          items: r.data.Items ?? [],
+          wide: true,
+        }))
+      const nextTask: Promise<Shelf> = getShowApi(api)
+        .getNextUp(common, opts)
+        .then((r) => ({
+          id: 'next',
+          title: t('Next up', 'Als Nächstes'),
+          items: r.data.Items ?? [],
+          wide: true,
+        }))
+      // Prevent unhandled rejections if getUserViews rejects before Promise.allSettled runs.
+      void resumeTask.catch(() => {})
+      void nextTask.catch(() => {})
       const result = await getUserViewApi(api).getUserViews({ userId }, opts)
       const all = result.data.Items ?? []
       if (controller.signal.aborted) return
       views(all)
       const tasks: Promise<Shelf>[] = [
-        library.getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts).then((r) => ({
-          id: 'resume',
-          title: t('Continue watching', 'Weiterschauen'),
-          items: r.data.Items ?? [],
-          wide: true,
-        })),
-        getShowApi(api)
-          .getNextUp(common, opts)
-          .then((r) => ({
-            id: 'next',
-            title: t('Next up', 'Als Nächstes'),
-            items: r.data.Items ?? [],
-            wide: true,
-          })),
+        resumeTask,
+        nextTask,
         ...all
           .filter((l) => !parentId || l.Id === parentId)
           .map((l) =>
