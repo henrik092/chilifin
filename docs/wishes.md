@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-13 | Phone and TV | The TV is missing from the phone’s device picker | The TV checks remote availability while visible and the open picker refreshes automatically. |
 | 2026-12-13 | Fire TV | Check for updates in the app and install one directly with the remote | Settings → About → Check for updates. The nightly updater stays active. |
 | 2026-12-13 | TV | The video timer kept moving while I saw only a spinner. Explain long waits, improve logs, protect my place and try recovering. | TV ExoPlayer tracks rendered frames and can reopen a stalled video once. |
 | 2026-12-13 | Phone | Swipe across the video like in Samsung Video Player. A longer swipe should skip more seconds. | Implemented for streams and downloads. Sensitivity on the S25 is still open. |

@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -22,15 +24,21 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.HttpClientOptions
+import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.sockets.SocketConnection
 import org.jellyfin.sdk.api.sockets.SocketConnectionFactory
 import org.jellyfin.sdk.api.sockets.SocketConnectionState
 import org.jellyfin.sdk.api.sockets.subscribe
+import org.jellyfin.sdk.model.api.GeneralCommandType
+import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMessage
 import org.jellyfin.sdk.model.api.PlayRequest
 import timber.log.Timber
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -91,6 +99,34 @@ class FernsteuerungsVerbindung
             }
         }
 
+        /** While the TV is visible, check the server's view even if the socket looks open locally. */
+        suspend fun tvVerbindungPruefen() {
+            delay(3.seconds)
+            while (currentCoroutineContext().isActive) {
+                try {
+                    if (api.accessToken != null) {
+                        val device = api.deviceInfo.id
+                        verbindungen.pruefen {
+                            ensureRemoteCapabilities(
+                                available = {
+                                    api.sessionApi.getSessions(deviceId = device).content.any {
+                                        it.deviceId == device && it.supportsRemoteControl &&
+                                            it.supportsMediaControl && MediaType.VIDEO in it.playableMediaTypes
+                                    }
+                                },
+                                register = { api.registerRemoteCapabilities() },
+                            )
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "ChiliFin: could not check TV remote availability")
+                }
+                delay(15.seconds)
+            }
+        }
+
         private suspend fun halten() {
             while (currentCoroutineContext().isActive) {
                 try {
@@ -147,13 +183,19 @@ internal fun zustandMelden(
  * same credentials while the connection is up, it is answered without opening a second socket.
  */
 class ServerTrennungMelden(
-    private val innen: SocketConnection,
+    innen: SocketConnection,
     private val scope: CoroutineScope,
     /** A clean close this soon after a connect may belong to the socket that connect replaced. */
     private val kurzNachVerbinden: Duration = 10.seconds,
     /** How long such a close waits for a message of the new socket before it counts. */
     private val pruefzeit: Duration = 45.seconds,
+    private val connectTimeout: Duration = 20.seconds,
+    private val newSocket: (() -> SocketConnection)? = null,
+    private val onConnect: (ServerTrennungMelden) -> Unit = {},
 ) : SocketConnection {
+    @Volatile
+    private var innen = innen
+
     @Volatile
     private var trennungErwartet = true
 
@@ -191,11 +233,13 @@ class ServerTrennungMelden(
     private val _state = MutableStateFlow(innen.state.value)
     override val state: StateFlow<SocketConnectionState> = _state.asStateFlow()
 
-    init {
+    private var listener = observe(innen)
+
+    private fun observe(socket: SocketConnection): Job =
         // Unconfined: pass every state on in the thread that set it, without an extra hop that
         // could merge two quick messages.
         scope.launch(Dispatchers.Unconfined) {
-            innen.state.collect { zustand ->
+            socket.state.collect { zustand ->
                 if (eigenerVersuch) {
                     if (zustand is SocketConnectionState.Message) {
                         eigenerVersuch = false
@@ -229,7 +273,6 @@ class ServerTrennungMelden(
                 if (zustand is SocketConnectionState.Disconnected) trennungErwartet = true
             }
         }
-    }
 
     override suspend fun connect(
         url: String,
@@ -243,9 +286,12 @@ class ServerTrennungMelden(
     private suspend fun verbinden(
         anmeldung: Anmeldung,
         eigener: Boolean,
+        ersetzen: Boolean = false,
     ): Boolean =
         verbindenSperre.withLock {
-            if (anmeldung == letzte && innen.state.value is SocketConnectionState.Message) {
+            // A session check or resume must never revive a signed-out or replaced connection.
+            if (eigener && anmeldung !== letzte) return@withLock false
+            if (!ersetzen && anmeldung == letzte && innen.state.value is SocketConnectionState.Message) {
                 // Already up with these credentials (after sofortNeuVerbinden); no second socket.
                 return@withLock true
             }
@@ -256,9 +302,45 @@ class ServerTrennungMelden(
             verbundenAm = System.nanoTime()
             // An attempt of the SDK itself is always shown to it, so its retries go on.
             eigenerVersuch = eigener
-            letzte = anmeldung
-            with(anmeldung) { innen.connect(url, clientName, clientVersion, deviceId, deviceName, accessToken) }
+            if (ersetzen) replaceSocket()
+            // A fresh identity invalidates any server check still in flight.
+            letzte = anmeldung.copy()
+            onConnect(this)
+            // The SDK waits for the first message after the HTTP upgrade without a deadline.
+            // A silent peer must not hold the connection lock indefinitely.
+            try {
+                withTimeoutOrNull(connectTimeout) {
+                    with(anmeldung) { innen.connect(url, clientName, clientVersion, deviceId, deviceName, accessToken) }
+                } ?: run {
+                    val retryPending = (_state.value as? SocketConnectionState.Disconnected)?.error != null
+                    resetAttempt()
+                    if (!eigener || !retryPending) {
+                        _state.value = SocketConnectionState.Disconnected(SocketTimeoutException("No Jellyfin websocket response"))
+                    }
+                    false
+                }
+            } catch (ex: CancellationException) {
+                resetAttempt()
+                throw ex
+            }
         }
+
+    private suspend fun resetAttempt() {
+        replaceSocket()
+        eigenerVersuch = false
+    }
+
+    // Detach the old listener before closing its socket. A delayed onFailure must not reset
+    // the replacement. Finish the swap even if the foreground check is cancelled on pause.
+    private suspend fun replaceSocket() {
+        val replacement = newSocket?.invoke() ?: return
+        withContext(NonCancellable) {
+            listener.cancelAndJoin()
+            innen.disconnect()
+            innen = replacement
+            listener = observe(replacement)
+        }
+    }
 
     /**
      * Reconnects with the last credentials if the connection was lost without the SDK asking for
@@ -269,6 +351,14 @@ class ServerTrennungMelden(
         if (innen.state.value !is SocketConnectionState.Disconnected) return false
         verbinden(anmeldung, eigener = true)
         return true
+    }
+
+    /** A last received message can survive a silent network loss. Only replace that same
+     * connection if the server no longer lists it as controllable. */
+    internal suspend fun pruefen(steuerbar: suspend () -> Boolean) {
+        val anmeldung = letzte ?: return
+        if (innen.state.value is SocketConnectionState.Connecting || steuerbar()) return
+        verbinden(anmeldung, eigener = true, ersetzen = true)
     }
 
     override suspend fun send(message: String): Boolean = innen.send(message)
@@ -290,15 +380,47 @@ class ServerTrennungMeldenFabrik(
     private val kurzNachVerbinden: Duration = 10.seconds,
     private val innen: SocketConnectionFactory,
 ) : SocketConnectionFactory {
-    /** The connection created last; the app has one ApiClient and so one connection. */
+    /** Track the socket in use. Temporary API clients can create unused sockets. */
     @Volatile
     private var zuletzt: ServerTrennungMelden? = null
 
     override fun create(
         clientOptions: HttpClientOptions,
         scope: CoroutineScope,
-    ): SocketConnection = ServerTrennungMelden(innen.create(clientOptions, scope), scope, kurzNachVerbinden).also { zuletzt = it }
+    ): SocketConnection =
+        ServerTrennungMelden(
+            innen.create(clientOptions, scope),
+            scope,
+            kurzNachVerbinden,
+            newSocket = { innen.create(clientOptions, scope) },
+        ) { zuletzt = it }
+
+    internal suspend fun pruefen(steuerbar: suspend () -> Boolean) {
+        zuletzt?.pruefen(steuerbar)
+    }
 
     /** See [ServerTrennungMelden.sofortNeuVerbinden]. */
     suspend fun sofortNeuVerbinden(): Boolean = zuletzt?.sofortNeuVerbinden() ?: false
+}
+
+internal suspend fun ApiClient.registerRemoteCapabilities() {
+    sessionApi.postCapabilities(
+        playableMediaTypes = listOf(MediaType.VIDEO),
+        supportedCommands =
+            listOf(
+                GeneralCommandType.DISPLAY_MESSAGE,
+                GeneralCommandType.SEND_STRING,
+            ),
+        supportsMediaControl = true,
+    )
+}
+
+/** A missed registration can hide a healthy socket. Check again before replacing it. */
+internal suspend fun ensureRemoteCapabilities(
+    available: suspend () -> Boolean,
+    register: suspend () -> Unit,
+): Boolean {
+    if (available()) return true
+    register()
+    return available()
 }
