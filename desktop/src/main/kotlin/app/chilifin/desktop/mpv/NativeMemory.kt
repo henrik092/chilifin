@@ -7,9 +7,11 @@ import com.sun.jna.Native
  * Hands memory that mpv and the video frames freed back to the operating system.
  *
  * glibc keeps freed blocks in its per-thread arenas. On the T3 Box the process kept 142 MB more
- * after closing the player once and 223 MB after three times; `malloc_trim(0)` brought it back to
- * the level before the player, so this is not a leak, only memory glibc does not return on its
- * own. Only glibc on Linux has `malloc_trim`; elsewhere (Windows, macOS, musl) this does nothing.
+ * after closing the player once and 223 MB after three times; a `malloc_trim(0)` issued from
+ * outside brought it back to the level before the player, so this is not a leak, only memory
+ * glibc does not return on its own. The call at teardown gives back about half of that growth
+ * (measured). Only glibc on Linux has `malloc_trim`; elsewhere (Windows, macOS, musl) this does
+ * nothing.
  */
 internal object NativeMemory {
     private interface LibC : Library {

@@ -386,9 +386,10 @@ class PlayerController(
         loadJob?.cancel()
         renderer.close()
         mpv.close()
-        // glibc keeps what mpv freed; give it back (see NativeMemory).
-        NativeMemory.trim()
         withTimeoutOrNull(reportTimeoutMs) { r?.stop(position, failed = !s.loaded) }
+        // glibc keeps what mpv freed; give it back (see NativeMemory). After the stop report, so
+        // the server hears about the stop without waiting for the trim.
+        NativeMemory.trim()
     }
 
     companion object {
