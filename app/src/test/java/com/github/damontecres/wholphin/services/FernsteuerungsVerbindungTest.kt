@@ -384,6 +384,21 @@ class FernsteuerungsVerbindungTest {
         }
 
     @Test
+    fun `failed replacement of a seemingly live socket triggers an SDK retry without another TV check`() =
+        runBlocking {
+            val first = FalscheVerbindung()
+            val replacement = FalscheVerbindung().apply { offline = true }
+            val factory = ServerTrennungMeldenFabrik { _, _ -> if (first.verbunden) replacement else first }
+            val api = TestApiClient(factory, pause = 300.milliseconds)
+            zuhoerer(api)
+            warten({ first.verbunden }, "first connection")
+            factory.pruefen { false }
+            assertEquals(1, replacement.verbindungen.get())
+            replacement.offline = false
+            warten({ replacement.verbunden && replacement.verbindungen.get() == 2 }, "SDK retry after failed replacement")
+        }
+
+    @Test
     fun `recover missed capabilities before replacing a socket and ignore late failure of its predecessor`() =
         runBlocking {
             val old = FalscheVerbindung()

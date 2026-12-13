@@ -215,9 +215,8 @@ class ServerTrennungMelden(
     private val verbindenSperre = Mutex()
 
     /**
-     * True while [sofortNeuVerbinden] tries on its own. Its steps are not shown to the SDK until it
-     * succeeds: a failure would make the SDK start a second chain of delayed retries next to the
-     * one it already has.
+     * Hide an independent attempt only while the SDK already has a retry pending. A failed
+     * replacement of a seemingly live socket must report the first loss to start SDK retries.
      */
     @Volatile
     private var eigenerVersuch = false
@@ -301,7 +300,8 @@ class ServerTrennungMelden(
             verdacht = null
             verbundenAm = System.nanoTime()
             // An attempt of the SDK itself is always shown to it, so its retries go on.
-            eigenerVersuch = eigener
+            val retryPending = (_state.value as? SocketConnectionState.Disconnected)?.error != null
+            eigenerVersuch = eigener && retryPending
             if (ersetzen) replaceSocket()
             // A fresh identity invalidates any server check still in flight.
             letzte = anmeldung.copy()
@@ -312,7 +312,6 @@ class ServerTrennungMelden(
                 withTimeoutOrNull(connectTimeout) {
                     with(anmeldung) { innen.connect(url, clientName, clientVersion, deviceId, deviceName, accessToken) }
                 } ?: run {
-                    val retryPending = (_state.value as? SocketConnectionState.Disconnected)?.error != null
                     resetAttempt()
                     if (!eigener || !retryPending) {
                         _state.value = SocketConnectionState.Disconnected(SocketTimeoutException("No Jellyfin websocket response"))
