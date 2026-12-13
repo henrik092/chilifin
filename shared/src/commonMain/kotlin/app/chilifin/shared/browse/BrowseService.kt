@@ -78,12 +78,14 @@ class BrowseService(private val session: Session) {
 
     /**
      * Home page: "Continue watching", "Next up" and "Latest" per library, loaded in parallel.
-     * A failing row does not fail the page; only a failing library list does.
+     * A failing row does not fail the page; only a failing library list does. The first two rows
+     * do not depend on the libraries, so they are requested together with the library list
+     * instead of after it (one round trip less until the page shows).
      */
     suspend fun home(): List<HomeRow> = coroutineScope {
-        val libraries = libraries()
         val resume = async { runCatchingCancellable { resume() } }
         val nextUp = async { runCatchingCancellable { nextUp() } }
+        val libraries = libraries()
         val latest = libraries.map { lib -> async { lib to runCatchingCancellable { latest(lib) } } }
         val rows = mutableListOf<HomeRow>()
         resume.await().let { r -> rows += HomeRow(HomeRow.Kind.RESUME, r.getOrDefault(emptyList()), error = r.exceptionOrNull()) }

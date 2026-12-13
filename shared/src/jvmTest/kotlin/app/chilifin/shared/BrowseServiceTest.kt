@@ -11,6 +11,7 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +49,17 @@ class BrowseServiceTest {
         assertEquals(listOf(HomeRow.Kind.RESUME, HomeRow.Kind.NEXT_UP, HomeRow.Kind.LATEST, HomeRow.Kind.LATEST), rows.map { it.kind })
         assertEquals("Apollo 11", rows[0].items.single().name)
         assertEquals("Shows", rows[3].library?.name)
+    }
+
+    @Test
+    fun `continue watching and next up do not wait for the library list`() = runTest {
+        // Next up is usually the slowest home request on the server. Waiting for the library list
+        // first would add its 100 ms: 400 ms instead of 300 ms.
+        val a = api().apply {
+            beforeResponse = { call -> delay(if (call.path == "/Shows/NextUp" || call.path == "/UserItems/Resume") 300 else 100) }
+        }
+        BrowseService(testSession(a)).home()
+        assertEquals(300, testScheduler.currentTime)
     }
 
     @Test
