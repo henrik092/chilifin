@@ -28,11 +28,19 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Theme on TV or Account → Color theme on PC. Playback preferences stay local.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.3 improves offline resume and episode transitions. On the phone, tap
-the current playback speed to change it while streaming or watching a download.
-ARM64 phones can get
-[updates via F-Droid](docs/development.md#f-droid). Once F-Droid installs ChiliFin or
-an update, it takes over automatic checks. The manual GitHub check stays available.
+Version 1.0.4 adds manual updates on Fire TV. If a video stalls in ExoPlayer,
+ChiliFin protects your place and can retry the stream once. A TV that reconnects
+can reappear in the phone's device list while it is open.
+
+On Android, set forward and backward skips independently from 5 to 60 seconds.
+In the phone player, swipe vertically on the left for brightness or on the right
+for media volume. In a queue, Next now sits between forward skip and playback speed.
+If you pause a video and go Home, reopen ChiliFin on the same account within
+12 hours and press Play to continue. Back closes the video.
+
+ARM64 phones can get [updates via F-Droid](docs/development.md#f-droid).
+Once F-Droid installs ChiliFin or an update, it takes over automatic checks.
+The manual GitHub check stays available.
 See the [plan](docs/plan.md) for what has been tested on each platform.
 
 ## Logo
