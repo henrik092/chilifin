@@ -219,6 +219,17 @@ current filters. Starting a new playlist entry at zero makes advancing between
 two copies of the same video visible. A normal episode transition can resume
 the next episode's saved position.
 
+## 2026-12-13 – Keep the audio language across browser episodes
+
+Jellyfin can offer a different default for each episode. Resolve the language
+against each source because stream indices can change. Save manual choices by
+series in the existing browser account settings. Changing the account's audio
+language resets those choices so the new setting takes effect. With server
+defaults, carry the language of the first multilingual episode within the same
+series in the queue. An episode with only one language offers no choice.
+An episode missing the preferred dub can use the configured language or the
+server default without replacing the choice for later episodes.
+
 ## 2026-12-13 – Browser images at quality 96
 
 The browser app requested card and backdrop images without a quality, and the

@@ -20,9 +20,11 @@ function revision() {
   }
 }
 
+const build = `ChiliFin-build-${pkg.version}-${revision()}`
+
 export default defineConfig({
   define: {
-    __CHILIFIN_BUILD__: JSON.stringify(`ChiliFin-build-${pkg.version}-${revision()}`),
+    __CHILIFIN_BUILD__: JSON.stringify(build),
   },
   plugins: [
     react(),
@@ -30,6 +32,12 @@ export default defineConfig({
       name: 'offline-shell',
       apply: 'build',
       writeBundle() {
+        // tools/release.py reads the build from the script that index.html loads. Lazy routes
+        // such as Settings are separate chunks, so main.tsx itself must reference the build.
+        const html = readFileSync('dist/index.html', 'utf8')
+        const entries = [...html.matchAll(/<script\b[^>]*\bsrc="\/(assets\/[\w-]+\.js)"/g)]
+        if (entries.length !== 1 || !readFileSync('dist/' + entries[0][1], 'utf8').includes(build))
+          throw new Error(`The entry script does not contain ${build}`)
         const paths = [
           'index.html',
           'icon.svg',

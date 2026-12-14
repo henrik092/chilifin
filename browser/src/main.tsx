@@ -199,14 +199,16 @@ function Shell({
       const devicePatch = Object.fromEntries(
         Object.entries(patch).filter(([field]) => !Object.hasOwn(changes, field)),
       )
-      if (!Object.keys(devicePatch).length) return
+      const resetSeries = changes.audio !== undefined && changes.audio !== settings.audio
+      if (!resetSeries && !Object.keys(devicePatch).length) return
       configure((old) => {
         const value = { ...old, ...devicePatch }
+        if (resetSeries) delete value.seriesAudio
         localStorage.setItem(key, JSON.stringify(value))
         return value
       })
     },
-    [key, setLanguage, profile.select],
+    [key, setLanguage, profile.select, settings.audio],
   )
   const go = useCallback((next: Route) => {
     open(false)
@@ -480,5 +482,8 @@ function Shell({
     </div>
   )
 }
+// Keep the release identity in the entry script even when Settings loads on demand.
+declare const __CHILIFIN_BUILD__: string
+document.documentElement.dataset.build = __CHILIFIN_BUILD__
 createRoot(document.getElementById('root')!).render(<App />)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')

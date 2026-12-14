@@ -10,7 +10,7 @@ import type {
   PlaybackInfoDto,
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Item, Play, Session, Settings } from '../contracts'
-import { selectAudio, selectSubtitle, tracksOf, type Track } from './model'
+import { episodeAudio, selectAudio, selectSubtitle, tracksOf, type Track } from './model'
 import { resolutionConditions, withinResolution } from './quality'
 import { chainOf, followAudio, followSubtitle } from './carriedTracks'
 
@@ -234,7 +234,13 @@ export async function resolveStream(
   const audio =
     (config.audio === undefined ? undefined : audioTracks.find((track) => track.Index === config.audio)) ??
     followAudio(audioTracks, chain) ??
-    selectAudio(audioTracks, settings.audio, source.DefaultAudioStreamIndex, settings.profileLanguages?.audio)
+    selectAudio(
+      audioTracks,
+      settings.audio,
+      source.DefaultAudioStreamIndex,
+      settings.profileLanguages?.audio,
+      episodeAudio(request, settings),
+    )
   const sourceHint = request.item.MediaSources?.find((candidate) => candidate.Id === source.Id)
   const manualSubtitle =
     config.subtitle === undefined || config.subtitle === -1

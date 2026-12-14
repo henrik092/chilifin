@@ -38,6 +38,8 @@ import type {
 import type { Context, Item, Play } from '../contracts'
 import {
   bitrateChoicesMbps,
+  queueAudioLanguage,
+  seriesLanguage,
   chapterTarget,
   creditsStart,
   doubleClickMs,
@@ -335,6 +337,7 @@ export function Player({ ctx, request, close }: Props) {
     trackChain.current = chainOf(request, session.key)
   }, [request, session.key])
   const { items: queue, index } = queueFor(request, episodes)
+  const seriesId = item.Type === 'Episode' ? item.SeriesId || queue[index]?.SeriesId : undefined
   const next = queue[index + 1]
   const previous = queue[index - 1]
   const schedule = useMemo(() => scheduleSegments(segments), [segments])
@@ -503,6 +506,15 @@ export function Player({ ctx, request, close }: Props) {
       offline,
       limits: { bitrate: playback.bitrate, maxHeight: playback.maxHeight },
       ...(request.playlist ? { playlist: true, seconds: 0 } : {}),
+    }
+    if (!offline && seriesId && item.Type === 'Episode' && item.SeriesId === seriesId) {
+      play.queueAudio =
+        request.queueAudio ??
+        queueAudioLanguage(
+          audioTracks.map((track) => track.Language ?? null),
+          playback.stream?.audio?.Language ?? null,
+        ) ??
+        undefined
     }
     if (automatic) play.unattended = uninterrupted.current + 1
     const tracks = carry(trackChain.current, request, item, session.key)
@@ -1056,6 +1068,10 @@ export function Player({ ctx, request, close }: Props) {
             option(
               track.DisplayTitle || track.Title || trackName(track, settings.language, String(track.Index)),
               () => {
+                const language = seriesLanguage(track.Language ?? null)
+                if (seriesId && language) {
+                  ctx.update({ seriesAudio: { ...settings.seriesAudio, [seriesId]: language } })
+                }
                 trackChain.current = withAudio(trackChain.current, track)
                 if (playback.selectedAudio !== track.Index) playback.changeStream({ audio: track.Index })
               },

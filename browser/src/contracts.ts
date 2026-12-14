@@ -35,6 +35,8 @@ export type PlaybackPreferences = {
   shortcuts: string
 }
 export type Settings = PlaybackPreferences & {
+  /** Manual dubs for this account in this browser only. */
+  seriesAudio?: Record<string, string>
   readonly profileLanguages?: ProfileLanguages
   language: 'de' | 'en'
   quality: number
@@ -73,6 +75,7 @@ export type Route = {
 }
 export type Play = {
   item: Item
+  queueAudio?: string
   unattended?: number
   /** In-player limits last until the viewer leaves the player, including subsequent episodes. */
   limits?: { bitrate: number; maxHeight: number }

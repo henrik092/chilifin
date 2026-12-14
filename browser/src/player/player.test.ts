@@ -12,6 +12,7 @@ import {
   activeSegment,
   scheduleSegments,
   clampPosition,
+  episodeAudio,
   formatTime,
   nextMode,
   queueFor,
@@ -260,6 +261,18 @@ describe('playback controls', () => {
     expect(clampPosition(-8, 24)).toBe(0)
     expect(clampPosition(28, 24)).toBe(24)
     expect(formatTime(3610.9)).toBe('1:00:10')
+  })
+
+  it('limits a manual choice to its series and falls back to the configured language before the server', () => {
+    const prefs = { ...settings, audio: 'de', seriesAudio: { show: 'en' } }
+    const play: Play = { item: { Type: 'Episode', SeriesId: 'show' }, queueAudio: 'ja' }
+    const tracks = [firstAudio, secondAudio]
+    const dub = { ...secondAudio, Index: 5, Language: 'eng' }
+    const choice = episodeAudio(play, prefs)
+    expect(selectAudio([...tracks, dub], prefs.audio, 1, undefined, choice)).toBe(dub)
+    expect(selectAudio(tracks, prefs.audio, 1, undefined, choice)).toBe(secondAudio)
+    expect(episodeAudio({ item: { Type: 'Episode', SeriesId: 'other' } }, prefs)).toBeUndefined()
+    expect(episodeAudio(play, { ...settings, audio: 'original' })).toBeUndefined()
   })
 
   it('honors language aliases, original audio and forced-only subtitles', () => {

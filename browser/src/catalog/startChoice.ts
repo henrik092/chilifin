@@ -62,6 +62,7 @@ export function automaticTracks(
   source: MediaSourceInfo,
   settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'>,
   chosenAudio?: number,
+  episodeLanguage?: string,
 ): { audio?: Track; subtitle?: Track } {
   const streams = source.MediaStreams ?? []
   const audioTracks = tracksOf(streams, 'Audio')
@@ -70,6 +71,7 @@ export function automaticTracks(
     settings.audio,
     source.DefaultAudioStreamIndex,
     settings.profileLanguages?.audio,
+    episodeLanguage,
   )
   const playing = audioTracks.find((track) => track.Index === chosenAudio) ?? auto
   const subtitle = selectSubtitle(

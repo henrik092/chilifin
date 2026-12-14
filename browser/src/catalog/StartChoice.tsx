@@ -1,6 +1,6 @@
 import type { MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Context, Item } from '../contracts'
-import { tracksOf, trackName } from '../player/model'
+import { episodeAudio, tracksOf, trackName } from '../player/model'
 import { automaticTracks, versionOf, withTracks, withVersion, type StartSelection } from './startChoice'
 import './startChoice.css'
 
@@ -32,7 +32,7 @@ export function StartChoice({
   const audio = tracksOf(streams, 'Audio')
   const subtitles = tracksOf(streams, 'Subtitle')
   if (sources.length < 2 && audio.length < 2 && !subtitles.length) return null
-  const automatic = automaticTracks(version, settings, selection.audio)
+  const automatic = automaticTracks(version, settings, selection.audio, episodeAudio({ item }, settings))
   // The same names as the player's track menus.
   const name = (track: MediaStream & { Index: number }) =>
     track.DisplayTitle || track.Title || trackName(track, settings.language, String(track.Index))

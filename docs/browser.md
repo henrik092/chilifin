@@ -48,6 +48,13 @@ keys in Settings. Page Up and Page Down navigate chapters. Escape closes one lay
 at a time. Firefox can leave fullscreen before the menu receives Escape. See
 [all controls](player.md#controls) for the other keys and touch behavior.
 
+Choose an audio track during online playback to remember its language for that series
+and account in this browser. If a dub is missing, the player tries it again on the next
+episode. This requires a series ID and language tags. Changing **Audio language** in
+Settings resets the saved series choices. With **Server default** and no manual choice,
+the queue keeps the language of the first episode that offers multiple languages
+within the same series.
+
 ## Comparison with phone and Linux
 
 The [current comparison](client-parity.md) details the four interfaces. The

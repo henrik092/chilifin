@@ -97,13 +97,35 @@ object TrackPolicy {
 
     // ------------------------------------------------------------------ audio
 
+    /** A single available language can be a gap in a dub. Only learn a queue default from a choice. */
+    fun queueAudioLanguage(languages: List<String?>, playing: String?): String? {
+        val current = seriesLanguage(playing) ?: return null
+        val choices = languages.mapNotNull(::seriesLanguage).toSet()
+        return current.takeIf { choices.size > 1 && it in choices }
+    }
+
+    /** Persist a language rather than an index. Ignore unspecified tracks and preference keywords. */
+    fun seriesLanguage(language: String?): String? {
+        val key = language?.let(PlayerPolicy::language) ?: return null
+        return key.takeUnless { isUnknownLanguage(it) || it in setOf("any", "auto", "default", "original") }
+    }
+
     /**
      * The audio track for the account wish. [serverIndex] is the server's choice (it already
      * follows the Jellyfin profile); null if the host has none, then [TrackWishes.profileAudio]
      * stands in for the empty wish.
      */
-    fun audio(tracks: List<TrackFacts>, wishes: TrackWishes, serverIndex: Int?): TrackPick {
+    fun audio(
+        tracks: List<TrackFacts>,
+        wishes: TrackWishes,
+        serverIndex: Int?,
+        episodeLanguage: String? = null,
+    ): TrackPick {
         if (tracks.isEmpty()) return TrackPick(null, "none")
+        // A missing series dub leaves the regular account and server fallback order intact.
+        seriesLanguage(episodeLanguage)?.let { language ->
+            bestAudio(tracks, language)?.let { return TrackPick(it.index, "language") }
+        }
         val server = tracks.firstOrNull { it.index == serverIndex }
         fun fallback(reason: String) = server?.let { TrackPick(it.index, reason) } ?: TrackPick(fileDefault(tracks).index, reason)
         return when (val wish = wishes.audio.trim().lowercase()) {

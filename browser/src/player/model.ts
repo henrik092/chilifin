@@ -98,17 +98,27 @@ export function trackInputs(tracks: Track[]): TrackInput[] {
   )
 }
 
+export function episodeAudio(request: Play, settings: Settings): string | undefined {
+  const { item } = request
+  if (request.offline || item.Type !== 'Episode' || !item.SeriesId) return undefined
+  const saved = settings.seriesAudio?.[item.SeriesId]
+  if (typeof saved === 'string') return saved
+  return settings.audio ? undefined : request.queueAudio
+}
+
 export function selectAudio(
   tracks: Track[],
   preference: string,
   defaultIndex?: number | null,
   profileAudio?: string,
+  episodeLanguage?: string,
 ): Track | undefined {
   const { index } = pickAudioTrack(
     trackInputs(tracks),
     preference,
     defaultIndex ?? null,
     profileAudio ?? null,
+    episodeLanguage ?? null,
   )
   return tracks.find((track) => track.Index === index)
 }

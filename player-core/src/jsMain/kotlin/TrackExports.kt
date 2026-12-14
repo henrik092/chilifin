@@ -37,6 +37,13 @@ private fun facts(tracks: Array<TrackInput>): List<TrackFacts> = tracks.map {
     )
 }
 
+@JsExport
+fun seriesLanguage(language: String?): String? = TrackPolicy.seriesLanguage(language)
+
+@JsExport
+fun queueAudioLanguage(languages: Array<String?>, playing: String?): String? =
+    TrackPolicy.queueAudioLanguage(languages.asList(), playing)
+
 /** [audio] is the account wire value; [serverIndex] the server's default audio stream, if any. */
 @JsExport
 fun pickAudioTrack(
@@ -44,8 +51,9 @@ fun pickAudioTrack(
     audio: String,
     serverIndex: Int?,
     profileAudio: String? = null,
+    episodeLanguage: String? = null,
 ): TrackChoice =
-    TrackPolicy.audio(facts(tracks), TrackWishes(audio = audio, profileAudio = profileAudio), serverIndex)
+    TrackPolicy.audio(facts(tracks), TrackWishes(audio = audio, profileAudio = profileAudio), serverIndex, episodeLanguage)
         .let { TrackChoice(it.index, it.reason) }
 
 /**
