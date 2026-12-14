@@ -1,0 +1,57 @@
+{
+  "resolutions": [0, 360, 480, 576, 720, 1080, 2160, 4320],
+  "normalize": [
+    { "value": 1080, "limit": 1080 },
+    { "value": 360, "limit": 360 },
+    { "value": 1081, "limit": 0 },
+    { "value": -1, "limit": 0 },
+    { "value": null, "limit": 0 }
+  ],
+  "exceeded": [
+    { "bitrate": 8000000, "height": 1080, "maxBitrate": 0, "maxHeight": 0, "result": [] },
+    { "bitrate": 30000000, "height": 2160, "maxBitrate": 20000000, "maxHeight": 1080, "result": ["bitrate", "resolution"] },
+    { "bitrate": 30000000, "height": 2160, "maxBitrate": 40000000, "maxHeight": 2160, "result": [] },
+    { "bitrate": 8000000, "height": 800, "maxBitrate": 0, "maxHeight": 1080, "result": [] },
+    { "bitrate": 8000000, "height": 800, "maxBitrate": 0, "maxHeight": 720, "result": ["resolution"] },
+    { "bitrate": 8000000, "height": 720, "maxBitrate": 4000000, "maxHeight": 720, "result": ["bitrate"] },
+    { "bitrate": null, "height": null, "maxBitrate": 4000000, "maxHeight": 480, "result": [] },
+    { "bitrate": 0, "height": 0, "maxBitrate": 4000000, "maxHeight": 480, "result": [] },
+    { "bitrate": 8000000, "height": 2160, "maxBitrate": 0, "maxHeight": 1000, "result": [] }
+  ],
+  "names": [
+    { "width": 7680, "height": 4320, "name": "8K" },
+    { "width": 3840, "height": 2160, "name": "4K" },
+    { "width": 4096, "height": 1716, "name": "4K" },
+    { "width": 3840, "height": 1600, "name": "4K" },
+    { "width": 2560, "height": 1440, "name": "1440p" },
+    { "width": 1920, "height": 1080, "name": "1080p" },
+    { "width": 1920, "height": 800, "name": "1080p" },
+    { "width": 1440, "height": 1080, "name": "1080p" },
+    { "width": 1280, "height": 720, "name": "720p" },
+    { "width": 1280, "height": 544, "name": "720p" },
+    { "width": 1024, "height": 576, "name": "576p" },
+    { "width": 720, "height": 576, "name": "576p" },
+    { "width": 720, "height": 480, "name": "480p" },
+    { "width": 640, "height": 480, "name": "480p" },
+    { "width": 640, "height": 360, "name": "360p" },
+    { "width": 320, "height": 240, "name": null },
+    { "width": null, "height": 1080, "name": "1080p" },
+    { "width": null, "height": null, "name": null }
+  ],
+  "limitNames": { "0": null, "4320": "8K", "2160": "4K", "1080": "1080p", "720": "720p", "576": "576p", "999": null },
+  "reasons": [
+    {
+      "raw": "AudioCodecNotSupported,VideoCodecNotSupported",
+      "reasons": ["VideoCodecNotSupported", "AudioCodecNotSupported"],
+      "groups": ["video", "audio"]
+    },
+    {
+      "raw": " ContainerBitrateExceedsLimit , SubtitleCodecNotSupported,ContainerBitrateExceedsLimit",
+      "reasons": ["SubtitleCodecNotSupported", "ContainerBitrateExceedsLimit"],
+      "groups": ["subtitle", "bitrate"]
+    },
+    { "raw": "Bogus,/srv/media/file.mkv,ContainerNotSupported", "reasons": ["ContainerNotSupported"], "groups": ["container"] },
+    { "raw": "", "reasons": [], "groups": [] },
+    { "raw": null, "reasons": [], "groups": [] }
+  ]
+}

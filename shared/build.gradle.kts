@@ -27,10 +27,15 @@ kotlin {
     }
 
     sourceSets {
+        commonMain { kotlin.srcDir("../player-core/src/commonMain/kotlin") }
         commonMain.dependencies {
             api("org.jellyfin.sdk:jellyfin-core:$jellyfinSdk")
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutines")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization")
+        }
+        jvmTest {
+            kotlin.srcDir("../player-core/src/jvmTest/kotlin")
+            resources.srcDir("../player-core/src/jvmTest/resources")
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

@@ -1,0 +1,200 @@
+{
+  "versions": [
+    { "multiple": true, "source": "023456789abcdef00123456789abcdef", "name": "Theatrical", "label": "Theatrical", "file": "023456789abcdef00123456789abcdef" },
+    { "multiple": true, "source": "02345678-9abc-def0-0123-456789abcdef", "name": "Extended", "label": "Extended", "file": "02345678-9abc-def0-0123-456789abcdef" },
+    { "multiple": true, "source": "unavailable", "name": "https://example.invalid/title" },
+    { "multiple": true, "source": "", "name": "/private/file.mp4" },
+    { "multiple": false, "source": "provider-id", "name": "Movie", "file": "main" }
+  ],
+  "sourceBefore": [
+    {
+      "index": 1,
+      "type": "Audio",
+      "language": "eng"
+    },
+    {
+      "index": 2,
+      "type": "Subtitle",
+      "language": "ger"
+    },
+    {
+      "index": 3,
+      "type": "Subtitle",
+      "language": "deu"
+    },
+    {
+      "index": 4,
+      "type": "Subtitle",
+      "language": "fr",
+      "forced": true
+    }
+  ],
+  "sourceAfter": [
+    {
+      "index": 0,
+      "type": "Subtitle",
+      "language": "fr"
+    },
+    {
+      "index": 1,
+      "type": "Subtitle",
+      "language": "de"
+    },
+    {
+      "index": 2,
+      "type": "Subtitle",
+      "language": "ger"
+    },
+    {
+      "index": 3,
+      "type": "Audio",
+      "language": "eng"
+    },
+    {
+      "index": 4,
+      "type": "Subtitle",
+      "language": "deu",
+      "forced": true
+    },
+    {
+      "index": 5,
+      "type": "Subtitle",
+      "language": "fre",
+      "forced": true
+    }
+  ],
+  "subtitleUpdate": {
+    "language": "de",
+    "added": 4,
+    "mapped": {
+      "1": 3,
+      "2": 1,
+      "3": 2,
+      "4": 5
+    }
+  },
+  "defaults": {
+    "back": "10", "forward": "30", "autoplay": "true", "still": "3", "delay": "10", "nextWhen": "end",
+    "resumeBack": "0", "minPause": "0",
+    "intro": "5", "skip": "ask", "outro": "ask", "recap": "ask", "commercial": "ask",
+    "preview": "off", "audio": "", "subtitle": "", "subtitles": "auto", "shortcuts": "kjlmfsnp"
+  },
+  "windows": [
+    { "type": "Preview", "start": 0, "end": 50 },
+    { "type": "Unknown", "start": 0, "end": 80 },
+    { "type": "Intro", "start": 5, "end": 20 },
+    { "type": "Recap", "start": 1, "end": 10 },
+    { "type": "Commercial", "start": 12, "end": 15 },
+    { "type": "Outro", "start": 79, "end": 90 }
+  ],
+  "segmentTimeline": [
+    { "position": 0, "index": -1 },
+    { "position": 1, "index": 3 },
+    { "position": 6, "index": 3 },
+    { "position": 9.5, "index": 2 },
+    { "position": 12, "index": 4, "auto": true },
+    { "position": 12, "index": 2 },
+    { "position": 16, "index": 2 },
+    { "position": 12, "index": 2 },
+    { "position": 19.49, "index": 2 },
+    { "position": 19.5, "index": -1 },
+    { "position": 20, "index": -1 },
+    { "position": 79, "index": 5 },
+    { "position": 90, "index": -1 }
+  ],
+  "timer": [
+    { "mode": "auto", "delay": 10, "at": 1250, "left": 10 },
+    { "mode": "auto", "delay": 10, "at": 3249, "left": 9 },
+    { "mode": "auto", "delay": 15, "at": 3250, "left": 13 },
+    { "mode": "manual", "delay": 15, "at": 4000 },
+    { "mode": "auto", "delay": 0, "at": 5500 }
+  ],
+  "chapters": [
+    { "at": 0, "next": true, "target": 20 },
+    { "at": 20, "next": true, "target": 70 },
+    { "at": 19.7, "next": true, "target": 70 },
+    { "at": 80, "next": true },
+    { "at": 0, "next": false },
+    { "at": 2, "next": false, "target": 0 },
+    { "at": 20, "next": false, "target": 0 },
+    { "at": 23, "next": false, "target": 0 },
+    { "at": 24, "next": false, "target": 20 }
+  ],
+  "keys": [
+    { "key": "PageDown", "action": "nextChapter" },
+    { "key": "PageUp", "action": "previousChapter" },
+    { "key": "PageUp", "modified": true },
+    { "key": "PageDown", "repeat": true },
+    { "key": " ", "action": "toggle" },
+    { "key": "K", "action": "toggle" },
+    { "key": "k", "repeat": true },
+    { "key": "k", "editing": true },
+    { "key": "k", "modified": true },
+    { "key": "m", "modified": true },
+    { "key": "j", "repeat": true, "action": "back" },
+    { "key": "ArrowLeft", "action": "back" },
+    { "key": "ArrowRight", "repeat": true, "action": "forward" },
+    { "key": "L", "action": "forward" },
+    { "key": "ArrowUp", "repeat": true, "action": "louder" },
+    { "key": "ArrowDown", "action": "quieter" },
+    { "key": "m", "action": "mute" },
+    { "key": "f", "action": "fullscreen" },
+    { "key": "f", "repeat": true },
+    { "key": "s", "action": "skip" },
+    { "key": "n", "action": "next" },
+    { "key": "p", "action": "previous" },
+    { "key": "Escape", "action": "exit" },
+    { "key": "Backspace", "action": "exit" },
+    { "key": "Backspace", "editing": true },
+    { "key": "MediaPlayPause", "action": "toggle" },
+    { "key": "MediaTrackPrevious", "action": "previous" },
+    { "key": "MediaTrackNext", "action": "next" },
+    { "key": "MediaTrackNext", "repeat": true },
+    { "key": "MediaRewind", "action": "back" },
+    { "key": "MediaFastForward", "action": "forward" },
+    { "key": "j", "bindings": "jklmfsnp", "action": "toggle" },
+    { "key": "k", "bindings": "jklmfsnp", "action": "back" },
+    { "key": "f", "bindings": "kjlmxsnp" },
+    { "key": "x", "bindings": "kjlmxsnp", "action": "fullscreen" },
+    { "key": "k", "bindings": "kkk", "action": "toggle" },
+    { "key": "Enter" },
+    { "key": "Unidentified" }
+  ],
+  "rebind": {
+    "toggle": { "letter": "J", "bindings": "jklmfsnp" },
+    "fullscreen": { "letter": "x", "bindings": "kjlmxsnp" },
+    "skip": { "letter": "1", "bindings": "kjlmfsnp" }
+  },
+  "episodes": [
+    { "autoplay": false, "still": 2, "played": 2, "mode": "manual" },
+    { "autoplay": true, "still": 0, "played": 20, "mode": "auto" },
+    { "autoplay": true, "still": 2, "played": 1, "mode": "auto" },
+    { "autoplay": true, "still": 2, "played": 2, "mode": "ask" },
+    { "autoplay": true, "still": 5, "played": 6, "mode": "ask" }
+  ],
+  "gestures": [
+    { "clicks": 1, "pending": false, "action": "wait" },
+    { "clicks": 2, "pending": true, "action": "fullscreen" },
+    { "clicks": 2, "pending": false },
+    { "clicks": 3, "pending": true }
+  ],
+  "exit": [
+    { "panel": true, "fullscreen": true, "target": "panel" },
+    { "panel": false, "fullscreen": true, "target": "fullscreen" },
+    { "panel": false, "fullscreen": false, "target": "player" }
+  ],
+  "segments": {
+    "Intro": "skip", "OUTRO": "outro", "recap": "recap", "Preview": "preview", "Commercial": "commercial"
+  },
+  "languages": {
+    "GER": "de", "deu": "de", "de-AT": "de", "EN_us": "en", "fre": "fr",
+    "zho": "zh", "chi": "zh", "jpn": "ja", "fil": "fil", "original": "original"
+  },
+  "invalid": {
+    "back": ["7", "05", "0"], "forward": ["90", "5.0"], "still": ["1"], "intro": ["0", "16"],
+    "resumeBack": ["-1", "11", "00"], "minPause": ["1", "301", "5.0"],
+    "delay": ["-5", "61"], "autoplay": ["1"], "audio": ["x", "de@1"], "subtitle": ["original"],
+    "subtitles": ["sometimes"], "shortcuts": ["kkkmfsnp", "kjlmfsn1", "kjlmfsn", "KJLMFSNP"],
+    "skip": ["automatic"], "nextWhen": ["End", "outro", ""], "quality": ["auto"], "volume": ["1"], "pin": ["0000"]
+  }
+}

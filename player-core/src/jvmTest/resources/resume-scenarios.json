@@ -1,0 +1,129 @@
+{
+  "rewind": [
+    { "name": "disabled", "amount": 0, "minimum": 0, "pausedMs": 60000, "expected": 0 },
+    { "name": "negative amount", "amount": -5, "minimum": 0, "pausedMs": 60000, "expected": 0 },
+    { "name": "amount above the limit", "amount": 11, "minimum": 0, "pausedMs": 60000, "expected": 0 },
+    { "name": "largest amount", "amount": 10, "minimum": 0, "pausedMs": 1, "expected": 10000 },
+    { "name": "no pause recorded", "amount": 5, "minimum": 0, "pausedMs": -1, "expected": 0 },
+    { "name": "clock went backwards", "amount": 5, "minimum": 5, "pausedMs": -3000, "expected": 0 },
+    { "name": "zero pause counts without minimum", "amount": 5, "minimum": 0, "pausedMs": 0, "expected": 5000 },
+    { "name": "zero pause with minimum", "amount": 5, "minimum": 5, "pausedMs": 0, "expected": 0 },
+    { "name": "just below minimum", "amount": 5, "minimum": 30, "pausedMs": 29999, "expected": 0 },
+    { "name": "exactly the minimum", "amount": 5, "minimum": 30, "pausedMs": 30000, "expected": 5000 },
+    { "name": "five minutes", "amount": 3, "minimum": 300, "pausedMs": 300000, "expected": 3000 },
+    { "name": "negative minimum", "amount": 5, "minimum": -1, "pausedMs": 60000, "expected": 0 }
+  ],
+  "target": [
+    { "position": 60000, "rewind": 5000, "expected": 55000 },
+    { "position": 3000, "rewind": 5000, "expected": 0 },
+    { "position": 0, "rewind": 10000, "expected": 0 },
+    { "position": 60000, "rewind": 0, "expected": 60000 },
+    { "position": 60000, "rewind": -5000, "expected": 60000 }
+  ],
+  "sequences": [
+    {
+      "name": "start without a pause never skips",
+      "amount": 5, "minimum": 0,
+      "steps": [{ "op": "resume", "at": 1000, "position": 300000, "media": "a", "expect": 0 }]
+    },
+    {
+      "name": "a short pause without minimum skips once",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 1000, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 1500, "position": 60000, "media": "a", "expect": 5000 },
+        { "op": "resume", "at": 2000, "position": 55000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "a pause shorter than the minimum does not skip",
+      "amount": 5, "minimum": 10,
+      "steps": [
+        { "op": "pause", "at": 1000, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 10999, "position": 60000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "a long enough pause skips back",
+      "amount": 5, "minimum": 10,
+      "steps": [
+        { "op": "pause", "at": 1000, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 11000, "position": 60000, "media": "a", "expect": 5000 }
+      ]
+    },
+    {
+      "name": "the newest pause counts",
+      "amount": 5, "minimum": 10,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "pause", "at": 20000, "position": 70000, "media": "a" },
+        { "op": "resume", "at": 25000, "position": 70000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "an explicit seek while paused keeps the chosen position",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 30000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "a forward seek while paused keeps the chosen position",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 65000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "small position drift after a reload still counts",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 60900, "media": "a", "expect": 5000 }
+      ]
+    },
+    {
+      "name": "a new title drops the pause",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 60000, "media": "b", "expect": 0 }
+      ]
+    },
+    {
+      "name": "cancel drops the pause",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "cancel" },
+        { "op": "resume", "at": 60000, "position": 60000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "settings are read at resume time",
+      "amount": 0, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 60000, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 60000, "media": "a", "expect": 0 }
+      ]
+    },
+    {
+      "name": "a pause near the start skips at most to the start",
+      "amount": 10, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": 4000, "media": "a" },
+        { "op": "resume", "at": 1000, "position": 4000, "media": "a", "expect": 10000, "target": 0 }
+      ]
+    },
+    {
+      "name": "an invalid position records nothing",
+      "amount": 5, "minimum": 0,
+      "steps": [
+        { "op": "pause", "at": 0, "position": -1, "media": "a" },
+        { "op": "resume", "at": 60000, "position": 0, "media": "a", "expect": 0 }
+      ]
+    }
+  ]
+}
