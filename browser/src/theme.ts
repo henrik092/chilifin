@@ -23,8 +23,13 @@ export function themeStore(session: Session, set: (c: Choice) => void) {
   const cached = () => read<Choice>(key, { name: 'TURQUOISE' })
   let last = 0
   let tail = Promise.resolve()
+  // What this tab shows. Storage alone cannot tell: another tab may have written it first.
+  let shown: string | undefined
   function save(choice: Choice) {
-    localStorage.setItem(key, JSON.stringify(choice))
+    const raw = JSON.stringify(choice)
+    if (localStorage.getItem(key) !== raw) localStorage.setItem(key, raw)
+    if (shown === raw) return
+    shown = raw
     set(choice)
   }
   function sync() {
