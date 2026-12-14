@@ -151,6 +151,12 @@ class DetailPageStateTest {
         state.refresh(playbackTick = 1) { session }
         assertEquals(2, api.callsTo(HttpMethod.GET, "/Items").size)
         assertEquals("uhd", state.choice?.sourceId)
+
+        state.leavePage()
+        api.routes.putAll(versionsApi("hd").routes)
+        state.refresh(playbackTick = 1) { session }
+        assertEquals(null, state.choice, "Back rechecks the selection even without playback")
+        assertEquals(3, api.callsTo(HttpMethod.GET, "/Items").size)
     }
 
     @Test

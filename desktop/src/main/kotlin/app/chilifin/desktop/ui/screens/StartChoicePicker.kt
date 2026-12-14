@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,10 @@ internal class StartChoiceState(val session: Session, val itemId: String) {
 
     private var loadedFor: Int? = null
 
+    fun leavePage() {
+        loadedFor = null
+    }
+
     suspend fun refresh(playbackTick: Int, current: () -> Session?) {
         if (loadedFor != playbackTick && load(current)) loadedFor = playbackTick
     }
@@ -91,13 +96,14 @@ internal class StartChoiceState(val session: Session, val itemId: String) {
 
 /**
  * The choice state of [page] for the signed-in account. The page keeps it while it is in the back
- * stack, so the choice survives a person page or the player; it loads with the page and again
- * after playback, not for favorite or watched changes.
+ * stack, so the choice survives a person page or the player. Recheck it on each visit in
+ * case the selected file disappeared while the page was hidden.
  */
 @Composable
 internal fun rememberStartChoice(app: AppState, page: Page.Movie): StartChoiceState? {
     val session = app.session ?: return null
     val state = remember(page, session) { page.startChoice.of(session) { StartChoiceState(it, page.itemId) } }
+    DisposableEffect(state) { onDispose { state.leavePage() } }
     LaunchedEffect(state, app.refreshTick) { state.refresh(app.playbackTick) { app.session } }
     return state
 }

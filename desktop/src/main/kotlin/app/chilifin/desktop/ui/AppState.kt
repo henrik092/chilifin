@@ -533,7 +533,8 @@ class AppState(
      * After the stop report of a closed player: let the pages reload. Called from a background
      * thread; Compose state is changed on the UI (AWT event) thread.
      */
-    fun playbackReported() = javax.swing.SwingUtilities.invokeLater {
+    fun playbackReported(reported: Session?) = javax.swing.SwingUtilities.invokeLater {
+        if (session !== reported) return@invokeLater
         playbackTick++
         refreshTick++
     }

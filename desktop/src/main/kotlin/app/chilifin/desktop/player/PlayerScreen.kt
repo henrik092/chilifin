@@ -223,6 +223,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     val s = LocalStrings.current
     DisposableEffect(Unit) {
         app.player = controller
+        val session = app.session
         val item = request.item
         if (item != null) controller.play(item, request.startSeconds, choice = request.choice, queue = request.queue) else request.localUrl?.let { controller.playLocal(it) }
         onDispose {
@@ -232,7 +233,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             // pages reload afterwards, so they show the position the server has just saved.
             app.playerShutdown = app.background {
                 controller.shutdown()
-                app.playbackReported()
+                app.playbackReported(session)
             }
         }
     }
