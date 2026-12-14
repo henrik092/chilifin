@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – Show artwork while phone downloads wait
+
+The download worker saves images one video at a time. Waiting for that step
+left the rest of a season blank. The Downloads tab now asks Coil for missing
+previews as rows appear, using the signed-in account only for its own entries
+and respecting the tab's network restrictions. Saved files take priority and
+the offline screen stays local. This keeps preview loading independent of the
+video queue without starting a second background job for a whole season.
+
 ## 2026-12-14 – Share definitions across clients and tests
 
 Keep fixed desktop labels in English and German side by side in each
