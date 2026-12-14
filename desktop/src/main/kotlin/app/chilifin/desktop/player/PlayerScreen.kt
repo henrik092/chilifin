@@ -37,7 +37,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -238,7 +240,12 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
         }
     }
     val ui by controller.ui.collectAsState()
-    val state by controller.mpv.state.collectAsState()
+    // mpv reports a new position with every video frame (30 or 60 times a second). Only the
+    // bottom bar shows it, so this page reads the few fields it needs through derived states and
+    // is not recomposed for every frame; the bar reads [playback] itself.
+    val playback = controller.mpv.state.collectAsState()
+    val paused by remember(playback) { derivedStateOf { playback.value.paused } }
+    val buffering by remember(playback) { derivedStateOf { playback.value.buffering } }
     val frame by controller.frames.collectAsState()
 
     var lastActivity by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -251,8 +258,12 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             now = System.currentTimeMillis()
         }
     }
-    val busy = ui.loading || state.buffering
-    val controlsVisible = state.paused || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS
+    val busy = ui.loading || buffering
+    // Derived: the clock above ticks four times a second, but the page only changes when the
+    // controls appear or hide.
+    val controlsVisible by remember {
+        derivedStateOf { paused || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS }
+    }
     fun activity() { lastActivity = System.currentTimeMillis(); now = lastActivity }
     // Compose also sends move events when the layout under a resting pointer changes (the time
     // text every second); only a real change of position counts as activity.
@@ -372,7 +383,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                 BottomBar(
                     app = app,
                     controller = controller,
-                    state = state,
+                    playback = playback,
                     hasNext = ui.nextEpisode != null,
                     s = s,
                     onPlayPause = { activity(); controller.mpv.togglePause() },
@@ -381,11 +392,11 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     onMenuOpen = { menuOpen = it; activity() },
                 )
                 if (app.playerOptions.showStats) {
-                    Text(
-                        "renderer=${controller.renderer.name} hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} " +
-                            "method=${ui.plan?.playMethod?.serialName ?: "local"}",
-                        color = Color.White, fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color(0x99000000)).padding(6.dp),
+                    StatsLine(
+                        controller.renderer.name,
+                        playback,
+                        ui.plan?.playMethod?.serialName ?: "local",
+                        Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color(0x99000000)).padding(6.dp),
                     )
                 }
             }
@@ -461,11 +472,23 @@ private fun BarButton(
     }
 }
 
+/** The `--stats` line; reads [playback] in its own scope, like [BottomBar]. */
+@Composable
+private fun StatsLine(renderer: String, playback: State<PlaybackState>, method: String, modifier: Modifier) {
+    val state = playback.value
+    Text(
+        "renderer=$renderer hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} method=$method",
+        color = Color.White, fontSize = 12.sp,
+        modifier = modifier,
+    )
+}
+
+/** Reads [playback] here, so a new position recomposes only the bar, not the whole page. */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     app: AppState,
     controller: PlayerController,
-    state: PlaybackState,
+    playback: State<PlaybackState>,
     hasNext: Boolean,
     s: Strings,
     onPlayPause: () -> Unit,
@@ -473,6 +496,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     onDrag: (Boolean) -> Unit,
     onMenuOpen: (Boolean) -> Unit,
 ) {
+    val state = playback.value
     PlayerBottomBar(
         state = state,
         isFullscreen = app.isFullscreen,

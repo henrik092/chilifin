@@ -163,7 +163,9 @@ fun NamensKarte(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bildAnfrage = handyBildAnfrage(bildUrl, 480, 270)
+    // Home rows can supply original backdrops and studio thumbs without a server-side size.
+    val url = remember(bildUrl) { mitBildBreite(bildUrl, 480) }
+    val bildAnfrage = handyBildAnfrage(url, 480, 270)
     Box(
         modifier
             .fillMaxWidth()

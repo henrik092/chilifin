@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.SearchRelevance
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.successValue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.personsApi
@@ -96,6 +98,15 @@ private fun gruppenTitel(art: BaseItemKind): Int =
 
 /** Most results per group (as in Wholphin's search). */
 private const val SUCH_LIMIT = 50
+
+/** Score each hit at most once (fuzzy matches compute edit distance). Ties keep Jellyfin's order. */
+internal inline fun <T> rankSearchResults(
+    items: List<T>,
+    score: (T) -> Int,
+): List<T> {
+    if (items.size < 2) return items
+    return items.map { it to score(it) }.sortedBy { it.second }.map { it.first }
+}
 
 /**
  * Searches the item types the phone shows, one request per type, in its own ViewModel; people via
@@ -157,7 +168,8 @@ class HandySucheViewModel
                                     Timber.e(ex, "chillfin: Seerr search failed")
                                     SearchResult.Error(ex)
                                 }
-                            _seerr.value = ergebnis
+                            // Publish on the same dispatcher as suchen so cancelled searches cannot replace newer hits.
+                            withContext(WholphinDispatchers.Main) { _seerr.value = ergebnis }
                         }
                     }
                     arten.forEach { art ->
@@ -187,14 +199,14 @@ class HandySucheViewModel
                                                 ).content.items
                                                 .map { BaseItem(it, false) }
                                         }
-                                    SearchResult.Success(items.sortedWith(compareBy { SearchRelevance.score(it, anfrage) }))
+                                    SearchResult.Success(rankSearchResults(items) { SearchRelevance.score(it, anfrage) })
                                 } catch (ex: CancellationException) {
                                     throw ex
                                 } catch (ex: Exception) {
                                     Timber.e(ex, "chillfin: search for %s failed", art)
                                     SearchResult.Error(ex)
                                 }
-                            _ergebnisse.update { it + (art to ergebnis) }
+                            withContext(WholphinDispatchers.Main) { _ergebnisse.update { it + (art to ergebnis) } }
                         }
                     }
                 }

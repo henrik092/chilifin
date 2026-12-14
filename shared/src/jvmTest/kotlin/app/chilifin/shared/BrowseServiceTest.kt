@@ -11,6 +11,7 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +49,17 @@ class BrowseServiceTest {
         assertEquals(listOf(HomeRow.Kind.RESUME, HomeRow.Kind.NEXT_UP, HomeRow.Kind.LATEST, HomeRow.Kind.LATEST), rows.map { it.kind })
         assertEquals("Apollo 11", rows[0].items.single().name)
         assertEquals("Shows", rows[3].library?.name)
+    }
+
+    @Test
+    fun `continue watching and next up do not wait for the library list`() = runTest {
+        // Next up is usually the slowest home request on the server. Waiting for the library list
+        // first would add its 100 ms: 400 ms instead of 300 ms.
+        val a = api().apply {
+            beforeResponse = { call -> delay(if (call.path == "/Shows/NextUp" || call.path == "/UserItems/Resume") 300 else 100) }
+        }
+        BrowseService(testSession(a)).home()
+        assertEquals(300, testScheduler.currentTime)
     }
 
     @Test
@@ -190,24 +202,22 @@ class BrowseServiceTest {
     """.trimIndent()
 
     @Test
-    fun `history reads pages sorted by last played until a page without played items`() = runTest {
-        val page1 = Fixtures.result(
+    fun `history reads the rest in one request after a first page of played items`() = runTest {
+        val first = Fixtures.result(
             played("66666666-6666-6666-6666-666666666601", "A", "2026-12-07T16:37:09.59Z"),
             played("66666666-6666-6666-6666-666666666602", "B", "2026-12-06T10:00:00Z"),
         )
         // An item without a date before a played one (Jellyfin can sort a movie by an alternate
         // version's date) is skipped, not taken as the end of the history.
-        val page2 = Fixtures.result(
+        val rest = Fixtures.result(
             played("66666666-6666-6666-6666-666666666605", "no date", null),
             played("66666666-6666-6666-6666-666666666603", "C", "2026-12-01T08:00:00Z"),
-        )
-        val page3 = Fixtures.result(
             played("66666666-6666-6666-6666-666666666604", "never", null),
             played("66666666-6666-6666-6666-666666666606", "never 2", null),
         )
         val a = FakeApiClient()
         var n = 0
-        a.routes["GET /Items"] = { listOf(page1, page2, page3)[minOf(n++, 2)] }
+        a.routes["GET /Items"] = { listOf(first, rest)[minOf(n++, 1)] }
         val history = BrowseService(testSession(a)).history(pageSize = 2)
         assertEquals(listOf("A", "B", "C"), history.map { it.name })
         // The SDK turns Jellyfin's UTC time into the device's local time.
@@ -215,9 +225,22 @@ class BrowseServiceTest {
             .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime()
         assertEquals(local, java.time.LocalDateTime.parse(history[0].lastPlayed))
         val calls = a.callsTo("/Items")
-        assertEquals(3, calls.size, "stops at the page without played items")
-        assertEquals(listOf(0, 2, 4), calls.map { it.query["startIndex"] })
+        assertEquals(listOf(0, 2), calls.map { it.query["startIndex"] }, "the rest of the history in one request")
+        assertEquals(listOf(2, 198), calls.map { it.query["limit"] })
         assertEquals("[DatePlayed]", calls[0].query["sortBy"].toString())
+    }
+
+    @Test
+    fun `a short history ends with the first page`() = runTest {
+        val items = listOf(
+            played("66666666-6666-6666-6666-666666666601", "A", "2026-12-07T16:37:09Z"),
+            played("66666666-6666-6666-6666-666666666602", "B", "2026-12-06T10:00:00Z"),
+        ) + (10..19).map { played("66666666-6666-6666-6666-6666666666$it", "never $it", null) }
+        val a = FakeApiClient()
+        a.routes["GET /Items"] = { Fixtures.result(*items.toTypedArray()) }
+        val history = BrowseService(testSession(a)).history(pageSize = 12)
+        assertEquals(listOf("A", "B"), history.map { it.name })
+        assertEquals(1, a.callsTo("/Items").size, "ten items without a date end the history")
     }
 
     @Test

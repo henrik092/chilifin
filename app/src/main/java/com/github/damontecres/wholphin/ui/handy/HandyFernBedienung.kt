@@ -364,7 +364,8 @@ fun FernBedienung(
         }
         if (offen) {
             if (laeuft && dauer != null) {
-                ZeitLeiste(position, dauer, onSuchen = { viewModel.suchen(it) })
+                // Read in the time bar only, so the 250 ms tick does not recompose the whole panel.
+                ZeitLeiste({ position }, dauer, onSuchen = { viewModel.suchen(it) })
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -403,10 +404,11 @@ fun FernBedienung(
 /** Time bar: while dragging it shows the dragged position, on release the target seeks there. */
 @Composable
 private fun ZeitLeiste(
-    position: Long,
+    liesPosition: () -> Long,
     dauer: Long,
     onSuchen: (Long) -> Unit,
 ) {
+    val position = liesPosition()
     var ziehen by remember { mutableStateOf(false) }
     var gezogen by remember { mutableFloatStateOf(0f) }
     val wert = if (ziehen) gezogen else (position.toFloat() / dauer).coerceIn(0f, 1f)
