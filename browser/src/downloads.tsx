@@ -7,6 +7,7 @@ import { download, hasDownload, list, remove, type Download as Stored } from './
 import { conversionLine, readConversion } from './offlineSubtitles'
 import { reconcile, resumeSeconds, pending } from './progress'
 import {
+  downloadedQueue,
   episodeSelection,
   missingEpisodes,
   runSeason,
@@ -554,16 +555,6 @@ export function Downloads({ ctx }: { ctx: Context }) {
       {rows.map(({ item, size: bytes, conversion: savedAs, version }) => {
         const seconds = resumeSeconds(session, item, true)
         const conversion = conversionLine(readConversion(savedAs), ctx.settings.language, t)
-        const queue = item.SeriesId
-          ? rows
-              .map((r) => r.item)
-              .filter((i) => i.SeriesId === item.SeriesId)
-              .sort(
-                (a, b) =>
-                  (a.ParentIndexNumber ?? 0) - (b.ParentIndexNumber ?? 0) ||
-                  (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0),
-              )
-          : undefined
         return (
           <div key={item.Id} className="setting">
             <div>
@@ -578,7 +569,10 @@ export function Downloads({ ctx }: { ctx: Context }) {
               {conversion && <small>{conversion}</small>}
             </div>
             <div className="actions">
-              <button className="primary" onClick={() => ctx.play({ item, offline: true, seconds, queue })}>
+              <button
+                className="primary"
+                onClick={() => ctx.play({ item, offline: true, seconds, queue: downloadedQueue(rows, item) })}
+              >
                 <Play />
                 {seconds ? t('Resume', 'Fortsetzen') : t('Play', 'Abspielen')}
               </button>

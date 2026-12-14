@@ -3,7 +3,7 @@ package app.chilifin.desktop
 import app.chilifin.desktop.ui.LibraryGridResults
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Tab
-import app.chilifin.shared.browse.WatchedFilter
+import app.chilifin.player.browse.LibraryRules
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
@@ -35,8 +35,8 @@ class LibraryGridResultsTest {
             original.load(0, awaitMore = { error("No further page expected") }) { _, _ -> pending.await() }
         }
 
-        page.changeQuery { it.copy(watched = WatchedFilter.UNWATCHED) }
-        page.changeQuery { it.copy(watched = WatchedFilter.ALL) }
+        page.changeQuery { it.change { f -> f.copy(watched = LibraryRules.UNWATCHED) } }
+        page.changeQuery { it.change { f -> f.copy(watched = "") } }
         val current = page.results
         assertNotSame(original.grid, current.grid)
         current.load(0, awaitMore = { error("No further page expected") }) { start, _ ->

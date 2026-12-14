@@ -13,35 +13,28 @@ import java.util.Locale
  * Texts of the cast row, the person page and the people part of the search. Kept apart from
  * [Strings] like [BrowseLabels]; the language follows [Strings].
  */
-interface PeopleLabels {
-    val castAndCrew: String
-    val errorCast: String
-    val people: String
-    val errorPeopleSearch: String
-    val errorPerson: String
-    val noTitles: String
-    val errorCredits: String
-    val otherEpisodes: String
-    val showMore: String
-    val showLess: String
-    val locale: Locale
-    fun role(role: PersonRole): String
-    fun born(date: String, age: Int?): String
-    fun died(date: String, age: Int?): String
-    fun bornIn(place: String): String
+sealed class PeopleLabels(lang: UiLanguage) {
+    val castAndCrew = lang.text("Cast and crew", "Besetzung und Team")
+    val errorCast = lang.text("Couldn't load the cast", "Besetzung konnte nicht geladen werden")
+    val people = lang.text("People", "Personen")
+    val errorPeopleSearch = lang.text("Couldn't search for people", "Personensuche fehlgeschlagen")
+    val errorPerson = lang.text("Couldn't load this person", "Person konnte nicht geladen werden")
+    val noTitles = lang.text(
+        "No titles with this person in your libraries.",
+        "Keine Titel mit dieser Person in deinen Mediatheken.",
+    )
+    val errorCredits = lang.text("Some titles couldn't be loaded", "Einige Titel konnten nicht geladen werden")
+    val otherEpisodes = lang.text("Episodes", "Folgen")
+    val showMore = lang.text("Show more", "Mehr anzeigen")
+    val showLess = lang.text("Show less", "Weniger anzeigen")
+    abstract val locale: Locale
+    abstract fun role(role: PersonRole): String
+    abstract fun born(date: String, age: Int?): String
+    abstract fun died(date: String, age: Int?): String
+    abstract fun bornIn(place: String): String
 }
 
-object EnglishPeopleLabels : PeopleLabels {
-    override val castAndCrew = "Cast and crew"
-    override val errorCast = "Couldn't load the cast"
-    override val people = "People"
-    override val errorPeopleSearch = "Couldn't search for people"
-    override val errorPerson = "Couldn't load this person"
-    override val noTitles = "No titles with this person in your libraries."
-    override val errorCredits = "Some titles couldn't be loaded"
-    override val otherEpisodes = "Episodes"
-    override val showMore = "Show more"
-    override val showLess = "Show less"
+object EnglishPeopleLabels : PeopleLabels(UiLanguage.ENGLISH) {
     override val locale: Locale = Locale.ENGLISH
     override fun role(role: PersonRole) = when (role) {
         PersonRole.ACTOR -> "Actor"
@@ -58,17 +51,7 @@ object EnglishPeopleLabels : PeopleLabels {
     override fun bornIn(place: String) = "Born in $place"
 }
 
-object GermanPeopleLabels : PeopleLabels {
-    override val castAndCrew = "Besetzung und Team"
-    override val errorCast = "Besetzung konnte nicht geladen werden"
-    override val people = "Personen"
-    override val errorPeopleSearch = "Personensuche fehlgeschlagen"
-    override val errorPerson = "Person konnte nicht geladen werden"
-    override val noTitles = "Keine Titel mit dieser Person in deinen Mediatheken."
-    override val errorCredits = "Einige Titel konnten nicht geladen werden"
-    override val otherEpisodes = "Folgen"
-    override val showMore = "Mehr anzeigen"
-    override val showLess = "Weniger anzeigen"
+object GermanPeopleLabels : PeopleLabels(UiLanguage.GERMAN) {
     override val locale: Locale = Locale.GERMAN
     override fun role(role: PersonRole) = when (role) {
         PersonRole.ACTOR -> "Schauspiel"

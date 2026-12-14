@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Item } from './contracts'
 
-import { episodeSelection, missingEpisodes, runSeason, seasonLanguages, seasonSize } from './seasonDownloads'
+import {
+  downloadedQueue,
+  episodeSelection,
+  missingEpisodes,
+  runSeason,
+  seasonLanguages,
+  seasonSize,
+} from './seasonDownloads'
 
 const episode = (id: string, streams: { Index: number; Type: string; Language?: string }[] = []): Item => ({
   Id: id,
@@ -12,6 +19,16 @@ const episode = (id: string, streams: { Index: number; Type: string; Language?: 
 const settings = { audio: 'en', subtitle: 'en', subtitles: 'always' as const }
 
 describe('season plan', () => {
+  it('queues only saved episodes of the selected series in playback order', () => {
+    const first = { SeriesId: 'a', ParentIndexNumber: 1, IndexNumber: 1 }
+    const second = { ...first, IndexNumber: 2 }
+    const nextSeason = { ...first, ParentIndexNumber: 2 }
+    const movie = { Id: 'movie' }
+    const rows = [nextSeason, movie, second, { ...first, SeriesId: 'b' }, first].map((item) => ({ item }))
+    expect(downloadedQueue(rows, second)).toEqual([first, second, nextSeason])
+    expect(downloadedQueue(rows, movie)).toBeUndefined()
+  })
+
   it('asks only for real episodes that are neither saved nor running', () => {
     const rows = [
       episode('saved'),

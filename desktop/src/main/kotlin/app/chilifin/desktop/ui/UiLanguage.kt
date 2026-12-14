@@ -18,6 +18,13 @@ enum class UiLanguage(val storedCode: String?) {
     ENGLISH("en"),
     ;
 
+    /** The caller already resolved SYSTEM to one of the two translations. */
+    internal fun text(english: String, german: String): String = when (this) {
+        ENGLISH -> english
+        GERMAN -> german
+        SYSTEM -> error("Expected a resolved language")
+    }
+
     /** Resolves the UI strings for this choice, using [systemLanguage] when set to [SYSTEM]. */
     fun resolveStrings(systemLanguage: String = Locale.getDefault().language): Strings = when (this) {
         SYSTEM -> stringsFor(systemLanguage)
@@ -94,11 +101,14 @@ class DesktopUiLanguage(
 }
 
 /** Texts for the PC UI language picker; kept apart from Strings.kt. */
-internal interface UiLanguageStrings {
-    val heading: String
-    val systemDefault: String
-    val localHint: String
-    val cliOverrideHint: String
+internal sealed class UiLanguageStrings(lang: UiLanguage) {
+    val heading = lang.text("Interface language", "Oberflächensprache")
+    val systemDefault = lang.text("System default", "Systemstandard")
+    val localHint = lang.text("Applies only to this PC's interface.", "Gilt nur für die Oberfläche auf diesem PC.")
+    val cliOverrideHint = lang.text(
+        "Temporary for this start (--lang). Choosing a language saves it for future starts.",
+        "Vorübergehend für diesen Start (--lang). Eine Auswahl hier wird für künftige Starts gespeichert.",
+    )
 
     fun optionName(language: UiLanguage): String = when (language) {
         UiLanguage.SYSTEM -> systemDefault
@@ -107,19 +117,9 @@ internal interface UiLanguageStrings {
     }
 }
 
-internal object EnglishUiLanguageStrings : UiLanguageStrings {
-    override val heading = "Interface language"
-    override val systemDefault = "System default"
-    override val localHint = "Applies only to this PC's interface."
-    override val cliOverrideHint = "Temporary for this start (--lang). Choosing a language saves it for future starts."
-}
+internal object EnglishUiLanguageStrings : UiLanguageStrings(UiLanguage.ENGLISH)
 
-internal object GermanUiLanguageStrings : UiLanguageStrings {
-    override val heading = "Oberflächensprache"
-    override val systemDefault = "Systemstandard"
-    override val localHint = "Gilt nur für die Oberfläche auf diesem PC."
-    override val cliOverrideHint = "Vorübergehend für diesen Start (--lang). Eine Auswahl hier wird für künftige Starts gespeichert."
-}
+internal object GermanUiLanguageStrings : UiLanguageStrings(UiLanguage.GERMAN)
 
 /** UI language picker texts in the language of [strings]. */
 internal fun uiLanguageStrings(strings: Strings): UiLanguageStrings =

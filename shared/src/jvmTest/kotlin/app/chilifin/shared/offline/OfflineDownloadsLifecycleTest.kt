@@ -90,19 +90,8 @@ class OfflineDownloadsLifecycleTest {
     private fun progressOnDisk(session: Session): ProgressFile =
         Json { ignoreUnknownKeys = true }.decodeFromString(ProgressFile.serializer(), Files.readString(accountDir(session).resolve("progress.json")))
 
-    /** The calls so far; the fake's list is not synchronized, so a copy taken during a write is retried. */
-    private fun FakeApiClient.snapshot(): List<app.chilifin.shared.Call> {
-        while (true) {
-            try {
-                return calls.toList()
-            } catch (e: ConcurrentModificationException) {
-                Thread.onSpinWait()
-            }
-        }
-    }
-
-    private fun FakeApiClient.userDataCalls(method: HttpMethod) = snapshot()
-        .filter { it.path == "/UserItems/{itemId}/UserData" && it.method == method }
+    private fun FakeApiClient.userDataCalls(method: HttpMethod) =
+        callsTo("/UserItems/{itemId}/UserData").filter { it.method == method }
 
     // ---- 1: a late worker of an earlier activation ------------------------------------------
 
@@ -161,6 +150,7 @@ class OfflineDownloadsLifecycleTest {
         d.activate(a)
         d.start(a, Ids.MOVIE)
         until("cover requested") { hanging.held }
+        val awaitOldActivation = assertNotNull(d.activationCompletion(a))
 
         if (viaOtherAccount) {
             d.activate(OfflineFixtures.session(api(), user = OfflineFixtures.SECOND_USER))
@@ -174,7 +164,7 @@ class OfflineDownloadsLifecycleTest {
         until("both done") { d.entries.value.count { it.state == OfflineState.DONE } == 2 }
         // Only now does the server answer the first cover request of the earlier activation.
         release.countDown()
-        delay(500)
+        withTimeout(10_000) { awaitOldActivation() }
 
         val saved = indexOnDisk(a).entries
         assertEquals(2, saved.size, "index on disk: $saved")
@@ -184,7 +174,7 @@ class OfflineDownloadsLifecycleTest {
         val restarted = downloads()
         restarted.activate(a)
         until("restarted list") { restarted.entries.value.size == 2 }
-        delay(200)
+        assertTrue(restarted.entries.value.all { it.isDone }, "both files survived recovery")
         assertContentEquals(OfflineFixtures.bytes(1000, 1), Files.readAllBytes(assertNotNull(restarted.finished(a, Ids.MOVIE)).second))
         assertContentEquals(OfflineFixtures.bytes(1000, 2), Files.readAllBytes(assertNotNull(restarted.finished(a, Ids.EP1)).second))
     }
@@ -224,6 +214,7 @@ class OfflineDownloadsLifecycleTest {
         assertTrue(assertNotNull(downloads.journal(a)).record(Ids.MOVIE, 3_000_000_000, runtime, ended = false))
         downloads.requestSync(a)
         until("300 s are being sent") { posts.isNotEmpty() }
+        val awaitOldActivation = assertNotNull(downloads.activationCompletion(a))
 
         downloads.activate(OfflineFixtures.session(api(), user = OfflineFixtures.SECOND_USER))
         // The run belongs to the account's activation and ends with it.
@@ -233,7 +224,7 @@ class OfflineDownloadsLifecycleTest {
         assertTrue(assertNotNull(downloads.journal(a)).record(Ids.MOVIE, 8_000_000_000, runtime, ended = false))
         // The answer to the old request arrives late.
         answer.complete(Unit)
-        delay(500)
+        withTimeout(2_000) { awaitOldActivation() }
 
         val memory = assertNotNull(downloads.journal(a)!!.point(Ids.MOVIE))
         assertEquals(8_000_000_000, memory.positionTicks)
@@ -256,10 +247,11 @@ class OfflineDownloadsLifecycleTest {
         val waiting = scope.async { downloads.sync(a) }
         until("sync asks the server") { api.userDataCalls(HttpMethod.GET).isNotEmpty() }
         assertFalse(waiting.isCompleted)
+        val awaitOldActivation = assertNotNull(downloads.activationCompletion(a))
         downloads.activate(null)
         withTimeout(2_000) { waiting.await() }
         gets.complete(Unit)
-        delay(300)
+        withTimeout(2_000) { awaitOldActivation() }
         assertTrue(api.userDataCalls(HttpMethod.POST).isEmpty())
         assertEquals(1, progressOnDisk(a).points.count { it.pending })
     }
@@ -513,11 +505,12 @@ class OfflineDownloadsLifecycleTest {
         val season = assertNotNull(downloads.seasonOffer(session, Ids.SERIES, Ids.SEASON1))
         downloads.enqueueSeason(session, season, SeasonChoice(OfflineVariant.ORIGINAL))
         until("all done") { downloads.entries.value.count { it.state == OfflineState.DONE } == 12 }
-        delay(600)
+        // The worker requests each episode's sync before publishing its DONE state.
+        withTimeout(10_000) { downloads.awaitRequestedSync(session) }
         val gets = api.userDataCalls(HttpMethod.GET)
         assertTrue(gets.size <= 12, "progress requests: ${gets.size}")
         assertEquals(gets.size, gets.map { it.pathParameters["itemId"].toString() }.distinct().size, "an episode was asked twice")
-        val permissionCalls = api.snapshot().count { it.path == "/Users/Me" }
+        val permissionCalls = api.callsTo("/Users/Me").size
         // Activation, season dialog, one check for the whole run.
         assertTrue(permissionCalls <= 3, "permission requests: $permissionCalls")
 
@@ -528,11 +521,13 @@ class OfflineDownloadsLifecycleTest {
         val restarted = downloads()
         val again = OfflineFixtures.session(restartedApi)
         restarted.activate(again)
-        until("sent") { restartedApi.userDataCalls(HttpMethod.POST).isNotEmpty() }
-        delay(400)
+        until("permissions and pending post") {
+            restarted.permissions.value != null && restartedApi.userDataCalls(HttpMethod.POST).isNotEmpty()
+        }
+        withTimeout(10_000) { restarted.awaitRequestedSync(again) }
         assertEquals(listOf(episodeId(3)), restartedApi.userDataCalls(HttpMethod.GET).map { it.pathParameters["itemId"].toString() })
-        assertEquals(1, restartedApi.snapshot().count { it.path == "/Users/Me" })
-        val request = restartedApi.snapshot().single { it.path == "/Items" }
+        assertEquals(1, restartedApi.callsTo("/Users/Me").size)
+        val request = restartedApi.callsTo("/Items").single()
         assertEquals((1..12).filter { it != 3 }.map { episodeId(it) }.toSet(),
             (request.query["ids"] as Collection<*>).map { it.toString() }.toSet())
         assertEquals(0, restarted.pendingProgress.value)
@@ -557,7 +552,7 @@ class OfflineDownloadsLifecycleTest {
         repeat(20) { downloads.requestSync(session) }
         server.complete(Unit)
         until("all sent") { downloads.pendingProgress.value == 0 }
-        delay(500)
+        withTimeout(10_000) { downloads.awaitRequestedSync(session) }
         val gets = api.userDataCalls(HttpMethod.GET).map { it.pathParameters["itemId"].toString() }
         assertEquals(3, gets.size, "requests: $gets")
         assertEquals(3, api.userDataCalls(HttpMethod.POST).size)

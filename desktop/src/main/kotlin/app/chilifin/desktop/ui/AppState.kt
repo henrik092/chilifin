@@ -501,12 +501,6 @@ class AppState(
             }
         }
 
-    /** Signs out of the current account only; other saved accounts stay on the account picker. */
-    suspend fun signOut() {
-        sessions.signOut()
-        onSession(null)
-    }
-
     /** To the account picker without signing out (switch or add an account). */
     fun leaveAccount() {
         sessions.leave()

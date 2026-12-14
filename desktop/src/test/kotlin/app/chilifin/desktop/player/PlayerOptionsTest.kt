@@ -34,6 +34,7 @@ import app.chilifin.shared.playback.PlaybackPlan
 import app.chilifin.shared.playback.StreamDetails
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.VideoDetails
+import app.chilifin.shared.playback.PlayerPrefs
 import app.chilifin.shared.theme.PlayerTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -416,7 +417,7 @@ class PlayerOptionsTest {
                     Box(Modifier.fillMaxSize()) {
                         PlayerBottomBar(
                             state = PlaybackState(timePos = 100.0, duration = 1000.0, volume = 80.0),
-                            isFullscreen = false, skipBackSeconds = 10, skipForwardSeconds = 30, hasNext = true, s = EnglishStrings,
+                            isFullscreen = false, prefs = PlayerPrefs.effective(emptyMap()), hasNext = true, s = EnglishStrings,
                             onSeekTo = {}, onSeekBack = {}, onPlayPause = {}, onSeekForward = {}, onNext = {}, onSpeedSelected = {},
                             onToggleMute = {}, onVolumeChange = {}, onToggleFullscreen = {}, onDrag = {}, onMenuOpen = {},
                             modifier = Modifier.align(Alignment.BottomCenter),

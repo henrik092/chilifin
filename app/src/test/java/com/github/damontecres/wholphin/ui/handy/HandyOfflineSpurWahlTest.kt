@@ -19,11 +19,7 @@ import com.github.damontecres.wholphin.services.StreamChoiceResult
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.MediaProtocol
-import org.jellyfin.sdk.model.api.MediaSourceInfo
-import org.jellyfin.sdk.model.api.MediaSourceType
 import org.jellyfin.sdk.model.api.MediaStream
-import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,57 +29,15 @@ import org.junit.Test
 import java.util.UUID
 
 class HandyOfflineSpurWahlTest {
-    private fun stream(
-        index: Int,
-        typ: MediaStreamType,
-        sprache: String? = null,
-        extern: Boolean = false,
-        standard: Boolean = false,
-        erzwungen: Boolean = false,
-        titel: String? = null,
-        codec: String? = null,
-    ) = MediaStream(
-        index = index,
-        type = typ,
-        language = sprache,
-        codec = codec,
-        title = titel,
-        isDefault = standard,
-        isForced = erzwungen,
-        isExternal = extern,
-        isInterlaced = false,
-        isTextSubtitleStream = typ == MediaStreamType.SUBTITLE,
-        supportsExternalStream = extern,
-        isHearingImpaired = false,
-    )
-
     private fun quelle(
         streams: List<MediaStream>,
         standardTon: Int?,
         standardUt: Int?,
-    ) = MediaSourceInfo(
-        protocol = MediaProtocol.FILE,
+    ) = localMovieSource.copy(
         id = "extended",
-        type = MediaSourceType.DEFAULT,
-        container = "mkv",
         defaultAudioStreamIndex = standardTon,
         defaultSubtitleStreamIndex = standardUt,
-        isRemote = false,
-        readAtNativeFramerate = false,
-        ignoreDts = false,
-        ignoreIndex = false,
-        genPtsInput = false,
-        supportsTranscoding = true,
-        supportsDirectStream = true,
-        supportsDirectPlay = true,
-        isInfiniteStream = false,
-        requiresOpening = false,
-        requiresClosing = false,
-        requiresLooping = false,
-        supportsProbing = true,
         mediaStreams = streams,
-        transcodingSubProtocol = MediaStreamProtocol.HLS,
-        hasSegments = false,
     )
 
     /** The test movie with two versions, version "Extended". */
@@ -92,11 +46,11 @@ class HandyOfflineSpurWahlTest {
         standardUt: Int? = 0,
     ) = quelle(
         listOf(
-            stream(0, MediaStreamType.SUBTITLE, "ger", extern = true, codec = "subrip"),
-            stream(1, MediaStreamType.SUBTITLE, "eng", extern = true, codec = "subrip"),
-            stream(2, MediaStreamType.VIDEO),
-            stream(3, MediaStreamType.AUDIO, "eng", standard = true),
-            stream(4, MediaStreamType.AUDIO, "ger"),
+            testMediaStream(0, MediaStreamType.SUBTITLE, "ger", external = true, codec = "subrip"),
+            testMediaStream(1, MediaStreamType.SUBTITLE, "eng", external = true, codec = "subrip"),
+            testMediaStream(2, MediaStreamType.VIDEO),
+            testMediaStream(3, MediaStreamType.AUDIO, "eng", default = true),
+            testMediaStream(4, MediaStreamType.AUDIO, "ger"),
         ),
         standardTon,
         standardUt,
@@ -339,12 +293,12 @@ class HandyOfflineSpurWahlTest {
     fun `embedded subtitles map in file order and skip streams Media3 does not list`() {
         val streams =
             listOf(
-                stream(0, MediaStreamType.VIDEO),
-                stream(1, MediaStreamType.AUDIO, "jpn", standard = true),
-                stream(2, MediaStreamType.SUBTITLE, "ger", titel = "Signs & Songs", codec = "ass"),
-                stream(3, MediaStreamType.SUBTITLE, "ger", titel = "Full", codec = "ass"),
-                stream(4, MediaStreamType.SUBTITLE, "eng", codec = "mov_text"),
-                stream(5, MediaStreamType.SUBTITLE, "eng", titel = "Full", codec = "ass"),
+                testMediaStream(0, MediaStreamType.VIDEO),
+                testMediaStream(1, MediaStreamType.AUDIO, "jpn", default = true),
+                testMediaStream(2, MediaStreamType.SUBTITLE, "ger", title = "Signs & Songs", codec = "ass"),
+                testMediaStream(3, MediaStreamType.SUBTITLE, "ger", title = "Full", codec = "ass"),
+                testMediaStream(4, MediaStreamType.SUBTITLE, "eng", codec = "mov_text"),
+                testMediaStream(5, MediaStreamType.SUBTITLE, "eng", title = "Full", codec = "ass"),
             )
         val info = OfflineSpurWahl.info(quelle(streams, 1, -1), DownloadArt.ORIGINAL, null)
         val d = download(untertitel = emptyList(), info = info)

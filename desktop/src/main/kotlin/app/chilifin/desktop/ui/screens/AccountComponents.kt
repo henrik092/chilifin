@@ -253,7 +253,8 @@ internal fun AccountActions(app: AppState, session: Session) {
                 error = null
                 scope.launch {
                     try {
-                        app.signOut()
+                        // App observes the local sign-out. The server may reply after another sign-in.
+                        app.sessions.signOut()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

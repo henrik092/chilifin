@@ -1,22 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { createServer, type RequestListener } from 'node:http'
-import { readFileSync, readdirSync } from 'node:fs'
-import { once } from 'node:events'
-import { movie, source, clip } from './fixture'
-
-async function serve(handle: RequestListener) {
-  const server = createServer(handle).listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw Error('Missing local address')
-  return {
-    url: 'http://127.0.0.1:' + address.port,
-    stop() {
-      server.close()
-      server.closeAllConnections()
-    },
-  }
-}
+import { engineServers } from './engineServers'
 
 // Chromium under Playwright hands Escape to the page even in fullscreen (app.spec.ts checks that
 // order). Real browsers end DOM fullscreen themselves and keep the key from the page. Whatever the
@@ -25,49 +8,7 @@ test('each Escape in fullscreen with an open menu removes exactly one layer', as
   page,
   browserName,
 }) => {
-  const types: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
-  const files = new Set(['index.html', 'icon.svg', 'manifest.webmanifest'])
-  readdirSync('dist/assets').forEach((file) => files.add('assets/' + file))
-  const web = await serve((req, res) => {
-    const path = req.url === '/' ? 'index.html' : req.url!.slice(1)
-    if (!files.has(path)) return void res.writeHead(404).end()
-    res
-      .writeHead(200, {
-        'Content-Type': types[path.split('.').pop()!] ?? 'text/html',
-        'Cache-Control': 'no-store',
-      })
-      .end(readFileSync('dist/' + path))
-  })
-  const api = await serve((req, res) => {
-    const path = new URL(req.url!, web.url).pathname
-    res.setHeader('Access-Control-Allow-Origin', web.url)
-    res.setHeader('Access-Control-Allow-Headers', 'authorization,content-type,accept,accept-language,range')
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PUT,DELETE')
-    if (req.method === 'OPTIONS') return void res.writeHead(204).end()
-    if (path.endsWith('/stream')) {
-      const range = req.headers.range
-      const start = Number(range?.match(/bytes=(\d+)/)?.[1] ?? 0)
-      const end = Math.min(clip.length - 1, Number(range?.match(/-(\d+)/)?.[1] ?? clip.length - 1))
-      if (range) res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + clip.length)
-      res
-        .writeHead(range ? 206 : 200, {
-          'Content-Type': 'video/mp4',
-          'Content-Length': end - start + 1,
-          'Accept-Ranges': 'bytes',
-        })
-        .end(clip.subarray(start, end + 1))
-      return
-    }
-    let json: unknown = { Items: [] }
-    if (path.endsWith('LocalTrailers') || path === '/Sessions') json = []
-    if (path.endsWith('/Items/m1')) json = movie
-    if (path.endsWith('/UserData')) json = movie.UserData
-    if (path.endsWith('AuthenticateByName'))
-      json = { AccessToken: 'fixture', ServerId: 'fake', User: { Id: 'Alex', Name: 'Alex', Policy: {} } }
-    if (path.includes('Resume')) json = { Items: [movie] }
-    if (path.endsWith('PlaybackInfo')) json = { MediaSources: [source], PlaySessionId: 'ps' }
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
-  })
+  const { api, web } = await engineServers({ offline: false })
   try {
     await page.goto(web.url)
     await page.getByLabel('Jellyfin Server').fill(api.url)

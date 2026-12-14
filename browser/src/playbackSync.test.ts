@@ -65,6 +65,28 @@ it('only reads for a fresh account and never uploads defaults', async () => {
   expect(storage['chili.playback.a'] ?? '').not.toContain('@')
 })
 
+it('keeps unchanged settings stable while notifying on failures and recovery', async () => {
+  const store = playbackStore(session())
+  const changed = vi.fn()
+  store.subscribe(changed)
+  prefs = { forward: '45', 'forward.changedAt': '5' }
+  await store.refresh()
+  const first = store.snapshot()
+  expect(first.values.forward).toBe('45')
+  await store.refresh()
+  expect(store.snapshot()).toBe(first)
+  offline = true
+  await store.refresh()
+  expect(store.snapshot().failed).toBe(true)
+  expect(store.snapshot().values).toBe(first.values)
+  offline = false
+  await store.refresh()
+  expect(store.snapshot().failed).toBe(false)
+  expect(store.snapshot().values).toBe(first.values)
+  expect(changed).toHaveBeenCalledTimes(3)
+  expect(methods()).toEqual(['GET', 'GET', 'GET', 'GET'])
+})
+
 it('uploads only the edited field, keeps other preferences and confirms by reading', async () => {
   prefs = { foreign: 'keep', forward: '45', 'forward.changedAt': '5' }
   const store = playbackStore(session())

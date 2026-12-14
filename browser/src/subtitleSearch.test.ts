@@ -305,7 +305,7 @@ it('downloads for the played version and waits until the server lists the subtit
 })
 
 it('reports a subtitle the server does not list in time', async () => {
-  const s = session((method, url) =>
+  const s = session((_method, url) =>
     url.pathname.startsWith('/Items/item1') ? { MediaSources: [{ Id: 'v2', MediaStreams: before }] } : '',
   )
   const source = remoteSubtitleSource(() => s, { pollMs: 1, attempts: 2 })

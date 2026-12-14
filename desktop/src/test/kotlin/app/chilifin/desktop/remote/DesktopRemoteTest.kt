@@ -4,20 +4,21 @@ import app.chilifin.shared.auth.Session
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.remote.ReceiverState
+import app.chilifin.shared.remote.RemoteCommand
 import app.chilifin.shared.remote.RemoteRejection
 import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
-import app.chilifin.shared.remote.RemoteCommand
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.HttpMethod
@@ -35,9 +36,7 @@ import org.jellyfin.sdk.model.api.PlaystateMessage
 import org.jellyfin.sdk.model.api.PlaystateRequest
 import org.jellyfin.sdk.model.serializer.toUUID
 import java.util.UUID
-import java.util.concurrent.Executors
 import kotlin.reflect.KClass
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -89,25 +88,29 @@ class FakeRemoteApi : ApiClient() {
 
 fun testRemoteSession(api: ApiClient) = Session(StoredServer("server-1", "Test", "http://jellyfin.test:8096"), StoredUser(ME, "tester"), api)
 
-/** The remote control end to end on a fake socket, with a single "UI" thread like Swing's. */
+/** Remote control through a fake socket, with a shared scheduler for UI and I/O. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class DesktopRemoteTest {
-    private val ui = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val dispatcher = StandardTestDispatcher()
     private val api = FakeRemoteApi()
     private val session = testRemoteSession(api)
     private val host = FakeRemoteHost(session)
     private val movieId = "33333333-3333-3333-3333-333333333301"
     private val otherMovieId = "33333333-3333-3333-3333-333333333302"
-    private val remote = DesktopRemote(session, host, ui = ui, io = ui)
+    private val remote = DesktopRemote(session, host, ui = dispatcher, io = dispatcher)
 
     init {
         host.items[movieId] = MediaItem(movieId, "Movie", ItemKind.MOVIE)
         host.items[otherMovieId] = MediaItem(otherMovieId, "Other movie", ItemKind.MOVIE)
     }
 
-    @AfterTest
-    fun cleanUp() {
-        runBlocking { remote.close(1_000) }
-        ui.close()
+    private fun testRemote(block: suspend TestScope.() -> Unit) = runTest(dispatcher) {
+        try {
+            block()
+        } finally {
+            remote.close(1_000)
+            runCurrent()
+        }
     }
 
     private fun play(from: String, item: String = movieId) =
@@ -117,123 +120,132 @@ class DesktopRemoteTest {
         PlaystateMessage(PlaystateRequest(command, ticks, from.replace("-", "")), UUID.randomUUID())
 
     /** Receiving on, item lookups held until the returned gate opens (a slow server). */
-    private fun receivingWithSlowLookup(): CompletableDeferred<Unit> {
+    private fun TestScope.receivingWithSlowLookup(): CompletableDeferred<Unit> {
         val gate = CompletableDeferred<Unit>()
         host.loadGate = { if (it == movieId) gate.await() }
-        onUi { remote.setReceiving(true) }
-        waitUntil { api.subscribers == 2 }
+        startReceiving()
         return gate
     }
 
-    private fun settle() = runBlocking { delay(300) }
+    private fun TestScope.startReceiving() {
+        remote.setReceiving(true)
+        runCurrent()
+        assertEquals(2, api.subscribers)
+    }
 
-    private fun onUi(block: () -> Unit) = runBlocking { withContext(ui) { block() } }
-
-    private fun waitUntil(condition: () -> Boolean) = runBlocking {
-        withTimeout(5_000) { while (!condition()) delay(10) }
+    private fun TestScope.advanceBy(millis: Long) {
+        advanceTimeBy(millis)
+        runCurrent()
     }
 
     @Test
-    fun `receiving is off until switched on and does nothing meanwhile`() {
-        runBlocking { delay(200) }
+    fun `receiving is off until switched on and does nothing meanwhile`() = testRemote {
+        advanceBy(200)
         assertEquals(ReceiverState.OFF, remote.receiving.value)
         assertEquals(0, api.subscribers)
         assertTrue(api.requests.isEmpty(), "no capabilities, no websocket while off")
         api.messages.tryEmit(play(ME))
-        runBlocking { delay(200) }
+        advanceBy(200)
         assertTrue(host.log.isEmpty())
     }
 
     @Test
-    fun `switched on it plays what the own account sends and rejects others`() {
-        onUi { remote.setReceiving(true) }
-        waitUntil { api.subscribers == 2 }
+    fun `switched on it plays what the own account sends and rejects others`() = testRemote {
+        startReceiving()
         assertEquals(listOf<Any?>(true), api.capabilities())
         api.messages.tryEmit(play(SOMEONE_ELSE))
-        waitUntil { remote.incoming.value != null }
+        runCurrent()
         assertEquals(IncomingResult.Rejected(RemoteRejection.FOREIGN_CONTROLLER), remote.incoming.value)
         api.messages.tryEmit(play(ME))
-        waitUntil { host.log.isNotEmpty() }
+        runCurrent()
         assertEquals(listOf("play $movieId at 0.0"), host.log)
 
-        onUi { remote.setReceiving(false) }
-        waitUntil { api.subscribers == 0 && api.capabilities().size == 2 }
+        remote.setReceiving(false)
+        runCurrent()
+        assertEquals(0, api.subscribers)
         assertEquals(listOf<Any?>(true, false), api.capabilities())
         assertEquals(ReceiverState.OFF, remote.receiving.value)
         api.messages.tryEmit(play(ME))
-        runBlocking { delay(200) }
+        advanceBy(200)
         assertEquals(1, host.log.size)
     }
 
     @Test
-    fun `switching receiving off while the item loads never starts it`() {
+    fun `switching receiving off while the item loads never starts it`() = testRemote {
         val gate = receivingWithSlowLookup()
         api.messages.tryEmit(play(ME))
-        waitUntil { host.loads == 1 }
-        onUi { remote.setReceiving(false) }
+        runCurrent()
+        assertEquals(1, host.loads)
+        remote.setReceiving(false)
         gate.complete(Unit)
-        settle()
+        advanceBy(300)
         assertEquals(emptyList(), host.log)
         assertEquals(null, remote.incoming.value)
     }
 
     @Test
-    fun `stop while the item loads cancels the start, drops queued commands and closes`() {
+    fun `stop while the item loads cancels the start, drops queued commands and closes`() = testRemote {
         host.player = FakeRemotePlayer(host.log) // something else already plays
         val gate = receivingWithSlowLookup()
         api.messages.tryEmit(play(ME))
-        waitUntil { host.loads == 1 }
+        runCurrent()
+        assertEquals(1, host.loads)
         // Quick inputs meant for the title that is still loading, then stop.
         repeat(5) { api.messages.tryEmit(playstate(PlaystateCommand.SEEK, 50_000_000L * (it + 1))) }
+        runCurrent()
         api.messages.tryEmit(playstate(PlaystateCommand.STOP))
-        waitUntil { host.log.isNotEmpty() }
+        runCurrent()
+        assertTrue(host.log.isNotEmpty(), "the player closes while the lookup is blocked")
         gate.complete(Unit)
-        settle()
+        advanceBy(300)
         assertEquals(listOf("close"), host.log, "no start before or after the stop, no stale seeks")
         assertEquals(IncomingResult.Done(RemoteCommand.Stop), remote.incoming.value)
     }
 
     @Test
-    fun `a newer play replaces a start that is still loading`() {
+    fun `a newer play replaces a start that is still loading`() = testRemote {
         val gate = receivingWithSlowLookup()
         api.messages.tryEmit(play(ME))
-        waitUntil { host.loads == 1 }
+        runCurrent()
+        assertEquals(1, host.loads)
         api.messages.tryEmit(play(ME, otherMovieId))
-        waitUntil { host.log.isNotEmpty() }
+        runCurrent()
+        assertTrue(host.log.isNotEmpty(), "the new item plays while the old lookup is blocked")
         gate.complete(Unit)
-        settle()
+        advanceBy(300)
         assertEquals(listOf("play $otherMovieId at 0.0"), host.log)
         assertEquals(IncomingResult.Done(RemoteCommand.Play(otherMovieId, 0.0)), remote.incoming.value)
     }
 
     @Test
-    fun `commands after a start still run after it, in order`() {
+    fun `commands after a start still run after it, in order`() = testRemote {
         host.player = FakeRemotePlayer(host.log)
         val gate = receivingWithSlowLookup()
         api.messages.tryEmit(play(ME))
-        waitUntil { host.loads == 1 }
+        runCurrent()
+        assertEquals(1, host.loads)
         api.messages.tryEmit(playstate(PlaystateCommand.SEEK, 50_000_000))
         api.messages.tryEmit(playstate(PlaystateCommand.PAUSE))
         // A foreign stop is rejected and must not withdraw anything.
         api.messages.tryEmit(playstate(PlaystateCommand.STOP, from = SOMEONE_ELSE))
         api.messages.tryEmit(playstate(PlaystateCommand.FAST_FORWARD))
-        settle()
+        advanceBy(300)
         assertEquals(emptyList(), host.log, "everything waits for the start")
         gate.complete(Unit)
-        waitUntil { remote.incoming.value == IncomingResult.Done(RemoteCommand.FastForward) }
+        runCurrent()
+        assertEquals(IncomingResult.Done(RemoteCommand.FastForward), remote.incoming.value)
         assertEquals(listOf("play $movieId at 0.0", "seek 5.0", "paused true", "forward"), host.log)
     }
 
     @Test
-    fun `closing (account change, window end) ends receiving and tells the server`() {
-        onUi { remote.setReceiving(true) }
-        waitUntil { api.subscribers == 2 }
-        runBlocking { withContext(ui) { remote.close(1_000) } }
-        // The cancelled subscriptions end on the UI thread right after.
-        waitUntil { api.subscribers == 0 }
+    fun `closing (account change, window end) ends receiving and tells the server`() = testRemote {
+        startReceiving()
+        remote.close(1_000)
+        runCurrent()
+        assertEquals(0, api.subscribers)
         assertEquals(listOf<Any?>(true, false), api.capabilities())
-        onUi { remote.setReceiving(true) }
-        runBlocking { delay(200) }
+        remote.setReceiving(true)
+        advanceBy(200)
         assertEquals(0, api.subscribers, "a closed remote never starts again")
         assertFalse(remote.sender.play(movieId, 0.0))
     }

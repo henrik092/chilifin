@@ -4,7 +4,6 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.toMediaItem
 import org.jellyfin.sdk.model.api.BaseItemDto
-import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
 
 /** The watched state Jellyfin confirmed after marking an item watched or unwatched. */
@@ -67,16 +66,4 @@ internal fun BaseItemDto.toExtraItem(): MediaItem {
     // Older servers leave the media type of extras unknown; anything but audio or a photo is a video.
     val video = mediaType != MediaType.AUDIO && mediaType != MediaType.PHOTO && mediaType != MediaType.BOOK
     return if (item.kind == ItemKind.OTHER && video) item.copy(kind = ItemKind.VIDEO) else item
-}
-
-internal fun LibrarySort.toItemSortBy(): ItemSortBy = when (this) {
-    LibrarySort.NAME -> ItemSortBy.SORT_NAME
-    LibrarySort.DATE_ADDED -> ItemSortBy.DATE_CREATED
-    LibrarySort.RATING -> ItemSortBy.COMMUNITY_RATING
-}
-
-internal fun WatchedFilter.isPlayed(): Boolean? = when (this) {
-    WatchedFilter.ALL -> null
-    WatchedFilter.WATCHED -> true
-    WatchedFilter.UNWATCHED -> false
 }

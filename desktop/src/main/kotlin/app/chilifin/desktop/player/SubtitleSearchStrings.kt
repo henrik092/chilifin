@@ -1,5 +1,6 @@
 package app.chilifin.desktop.player
 
+import app.chilifin.desktop.ui.UiLanguage
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -7,83 +8,64 @@ import java.util.Locale
  * Texts of the subtitle search in the player, picked with the UI language code of
  * [app.chilifin.desktop.ui.Strings.code]. Kept apart from Strings.kt like [PlayerOptionStrings].
  */
-interface SubtitleSearchStrings {
+sealed class SubtitleSearchStrings(lang: UiLanguage) {
     /** Entry in the subtitle menu and title of the panel. */
-    val findSubtitles: String
-    val noPermission: String
-    val checkingPermission: String
-    val permissionFailed: String
-    val language: String
-    val search: String
-    val searching: String
-    val noResults: String
-    val searchFailed: String
-    val chooseHint: String
-    val download: String
-    val downloading: String
-    val downloadFailed: String
-    val notVisible: String
-    val titleChanged: String
-    fun added(label: String): String
-    val close: String
-    val retry: String
-    val hashMatch: String
-    val forced: String
-    val machineTranslated: String
-    fun rating(value: String): String
-    fun downloads(count: String): String
-    val locale: Locale
+    val findSubtitles = lang.text("Find subtitles", "Untertitel suchen")
+    val noPermission = lang.text(
+        "This account may not download subtitles",
+        "Dieses Konto darf keine Untertitel herunterladen",
+    )
+    val checkingPermission = lang.text("Checking permissions…", "Rechte werden geprüft …")
+    val permissionFailed = lang.text(
+        "Could not check whether this account may download subtitles.",
+        "Es ließ sich nicht prüfen, ob dieses Konto Untertitel herunterladen darf.",
+    )
+    val language = lang.text("Language", "Sprache")
+    val search = lang.text("Search", "Suchen")
+    val searching = lang.text("Searching…", "Suche läuft …")
+    val noResults = lang.text(
+        "No subtitles found in this language.",
+        "Keine Untertitel in dieser Sprache gefunden.",
+    )
+    val searchFailed = lang.text(
+        "The search failed. Check the server's subtitle providers.",
+        "Die Suche ist fehlgeschlagen. Untertitelanbieter des Servers prüfen.",
+    )
+    val chooseHint = lang.text("Choose a subtitle, then download it.", "Untertitel auswählen, dann herunterladen.")
+    val download = lang.text("Download", "Herunterladen")
+    val downloading = lang.text(
+        "Downloading and waiting for the server…",
+        "Wird heruntergeladen, warte auf den Server …",
+    )
+    val downloadFailed = lang.text("The download failed.", "Das Herunterladen ist fehlgeschlagen.")
+    val notVisible = lang.text(
+        "The server saved the subtitle but has not listed it yet. It appears when the title is opened again.",
+        "Der Server hat den Untertitel gespeichert, aber noch nicht aufgeführt. Er erscheint beim nächsten Öffnen des Titels.",
+    )
+    val titleChanged = lang.text(
+        "The subtitle was added to the library. It appears in the menu when the title loads again.",
+        "Der Untertitel wurde zur Bibliothek hinzugefügt. Er erscheint im Menü, wenn der Titel neu lädt.",
+    )
+    abstract fun added(label: String): String
+    val close = lang.text("Close", "Schließen")
+    val retry = lang.text("Try again", "Erneut versuchen")
+    val hashMatch = lang.text("Matches this file", "Passt zu dieser Datei")
+    val forced = lang.text("Forced", "Erzwungen")
+    val machineTranslated = lang.text("Machine translated", "Maschinell übersetzt")
+    abstract fun rating(value: String): String
+    abstract fun downloads(count: String): String
+    abstract val locale: Locale
 }
 
-object EnglishSubtitleSearchStrings : SubtitleSearchStrings {
-    override val findSubtitles = "Find subtitles"
-    override val noPermission = "This account may not download subtitles"
-    override val checkingPermission = "Checking permissions…"
-    override val permissionFailed = "Could not check whether this account may download subtitles."
-    override val language = "Language"
-    override val search = "Search"
-    override val searching = "Searching…"
-    override val noResults = "No subtitles found in this language."
-    override val searchFailed = "The search failed. Check the server's subtitle providers."
-    override val chooseHint = "Choose a subtitle, then download it."
-    override val download = "Download"
-    override val downloading = "Downloading and waiting for the server…"
-    override val downloadFailed = "The download failed."
-    override val notVisible = "The server saved the subtitle but has not listed it yet. It appears when the title is opened again."
-    override val titleChanged = "The subtitle was added to the library. It appears in the menu when the title loads again."
+object EnglishSubtitleSearchStrings : SubtitleSearchStrings(UiLanguage.ENGLISH) {
     override fun added(label: String) = "Added and switched on: $label"
-    override val close = "Close"
-    override val retry = "Try again"
-    override val hashMatch = "Matches this file"
-    override val forced = "Forced"
-    override val machineTranslated = "Machine translated"
     override fun rating(value: String) = "Rating $value"
     override fun downloads(count: String) = "$count downloads"
     override val locale: Locale = Locale.ENGLISH
 }
 
-object GermanSubtitleSearchStrings : SubtitleSearchStrings {
-    override val findSubtitles = "Untertitel suchen"
-    override val noPermission = "Dieses Konto darf keine Untertitel herunterladen"
-    override val checkingPermission = "Rechte werden geprüft …"
-    override val permissionFailed = "Es ließ sich nicht prüfen, ob dieses Konto Untertitel herunterladen darf."
-    override val language = "Sprache"
-    override val search = "Suchen"
-    override val searching = "Suche läuft …"
-    override val noResults = "Keine Untertitel in dieser Sprache gefunden."
-    override val searchFailed = "Die Suche ist fehlgeschlagen. Untertitelanbieter des Servers prüfen."
-    override val chooseHint = "Untertitel auswählen, dann herunterladen."
-    override val download = "Herunterladen"
-    override val downloading = "Wird heruntergeladen, warte auf den Server …"
-    override val downloadFailed = "Das Herunterladen ist fehlgeschlagen."
-    override val notVisible = "Der Server hat den Untertitel gespeichert, aber noch nicht aufgeführt. Er erscheint beim nächsten Öffnen des Titels."
-    override val titleChanged = "Der Untertitel wurde zur Bibliothek hinzugefügt. Er erscheint im Menü, wenn der Titel neu lädt."
+object GermanSubtitleSearchStrings : SubtitleSearchStrings(UiLanguage.GERMAN) {
     override fun added(label: String) = "Hinzugefügt und eingeschaltet: $label"
-    override val close = "Schließen"
-    override val retry = "Erneut versuchen"
-    override val hashMatch = "Passt zu dieser Datei"
-    override val forced = "Erzwungen"
-    override val machineTranslated = "Maschinell übersetzt"
     override fun rating(value: String) = "Bewertung $value"
     override fun downloads(count: String) = "$count Downloads"
     override val locale: Locale = Locale.GERMAN

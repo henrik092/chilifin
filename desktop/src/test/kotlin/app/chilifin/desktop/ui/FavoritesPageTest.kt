@@ -1,6 +1,6 @@
 package app.chilifin.desktop.ui
 
-import app.chilifin.shared.browse.WatchedFilter
+import app.chilifin.player.browse.LibraryRules
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,7 +69,7 @@ class FavoritesPageTest {
         val api = favoritesApi(TestItems.movie(favorite = true))
         val page = Page.Favorites()
         val before = page.results
-        page.changeQuery { it.copy(watched = WatchedFilter.WATCHED) }
+        page.changeQuery { it.change { f -> f.copy(watched = LibraryRules.WATCHED) } }
         assertNotSame(before, page.results)
         page.load(api, refreshTick = 0)
         assertEquals(true, api.calls.single().query["isPlayed"])
