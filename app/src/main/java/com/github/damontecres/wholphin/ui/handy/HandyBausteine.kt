@@ -549,6 +549,13 @@ fun HandyListenZeile(
     }
 }
 
+/** A visit already refreshes changes made while away. Only later changes need another refresh. */
+@Composable
+internal fun OnPageVisitOrItemChange(refresh: () -> Unit) {
+    val revision by handyAktionen().aenderung.collectAsState()
+    LaunchedEffect(revision) { refresh() }
+}
+
 /**
  * Runs [aktion] after the item menu changed something ([HandyAktionen.aenderung]), also when
  * the change happened while this page was not visible (the last seen count is saved).
