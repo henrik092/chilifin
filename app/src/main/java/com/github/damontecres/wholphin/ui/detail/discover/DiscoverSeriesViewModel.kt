@@ -62,16 +62,11 @@ class DiscoverSeriesViewModel
 
         private suspend fun reload(session: SeerrRequestSession) {
             val tv = session.series(item.id)
-            val page = SeerrRequestPage(session.owner, item.id, true, tv.mediaInfo?.requests.orEmpty())
-            val normal = requestSeasons(tv, false, session.user.id)
-            val uhd = requestSeasons(tv, true, session.user.id)
             _state.update {
                 it.copy(
                     tvSeries = DataLoadingState.Success(tv),
-                    requestPage = page,
+                    requestPage = SeerrRequestPage(session.owner, tv),
                     availability = seriesAvailability(tv, session.user.id),
-                    seasons = normal,
-                    seasons4k = uhd,
                 )
             }
         }
@@ -156,8 +151,6 @@ class DiscoverSeriesViewModel
 data class DiscoverSeriesState(
     val tvSeries: DataLoadingState<TvDetails> = DataLoadingState.Pending,
     val rating: DiscoverRating? = null,
-    val seasons: List<RequestSeason> = emptyList(),
-    val seasons4k: List<RequestSeason> = emptyList(),
     val trailers: List<Trailer> = emptyList(),
     val people: List<DiscoverItem> = emptyList(),
     val similar: List<DiscoverItem> = emptyList(),

@@ -24,8 +24,8 @@ class SeerrRequestsTest {
     private val owner = SeerrRequestOwner(10, "https://seerr.example.invalid", user.id)
     private val other = MediaRequest(41, 1, requestedBy = User(9))
     private val mine = MediaRequest(42, 1, requestedBy = user)
-    private val uhd = mine.copy(id = 43, is4k = true)
-    private val page = SeerrRequestPage(owner, 101, true, listOf(other, mine, uhd))
+    private val uhd = mine.copy(id = 43, is4k = true, seasons = listOf(Season(seasonNumber = 1, status = 1)))
+    private val page: SeerrRequestPage = SeerrRequestPage(owner, details(listOf(other, mine, uhd)))
     private val client = mockk<SeerrApiClient>(relaxed = true)
     private val writes = client.requestApi
     private val repo = mockk<SeerrServerRepository>()
@@ -134,11 +134,18 @@ class SeerrRequestsTest {
     }
 
     @Test
-    fun `a newly occupied season cannot be added to another request`() = runTest {
+    fun `a season locked by another request cannot be added or silently removed`() = runTest {
         login()
         val taken = other.copy(is4k = true, status = 2, seasons = listOf(Season(seasonNumber = 2, status = 2)))
         coEvery { client.tvApi.tvTvIdGet(101) } returns details(listOf(uhd, taken))
         stale { repo.submitRequest(page, true, listOf(1, 2), defaults) }
+
+        val occupied = taken.copy(seasons = taken.seasons.orEmpty() + Season(seasonNumber = 1, status = 5))
+        val locked = details(listOf(uhd, occupied))
+        coEvery { client.tvApi.tvTvIdGet(101) } returns locked
+        stale { repo.submitRequest(page, true, listOf(3), defaults) }
+        coEvery { client.tvApi.tvTvIdGet(101) } returns details()
+        stale { repo.submitRequest(SeerrRequestPage(owner, locked), true, listOf(3), defaults) }
         coVerify(exactly = 0) { writes.requestRequestIdPut(any(), any()) }
     }
 

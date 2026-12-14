@@ -20,10 +20,13 @@ internal fun requestSeasons(
 
     return tv.seasons.orEmpty().mapNotNull { season ->
         val number = season.seasonNumber ?: return@mapNotNull null
-        val entries = requests[number].orEmpty()
-        // Declines are history. An approval always locks a season, even if an older request is still listed.
+        // A re-request after deletion can coexist with the old, completed request.
+        val history = requests[number].orEmpty()
+        val entries = history.filterNot { (_, r) -> r.status == RequestStatus.COMPLETED.status }.ifEmpty { history }
+        // A season can already be complete while its parent request is still approved.
         val status =
             when {
+                entries.any { (s, _) -> s.status == RequestStatus.COMPLETED.status } -> RequestStatus.COMPLETED
                 entries.any { (s, r) -> s.status == RequestStatus.APPROVED.status || r.status == RequestStatus.APPROVED.status } -> RequestStatus.APPROVED
                 entries.any { (_, r) -> r.status == RequestStatus.PENDING.status } -> RequestStatus.PENDING
                 else -> entries.maxOfOrNull { (_, r) -> RequestStatus.from(r.status) } ?: RequestStatus.UNKNOWN

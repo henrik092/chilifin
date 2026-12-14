@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.ui.detail.discover.RequestOverrides
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestPage
 import com.github.damontecres.wholphin.ui.detail.discover.cancelRequest
+import com.github.damontecres.wholphin.ui.detail.discover.initialSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.submitRequest
 import com.sun.net.httpserver.HttpServer
 import io.mockk.coEvery
@@ -120,11 +121,17 @@ class HandySeerrRequestTest {
                     """{"id":71,"status":1,"requestedBy":{"id":1},"is4k":true,"serverId":4,"profileId":7,"rootFolder":"/tv"}""",
                 )
                 val others = listOf(pending.copy(id = 70, requestedBy = User(id = 2)), uhd)
-                fun seriesPage() = SeerrRequestPage(page.owner, 456, true, requests.get())
+                fun seriesPage() = SeerrRequestPage(page.owner, tv.copy(mediaInfo = MediaInfo(requests = requests.get())))
                 requests.set(others)
                 repository.submitRequest(seriesPage(), false, listOf(1), defaults)
+                // Season 1 was requested again after the old copy was removed. Adding 3 must keep 1.
+                val old = pending.copy(id = 69, status = 5, seasons = listOf(Season(seasonNumber = 1, status = 5)))
+                val renewed = pending.copy(seasons = listOf(Season(seasonNumber = 1, status = 1)))
+                requests.set(others + old + renewed)
+                val shown = seriesPage()
+                val selected = initialSeasons(shown.seasons)
+                repository.submitRequest(shown, false, (selected + 3).toList(), defaults)
                 requests.set(others + pending)
-                repository.submitRequest(seriesPage(), false, listOf(1, 3), defaults)
                 repository.submitRequest(seriesPage(), true, listOf(3), defaults)
                 val seriesSelection = seriesPage()
                 requests.set(listOf(others.last(), pending, others.first()))

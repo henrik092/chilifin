@@ -135,6 +135,22 @@ class HandySeerrLogikTest {
     }
 
     @Test
+    fun `completed seasons keep their availability within an approved request and stay locked`() {
+        val mixed = listOf(1 to RequestStatus.COMPLETED, 2 to RequestStatus.APPROVED)
+        val request = anfrage(1, RequestStatus.APPROVED, anderer, mixed, is4k = true)
+        val tracked = Season(seasonNumber = 1, status4k = SeerrAvailability.AVAILABLE.status)
+        val tv = serie(listOf(1 to SeerrAvailability.UNKNOWN, 2 to SeerrAvailability.UNKNOWN))
+        val details = tv.copy(mediaInfo = MediaInfo(requests = listOf(request), seasons = listOf(tracked)))
+        val seasons = requestSeasons(details, is4k = true, userId = ich.id)
+        assertEquals(SeerrAvailability.AVAILABLE, seasons.first().availability)
+        assertEquals(RequestStatus.COMPLETED, seasons.first().status)
+        assertEquals(SeerrAvailability.PROCESSING, seasons.last().availability)
+        assertEquals(setOf(1, 2), existingSeasons(seasons))
+        assertTrue(selectableSeasons(seasons).isEmpty())
+        assertEquals(setOf(1, 2), selectableSeasons(requestSeasons(details, false, ich.id)))
+    }
+
+    @Test
     fun `series status falls back to own requests while Seerr says unknown`() {
         val offen = serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(anfrage(1, RequestStatus.PENDING, ich)))
         assertEquals(SeerrAvailability.PENDING, seriesAvailability(offen, 7))

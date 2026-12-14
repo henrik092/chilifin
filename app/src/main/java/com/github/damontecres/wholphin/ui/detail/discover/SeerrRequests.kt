@@ -4,6 +4,7 @@ import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.RequestPostRequest
 import com.github.damontecres.wholphin.api.seerr.model.RequestRequestIdPutRequest
+import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.hasPermission
@@ -19,7 +20,20 @@ data class SeerrRequestPage(
     val mediaId: Int,
     val isSeries: Boolean,
     val requests: List<MediaRequest>,
-)
+    val seasons: List<RequestSeason> = emptyList(),
+    val seasons4k: List<RequestSeason> = emptyList(),
+) {
+    internal constructor(owner: SeerrRequestOwner, tv: TvDetails) : this(
+        owner,
+        tv.id ?: throw StaleRequest(),
+        true,
+        tv.mediaInfo?.requests.orEmpty(),
+        requestSeasons(tv, false, owner.userId),
+        requestSeasons(tv, true, owner.userId),
+    )
+
+    fun seasonsFor(is4k: Boolean) = if (is4k) seasons4k else seasons
+}
 
 /** The phone only offers personal cancellations. TV managers explicitly pick a request to remove. */
 internal fun cancellableRequests(
@@ -143,8 +157,12 @@ internal suspend fun SeerrServerRepository.submitRequest(
         val tv = session.series(page.mediaId)
         val current = tv.mediaInfo?.requests.orEmpty().pending(page.owner.userId, is4k)
         if (!pending.sameTarget(current) || seasons.isEmpty()) throw StaleRequest()
-        val selectable = selectableSeasons(requestSeasons(tv, is4k, page.owner.userId))
-        if (!selectable.containsAll(seasons)) throw StaleRequest()
+        // PUT replaces the whole list. Only a season editable both times could be deliberately removed.
+        val shown = selectableSeasons(page.seasonsFor(is4k))
+        val selectable = shown intersect selectableSeasons(requestSeasons(tv, is4k, page.owner.userId))
+        if (!selectable.containsAll(seasons) || current?.seasons.orEmpty().any { it.seasonNumber !in selectable }) {
+            throw StaleRequest()
+        }
     }
     val settings = if (is4k) session.client.settingsApi.settingsPublicGet() else null
     val user = confirmUser(session)

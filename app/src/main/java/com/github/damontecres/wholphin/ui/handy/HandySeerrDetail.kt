@@ -116,7 +116,6 @@ import com.github.damontecres.wholphin.ui.detail.discover.movie
 import com.github.damontecres.wholphin.ui.detail.discover.overrides
 import com.github.damontecres.wholphin.ui.detail.discover.requestLabel
 import com.github.damontecres.wholphin.ui.detail.discover.requestSeasonLabel
-import com.github.damontecres.wholphin.ui.detail.discover.requestSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.selectableSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.series
 import com.github.damontecres.wholphin.ui.detail.discover.seriesAvailability
@@ -177,8 +176,6 @@ data class SeerrDetail(
     val posterUrl: String?,
     val backdropUrl: String?,
     val verfuegbarkeit: SeerrAvailability,
-    val staffeln: List<RequestSeason>,
-    val staffeln4k: List<RequestSeason>,
     val abbrechbar: List<MediaRequest>,
     val jellyfinId: UUID?,
     val personen: List<DiscoverItem>,
@@ -310,7 +307,7 @@ class HandySeerrDetailViewModel
                 val tv = session.series(item.id)
                 val d = seerrService.createDiscoverItem(tv)
                 SeerrDetail(
-                    requestPage = SeerrRequestPage(session.owner, item.id, true, tv.mediaInfo?.requests.orEmpty()),
+                    requestPage = SeerrRequestPage(session.owner, tv),
                     titel = tv.name ?: item.title,
                     jahr = toLocalDate(tv.firstAirDate)?.year,
                     tagline = tv.tagline,
@@ -322,8 +319,6 @@ class HandySeerrDetailViewModel
                     posterUrl = d.posterUrl,
                     backdropUrl = d.backDropUrl,
                     verfuegbarkeit = seriesAvailability(tv, nutzerId),
-                    staffeln = requestSeasons(tv, false, nutzerId),
-                    staffeln4k = requestSeasons(tv, true, nutzerId),
                     abbrechbar = cancellableRequests(nutzer, tv.mediaInfo?.requests),
                     jellyfinId = tv.mediaInfo?.jellyfinId,
                     personen = personen(tv.credits?.cast, tv.credits?.crew),
@@ -345,8 +340,6 @@ class HandySeerrDetailViewModel
                     posterUrl = d.posterUrl,
                     backdropUrl = d.backDropUrl,
                     verfuegbarkeit = SeerrAvailability.from(film.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN,
-                    staffeln = emptyList(),
-                    staffeln4k = emptyList(),
                     abbrechbar = cancellableRequests(nutzer, film.mediaInfo?.requests),
                     jellyfinId = film.mediaInfo?.jellyfinId,
                     personen = personen(film.credits?.cast, film.credits?.crew),
@@ -752,11 +745,11 @@ private fun DetailInhalt(
                 }
             }
         }
-        if (detail.istSerie && detail.staffeln.isNotEmpty()) {
+        if (detail.istSerie && detail.requestPage.seasons.isNotEmpty()) {
             item(key = "staffeln") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.handy_discover_seasons), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    detail.staffeln.forEach { s -> StaffelStatusZeile(s) }
+                    detail.requestPage.seasons.forEach { s -> StaffelStatusZeile(s) }
                 }
             }
         }
@@ -890,7 +883,7 @@ private fun AnfrageFormular(
     val saved = detail.requestPage.editing(is4k)
     val options = remember(is4k, daten, saved) { RequestOptions(daten, is4k, saved, useDefaults = false) }
     val defaultLabel = stringResource(if (saved == null) R.string.handy_discover_server_default else R.string.seerr_keep_destination)
-    val staffeln = if (is4k) detail.staffeln4k else detail.staffeln
+    val staffeln = detail.requestPage.seasonsFor(is4k)
     val waehlbar = remember(staffeln) { selectableSeasons(staffeln) }
     val vorhanden = remember(staffeln) { existingSeasons(staffeln) }
     var auswahl by remember(is4k, staffeln) { mutableStateOf(initialSeasons(staffeln)) }

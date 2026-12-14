@@ -12,7 +12,12 @@ selectable seasons before submitting. Preserve the existing server, profile
 and folder when only the seasons change. A server can still change between
 the last read and the write.
 
-An approval takes precedence over past declines. If one person has two
+An approval takes precedence over past declines. Completed seasons in an
+approved request keep their actual availability. If a season is requested
+again after deletion, the active request takes priority over its history so
+that adding another season keeps the existing selection. A PUT replaces the
+entire list. Only send it if the original and selected seasons were editable
+both in the form and at the final check. If one person has two
 pending requests for the same quality, editing either by guessing which one
 they meant could drop seasons. They can cancel a specific request by ID or
 edit it in Seerr before continuing here.
