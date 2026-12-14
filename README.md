@@ -3,7 +3,7 @@
 Henrik's Jellyfin client for Fire TV, Android phones, PCs and browsers. Your server holds the library,
 accounts and viewing history. ChiliFin provides the interface and player.
 
-## Status on 2026-12-13
+## Status on 2026-12-14
 
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
   second when scrolling on the Stick. In builds after 2197, go to Settings → About →
@@ -17,16 +17,21 @@ accounts and viewing history. ChiliFin provides the interface and player.
 - **Android phones** use the same APK with a touch interface in English and German, offline
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.
-- **PC** uses Compose Desktop and mpv. The Linux app supports library filters, favorites, playback
-  settings, subtitles, episode transitions and resume. Local playback and fullscreen
+- **PC** uses Compose Desktop and mpv. It supports multiple accounts, a local PIN, Quick Connect,
+  library filters, favorites, playlists, episode transitions, remote control and offline playback.
+  Local playback and fullscreen
   controls were tested in a Windows 11 VM with software rendering. Windows hardware
   decoding and audio still need a device test.
 - **Browser** runs as a [standalone web app](docs/browser.md). From a fresh checkout with
-  Node.js 22, run `cd browser && npm ci && npm run build && npm start` and open the local
+  Node.js 22 and JDK 21, run `cd browser && npm ci && npm run build && npm start` and open the local
   address printed by Vite. Enter the Jellyfin server address at sign-in.
 - **Colors** follow the same Jellyfin account across phone, TV, PC and browser once you pick a theme.
   Choose it under Settings → Appearance on the phone, Settings → Interface → Application
-  Theme on TV or Account → Color theme on PC. Playback preferences stay local.
+  Theme on TV or Account → Color theme on PC.
+- **Playback** uses [one set of rules](docs/player.md) across the four interfaces. Selecting
+  a skip interval, shortcut, language or next-episode behavior updates that Jellyfin account.
+  Volume, decoding, quality and data limits stay on each device. The
+  [client comparison](docs/client-parity.md) lists which features each interface exposes.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
 Version 1.0.6 keeps remote playback controls on the phone in sync with the selected
@@ -35,6 +40,7 @@ episode countdown. In the browser, checking saved downloads no longer holds up
 playback start and stop messages.
 
 On Linux and Windows, set each skip to 5–60 seconds in Account → Playback.
+A single click toggles playback. A double-click toggles fullscreen.
 Use the minimize button in fullscreen or press Ctrl+M. A configured
 [Linux menu launcher](docs/development.md#pc-application-steps-31-to-33) checks for updates
 in the background and activates them on a later start.
@@ -47,7 +53,8 @@ On Android, set forward and backward skips independently from 5 to 60 seconds.
 In the phone player, swipe vertically on the left for brightness or on the right
 for media volume. In a queue, Next sits between forward skip and playback speed.
 If you pause a video and go Home, reopen ChiliFin on the same account within
-12 hours and press Play to continue. Back closes the video.
+12 hours and press Play to continue. Back closes an open panel, then leaves landscape
+on the phone before it closes the player.
 
 ARM64 phones can get [updates via F-Droid](docs/development.md#f-droid).
 Once F-Droid installs ChiliFin or an update, it takes over automatic checks.
@@ -84,6 +91,9 @@ server's metadata settings.
 | File | Content |
 |---|---|
 | [`docs/plan.md`](docs/plan.md) | Phases, steps, acceptance, risks, what is open on Henrik's side |
+| [Player](docs/player.md) | Controls, synced settings, device settings and tests |
+| [Current client comparison](docs/client-parity.md) | Feature coverage, code links and remaining differences |
+| [Original inventory](docs/feature-inventory.md) | Starting point at `4c755367` |
 | [`docs/decisions.md`](docs/decisions.md) | what has been decided and why |
 | [`docs/wholphin-base.md`](docs/wholphin-base.md) | Analysis of Wholphin: structure, what changes, merging updates, licenses |
 | [`docs/wholphin-review.md`](docs/wholphin-review.md) | Last upstream review, early fixes and changes to check before a release |
@@ -98,7 +108,7 @@ server's metadata settings.
 | 1 | Fire TV (bedroom, stick AFTKRT) | Wholphin 1.1.2 taken over completely: Kotlin, Compose for TV |
 | 2 | Android phone (Samsung S25 Ultra) | Kotlin, Compose, touch; same logic as on the TV |
 | 3 | PC application (Linux Mint, Windows) | Kotlin Multiplatform, Compose Desktop, player mpv |
-| 4 | Browser | [React, TypeScript, Jellyfin SDK, HTML video and HLS](docs/browser.md) |
+| 4 | Browser | [React, TypeScript, Kotlin/JS, Jellyfin SDK, HTML video and HLS](docs/browser.md) |
 
 ## Base and license
 
