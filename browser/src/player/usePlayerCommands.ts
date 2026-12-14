@@ -16,12 +16,19 @@ type Commands = {
 export function usePlayerCommands(
   commands: Commands,
   metadata: { title: string; artist: string; album: string },
-  state: { paused: boolean; position: number; duration: number; speed: number; ready: boolean },
+  state: {
+    paused: boolean
+    getPosition: () => number
+    positionEpoch: number
+    duration: number
+    speed: number
+    ready: boolean
+  },
 ) {
   const commandsRef = useRef(commands)
   commandsRef.current = commands
-  const positionRef = useRef(state.position)
-  positionRef.current = state.position
+  const getPositionRef = useRef(state.getPosition)
+  getPositionRef.current = state.getPosition
 
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
@@ -73,9 +80,9 @@ export function usePlayerCommands(
       nexttrack: () => commandsRef.current.next(),
       previoustrack: () => commandsRef.current.previous(),
       seekbackward: ({ seekOffset }) =>
-        commandsRef.current.seek(positionRef.current - (seekOffset ?? commandsRef.current.back)),
+        commandsRef.current.seek(getPositionRef.current() - (seekOffset ?? commandsRef.current.back)),
       seekforward: ({ seekOffset }) =>
-        commandsRef.current.seek(positionRef.current + (seekOffset ?? commandsRef.current.forward)),
+        commandsRef.current.seek(getPositionRef.current() + (seekOffset ?? commandsRef.current.forward)),
       seekto: ({ seekTime }) => {
         if (typeof seekTime === 'number') commandsRef.current.seek(seekTime)
       },
@@ -114,11 +121,11 @@ export function usePlayerCommands(
     if (state.ready && state.duration > 0 && Number.isFinite(state.duration)) {
       session.setPositionState?.({
         duration: state.duration,
-        position: Math.min(state.duration, Math.max(0, state.position)),
+        position: Math.min(state.duration, Math.max(0, getPositionRef.current())),
         playbackRate: Math.min(4, Math.max(0.25, state.speed || 1)),
       })
     } else {
       session.setPositionState?.()
     }
-  }, [state.ready, state.paused, state.position, state.duration, state.speed])
+  }, [state.ready, state.paused, state.positionEpoch, state.duration, state.speed])
 }

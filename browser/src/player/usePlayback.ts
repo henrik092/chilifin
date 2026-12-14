@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import Hls, { FetchLoader } from 'hls.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type Hls from 'hls.js'
 import type { Context, Play } from '../contracts'
 import { reporter } from '../progress'
-import { offlineMedia } from '../storage'
 import { offlineSubtitleChoice, type OfflineText } from '../offlineText'
 import { clampPosition, isMobileConnection, seconds } from './model'
 import { useResumeRewind } from './useResumeRewind'
@@ -42,7 +41,21 @@ export function usePlayback(ctx: Context, request: Play) {
   const [resolved, setResolved] = useState<{ config: StreamConfig; stream: Stream }>()
   const stream = resolved?.stream
   const [localTracks, setLocalTracks] = useState(emptyTracks)
-  const [position, setPosition] = useState(() => clampPosition(request.seconds ?? 0, 0))
+  const positionRef = useRef(clampPosition(request.seconds ?? 0, 0))
+  const positionListeners = useRef(new Set<(position: number) => void>())
+  const [positionEpoch, setPositionEpoch] = useState(0)
+  const getPosition = useCallback(() => positionRef.current, [])
+  const subscribePosition = useCallback((listener: (position: number) => void) => {
+    positionListeners.current.add(listener)
+    return () => {
+      positionListeners.current.delete(listener)
+    }
+  }, [])
+  const publishPosition = useCallback((value: number, syncMediaSession = false) => {
+    positionRef.current = value
+    for (const listener of positionListeners.current) listener(value)
+    if (syncMediaSession) setPositionEpoch((n) => n + 1)
+  }, [])
   const [duration, setDuration] = useState(() => seconds(request.item.RunTimeTicks))
   const [aspectRatio, setAspectRatio] = useState(16 / 9)
   const [paused, setPaused] = useState(true)
@@ -60,7 +73,7 @@ export function usePlayback(ctx: Context, request: Play) {
     applyOffset.current()
   }, [delay])
   const [muted, setMuted] = useState(false)
-  const resume = useRef({ seconds: position, playing: true })
+  const resume = useRef({ seconds: positionRef.current, playing: true })
   const viewerPause = useResumeRewind(settings, request)
   const [active, setActive] = useState(request)
   if (active !== request) {
@@ -73,7 +86,7 @@ export function usePlayback(ctx: Context, request: Play) {
       audio: request.audio,
       subtitle: request.subtitle,
     })
-    setPosition(request.seconds ?? 0)
+    positionRef.current = request.seconds ?? 0
     setResolved(undefined)
     setEnded(false)
     setReady(false)
@@ -122,7 +135,7 @@ export function usePlayback(ctx: Context, request: Play) {
     setEnded(false)
     setPaused(true)
     setLocalTracks(emptyTracks)
-    setPosition(start.seconds)
+    publishPosition(start.seconds, true)
     savedIndex.current = new Map()
     if (localChoice.current?.request !== request) localChoice.current = undefined
     const remembered = localChoice.current
@@ -216,6 +229,7 @@ export function usePlayback(ctx: Context, request: Play) {
       setReady(true)
       setLoading(false)
       setBuffering(false)
+      publishPosition(media.currentTime, true)
       const { playSessionId, source, method, audio, subtitle } = currentStream
       report = reporter(session, request)
       report.start(
@@ -243,16 +257,18 @@ export function usePlayback(ctx: Context, request: Play) {
     function onTime() {
       if (started && !stopped && !media.error && !media.seeking) {
         lastValid = media.currentTime
-        setPosition(lastValid)
+        publishPosition(lastValid, false)
       }
     }
     function onPlaying() {
       resume.current.playing = true
       setPaused(false)
       setBuffering(false)
+      publishPosition(media.currentTime, true)
       report?.progress(media.currentTime, false)
     }
     function onPause() {
+      positionRef.current = media.currentTime
       setPaused(true)
       if (media.error || hasMediaError || !started || media.ended) return
       resume.current.playing = false
@@ -262,7 +278,7 @@ export function usePlayback(ctx: Context, request: Play) {
       if (!started && media.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) onCanPlay()
       if (!started || media.error) return
       lastValid = media.currentTime
-      setPosition(media.currentTime)
+      publishPosition(media.currentTime, true)
       setBuffering(false)
       report?.progress(media.currentTime, media.paused)
     }
@@ -371,6 +387,8 @@ export function usePlayback(ctx: Context, request: Play) {
     async function load() {
       try {
         if (offline) {
+          const { offlineMedia } = await import('../storage')
+          if (signal.aborted || hasMediaError) return
           const { url, conversion, subtitles } = await offlineMedia(session, item)
           if (signal.aborted || hasMediaError) {
             URL.revokeObjectURL(url)
@@ -384,25 +402,32 @@ export function usePlayback(ctx: Context, request: Play) {
           if (signal.aborted || hasMediaError) return
         }
         setResolved({ config, stream: currentStream })
+        void addCaption(currentStream)
         const { url, hls: useHls } = currentStream
-        if (useHls && Hls.isSupported()) {
-          hls = new Hls({
-            loader: FetchLoader,
-            startPosition: start.seconds,
-            // Return a rejection to the loader when a manifest references an untrusted location.
-            fetchSetup: async (context, init: RequestInit) => hlsRequest(session.api, context.url, init),
-          })
-          hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal) fail()
-          })
-          hls.attachMedia(media)
-          hls.loadSource(url)
+        if (useHls) {
+          const { default: HlsClass, FetchLoader } = await import('hls.js')
+          if (signal.aborted || hasMediaError) return
+          if (HlsClass.isSupported()) {
+            hls = new HlsClass({
+              loader: FetchLoader,
+              startPosition: start.seconds,
+              // Return a rejection to the loader when a manifest references an untrusted location.
+              fetchSetup: async (context, init: RequestInit) => hlsRequest(session.api, context.url, init),
+            })
+            hls.on(HlsClass.Events.ERROR, (_event, data) => {
+              if (data.fatal) fail()
+            })
+            hls.attachMedia(media)
+            hls.loadSource(url)
+          } else {
+            media.src = nativeMediaUrl(session.api, url)
+            media.load()
+          }
         } else {
           media.src = offline ? url : nativeMediaUrl(session.api, url)
           media.load()
         }
         if (savedText) addSavedSubtitles(savedText)
-        void addCaption(currentStream)
       } catch {
         fail()
       }
@@ -461,7 +486,7 @@ export function usePlayback(ctx: Context, request: Play) {
       setGeneration((value) => value + 1)
     } else {
       media.currentTime = position
-      setPosition(position)
+      publishPosition(position, true)
     }
   }
 
@@ -555,7 +580,9 @@ export function usePlayback(ctx: Context, request: Play) {
     selectedAudio: resolved?.config === config ? stream?.audio?.Index : config.audio,
     selectedSubtitle: (resolved?.config === config ? stream?.subtitle?.Index : config.subtitle) ?? -1,
     localTracks,
-    position,
+    getPosition,
+    subscribePosition,
+    positionEpoch,
     duration,
     aspectRatio,
     paused,

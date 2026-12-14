@@ -219,6 +219,17 @@ current filters. Starting a new playlist entry at zero makes advancing between
 two copies of the same video visible. A normal episode transition can resume
 the next episode's saved position.
 
+## 2026-12-13 – Browser images at quality 96
+
+The browser app requested card and backdrop images without a quality, and the
+server then encodes at 100: a 360 px poster is about 340 kB instead of about
+110 kB. Request quality 96, the value the Android app uses. Size and format stay
+the same, a side-by-side check showed no difference. Build every image URL with
+the parameters in one fixed order, so one image has one URL and one cache entry.
+Rejected: a lower quality such as 90 (saves a little more, but differs from the
+other clients), and loading images only when they enter the viewport (they would
+appear later while scrolling).
+
 ## 2026-12-13 – Show browser updates on reload
 
 Henrik still missed click-to-pause after 1.0.5 was live. The hosted build passed

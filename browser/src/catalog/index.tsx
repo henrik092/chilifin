@@ -99,16 +99,25 @@ function Browse({ ctx }: { ctx: Context }) {
     const abort = new AbortController()
     void getLibraryApi(api)
       .getItem({ itemId: id, userId }, { signal: abort.signal })
-      .then((r) => parent(r.data))
+      .then((r) => {
+        if (!abort.signal.aborted) parent(r.data)
+      })
       .catch(() => {
         if (!abort.signal.aborted) parent(null)
       })
-    void getFilterApi(api)
-      .getQueryFilters({ parentId: id, userId, recursive: true }, { signal: abort.signal })
-      .then((r) => fill(r.data))
-      .catch(() => {})
     return () => abort.abort()
   }, [id, userId, api, library])
+  useEffect(() => {
+    if (!library || !id || !expanded || options) return
+    const abort = new AbortController()
+    void getFilterApi(api)
+      .getQueryFilters({ parentId: id, userId, recursive: true }, { signal: abort.signal })
+      .then((r) => {
+        if (!abort.signal.aborted) fill(r.data)
+      })
+      .catch(() => {})
+    return () => abort.abort()
+  }, [id, userId, api, library, expanded, options])
   useEffect(() => {
     if (waiting) return
     const controller = new AbortController()
@@ -248,13 +257,12 @@ function Browse({ ctx }: { ctx: Context }) {
             : item.Type === 'Folder' || item.Type === 'CollectionFolder'),
       )
   const cardArt = page === 'libraries' ? 'Library' : landscape ? 'Landscape' : 'Poster'
+  const dateFormat = historyPage
+    ? new Intl.DateTimeFormat(ctx.settings.language, { dateStyle: 'long' })
+    : undefined
   const groups = new Map<string, Item[]>()
   for (const item of items) {
-    const group = historyPage
-      ? new Date(item.UserData!.LastPlayedDate!).toLocaleDateString(ctx.settings.language, {
-          dateStyle: 'long',
-        })
-      : ''
+    const group = dateFormat ? dateFormat.format(new Date(item.UserData!.LastPlayedDate!)) : ''
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group)!.push(item)
   }

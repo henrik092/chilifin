@@ -1,9 +1,37 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
-import { getImageApi } from '@jellyfin/sdk/lib/utils/api/image-api'
-import type { Context, Item } from './contracts'
+import type { Context, Item, Session } from './contracts'
 
 type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
+
+// Build image URLs via Api.getUri instead of importing ImageUrlsApi, which extends the full ImageApi client.
+export function itemImageUrl(
+  api: Session['api'],
+  id: string,
+  type: 'Primary' | 'Backdrop' | 'Thumb',
+  params: { maxWidth?: number; quality?: number; tag?: string | null },
+) {
+  // Fixed parameter order: one image must have one URL, or the browser loads and caches it twice.
+  return api.getUri(`/Items/${id}/Images/${type}`, {
+    maxWidth: params.maxWidth,
+    quality: params.quality,
+    tag: params.tag ?? undefined,
+  })
+}
+
+// Without a quality the server encodes at full quality: a 360 px WebP poster is about 270 KB
+// instead of about 90 KB at 96, the quality Wholphin requests.
+const imageQuality = 96
+
+export function backdropImageUrl(api: Session['api'], item: Item, maxWidth: number, quality?: number) {
+  if (!item.Id) return undefined
+  const own = item.BackdropImageTags?.[0]
+  if (own) return itemImageUrl(api, item.Id, 'Backdrop', { maxWidth, quality, tag: own })
+  const parentTag = item.ParentBackdropImageTags?.[0]
+  if (item.ParentBackdropItemId && parentTag)
+    return itemImageUrl(api, item.ParentBackdropItemId, 'Backdrop', { maxWidth, quality, tag: parentTag })
+  return undefined
+}
 
 export function Art({
   ctx,
@@ -16,11 +44,24 @@ export function Art({
   kind?: 'Primary' | 'Backdrop' | CardArt
   className?: string
 }) {
-  const images = getImageApi(ctx.session.api)
+  const { api } = ctx.session
   const wide = kind !== 'Primary' && kind !== 'Poster'
-  const back = images.getItemBackdropImageUrls(item, { maxWidth: kind === 'Backdrop' ? 1600 : 560 })[0]
-  const primary = images.getItemImageUrl(item, 'Primary', { maxWidth: wide ? 720 : 360 })
-  const thumb = item.ImageTags?.Thumb ? images.getItemImageUrl(item, 'Thumb', { maxWidth: 640 }) : undefined
+  const back = backdropImageUrl(api, item, kind === 'Backdrop' ? 1600 : 560, imageQuality)
+  const primary = item.Id
+    ? itemImageUrl(api, item.Id, 'Primary', {
+        maxWidth: wide ? 720 : 360,
+        quality: imageQuality,
+        tag: item.ImageTags?.Primary,
+      })
+    : undefined
+  const thumb =
+    item.Id && item.ImageTags?.Thumb
+      ? itemImageUrl(api, item.Id, 'Thumb', {
+          maxWidth: 640,
+          quality: imageQuality,
+          tag: item.ImageTags.Thumb,
+        })
+      : undefined
   let sources = [primary, back]
   if (kind === 'Backdrop') sources = [back, thumb, primary]
   if (kind === 'Thumb') sources = item.Type === 'Episode' ? [thumb, primary, back] : [thumb, back, primary]
@@ -28,7 +69,7 @@ export function Art({
   if (kind === 'Poster' && item.Type === 'Episode') {
     // Episode Primary is a still. Jellyfin supplies the poster owners and tags on the episode.
     const poster = (id?: string | null, tag?: string | null) =>
-      id && tag ? images.getItemImageUrlById(id, 'Primary', { tag, maxWidth: 360 }) : undefined
+      id && tag ? itemImageUrl(api, id, 'Primary', { tag, maxWidth: 360, quality: imageQuality }) : undefined
     sources.unshift(
       poster(item.SeriesId, item.SeriesPrimaryImageTag),
       poster(item.ParentPrimaryImageItemId, item.ParentPrimaryImageTag),
@@ -40,11 +81,13 @@ export function Art({
   const src = sources.find((s) => s && !failed.includes(s))
   return src ? (
     <>
-      {fit === src && <img className="matte" alt="" src={src} />}
+      {fit === src && <img className="matte" alt="" decoding="async" src={src} />}
       <img
         alt=""
         className={fit === src ? 'fit' : className}
         loading={kind === 'Backdrop' ? 'eager' : 'lazy'}
+        decoding={kind === 'Backdrop' ? 'sync' : 'async'}
+        fetchPriority={kind === 'Backdrop' ? 'high' : undefined}
         src={src}
         onLoad={({ currentTarget: img }) => {
           // Keep a landscape fallback intact, even when the server omits its aspect ratio.
@@ -81,7 +124,16 @@ export function Progress({ item }: { item: Item }) {
     </span>
   ) : null
 }
-export function Card({ ctx, item, kind = 'Poster' }: { ctx: Context; item: Item; kind?: CardArt }) {
+// Memoized: grids re-render on every keystroke of a filter while the loaded items stay the same.
+export const Card = memo(function Card({
+  ctx,
+  item,
+  kind = 'Poster',
+}: {
+  ctx: Context
+  item: Item
+  kind?: CardArt
+}) {
   const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
   const number = episode(item, ctx.t)
   const series = item.Type === 'Episode' && item.SeriesName?.trim()
@@ -118,7 +170,7 @@ export function Card({ ctx, item, kind = 'Poster' }: { ctx: Context; item: Item;
       {kind !== 'Library' && <small>{subtitle}</small>}
     </button>
   )
-}
+})
 export function Row({
   ctx,
   title,

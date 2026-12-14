@@ -135,11 +135,25 @@ export function selectSubtitle(
   return tracks.find((track) => track.Index === index)
 }
 
+const displayNames = new Map<string, Intl.DisplayNames | null>()
+
+function languageDisplayName(language: string): Intl.DisplayNames | null {
+  if (displayNames.has(language)) return displayNames.get(language) ?? null
+  try {
+    const formatter = new Intl.DisplayNames(language, { type: 'language', fallback: 'none' })
+    displayNames.set(language, formatter)
+    return formatter
+  } catch {
+    displayNames.set(language, null)
+    return null
+  }
+}
+
 export function trackName(track: MediaStream | undefined, language: string, fallback: string): string {
   const code = languageKey(track?.Language)
   if (code && code !== 'und') {
     try {
-      const name = new Intl.DisplayNames(language, { type: 'language', fallback: 'none' }).of(code)
+      const name = languageDisplayName(language)?.of(code)
       if (name) return name[0].toLocaleUpperCase(language) + name.slice(1)
     } catch {
       // Some servers return a free-form language name in place of a language code.

@@ -391,6 +391,12 @@ export function SeasonDownloadButton({
     </div>
   )
 }
+if (typeof window !== 'undefined') {
+  window.addEventListener('chili-abort-downloads', (e) => {
+    const owner = (e as CustomEvent<string>).detail
+    if (owner) abortDownloads(owner)
+  })
+}
 export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: Item; sourceId?: string }) {
   const { t, session } = ctx
   const [choose, set] = useState(false)

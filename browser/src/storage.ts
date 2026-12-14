@@ -12,7 +12,6 @@ import {
 } from './offlineText'
 import { subtitleVtt } from './player/stream'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
-import { getVideoApi } from '@jellyfin/sdk/lib/utils/api/video-api'
 
 export interface Download {
   owner: string
@@ -109,28 +108,32 @@ export async function download(
     onDownloadProgress: ({ loaded }: { loaded: number }) => progress(loaded),
   }
   const response = compact
-    ? await getVideoApi(s.api).getVideoStreamByContainer(
-        {
-          itemId: item.Id,
-          container: 'mp4',
-          ...selection,
-          subtitleMethod:
-            selection.subtitleStreamIndex != null && selection.subtitleStreamIndex >= 0
-              ? 'Encode'
-              : undefined,
-          audioCodec: 'aac',
-          videoCodec: 'h264',
-          maxWidth: 1280,
-          maxHeight: 720,
-          maxAudioChannels: 2,
-          videoBitRate: 2000000,
-          audioBitRate: 128000,
-          deviceId: crypto.randomUUID(),
-          playSessionId: crypto.randomUUID(),
-          enableAutoStreamCopy: false,
-        },
-        options,
-      )
+    ? await (async () => {
+        const { getVideoApi } = await import('@jellyfin/sdk/lib/utils/api/video-api')
+        signal.throwIfAborted()
+        return getVideoApi(s.api).getVideoStreamByContainer(
+          {
+            itemId: item.Id!,
+            container: 'mp4',
+            ...selection,
+            subtitleMethod:
+              selection.subtitleStreamIndex != null && selection.subtitleStreamIndex >= 0
+                ? 'Encode'
+                : undefined,
+            audioCodec: 'aac',
+            videoCodec: 'h264',
+            maxWidth: 1280,
+            maxHeight: 720,
+            maxAudioChannels: 2,
+            videoBitRate: 2000000,
+            audioBitRate: 128000,
+            deviceId: crypto.randomUUID(),
+            playSessionId: crypto.randomUUID(),
+            enableAutoStreamCopy: false,
+          },
+          options,
+        )
+      })()
     : await getLibraryApi(s.api).getDownload({ itemId: downloadId! }, options)
   const stream = response.data as unknown as ReadableStream<Uint8Array>
   // Persist only display/resume metadata. A MediaSource may contain signed stream URLs.

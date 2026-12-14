@@ -343,17 +343,23 @@ export async function subtitleBlob(
   return URL.createObjectURL(await subtitleVtt(session, itemId, sourceId, index, signal))
 }
 
-export async function loadChapters(session: Session, itemId: string, signal: AbortSignal) {
+export async function loadPlayerMetadata(
+  session: Session,
+  itemId: string,
+  fields: ('Chapters' | 'Trickplay')[],
+  signal: AbortSignal,
+) {
   const { data } = await getLibraryApi(session.api).getItems(
     {
       ids: [itemId],
       userId: session.userId,
-      fields: ['Chapters'],
+      fields,
       enableImages: false,
     },
     { signal, timeout },
   )
-  return data.Items?.[0]?.Chapters ?? []
+  const entry = data.Items?.[0]
+  return { chapters: entry?.Chapters ?? [], trickplay: entry?.Trickplay }
 }
 
 export async function loadSegments(session: Session, itemId: string, signal: AbortSignal) {

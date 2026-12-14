@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -60,7 +61,7 @@ import {
   trackName,
   tracksOf,
 } from './model'
-import { loadChapters, loadEpisodes, loadSegments, type Stream } from './stream'
+import { loadEpisodes, loadPlayerMetadata, loadSegments, type Stream } from './stream'
 import { usePlayback } from './usePlayback'
 import { usePlayerCommands } from './usePlayerCommands'
 import { carry, chainOf, withAudio, withSubtitle, type TrackChain } from './carriedTracks'
@@ -129,11 +130,132 @@ function button(
   )
 }
 
+function PlayerTimeline({
+  duration,
+  ready,
+  request,
+  chapterRows,
+  trickplay,
+  offline,
+  item,
+  session,
+  sourceId,
+  t,
+  getPosition,
+  subscribePosition,
+  onInteract,
+  onSeek,
+  onScrubbingChange,
+}: {
+  duration: number
+  ready: boolean
+  request: Play
+  chapterRows: ChapterInfo[]
+  trickplay?: Item['Trickplay']
+  offline?: boolean
+  item: Item
+  session: Context['session']
+  sourceId?: string | null
+  t: T
+  getPosition: () => number
+  subscribePosition: (listener: (position: number) => void) => () => void
+  onInteract: () => void
+  onSeek: (target: number) => void
+  onScrubbingChange: (active: boolean) => void
+}) {
+  const [position, setPosition] = useState(getPosition)
+  const [seekPreview, setSeekPreview] = useState<number>()
+  const seekPending = useRef(false)
+  const [activeRequest, setActiveRequest] = useState(request)
+  if (activeRequest !== request) {
+    setActiveRequest(request)
+    setSeekPreview(undefined)
+    setPosition(getPosition())
+  }
+  useLayoutEffect(() => {
+    return () => {
+      seekPending.current = false
+    }
+  }, [request])
+  // Stay subscribed while hidden: keyboard focus keeps the controls on screen (player.css),
+  // and only this small component renders per tick.
+  useEffect(() => {
+    setPosition(getPosition())
+    return subscribePosition(setPosition)
+  }, [getPosition, subscribePosition, request, ready, duration])
+
+  const seekPosition = Math.min(duration, seekPreview ?? position)
+  const seekDisabled = !ready || !(duration > 0)
+  const seekStyle = {
+    '--player-position': `${duration ? (100 * seekPosition) / duration : 0}%`,
+  } as CSSProperties
+
+  function updatePreview(value: number | undefined) {
+    seekPending.current = value !== undefined
+    setSeekPreview(value)
+    onScrubbingChange(value !== undefined)
+  }
+
+  // Release, key up and blur can all end one drag; only the first one seeks.
+  function commitSeek(target: number) {
+    if (!seekPending.current) return
+    updatePreview(undefined)
+    onSeek(target)
+  }
+
+  return (
+    <div className="player-timeline" style={seekStyle}>
+      <span className="player-time">{formatTime(seekPosition)}</span>
+      <div className="player-seek">
+        {!offline && item.Id && (
+          <Preview
+            key={item.Id}
+            session={session}
+            item={item}
+            manifest={trickplay}
+            source={sourceId}
+            position={seekPreview}
+          />
+        )}
+        <input
+          aria-label={t('Playback position', 'Wiedergabeposition')}
+          type="range"
+          min={0}
+          max={duration || 1}
+          step={0.1}
+          value={seekPosition}
+          disabled={seekDisabled}
+          aria-valuetext={formatTime(seekPosition)}
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onChange={(event) => {
+            onInteract()
+            updatePreview(Number(event.target.value))
+          }}
+          onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
+          onPointerCancel={() => updatePreview(undefined)}
+          onKeyUp={(event) => commitSeek(Number(event.currentTarget.value))}
+          onBlur={(event) => commitSeek(Number(event.currentTarget.value))}
+        />
+        <div className="player-chapter-marks" aria-hidden="true">
+          {duration > 0 &&
+            chapterRows.map((chapter, i) => {
+              const percent = (seconds(chapter.StartPositionTicks) / duration) * 100
+              return percent > 0 && percent < 100 ? (
+                <span key={i} style={{ insetInlineStart: `${percent}%` }} />
+              ) : null
+            })}
+        </div>
+      </div>
+      <span className="player-time">−{formatTime(duration - seekPosition)}</span>
+    </div>
+  )
+}
+
 export function Player({ ctx, request, close }: Props) {
   const { item, offline } = request
   const { t, settings, session } = ctx
   const playback = usePlayback(ctx, request)
-  const { video, position, duration, ready, paused, ended, failed, loading, buffering, muted } = playback
+  const { video, duration, ready, paused, ended, failed, loading, buffering, muted } = playback
   const title = item.SeriesName || item.Name || t('Player', 'Player')
   const description = subtitleLine(item, t)
   const root = useRef<HTMLDivElement>(null)
@@ -144,16 +266,22 @@ export function Player({ ctx, request, close }: Props) {
   const panelOpener = useRef<HTMLElement | null>(null)
   const [surfaceGesture] = useState(() => new VideoGesture())
   const mouseDown = useRef<number | null>(null)
-  const seekPending = useRef(false)
   const [zoom, setZoom] = useState(false)
   const [shown, setShown] = useState(true)
   const [panel, setPanel] = useState<Panel>()
   const [full, setFull] = useState(false)
   const [pictureInPicture, setPictureInPicture] = useState(false)
-  const [seekPreview, setSeekPreview] = useState<number>()
+  const [scrubbing, setScrubbing] = useState(false)
+  const onScrubbingChange = useCallback(
+    (value: boolean) => setScrubbing((prev) => (prev === value ? prev : value)),
+    [],
+  )
   const interactionTimeout = useRef<number | undefined>(undefined)
   const [chapters, setChapters] = useState<ChapterInfo[]>(item.Chapters ?? [])
+  const [trickplay, setTrickplay] = useState(item.Trickplay)
   const [segments, setSegments] = useState<MediaSegmentDto[]>([])
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const [nextVisible, setNextVisible] = useState(false)
   const [episodes, setEpisodes] = useState<Item[]>([])
   const hasEpisodeLookup = !offline && !request.queue && item.Type === 'Episode' && !!item.Id
   const [queueReady, setQueueReady] = useState(!hasEpisodeLookup)
@@ -178,11 +306,14 @@ export function Player({ ctx, request, close }: Props) {
     setCountdown(undefined)
     setExpiredSegment(undefined)
     setChapters(item.Chapters ?? [])
+    setTrickplay(item.Trickplay)
     setEpisodes([])
     setSegments([])
     setQueueReady(!hasEpisodeLookup)
     setPanel(undefined)
-    setSeekPreview(undefined)
+    setScrubbing(false)
+    setActiveIndex(-1)
+    setNextVisible(false)
     setNotice('')
   }
   useLayoutEffect(() => {
@@ -191,7 +322,6 @@ export function Player({ ctx, request, close }: Props) {
       lastTouch.current = null
       surfacePointer.current = ''
       surfaceGesture.reset()
-      seekPending.current = false
     }
   }, [request])
   useEffect(() => {
@@ -208,19 +338,6 @@ export function Player({ ctx, request, close }: Props) {
   const next = queue[index + 1]
   const previous = queue[index - 1]
   const schedule = useMemo(() => scheduleSegments(segments), [segments])
-  const activeIndex = !ready || ended ? -1 : activeSegment(schedule, settings, position)
-  const segment = segments[activeIndex]
-  const behavior = segmentMode(settings, segment?.Type)
-  const controlsVisible =
-    shown ||
-    paused ||
-    Boolean(panel) ||
-    seekPreview !== undefined ||
-    loading ||
-    buffering ||
-    failed ||
-    ended ||
-    stillWatching
   const credits = useMemo(
     () =>
       creditsStart(
@@ -229,17 +346,47 @@ export function Player({ ctx, request, close }: Props) {
       ),
     [segments],
   )
-  const showNext =
-    next &&
-    (ended || !dismissedCredits) &&
-    nextUpVisible(settings.nextWhen, true, ended, ready ? position : 0, credits)
+  // Position-derived values are updated from the position subscription, so the player itself
+  // re-renders only when one of them changes, not on every time update.
+  const positionNow = useRef(0)
+  const { skip: skipIntro, outro, recap, preview, commercial, nextWhen } = settings
+  useEffect(() => {
+    const update = (pos: number) => {
+      positionNow.current = ready ? pos : 0
+      const index =
+        !ready || ended
+          ? -1
+          : activeSegment(schedule, { skip: skipIntro, outro, recap, preview, commercial }, pos)
+      setActiveIndex((prev) => (prev === index ? prev : index))
+      const visible = nextUpVisible(nextWhen, true, ended, ready ? pos : 0, credits)
+      setNextVisible((prev) => (prev === visible ? prev : visible))
+    }
+    update(playback.getPosition())
+    return playback.subscribePosition(update)
+  }, [
+    playback.subscribePosition,
+    playback.getPosition,
+    schedule,
+    credits,
+    skipIntro,
+    outro,
+    recap,
+    preview,
+    commercial,
+    nextWhen,
+    ready,
+    ended,
+  ])
+  const segment = segments[activeIndex]
+  const behavior = segmentMode(settings, segment?.Type)
+  const controlsVisible =
+    shown || paused || Boolean(panel) || scrubbing || loading || buffering || failed || ended || stillWatching
+  const showNext = next && (ended || !dismissedCredits) && nextVisible
   const showSkip =
     segment &&
     behavior === 'ask' &&
     nextUpSkipButton(!!showNext) &&
     (controlsVisible || segment !== expiredSegment)
-  const positionNow = useRef(position)
-  positionNow.current = ready ? position : 0
 
   function wake() {
     setShown(true)
@@ -305,10 +452,15 @@ export function Player({ ctx, request, close }: Props) {
     const controller = new AbortController()
     const { signal } = controller
     if (!offline && item.Id) {
-      if (!item.Chapters?.length) {
-        void loadChapters(session, item.Id, signal)
-          .then((value) => {
-            if (!signal.aborted) setChapters(value)
+      const fields: ('Chapters' | 'Trickplay')[] = []
+      if (!item.Chapters?.length) fields.push('Chapters')
+      if (!item.Trickplay) fields.push('Trickplay')
+      if (fields.length) {
+        void loadPlayerMetadata(session, item.Id, fields, signal)
+          .then((meta) => {
+            if (signal.aborted) return
+            if (fields.includes('Chapters')) setChapters(meta.chapters)
+            if (fields.includes('Trickplay')) setTrickplay(meta.trickplay)
           })
           .catch(() => {})
       }
@@ -484,7 +636,7 @@ export function Player({ ctx, request, close }: Props) {
 
   function seekRelative(delta: number) {
     if (ready) {
-      playback.seek((video.current?.currentTime ?? position) + delta)
+      playback.seek((video.current?.currentTime ?? playback.getPosition()) + delta)
       flash(delta > 0 ? `+${delta} s` : `−${-delta} s`)
     }
   }
@@ -698,7 +850,7 @@ export function Player({ ctx, request, close }: Props) {
       case 'previousChapter': {
         const target = chapterTarget(
           chapterRows.map((chapter) => seconds(chapter.StartPositionTicks)),
-          video.current?.currentTime ?? position,
+          video.current?.currentTime ?? playback.getPosition(),
           action === 'nextChapter',
         )
         if (target != null) playback.seek(target)
@@ -740,7 +892,14 @@ export function Player({ ctx, request, close }: Props) {
       artist: item.SeriesName ?? item.Artists?.join(', ') ?? '',
       album: item.Album ?? '',
     },
-    { paused, position, duration, speed: settings.speed, ready },
+    {
+      paused,
+      getPosition: playback.getPosition,
+      positionEpoch: playback.positionEpoch,
+      duration,
+      speed: settings.speed,
+      ready,
+    },
   )
 
   const audioTracks = tracksOf(playback.stream?.source?.MediaStreams ?? [], 'Audio')
@@ -835,11 +994,7 @@ export function Player({ ctx, request, close }: Props) {
   const isAudio = item.MediaType === 'Audio'
   const playLabel = paused ? t('Play', 'Wiedergabe') : t('Pause', 'Pause')
   const volumeLabel = muted ? t('Unmute', 'Ton einschalten') : t('Mute', 'Stummschalten')
-  const seekPosition = Math.min(duration, seekPreview ?? position)
   const seekDisabled = !ready || !(duration > 0)
-  const seekStyle = {
-    '--player-position': `${duration ? (100 * seekPosition) / duration : 0}%`,
-  } as CSSProperties
   const canPiP = !isAudio && document.pictureInPictureEnabled && ready
   const canFullscreen =
     document.fullscreenEnabled ||
@@ -850,19 +1005,6 @@ export function Player({ ctx, request, close }: Props) {
     '--player-ratio': playback.aspectRatio,
     ...caption.style,
   } as CSSProperties
-
-  function previewSeek(target: number) {
-    seekPending.current = true
-    setSeekPreview(target)
-  }
-
-  // Release, key up and blur can all end one drag; only the first one seeks.
-  function commitSeek(target: number) {
-    if (!seekPending.current) return
-    seekPending.current = false
-    setSeekPreview(undefined)
-    playback.seek(target)
-  }
 
   function option(label: ReactNode, onSelect: () => void, selected?: boolean, key?: string | number) {
     return (
@@ -1314,52 +1456,23 @@ export function Player({ ctx, request, close }: Props) {
         </div>
 
         <footer className="player-controls player-overlay">
-          <div className="player-timeline" style={seekStyle}>
-            <span className="player-time">{formatTime(seekPosition)}</span>
-            <div className="player-seek">
-              {!offline && item.Id && (
-                <Preview
-                  key={item.Id}
-                  session={session}
-                  item={item}
-                  source={playback.stream?.source?.Id}
-                  position={seekPreview}
-                />
-              )}
-              <input
-                aria-label={t('Playback position', 'Wiedergabeposition')}
-                type="range"
-                min={0}
-                max={duration || 1}
-                step={0.1}
-                value={seekPosition}
-                disabled={seekDisabled}
-                aria-valuetext={formatTime(seekPosition)}
-                onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
-                onChange={(event) => {
-                  interact()
-                  previewSeek(Number(event.target.value))
-                }}
-                onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
-                onPointerCancel={() => {
-                  seekPending.current = false
-                  setSeekPreview(undefined)
-                }}
-                onKeyUp={(event) => commitSeek(Number(event.currentTarget.value))}
-                onBlur={(event) => commitSeek(Number(event.currentTarget.value))}
-              />
-              <div className="player-chapter-marks" aria-hidden="true">
-                {duration > 0 &&
-                  chapterRows.map((chapter, i) => {
-                    const percent = (seconds(chapter.StartPositionTicks) / duration) * 100
-                    return percent > 0 && percent < 100 ? (
-                      <span key={i} style={{ insetInlineStart: `${percent}%` }} />
-                    ) : null
-                  })}
-              </div>
-            </div>
-            <span className="player-time">−{formatTime(duration - seekPosition)}</span>
-          </div>
+          <PlayerTimeline
+            duration={duration}
+            ready={ready}
+            request={request}
+            chapterRows={chapterRows}
+            trickplay={trickplay}
+            offline={offline}
+            item={item}
+            session={session}
+            sourceId={playback.stream?.source?.Id}
+            t={t}
+            getPosition={playback.getPosition}
+            subscribePosition={playback.subscribePosition}
+            onInteract={interact}
+            onSeek={playback.seek}
+            onScrubbingChange={onScrubbingChange}
+          />
           <div className="player-control-row">
             <div className="player-transport">
               {previous &&
