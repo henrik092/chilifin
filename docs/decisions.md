@@ -2,6 +2,18 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – Security for home networks
+
+Henrik chose the [next regular update after 1.1.0](plan.md#next-regular-update-after-110)
+for the security work. No separate security release is planned. Backups can
+leave the home network, recovery copies can outlive a PIN change, and every
+release package should identify the approved source revision.
+
+Keep HTTP available for Jellyfin servers on trusted home networks. Requiring
+HTTPS would exclude local servers without certificates. On personal devices,
+leave encryption of downloaded videos to the operating system. Keep the
+app PIN focused on saved sign-ins.
+
 ## 2026-12-14 – One playback policy for four interfaces
 
 Henrik wants to change a shortcut or playback rule once. After the

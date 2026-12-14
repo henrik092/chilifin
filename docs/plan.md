@@ -15,6 +15,23 @@ Status on 2026-12-14. Henrik set the approach, order and scope on 2026-12-06. Th
 | 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux. Local playback and window controls tested in a Windows 11 VM. Windows GPU and audio tests remain open. Android and PC share playback rules and account sync. Broader SDK adoption is a separate step. |
 | 4 Browser | Responsive web app for desktop and touch | Local production build and Chromium checks, [coverage and limitations](browser.md) |
 
+## Next regular update after 1.1.0
+
+The [home network decision](decisions.md#2026-12-14--security-for-home-networks)
+sets the scope for these three open tasks.
+
+- [ ] **Android backups.** Exclude saved sign-in tokens and PINs from cloud
+  backups and device transfers. Check the rules for Android 11 and earlier
+  and Android 12 and later. Verify that a restore requires a fresh sign-in.
+- [ ] **Desktop and browser PINs.** Protect existing and new recovery copies
+  of damaged account data. Check that setting a PIN leaves no plain token
+  for that account in either the active store or a recovery copy. Preserve
+  the other accounts and their recoverable data.
+- [ ] **Release checks.** Embed the full Git commit in each APK and both
+  desktop packages. Extend the browser's revision check to these artifacts.
+  Verify that packaging rejects a different commit even when the version
+  and build number match.
+
 ## Shared playback across phases 1–4
 
 The [initial inventory](feature-inventory.md) records the starting point. The
