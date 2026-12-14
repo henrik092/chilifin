@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,43 +62,206 @@ import app.chilifin.shared.auth.ServerInfo
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.auth.SignInError
-import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+/** What the sign-in step needs from the [SessionManager]; tests answer it without a server. */
+internal interface SignInCalls {
+    suspend fun connect(address: String): ServerInfo
+    suspend fun signIn(server: ServerInfo, username: String, password: String): Session
+    suspend fun startQuickConnect(server: ServerInfo): QuickConnectCode
+    suspend fun pollQuickConnect(server: ServerInfo, code: QuickConnectCode): Session?
+}
+
+private class ManagerSignInCalls(private val sessions: SessionManager) : SignInCalls {
+    override suspend fun connect(address: String) = sessions.connect(address)
+    override suspend fun signIn(server: ServerInfo, username: String, password: String) = sessions.signIn(server, username, password)
+    override suspend fun startQuickConnect(server: ServerInfo) = sessions.startQuickConnect(server)
+    override suspend fun pollQuickConnect(server: ServerInfo, code: QuickConnectCode) = sessions.pollQuickConnect(server, code)
+}
+
 /**
- * Server address first, then username/password or Quick Connect. Keeps the last server, so after
- * signing out it starts at the sign-in step.
+ * The steps of the sign-in page: connect, password sign-in and Quick Connect. Only one of them runs
+ * at a time ([busy]). Cancelling Quick Connect, choosing another server or starting another
+ * action stops the running one; whatever it was still waiting for changes nothing on the page
+ * then, and it signs nobody in.
+ */
+internal class SignInFlow(
+    private val scope: CoroutineScope,
+    private val calls: SignInCalls,
+    initialServer: ServerInfo?,
+    private val pollMillis: Long = 3_000,
+) {
+    /** Updated by the page on every composition: texts in the current language and the target. */
+    var describe: (Throwable) -> String = { it.message ?: it.toString() }
+    var retryingText: String = ""
+    var onSignedIn: (Session) -> Unit = {}
+
+    var server by mutableStateOf(initialServer)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    /** Quick Connect replaces the password form; [quickConnect] is null while the code is requested. */
+    var quickConnectOpen by mutableStateOf(false)
+        private set
+    var quickConnect by mutableStateOf<QuickConnectCode?>(null)
+        private set
+
+    private var job by mutableStateOf<Job?>(null)
+    val busy: Boolean get() = job != null
+
+    // Runs [block] as the only action. The finally of a stopped action finds another job (or none)
+    // and leaves the page alone.
+    private fun launchAction(block: suspend () -> Unit) {
+        job?.cancel()
+        val self = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } finally {
+                if (job === coroutineContext[Job]) job = null
+            }
+        }
+        job = self
+        self.start()
+    }
+
+    private fun stop() {
+        job?.cancel()
+        job = null
+        quickConnectOpen = false
+        quickConnect = null
+    }
+
+    // Shows a failed step. A PIN-protected account is opened from the saved accounts and another
+    // server needs a new connection, so both go back to the first step.
+    private fun failed(e: Throwable) {
+        error = describe(e)
+        if (e is SignInError.AccountLocked || e is SignInError.ServerChanged) server = null
+    }
+
+    fun connect(address: String) {
+        if (address.isBlank() || busy) return
+        error = null
+        launchAction {
+            try {
+                server = calls.connect(address)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                error = describe(e)
+            }
+        }
+    }
+
+    fun signIn(username: String, password: String) {
+        val srv = server ?: return
+        if (username.isBlank() || busy) return
+        error = null
+        launchAction {
+            try {
+                val session = calls.signIn(srv, username.trim(), password)
+                currentCoroutineContext().ensureActive()
+                onSignedIn(session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                failed(e)
+            }
+        }
+    }
+
+    fun startQuickConnect() {
+        val srv = server ?: return
+        if (busy) return
+        error = null
+        quickConnectOpen = true
+        quickConnect = null
+        launchAction {
+            try {
+                val code = calls.startQuickConnect(srv)
+                currentCoroutineContext().ensureActive()
+                quickConnect = code
+                while (true) {
+                    delay(pollMillis)
+                    // Only an unreachable server is worth asking again; it is shown while it
+                    // lasts. An expired code, a failed save or a refused sign-in end the wait.
+                    val session = try {
+                        calls.pollQuickConnect(srv, code)
+                    } catch (e: SignInError.Unreachable) {
+                        currentCoroutineContext().ensureActive()
+                        error = retryingText
+                        continue
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (error == retryingText) error = null
+                    if (session != null) {
+                        onSignedIn(session)
+                        return@launchAction
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                quickConnectOpen = false
+                quickConnect = null
+                failed(e)
+            }
+        }
+    }
+
+    /** Back to the password form; a "trying again" message of the wait goes with it. */
+    fun cancelQuickConnect() {
+        stop()
+        error = null
+    }
+
+    /** Back to the server choice; a running sign-in or Quick Connect wait is stopped. */
+    fun otherServer() {
+        stop()
+        server = null
+        error = null
+    }
+}
+
+/**
+ * Saved accounts (if any), then server address, then username/password or Quick Connect. Without
+ * saved accounts it starts at the sign-in step of the last server, as after signing out.
  */
 @Composable
 fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    var server by remember { mutableStateOf(sessions.lastServer()) }
-    var address by remember { mutableStateOf(sessions.settings.lastAddress ?: server?.address ?: "") }
+    val flow = remember {
+        SignInFlow(scope, ManagerSignInCalls(sessions), if (sessions.accounts.value.isEmpty()) sessions.lastServer() else null)
+    }
+    val hasAccounts = sessions.accounts.collectAsState().value.isNotEmpty()
+    var address by remember { mutableStateOf(sessions.settings.lastAddress ?: flow.server?.address ?: "") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var quickConnect by remember { mutableStateOf<QuickConnectCode?>(null) }
-    var qcJob by remember { mutableStateOf<Job?>(null) }
-
-    fun describe(e: Throwable): String = when (e) {
-        is SignInError.WrongCredentials -> s.wrongCredentials
-        is SignInError.Unreachable -> s.serverUnreachable
-        is SignInError.QuickConnectDisabled -> s.quickConnectDisabled
-        else -> s.signInFailed + (e.message?.let { ": $it" } ?: "")
-    }
+    val a = accountStrings(s)
+    flow.describe = { e -> if (e is SignInError.WrongCredentials) s.wrongCredentials else describeAccountError(e, s, a) }
+    flow.retryingText = a.quickConnectRetrying
+    flow.onSignedIn = onSignedIn
+    val busy = flow.busy
+    val error = flow.error
 
     // Servers that answered the network search, by address. The search repeats while the page
     // is open, so a server that starts later or missed one answer still shows up.
     val found = remember { mutableStateMapOf<String, ServerInfo>() }
     // "Searching" shows only during the first round, so the page does not jump every 10 s.
     var firstSearch by remember { mutableStateOf(true) }
-    LaunchedEffect(server == null) {
-        if (server != null) return@LaunchedEffect
+    LaunchedEffect(flow.server == null) {
+        if (flow.server != null) return@LaunchedEffect
         while (true) {
             try {
                 sessions.discoverLocal().collect { found.putIfAbsent(it.address.lowercase().trimEnd('/'), it) }
@@ -114,62 +278,10 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
     fun connect(to: String = address) {
         if (to.isBlank() || busy) return
         address = to
-        busy = true
-        error = null
-        scope.launch {
-            try {
-                server = sessions.connect(to)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = describe(e)
-            } finally {
-                busy = false
-            }
-        }
+        flow.connect(to)
     }
 
-    fun signIn() {
-        val srv = server ?: return
-        if (username.isBlank() || busy) return
-        busy = true
-        error = null
-        scope.launch {
-            try {
-                onSignedIn(sessions.signIn(srv, username.trim(), password))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = describe(e)
-                busy = false
-            }
-        }
-    }
-
-    fun startQuickConnect() {
-        val srv = server ?: return
-        error = null
-        qcJob?.cancel()
-        qcJob = scope.launch {
-            try {
-                val code = sessions.startQuickConnect(srv)
-                quickConnect = code
-                while (true) {
-                    delay(3000)
-                    val session = runCatchingCancellable { sessions.pollQuickConnect(srv, code) }.getOrNull()
-                    if (session != null) {
-                        onSignedIn(session)
-                        return@launch
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = describe(e)
-                quickConnect = null
-            }
-        }
-    }
+    fun signIn() = flow.signIn(username, password)
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
@@ -178,8 +290,20 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
         ) {
             Text("ChiliFin", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = ChillColors.accent)
             Spacer(Modifier.height(8.dp))
-            val srv = server
+            val srv = flow.server
             if (srv == null) {
+                // Damaged account data is never used; say where it was kept so it is not lost unnoticed.
+                sessions.accountsProblem?.let { path ->
+                    Spacer(Modifier.height(8.dp))
+                    Notice(a.accountsDamaged(path))
+                }
+                if (hasAccounts) {
+                    Spacer(Modifier.height(16.dp))
+                    SectionLabel(a.savedAccounts)
+                    SavedAccountsPicker(sessions, enabled = !busy, onSignedIn = onSignedIn)
+                    Spacer(Modifier.height(28.dp))
+                    SectionLabel(a.addAccount)
+                }
                 Text(s.whichServer, color = ChillColors.text2, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 if (found.isNotEmpty()) {
@@ -224,23 +348,26 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
                 Text(s.signInTo(srv.name), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                 Text(srv.address, color = ChillColors.text2, fontSize = 13.sp)
                 Spacer(Modifier.height(24.dp))
-                val qc = quickConnect
-                if (qc != null) {
+                if (flow.quickConnectOpen) {
+                    val qc = flow.quickConnect
                     Surface(color = ChillColors.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(qc.code, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = ChillColors.accent)
-                            Spacer(Modifier.height(12.dp))
-                            Text(s.quickConnectHint, color = ChillColors.text2, textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(16.dp))
+                            if (qc != null) {
+                                Text(qc.code, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = ChillColors.accent)
+                                Spacer(Modifier.height(12.dp))
+                                Text(s.quickConnectHint, color = ChillColors.text2, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(16.dp))
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.size(10.dp))
-                                Text(s.waitingForConfirmation, fontSize = 13.sp)
+                                // The code is requested first; until then nothing else can be started.
+                                Text(if (qc != null) s.waitingForConfirmation else s.connecting, fontSize = 13.sp)
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    TextButton(onClick = { qcJob?.cancel(); quickConnect = null }) { Text(s.cancel) }
+                    TextButton(onClick = flow::cancelQuickConnect) { Text(s.cancel) }
                 } else {
                     val userFocus = remember { FocusRequester() }
                     OutlinedTextField(
@@ -264,12 +391,12 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
                     Spacer(Modifier.height(20.dp))
                     HorizontalDivider()
                     Spacer(Modifier.height(20.dp))
-                    OutlinedButton(onClick = ::startQuickConnect, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    OutlinedButton(onClick = flow::startQuickConnect, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         Text(s.signInWithQuickConnect)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { qcJob?.cancel(); quickConnect = null; server = null; error = null }) { Text(s.otherServer) }
+                TextButton(onClick = flow::otherServer) { Text(s.otherServer) }
             }
             error?.let {
                 Spacer(Modifier.height(16.dp))

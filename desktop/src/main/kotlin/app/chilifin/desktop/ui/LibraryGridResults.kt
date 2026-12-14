@@ -31,6 +31,8 @@ internal class LibraryGridResults(val query: LibraryQuery = LibraryQuery()) {
     private val requestLock = Mutex()
     private var loadedTick: Int? = null
     private var nextIndex = 0
+    private var serverTotal = 0
+    private var hidden = 0
 
     fun retry() {
         retryAttempt++
@@ -48,25 +50,32 @@ internal class LibraryGridResults(val query: LibraryQuery = LibraryQuery()) {
             // previous list intact until the whole replacement has loaded successfully.
             val replacement = mutableListOf<MediaItem>()
             var count: Int
+            var consumed = 0
             do {
-                val limit = (nextIndex - replacement.size).coerceIn(PAGE_SIZE, REFRESH_LIMIT)
-                val page = request(replacement.size, limit, fetch) ?: return@withLock
+                val limit = (nextIndex - consumed).coerceIn(PAGE_SIZE, REFRESH_LIMIT)
+                val page = request(consumed, limit, fetch) ?: return@withLock
                 replacement.addAll(page.items)
                 count = page.totalCount
-            } while (replacement.size < nextIndex && replacement.size < count)
+                consumed += page.consumed
+            } while (consumed < nextIndex && consumed < count)
             items = replacement.distinctBy { it.id }
-            nextIndex = replacement.size
-            total = count
+            nextIndex = consumed
+            serverTotal = count
+            hidden = consumed - replacement.size
+            total = (count - hidden).coerceAtLeast(items.size)
             loadedTick = refreshTick
         }
         val knownIds = items.mapTo(mutableSetOf()) { it.id }
-        while (nextIndex < total) {
-            if (error == null) awaitMore()
+        while (nextIndex < serverTotal) {
+            // A whole page of non-video playlists leaves no visible tile to scroll to.
+            if (error == null && items.isNotEmpty()) awaitMore()
             val page = request(nextIndex, PAGE_SIZE, fetch) ?: break
             items = items + page.items.filter { knownIds.add(it.id) }
             // A server-side insertion can repeat a tile. Offsets still count all returned rows.
-            nextIndex += page.items.size
-            total = page.totalCount
+            nextIndex += page.consumed
+            serverTotal = page.totalCount
+            hidden += page.consumed - page.items.size
+            total = (serverTotal - hidden).coerceAtLeast(items.size)
         }
     }
 
@@ -81,7 +90,7 @@ internal class LibraryGridResults(val query: LibraryQuery = LibraryQuery()) {
             runCatchingCancellable {
                 val page = fetch(start, limit)
                 currentCoroutineContext().ensureActive()
-                check(page.items.isNotEmpty() || start >= page.totalCount) { "Jellyfin returned an incomplete library page" }
+                check(page.consumed > 0 || start >= page.totalCount) { "Jellyfin returned an incomplete library page" }
                 page
             }.onFailure { error = it }.getOrNull()
         } finally {

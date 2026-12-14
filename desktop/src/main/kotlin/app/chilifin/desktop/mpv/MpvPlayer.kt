@@ -32,6 +32,8 @@ data class PlaybackState(
     val loaded: Boolean = false,
     /** Loading failed (mpv's error text). */
     val error: String? = null,
+    /** mpv's error code for [error] (`MPV_ERROR_*`, negative), to tell media errors from network errors. */
+    val errorCode: Int? = null,
 )
 
 /**
@@ -132,14 +134,14 @@ class MpvPlayer(
         setProperty("sid", sid)
         // With keep-open mpv pauses at the end of a file, and the pause would carry over.
         setProperty("pause", "no")
-        _state.update { it.copy(ended = false, loaded = false, error = null, timePos = startSeconds) }
+        _state.update { it.copy(ended = false, loaded = false, error = null, errorCode = null, timePos = startSeconds) }
         command("loadfile", url, "replace")
     }
 
     fun stop() = withHandle(Unit) {
         generation++
         command("stop")
-        _state.update { it.copy(loaded = false, ended = false, error = null) }
+        _state.update { it.copy(loaded = false, ended = false, error = null, errorCode = null) }
     }
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
     fun togglePause() = command("cycle", "pause")
@@ -161,9 +163,35 @@ class MpvPlayer(
     fun setAudioTrack(id: Int?) = setProperty("aid", id?.toString() ?: "no")
     fun setSubtitleTrack(id: Int?) = setProperty("sid", id?.toString() ?: "no")
 
+    /**
+     * Shifts subtitles by [seconds] (positive = later). mpv keeps the value across files, so the
+     * caller sets it again for every title. Non-finite values are ignored.
+     */
+    fun setSubtitleDelay(seconds: Double) {
+        if (!seconds.isFinite()) return
+        setProperty("sub-delay", "%.3f".format(java.util.Locale.ROOT, if (seconds == 0.0) 0.0 else seconds))
+    }
+
+    /**
+     * Fit shows the whole picture with bars, fill crops it to cover the area. Both keep the aspect
+     * ratio (`keepaspect` stays on); mpv scales inside the render target, so every renderer
+     * (OpenGL and software) shows the same result.
+     */
+    fun setVideoFill(fill: Boolean) = setProperty("panscan", if (fill) "1.0" else "0.0")
+
     /** Adds a subtitle without selecting it; network loading never blocks the UI or handle lock. */
     suspend fun addSubtitle(url: String, title: String?, language: String?): Int? {
-        val loadedGeneration = withHandle(-1L) { generation }
+        // Jellyfin can renumber external streams after a download. The new subtitle may
+        // then have exactly the URL of a different track mpv already loaded.
+        fun matchingIds(): List<Int> {
+            val count = getString("track-list/count")?.toIntOrNull() ?: return emptyList()
+            return (0 until count).mapNotNull { index ->
+                if (getString("track-list/$index/type") == "sub" &&
+                    getString("track-list/$index/external-filename") == url
+                ) getString("track-list/$index/id")?.toIntOrNull() else null
+            }
+        }
+        val (loadedGeneration, previous) = withHandle(null) { generation to matchingIds() } ?: return null
         val result = commandAsync("sub-add", url, "auto", title ?: "", language ?: "")
         if (result < 0) {
             if (result != CLOSED) System.err.println("mpv sub-add failed: ${lib.mpv_error_string(result)}")
@@ -172,12 +200,7 @@ class MpvPlayer(
         return withHandle(null) {
             // Playback may have advanced to another episode while the subtitle was downloading.
             if (generation != loadedGeneration) return@withHandle null
-            val count = getString("track-list/count")?.toIntOrNull() ?: return@withHandle null
-            (0 until count).firstNotNullOfOrNull { index ->
-                if (getString("track-list/$index/type") == "sub" &&
-                    getString("track-list/$index/external-filename") == url
-                ) getString("track-list/$index/id")?.toIntOrNull() else null
-            }
+            matchingIds().lastOrNull { it !in previous }
         }
     }
 
@@ -253,12 +276,12 @@ class MpvPlayer(
                     System.err.print("mpv[${m.prefix}] ${m.level}: ${redact(m.text.orEmpty())}")
                 }
                 LibMpv.EVENT_PROPERTY_CHANGE -> ev.data?.let { onProperty(ev.reply_userdata, MpvEventProperty(it)) }
-                LibMpv.EVENT_FILE_LOADED -> _state.update { it.copy(loaded = true, error = null) }
+                LibMpv.EVENT_FILE_LOADED -> _state.update { it.copy(loaded = true, error = null, errorCode = null) }
                 LibMpv.EVENT_END_FILE -> ev.data?.let {
                     val end = MpvEventEndFile(it)
                     if (end.reason == END_FILE_REASON_ERROR) {
                         val message = lib.mpv_error_string(end.error)
-                        _state.update { s -> s.copy(error = message, loaded = false) }
+                        _state.update { s -> s.copy(error = message, errorCode = end.error, loaded = false) }
                     }
                 }
             }

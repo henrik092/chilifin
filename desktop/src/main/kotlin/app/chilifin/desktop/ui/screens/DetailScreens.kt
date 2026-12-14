@@ -51,6 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.chilifin.desktop.remote.LocalDesktopRemote
+import app.chilifin.desktop.offline.DownloadButton
+import app.chilifin.desktop.offline.DownloadIconButton
+import app.chilifin.desktop.offline.SeasonDownloadButton
+import app.chilifin.desktop.remote.PlayOnTargetButton
+import app.chilifin.desktop.ui.Tab
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
@@ -61,6 +67,7 @@ import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
 import app.chilifin.desktop.ui.components.Chip
+import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.HoverPlayButton
 import app.chilifin.desktop.ui.components.Loading
@@ -116,7 +123,10 @@ internal fun shortRating(rating: String?): String? =
 fun MovieScreen(app: AppState, page: Page.Movie) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(app.refreshTick) { page.item.refresh() }
+    LaunchedEffect(app.refreshTick) {
+        launch { page.extras.refresh() }
+        page.item.refresh()
+    }
     when (val st = page.item.state) {
         Load.Loading -> Box(Modifier.fillMaxSize()) { Loading(); BackButton(app) }
         is Load.Failed -> Box(Modifier.fillMaxSize()) {
@@ -134,14 +144,21 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
                         Modifier.padding(start = m.margin, end = m.margin, top = if (urls.backdrop(item) != null) (if (wide) 220.dp else 140.dp) else 72.dp),
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
                     ) {
-                        NetImage(urls.poster(item, 500), Modifier.width(if (wide) 240.dp else 160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)))
+                        if (item.kind != ItemKind.EPISODE) {
+                            NetImage(urls.poster(item, 500), Modifier.width(if (wide) 240.dp else 160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)))
+                        }
                         Column(Modifier.weight(1f).padding(top = if (wide) 120.dp else 60.dp)) {
+                            if (item.kind == ItemKind.EPISODE) {
+                                Text(listOfNotNull(item.seriesName, s.metaLine(item)).joinToString(" · "), color = ChillColors.accent)
+                            }
                             Text(item.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(6.dp))
                             Text(s.movieMeta(item), color = ChillColors.text2)
                             if (item.genres.isNotEmpty()) Text(item.genres.joinToString(" · "), color = ChillColors.text2, fontSize = 13.sp)
                             Spacer(Modifier.height(18.dp))
-                            PlayButtons(app, item)
+                            val choice = rememberStartChoice(app, page, item)
+                            PlayButtons(app, item, choice)
+                            choice?.let { StartChoicePicker(app, item, it) }
                         }
                     }
                     BackButton(app)
@@ -152,6 +169,9 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
                     lineHeight = 22.sp,
                     modifier = Modifier.padding(horizontal = m.margin, vertical = 24.dp).widthIn(max = 900.dp),
                 )
+                CastRow(app, page, page.itemId, m.margin, m.poster * 0.8f)
+                DetailExtrasRows(app, page.extras, m.margin, m.poster, m.wide)
+                Spacer(Modifier.height(32.dp))
             }
         }
     }
@@ -159,27 +179,38 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
 
 /** "Resume" (with the remaining time) plus "Play from start", or just "Play". */
 @Composable
-private fun PlayButtons(app: AppState, item: MediaItem) {
+private fun PlayButtons(app: AppState, item: MediaItem, choice: StartChoiceState? = null) {
     val s = LocalStrings.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { app.play(item) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
+        Button(onClick = { app.play(item, choice = choice?.choice) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
             Icon(ChillIcons.Play, null, Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
             val rest = item.remainingTicks
             Text(if (item.isResumable && rest != null) "${s.resume} · ${s.minutesLeft(minutesOf(rest))}" else s.play, fontWeight = FontWeight.SemiBold)
         }
         if (item.isResumable) {
-            OutlinedButton(onClick = { app.play(item, startSeconds = 0.0) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
+            OutlinedButton(onClick = { app.play(item, startSeconds = 0.0, choice = choice?.choice) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
                 Text(s.playFromStart)
             }
         }
-        if (item.kind == ItemKind.MOVIE) FavoriteButton(app, item)
+        PlayOnTargetButton(LocalDesktopRemote.current, item)
+        if (item.kind == ItemKind.MOVIE || item.kind == ItemKind.EPISODE) FavoriteButton(app, item)
+        WatchedButton(app, item)
+        AddToPlaylistButton(app, item)
+        app.session?.let { session ->
+            val versions = choice?.options.orEmpty()
+            DownloadButton(
+                app.downloads, session, item.id,
+                sourceId = choice?.selection?.version(versions)?.id?.takeIf { versions.size > 1 } ?: choice?.choice?.sourceId,
+                versions = versions.associate { it.id to it.name },
+            ) { app.selectTab(Tab.DOWNLOADS) }
+        }
     }
     progressOf(item)?.let { Spacer(Modifier.height(12.dp)); ProgressLine(it, Modifier.width(300.dp)) }
 }
 
 @Composable
-private fun FavoriteButton(app: AppState, item: MediaItem) {
+internal fun FavoriteButton(app: AppState, item: MediaItem) {
     val s = LocalStrings.current
     val save = app.favoriteSave(item.id)
     Column {
@@ -218,6 +249,7 @@ fun SeriesScreen(app: AppState, page: Page.Series) {
     LaunchedEffect(app.refreshTick) {
         launch { page.series.refresh() }
         launch { page.toPlay.refresh() }
+        launch { page.extras.refresh() }
         page.seasons.refresh()
         val seasons = page.seasons.value.orEmpty()
         if (page.seasonId == null || seasons.none { it.id == page.seasonId }) {
@@ -246,13 +278,13 @@ fun SeriesScreen(app: AppState, page: Page.Series) {
                     Backdrop(urls.backdrop(series, 1920), 460.dp)
                     Row(Modifier.fillMaxSize().padding(start = m.margin, end = m.margin), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                         Column(Modifier.width(380.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 72.dp, bottom = 32.dp), content = header)
-                        EpisodeColumn(app, page, episodes, Modifier.weight(1f), PaddingValues(top = 72.dp, bottom = 32.dp))
+                        EpisodeColumn(app, page, episodes, Modifier.weight(1f), PaddingValues(top = 72.dp, bottom = 32.dp), m)
                     }
                     BackButton(app)
                 }
             } else {
                 Box(Modifier.fillMaxSize()) {
-                    EpisodeColumn(app, page, episodes, Modifier.fillMaxSize(), PaddingValues(start = m.margin, end = m.margin, bottom = 32.dp)) {
+                    EpisodeColumn(app, page, episodes, Modifier.fillMaxSize(), PaddingValues(start = m.margin, end = m.margin, bottom = 32.dp), m) {
                         Box(Modifier.fillMaxWidth()) {
                             Backdrop(urls.backdrop(series, 1600), 260.dp)
                             Column(Modifier.padding(top = 120.dp), content = header)
@@ -293,6 +325,7 @@ private fun ColumnScope.SeriesHeader(app: AppState, page: Page.Series, series: M
                         val ep = next.indexNumber ?: 1
                         Text(if (next.isResumable) s.resumeEpisode(season, ep) else s.playEpisode(season, ep), fontWeight = FontWeight.SemiBold)
                     }
+                    PlayOnTargetButton(LocalDesktopRemote.current, next)
                 } else if (page.toPlay.state is Load.Loading) {
                     CircularProgressIndicator(Modifier.size(28.dp))
                 }
@@ -323,6 +356,7 @@ private fun EpisodeColumn(
     episodes: Loader<List<MediaItem>>?,
     modifier: Modifier,
     padding: PaddingValues,
+    metrics: Metrics,
     header: (@Composable () -> Unit)? = null,
 ) {
     val s = LocalStrings.current
@@ -344,6 +378,11 @@ private fun EpisodeColumn(
                 }
             }
         }
+        page.seasonId?.let { id ->
+            app.session?.let { session ->
+                item(key = "download-$id") { SeasonDownloadButton(app.downloads, session, page.itemId, id) }
+            }
+        }
         when (val st = episodes?.state) {
             null, Load.Loading -> item { Box(Modifier.fillMaxWidth().height(200.dp)) { Loading() } }
             is Load.Failed -> item {
@@ -358,6 +397,9 @@ private fun EpisodeColumn(
                 }
             }
         }
+        // The column already has the page margin; the rows start flush with the episodes.
+        item(key = "cast") { CastRow(app, page, page.itemId, 0.dp, metrics.poster * 0.8f) }
+        item(key = "extras") { DetailExtrasRows(app, page.extras, 0.dp, metrics.poster, metrics.wide) }
     }
 }
 
@@ -396,6 +438,9 @@ private fun EpisodeRow(app: AppState, ep: MediaItem) {
                 Text(it, color = ChillColors.text2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
             }
         }
+        EpisodeDetailsButton(app, ep)
+        app.session?.let { s -> DownloadIconButton(app.downloads, s, ep.id) { app.selectTab(Tab.DOWNLOADS) } }
+        EpisodeWatchedToggle(app, ep)
     }
 }
 

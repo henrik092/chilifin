@@ -26,6 +26,9 @@ data class StreamTrack(
     val mpvId: Int?,
     /** Absolute URL for subtitles the player loads separately (`sub-add`). */
     val externalUrl: String?,
+    val isHearingImpaired: Boolean = false,
+    val isExternal: Boolean = externalUrl != null && mpvId == null,
+    val channels: Int? = null,
 )
 
 /** A marked part of the item, e.g. the intro. Times in seconds. */
@@ -51,6 +54,17 @@ data class PlaybackPlan(
     /** HTTP headers the player sends with every request (authorization). */
     val httpHeaders: Map<String, String>,
     val segments: List<Segment> = emptyList(),
+    /** Container, bitrate and video stream of the played source for the media info; null = unknown. */
+    val details: StreamDetails? = null,
+    /** The server can transcode this source (its `SupportsTranscoding`); a fallback is pointless otherwise. */
+    val transcodingAllowed: Boolean = false,
+    /**
+     * Resolution limit (picture height, QualityLimits) the server was asked with; 0 = none, also
+     * when the server could only offer the original and was asked again without it.
+     */
+    val maxHeight: Int = 0,
+    /** A permanent part of a converted download. Additional text tracks remain selectable. */
+    val burnedSubtitle: StreamTrack? = null,
 ) {
     /**
      * A transcoded stream contains only the selected audio track, and burnt-in subtitles are
@@ -91,6 +105,9 @@ fun mapTracks(
             channelLayout = s.channelLayout,
             isDefault = s.isDefault,
             isForced = s.isForced,
+            isHearingImpaired = s.isHearingImpaired,
+            isExternal = s.isExternal,
+            channels = s.channels,
             mpvId = if (direct && !s.isExternal) embeddedAudio.indexOf(s) + 1 else null,
             externalUrl = null,
         )
@@ -105,6 +122,9 @@ fun mapTracks(
             channelLayout = null,
             isDefault = s.isDefault,
             isForced = s.isForced,
+            isHearingImpaired = s.isHearingImpaired,
+            isExternal = s.isExternal,
+            channels = s.channels,
             mpvId = if (direct && !s.isExternal) embeddedSubs.indexOf(s) + 1 else null,
             externalUrl = if (external) s.deliveryUrl?.let { absoluteUrl(baseUrl, it) } else null,
         )

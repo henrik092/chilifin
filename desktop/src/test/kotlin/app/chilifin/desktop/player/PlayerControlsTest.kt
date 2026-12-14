@@ -20,35 +20,28 @@ import kotlin.test.assertTrue
 
 class PlayerControlsTest {
     @Test
-    fun `arrow keys and J or L trigger the same seek callbacks and ignore key up`() {
+    fun `arrow keys and the default letters trigger the shared actions and ignore key up`() {
         val events = mutableListOf<String>()
         val actions = PlayerKeyActions(
             onActivity = { events += "activity" },
-            onTogglePause = { events += "pause" },
-            onSeekBack = { events += "back" },
-            onSeekForward = { events += "forward" },
-            onVolumeDelta = { events += "vol:$it" },
-            onToggleMute = { events += "mute" },
+            onAction = { events += it },
             onMinimize = { events += "minimize" },
-            onToggleFullscreen = { events += "fullscreen" },
-            onPlayNext = { events += "next" },
-            onSkipSegment = { events += "skip" },
-            onBack = { events += "escape" },
         )
+        val router = PlayerKeyRouter()
+        fun down(key: Key, ctrl: Boolean = false) = router.handle(KeyEventType.KeyDown, key, actions, "kjlmfsnp", ctrl = ctrl).also {
+            router.handle(KeyEventType.KeyUp, key, actions, "kjlmfsnp")
+        }
 
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.DirectionLeft, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.J, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.DirectionRight, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.L, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.N, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.M, actions))
-        assertTrue(handlePlayerKey(KeyEventType.KeyDown, Key.M, actions, ctrlPressed = true))
-        assertFalse(handlePlayerKey(KeyEventType.KeyUp, Key.M, actions, ctrlPressed = true))
-        assertFalse(handlePlayerKey(KeyEventType.KeyUp, Key.DirectionLeft, actions))
-        assertFalse(handlePlayerKey(KeyEventType.KeyUp, Key.J, actions))
-        assertFalse(handlePlayerKey(KeyEventType.KeyUp, Key.DirectionRight, actions))
-        assertFalse(handlePlayerKey(KeyEventType.KeyUp, Key.L, actions))
-        assertFalse(handlePlayerKey(KeyEventType.KeyDown, Key.A, actions))
+        assertTrue(down(Key.DirectionLeft))
+        assertTrue(down(Key.J))
+        assertTrue(down(Key.DirectionRight))
+        assertTrue(down(Key.L))
+        assertTrue(down(Key.N))
+        assertTrue(down(Key.P))
+        assertTrue(down(Key.M))
+        assertTrue(down(Key.M, ctrl = true))
+        assertFalse(router.handle(KeyEventType.KeyUp, Key.M, actions, "kjlmfsnp", ctrl = true))
+        assertFalse(down(Key.A))
 
         assertEquals(
             listOf(
@@ -57,6 +50,7 @@ class PlayerControlsTest {
                 "activity", "forward",
                 "activity", "forward",
                 "activity", "next",
+                "activity", "previous",
                 "activity", "mute",
                 "activity", "minimize",
                 "activity",
@@ -76,6 +70,9 @@ class PlayerControlsTest {
         assertTrue(EnglishStrings.keyboardHelp(15, 45).contains("←/J −15 s"))
         assertTrue(EnglishStrings.keyboardHelp(15, 45).contains("→/L +45 s"))
         assertTrue(EnglishStrings.keyboardHelp(15, 45).contains("N next video"))
+        assertTrue(EnglishStrings.keyboardHelp(15, 45).contains("P previous video"))
+        val custom = EnglishStrings.keyboardHelp(15, 45, "ahlmfsnp")
+        assertTrue(custom.contains("Space/A play/pause") && custom.contains("←/H −15 s"), custom)
         assertEquals("1×", speedLabel(1.0, EnglishStrings))
         assertEquals("1.25×", speedLabel(1.25, EnglishStrings))
 
@@ -88,6 +85,7 @@ class PlayerControlsTest {
         assertTrue(GermanStrings.keyboardHelp(15, 45).contains("←/J −15 s"))
         assertTrue(GermanStrings.keyboardHelp(15, 45).contains("→/L +45 s"))
         assertTrue(GermanStrings.keyboardHelp(15, 45).contains("N nächstes Video"))
+        assertTrue(GermanStrings.keyboardHelp(15, 45).contains("P vorheriges Video"))
         assertEquals("1×", speedLabel(1.0, GermanStrings))
         assertEquals("1,25×", speedLabel(1.25, GermanStrings))
     }
@@ -152,6 +150,32 @@ class PlayerControlsTest {
         }
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun `previous shares the optional slot so transport buttons never move`() {
+        for (width in listOf(1280, 640)) {
+            val both = measureBottomBar(width, hasNext = true, strings = GermanStrings, hasPrevious = true)
+            val none = measureBottomBar(width, hasNext = false, strings = GermanStrings)
+            for (key in listOf(PlayerControlKeys.REWIND, PlayerControlKeys.PLAY_PAUSE, PlayerControlKeys.FORWARD, PlayerControlKeys.MUTE, PlayerControlKeys.FULLSCREEN)) {
+                assertEquals(none.getValue(key), both.getValue(key), "$key moved at width=$width")
+            }
+            val previous = both.getValue(PlayerControlKeys.PREVIOUS)
+            assertTrue(both.getValue(PlayerControlKeys.FORWARD).right <= previous.left)
+            assertTrue(previous.right <= both.getValue(PlayerControlKeys.NEXT).left)
+            assertTrue(both.getValue(PlayerControlKeys.TIME).width >= 80f, "Time label squeezed at width=$width")
+        }
+    }
+
+    @Test
+    fun `labels follow changed shortcut letters`() {
+        assertEquals("Mute (X)", relabel(EnglishStrings.mute, 'M', 'x'))
+        assertEquals("Back 10 s (← / H)", relabel(EnglishStrings.rewind(10), 'J', 'h'))
+        assertEquals("Position (←/→, H/L)", relabel(EnglishStrings.position, 'J', 'h'))
+        assertEquals("Position (←/→, J/Q)", relabel(EnglishStrings.position, 'L', 'q'))
+        assertEquals("Fullscreen (F)", relabel(EnglishStrings.fullscreen, 'F', 'f'))
+        assertEquals("Vorheriges Video (O)", relabel(GermanStrings.previousVideo, 'P', 'o'))
+    }
+
     private fun assertSameRow(anchor: Rect, vararg others: Rect) {
         val anchorCenterY = (anchor.top + anchor.bottom) / 2f
         for (other in others) {
@@ -161,7 +185,7 @@ class PlayerControlsTest {
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun measureBottomBar(width: Int, hasNext: Boolean, strings: Strings): Map<String, Rect> {
+    private fun measureBottomBar(width: Int, hasNext: Boolean, strings: Strings, hasPrevious: Boolean = false): Map<String, Rect> {
         val bounds = linkedMapOf<String, Rect>()
         val scene = ImageComposeScene(width = width, height = 120) {
             ChillTheme(PlayerTheme.TURQUOISE) {
@@ -184,6 +208,7 @@ class PlayerControlsTest {
                     onDrag = {},
                     onMenuOpen = {},
                     onControlBounds = { key, rect -> bounds[key] = rect },
+                    hasPrevious = hasPrevious,
                 )
             }
         }

@@ -18,10 +18,12 @@ import app.chilifin.desktop.mpv.MpvPlayer
 import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.desktop.player.RendererChoice
 import app.chilifin.desktop.ui.App
+import app.chilifin.desktop.remote.closeActiveRemote
 import app.chilifin.desktop.ui.AppState
-import app.chilifin.desktop.ui.stringsFor
+import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.desktop.JsonFileSettingsStore
+import app.chilifin.shared.desktop.DesktopPinCipher
 import app.chilifin.shared.desktop.createDesktopJellyfin
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -56,7 +58,7 @@ usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--la
   --check-runtime load the native graphics and player libraries, then exit without opening a profile
   --renderer      auto (default): OpenGL in a hidden window, software if OpenGL is missing or runs on the CPU
   --hwdec         passed to mpv, default auto-copy
-  --lang          UI language; default: the system language (German or English)
+  --lang          temporary UI language for this start (en or de); does not change the saved setting
   --size          initial window size in dp, default 1280x800
   --stats         renderer and decoder line in the player
   --play          play a local file or URL without a server (no progress reports)
@@ -91,13 +93,13 @@ fun main(args: Array<String>) {
         showStats = "stats" in flags,
         extraMpvOptions = flags.filterKeys { it.startsWith("mpv-") }.mapKeys { it.key.removePrefix("mpv-") },
     )
-    val strings = stringsFor(flags["lang"]?.ifBlank { null } ?: java.util.Locale.getDefault().language)
+    val cliLanguage = UiLanguage.fromCliFlag(flags["lang"])
     val (w, h) = (flags["size"] ?: "1280x800").split("x").map { it.toInt() }
 
     val store = JsonFileSettingsStore(JsonFileSettingsStore.defaultDir())
     val settings = store.loadOrCreateSettings()
     val jellyfin = createDesktopJellyfin(settings.deviceId, AppVersion.version)
-    val sessions = SessionManager(jellyfin, store)
+    val sessions = SessionManager(jellyfin, store, DesktopPinCipher())
     sessions.restore()
 
     application {
@@ -110,7 +112,7 @@ fun main(args: Array<String>) {
                 .build()
         }
         val windowState = rememberWindowState(size = DpSize(w.dp, h.dp), position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center))
-        val app = remember { AppState(sessions, store, options, windowState, AppVersion.label) }
+        val app = remember { AppState(sessions, store, options, windowState, AppVersion.label, cliLanguage) }
         flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
         Window(
             onCloseRequest = {
@@ -118,11 +120,14 @@ fun main(args: Array<String>) {
                 // teardown was reordered the JVM's exit hung in 4 of 8 runs (docs/plan.md).
                 Thread({ Thread.sleep(10_000); Runtime.getRuntime().halt(0) }, "exit-watchdog").apply { isDaemon = true }.start()
                 runBlocking {
+                    closeActiveRemote(1_000)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.browseSettings.flush() }
                     // A running player: stop and free mpv here (nothing native may run while the
                     // JVM exits), then report the stop (bounded inside shutdown).
                     app.player?.shutdown(reportTimeoutMs = 3000)
                     // A player page closed just before: its teardown runs on a daemon thread.
                     app.awaitPlayerShutdown(5000)
+                    kotlinx.coroutines.withTimeoutOrNull(1_000) { app.downloads.shutdown() }
                 }
                 exitApplication()
             },
@@ -131,12 +136,13 @@ fun main(args: Array<String>) {
             // Window and taskbar icon: the Android launcher icon (xxxhdpi), copied as PNG.
             icon = remember { appIcon() },
             onPreviewKeyEvent = { e ->
-                app.playerKeys?.invoke(e)
+                app.keyCapture?.invoke(e)
+                    ?: app.playerKeys?.invoke(e)
                     ?: if (e.type == KeyEventType.KeyDown && ((e.key == Key.DirectionLeft && e.isAltPressed) || e.key == Key.Escape)) app.back() else false
             },
         ) {
             window.minimumSize = Dimension(800, 600)
-            App(app, strings)
+            App(app)
         }
     }
 }
