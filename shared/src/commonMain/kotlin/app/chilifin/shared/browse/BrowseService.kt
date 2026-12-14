@@ -263,20 +263,6 @@ class BrowseService(private val session: Session) {
         return episodes(first.id).firstOrNull()
     }
 
-    /** The episode after [episode] in the series, across seasons; null at the end. */
-    suspend fun nextEpisode(episode: MediaItem): MediaItem? {
-        val seriesId = episode.seriesId ?: return null
-        val r = api.tvShowsApi.getEpisodes(
-            seriesId = seriesId.toUUID(),
-            userId = userId,
-            startItemId = episode.id.toUUID(),
-            limit = 2,
-            fields = LIST_FIELDS,
-            enableUserData = true,
-        ).content.items.map { it.toMediaItem() }
-        return pickNextEpisode(episode, r)
-    }
-
     /**
      * The history: movies, episodes and videos the user has played, also finished ones, the
      * last played first, at most [max] items. Jellyfin sorts items that were never played behind
@@ -358,16 +344,6 @@ class BrowseService(private val session: Session) {
 fun firstRegularSeason(seasons: List<MediaItem>): MediaItem? =
     seasons.filter { (it.indexNumber ?: 1) > 0 }.minByOrNull { it.indexNumber ?: Int.MAX_VALUE }
         ?: seasons.firstOrNull()
-
-/**
- * Jellyfin's episode list starting at [current] holds the current episode first and the next one
- * second. Anything else (current not found, only one item) means there is no next episode.
- */
-fun pickNextEpisode(current: MediaItem, listFromCurrent: List<MediaItem>): MediaItem? {
-    val i = listFromCurrent.indexOfFirst { it.id == current.id }
-    if (i < 0) return null
-    return listFromCurrent.getOrNull(i + 1)?.takeIf { it.kind == ItemKind.EPISODE }
-}
 
 /** Search results grouped for display, in a fixed order. */
 fun groupSearchResults(items: List<MediaItem>): List<Pair<ItemKind, List<MediaItem>>> {

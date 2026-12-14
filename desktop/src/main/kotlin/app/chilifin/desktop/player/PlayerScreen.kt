@@ -94,6 +94,7 @@ import app.chilifin.shared.playback.PlayerPrefs
 import app.chilifin.shared.playback.Segment
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.SubtitleLanguages
+import app.chilifin.shared.playback.syncFallback
 import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.player.NextUpTiming
 import app.chilifin.player.PlayerPolicy
@@ -167,9 +168,14 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
     // error page instead of letting the exception end the app.
     val created = remember {
         runCatchingCancellable {
+            val devicePlayback = app.sessions.settings.playback.normalized()
+            val prefs = playerPrefsProvider(
+                sessionPrefs = { app.playbackSettings?.current() },
+                loadFallback = { PlayerPrefs.effective(emptyMap(), devicePlayback.syncFallback()) },
+            )
             PlayerController(
                 scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume,
-                onVolumeChanged, app.sessions.settings.playback.normalized(), app::playerPrefs,
+                onVolumeChanged, devicePlayback, prefs,
                 downloads = app.downloads.takeIf { request.offline },
                 journal = app.session?.let { app.downloads.journal(it) },
                 afterStreaming = app.downloads::afterStreaming,

@@ -4,6 +4,7 @@ import app.chilifin.shared.FakeApiClient
 import app.chilifin.shared.Fixtures
 import app.chilifin.shared.Ids
 import app.chilifin.shared.auth.Session
+import app.chilifin.shared.browse.PlayQueue
 import app.chilifin.shared.browse.PlayQueueKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,9 +106,20 @@ class OfflineSeriesQueueTest {
         assertEquals(Ids.EP3, queue.nextItem?.id)
         assertEquals(3_000_000_000, queue.item.positionTicks)
 
-        val (prev, next) = downloads.downloadedNeighbors(sessionA, Ids.EP2)
-        assertEquals(Ids.EP1, prev?.id)
-        assertEquals(Ids.EP3, next?.id)
+        // First, last and missing episodes keep exact boundaries without touching the network.
+        val first = assertNotNull(downloads.downloadedSeriesQueue(sessionA, Ids.EP1))
+        assertNull(first.previousItem)
+        assertNull(first.previous())
+        assertEquals(Ids.EP2, first.nextItem?.id)
+
+        val last = assertNotNull(downloads.downloadedSeriesQueue(sessionA, Ids.EP3))
+        assertEquals(Ids.EP2, last.previousItem?.id)
+        assertNull(last.nextItem)
+        assertNull(last.next())
+
+        assertNull(downloads.downloadedSeriesQueue(sessionA, "33333333-3333-3333-3333-333333333388"))
+        assertEquals(apiCallsBefore, api.calls.size, "boundary checks never touch the API")
+        assertEquals(fetchCallsBefore, fetcher.requests.size, "boundary checks never fetch from network")
 
         // Movies are not a series queue.
         assertNull(downloads.downloadedSeriesQueue(sessionA, Ids.MOVIE))
@@ -117,6 +129,10 @@ class OfflineSeriesQueueTest {
         Files.delete(ep3File)
         val afterDelete = assertNotNull(downloads.downloadedSeriesQueue(sessionA, Ids.EP1))
         assertEquals(listOf(Ids.EP1, Ids.EP2), afterDelete.entries.map { it.item.id })
+        assertNull(downloads.downloadedSeriesQueue(sessionA, Ids.EP3))
+        val newLast = assertNotNull(downloads.downloadedSeriesQueue(sessionA, Ids.EP2))
+        assertEquals(Ids.EP1, newLast.previousItem?.id)
+        assertNull(newLast.nextItem)
         assertNull(downloads.playback(sessionA, queue.entries[2].item, serverItem = null))
 
         // Account switch: old session can no longer read any offline queue, and B sees none of A's files.
@@ -138,11 +154,21 @@ class OfflineSeriesQueueTest {
             ep("e4", 2, 1, "S2E1"),
             ep("e2", 1, 2, "S1E2", OfflineState.PAUSED),
             ep("e3", 1, 3, "S1E3"),
+            ep("E3", 1, 3, "S1E3 duplicate"),
             ep("e1", 1, 1, "S1E1"),
             ep("e5", 1, 4, "S1E4", OfflineState.FAILED),
         )
-        assertEquals(listOf("e1", "e3", "e4"), OfflinePlans.seriesEpisodes(entries, "e3").map { it.itemId })
-        assertEquals("e1" to "e4", OfflinePlans.neighbors(entries, "e3").let { it.first?.itemId to it.second?.itemId })
+        val ordered = OfflinePlans.seriesEpisodes(entries, "e3")
+        assertEquals(listOf("e1", "e3", "e4"), ordered.map { it.itemId })
+        val items = ordered.map { OfflinePlans.mediaItem(it, point = null) }
+        val middle = assertNotNull(PlayQueue.series("acc", items, "e3", offline = true))
+        assertEquals("e1" to "e4", middle.previousItem?.id to middle.nextItem?.id)
+        val first = assertNotNull(PlayQueue.series("acc", items, "e1", offline = true))
+        assertEquals(null to "e3", first.previousItem?.id to first.nextItem?.id)
+        val last = assertNotNull(PlayQueue.series("acc", items, "e4", offline = true))
+        assertEquals("e3" to null, last.previousItem?.id to last.nextItem?.id)
+        assertNull(PlayQueue.series("acc", items, "e9", offline = true))
         assertTrue(OfflinePlans.seriesEpisodes(entries, "e2").isEmpty(), "unfinished current item has no offline queue")
+        assertTrue(OfflinePlans.seriesEpisodes(entries, "e9").isEmpty(), "missing current item has no offline queue")
     }
 }

@@ -8,13 +8,11 @@ import app.chilifin.shared.playback.PlayerPrefs
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.TrackDefaults
 import app.chilifin.shared.playback.TrackPreference
-import app.chilifin.shared.playback.pickPreviousEpisode
 import app.chilifin.shared.playback.syncFallback
 import app.chilifin.shared.store.PlaybackSettings
 import org.jellyfin.sdk.model.api.PlayMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class PlayerPrefsTest {
     @Test
@@ -112,15 +110,5 @@ class PlayerPrefsTest {
         assertEquals(1 to 4, onlyAudio.pick(anime.copy(subtitleIndex = 4)))
         val subsOff = TrackPreference.NONE.withSubtitle(null)
         assertEquals(2 to null, subsOff.pick(anime.copy(subtitleIndex = 4)))
-    }
-
-    @Test
-    fun `the previous episode is the one before in Jellyfin's neighbor list`() {
-        val e1 = MediaItem(id = "1", name = "1", kind = ItemKind.EPISODE)
-        val e2 = MediaItem(id = "2", name = "2", kind = ItemKind.EPISODE)
-        val e3 = MediaItem(id = "3", name = "3", kind = ItemKind.EPISODE)
-        assertEquals(e1, pickPreviousEpisode(e2, listOf(e1, e2, e3)))
-        assertNull(pickPreviousEpisode(e1, listOf(e1, e2)))
-        assertNull(pickPreviousEpisode(e3, listOf(e1, e2)))
     }
 }

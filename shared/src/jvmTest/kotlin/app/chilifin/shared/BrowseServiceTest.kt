@@ -141,20 +141,6 @@ class BrowseServiceTest {
     }
 
     @Test
-    fun `next episode is the one after the current`() = runTest {
-        val a = api().apply {
-            routes["GET /Shows/{seriesId}/Episodes"] = Fixtures.result(Fixtures.episode(Ids.EP2, 2), Fixtures.episode(Ids.EP3, 3))
-        }
-        val s = BrowseService(testSession(a))
-        val current = s.nextUp().single()
-        assertEquals(Ids.EP3, s.nextEpisode(current)?.id)
-        assertEquals(Ids.EP2, a.callsTo("/Shows/{seriesId}/Episodes").single().query["startItemId"].toString())
-        // Last episode: the list holds only the current one.
-        a.routes["GET /Shows/{seriesId}/Episodes"] = Fixtures.result(Fixtures.episode(Ids.EP3, 3))
-        assertNull(s.nextEpisode(current.copy(id = Ids.EP3)))
-    }
-
-    @Test
     fun `unwatched series starts with episode 1 of season 1, not the specials`() = runTest {
         val a = api().apply {
             routes["GET /Shows/NextUp"] = Fixtures.result()
