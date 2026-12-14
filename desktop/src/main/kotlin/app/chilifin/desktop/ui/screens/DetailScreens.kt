@@ -123,10 +123,9 @@ internal fun shortRating(rating: String?): String? =
 fun MovieScreen(app: AppState, page: Page.Movie) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(app.refreshTick) {
-        launch { page.extras.refresh() }
-        page.item.refresh()
-    }
+    // Reload the title even after an uncertain write. Its other rows have their own refresh rules.
+    LaunchedEffect(page, app.refreshTick) { page.item.refresh() }
+    LaunchedEffect(page, app.refreshTick) { page.refreshExtras(app.playbackTick) }
     when (val st = page.item.state) {
         Load.Loading -> Box(Modifier.fillMaxSize()) { Loading(); BackButton(app) }
         is Load.Failed -> Box(Modifier.fillMaxSize()) {
@@ -156,7 +155,7 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
                             Text(s.movieMeta(item), color = ChillColors.text2)
                             if (item.genres.isNotEmpty()) Text(item.genres.joinToString(" · "), color = ChillColors.text2, fontSize = 13.sp)
                             Spacer(Modifier.height(18.dp))
-                            val choice = rememberStartChoice(app, page, item)
+                            val choice = rememberStartChoice(app, page)
                             PlayButtons(app, item, choice)
                             choice?.let { StartChoicePicker(app, item, it) }
                         }
@@ -169,8 +168,8 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
                     lineHeight = 22.sp,
                     modifier = Modifier.padding(horizontal = m.margin, vertical = 24.dp).widthIn(max = 900.dp),
                 )
-                CastRow(app, page, page.itemId, m.margin, m.poster * 0.8f)
-                DetailExtrasRows(app, page.extras, m.margin, m.poster, m.wide)
+                CastRow(app, page.cast, page.itemId, m.margin, m.poster * 0.8f)
+                DetailExtrasRows(app, page, m.margin, m.poster, m.wide)
                 Spacer(Modifier.height(32.dp))
             }
         }
@@ -246,11 +245,10 @@ fun SeriesScreen(app: AppState, page: Page.Series) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     app.browse ?: return
-    LaunchedEffect(app.refreshTick) {
+    LaunchedEffect(page, app.refreshTick) {
         page.startRefresh()
         launch { page.series.refresh() }
         launch { page.toPlay.refresh() }
-        launch { page.extras.refresh() }
         page.seasons.refresh()
         val seasons = page.seasons.value.orEmpty()
         if (page.seasonId == null || seasons.none { it.id == page.seasonId }) {
@@ -258,6 +256,7 @@ fun SeriesScreen(app: AppState, page: Page.Series) {
         }
         page.seasonId?.let { id -> page.episodes[id]?.refresh() }
     }
+    LaunchedEffect(page, app.refreshTick) { page.refreshExtras(app.playbackTick) }
     val seasonId = page.seasonId
     val episodes = seasonId?.let { id -> page.episodesOf(id) }
     LaunchedEffect(seasonId) { episodes?.let { if (it.state !is Load.Ready) it.refresh() } }
@@ -399,8 +398,8 @@ private fun EpisodeColumn(
             }
         }
         // The column already has the page margin; the rows start flush with the episodes.
-        item(key = "cast") { CastRow(app, page, page.itemId, 0.dp, metrics.poster * 0.8f) }
-        item(key = "extras") { DetailExtrasRows(app, page.extras, 0.dp, metrics.poster, metrics.wide) }
+        item(key = "cast") { CastRow(app, page.cast, page.itemId, 0.dp, metrics.poster * 0.8f) }
+        item(key = "extras") { DetailExtrasRows(app, page, 0.dp, metrics.poster, metrics.wide) }
     }
 }
 
@@ -444,4 +443,3 @@ private fun EpisodeRow(app: AppState, ep: MediaItem) {
         EpisodeWatchedToggle(app, ep)
     }
 }
-

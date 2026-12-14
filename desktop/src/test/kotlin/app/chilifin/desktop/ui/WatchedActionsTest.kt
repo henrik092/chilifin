@@ -35,7 +35,7 @@ class WatchedActionsTest {
             onUiThread = { ui += it },
             isCurrent = { current },
             onConfirmed = { id, state -> stack.applyPlayed(id, state) },
-            onSettled = { settled++ },
+            onSettled = { _, _ -> settled++ },
         )
 
         /** Runs the queued writes; a cancelled one ends like the app's background job would. */

@@ -18,8 +18,10 @@ import app.chilifin.desktop.player.PlayerOptions
 import app.chilifin.player.browse.LibraryFilterOptions
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.auth.SessionManager
+import app.chilifin.desktop.ui.screens.StartChoiceState
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.LibraryQuery
+import app.chilifin.shared.browse.PersonRef
 import app.chilifin.shared.browse.PlayQueue
 import app.chilifin.shared.browse.scope
 import app.chilifin.shared.desktop.DesktopBrowseSettings
@@ -41,6 +43,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -58,22 +62,26 @@ sealed interface Load<out T> {
 class Loader<T>(private val block: suspend () -> T) {
     var state by mutableStateOf<Load<T>>(Load.Loading)
         private set
-    private var valueRevision = 0
+    private var revision = 0
 
     val value: T? get() = (state as? Load.Ready<T>)?.value
 
-    suspend fun refresh() {
-        val revision = valueRevision
+    /** Returns whether this load's answer is shown now (false after a failure or a newer edit). */
+    suspend fun refresh(): Boolean {
+        val request = ++revision
         if (state !is Load.Ready) state = Load.Loading
         val result = try {
             Load.Ready(block())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (state is Load.Ready) return
+            if (state is Load.Ready) return false
             Load.Failed(e)
         }
-        if (revision == valueRevision) state = result
+        currentCoroutineContext().ensureActive()
+        if (request != revision) return false
+        state = result
+        return result is Load.Ready
     }
 
     suspend fun reload() {
@@ -81,12 +89,29 @@ class Loader<T>(private val block: suspend () -> T) {
         refresh()
     }
 
+    /** Ignore a read that started before the item changed. */
+    internal fun invalidate() {
+        revision++
+    }
+
     /** Publish a confirmed edit without letting an earlier read replace it. */
     internal fun updateValue(transform: (T) -> T) {
-        valueRevision++
+        invalidate()
         val ready = state as? Load.Ready<T> ?: return
         state = Load.Ready(transform(ready.value))
     }
+}
+
+/** Page data survives Back but belongs only to the session that loaded it. */
+internal class AccountBound<T : Any> {
+    private var owner: Session? = null
+    private var value: T? = null
+
+    fun of(session: Session, create: (Session) -> T): T =
+        value?.takeIf { owner === session } ?: create(session).also {
+            owner = session
+            value = it
+        }
 }
 
 enum class Tab { HOME, SEARCH, LIBRARY, FAVORITES, HISTORY, DOWNLOADS, ACCOUNT }
@@ -141,20 +166,41 @@ sealed class Page(val tab: Tab) {
         }
     }
 
-    class Movie(val itemId: String, browse: BrowseService, tab: Tab) : Page(tab) {
-        val item = Loader { browse.item(itemId) }
+    sealed class Detail(val itemId: String, browse: BrowseService, tab: Tab) : Page(tab) {
+        internal val cast = AccountBound<Loader<List<PersonRef>>>()
         val extras = Loader { browse.detailExtras(itemId) }
-        val scroll = ScrollState(0)
+        private var loadedFor: Int? = null
+
+        /** Retry incomplete rows, otherwise reuse them until playback or a related edit. */
+        internal suspend fun refreshExtras(playbackTick: Int) {
+            if (loadedFor == playbackTick && extras.value?.anyFailed == false) return
+            if (extras.refresh()) loadedFor = playbackTick
+        }
+
+        /** Only the server knows whether a watched episode completed its series. */
+        internal fun relatedItemChanged(item: MediaItem, confirmed: Boolean) {
+            val rows = extras.value ?: return
+            if ((!confirmed && rows.holds(item.id)) || item.seriesId?.let(rows::holds) == true) {
+                extras.invalidate()
+                loadedFor = null
+            }
+        }
     }
 
-    class Series(val itemId: String, initialSeasonId: String?, private val browse: BrowseService, tab: Tab) : Page(tab) {
+    class Movie(itemId: String, browse: BrowseService, tab: Tab) : Detail(itemId, browse, tab) {
+        val item = Loader { browse.item(itemId) }
+        val scroll = ScrollState(0)
+        internal val startChoice = AccountBound<StartChoiceState>()
+    }
+
+    class Series(itemId: String, initialSeasonId: String?, private val browse: BrowseService, tab: Tab) :
+        Detail(itemId, browse, tab) {
         /** Seasons and episodes shared by the loaders below within one refresh. */
         private var requests = SeriesRequests(browse, itemId)
         private var requestsInUse = false
         val series = Loader { browse.item(itemId) }
         val seasons = Loader { requests.seasons() }
         val toPlay = Loader { requests.episodeToPlay() }
-        val extras = Loader { browse.detailExtras(itemId) }
         var seasonId by mutableStateOf(initialSeasonId)
         val episodes = mutableStateMapOf<String, Loader<List<MediaItem>>>()
         val list = LazyListState()
@@ -275,6 +321,10 @@ class AppState(
     var refreshTick by mutableIntStateOf(0)
         private set
 
+    /** Last playback change. Favorite and watched toggles only increment [refreshTick]. */
+    var playbackTick by mutableIntStateOf(0)
+        private set
+
     private val favoriteSaves = mutableStateMapOf<String, FavoriteSave>()
 
     internal fun favoriteSave(itemId: String): FavoriteSave? = favoriteSaves[itemId]
@@ -297,21 +347,20 @@ class AppState(
                         favoriteSaves.remove(item.id)
                     }
                     completed?.getOrNull()?.let { favorite ->
-                        stack.forEach { page ->
-                            val detail = when (page) {
-                                is Page.Movie -> page.item.takeIf { page.itemId == item.id }
-                                is Page.Series -> page.series.takeIf { page.itemId == item.id }
-                                else -> null
-                            }
-                            detail?.updateValue { it.copy(isFavorite = favorite) }
-                            if (page is PersonPage && page.personId == item.id) page.person.updateValue { it.copy(isFavorite = favorite) }
+                        stack.updateItem(item.id) { it.copy(isFavorite = favorite) }
+                        stack.filterIsInstance<PersonPage>().filter { it.personId == item.id }.forEach { page ->
+                            page.person.updateValue { it.copy(isFavorite = favorite) }
                         }
                     }
-                    // Reconcile visible and back-stack data, including an uncertain write after a connection loss.
+                    if (completed?.isSuccess != true) refreshRelated(item, confirmed = false)
                     refreshTick++
                 }
             }
         }
+    }
+
+    private fun refreshRelated(item: MediaItem, confirmed: Boolean) {
+        stack.filterIsInstance<Page.Detail>().forEach { it.relatedItemChanged(item, confirmed) }
     }
 
     /** Watched toggles of the current account; replaced on its own when the account changes. */
@@ -338,7 +387,10 @@ class AppState(
             isCurrent = { browse === service },
             onConfirmed = { id, state -> stack.applyPlayed(id, state) },
             // Reconcile grids, home, history and next-up, also after an uncertain write.
-            onSettled = { refreshTick++ },
+            onSettled = { item, confirmed ->
+                refreshRelated(item, confirmed)
+                refreshTick++
+            },
         ).also { watched = it }
     }
 
@@ -481,7 +533,10 @@ class AppState(
      * After the stop report of a closed player: let the pages reload. Called from a background
      * thread; Compose state is changed on the UI (AWT event) thread.
      */
-    fun playbackReported() = javax.swing.SwingUtilities.invokeLater { refreshTick++ }
+    fun playbackReported() = javax.swing.SwingUtilities.invokeLater {
+        playbackTick++
+        refreshTick++
+    }
 
     /** Placement and size before fullscreen, restored when leaving it (maximized stays maximized). */
     private var beforeFullscreen: Pair<WindowPlacement, DpSize>? = null

@@ -5,9 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.chilifin.shared.auth.Session
 import app.chilifin.shared.browse.PeopleService
 import app.chilifin.shared.browse.PersonRef
-import java.util.WeakHashMap
 
 /**
  * A person: photo, life dates, biography and their titles in the user's libraries. Like the other
@@ -42,15 +42,16 @@ class PersonSearch {
 }
 
 /**
- * The cast of a movie or series page, kept per page while it is in the back stack, so coming
- * back from a person page neither asks again nor lets the page jump. The detail pages have no
- * field for it; a weak map lets a page that left the back stack (or the session) go.
- * Only used on the UI thread.
+ * The cast loader of a movie or series page for [session], kept in the page's [cast] slot while
+ * the page is in the back stack, so coming back from a person page neither asks again nor lets
+ * the page jump.
  */
-private val castLoaders = WeakHashMap<Page, Loader<List<PersonRef>>>()
-
-internal fun castLoader(page: Page, itemId: String, people: () -> PeopleService): Loader<List<PersonRef>> =
-    castLoaders.getOrPut(page) {
-        val service = people()
-        Loader { service.cast(itemId) }
-    }
+internal fun castLoader(
+    cast: AccountBound<Loader<List<PersonRef>>>,
+    session: Session,
+    itemId: String,
+    people: (Session) -> PeopleService = ::PeopleService,
+): Loader<List<PersonRef>> = cast.of(session) { owner ->
+    val service = people(owner)
+    Loader { service.cast(itemId) }
+}

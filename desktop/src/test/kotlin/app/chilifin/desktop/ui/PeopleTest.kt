@@ -24,8 +24,10 @@ import kotlin.test.assertTrue
 class PeopleTest {
     private val ada = "66666666-6666-6666-6666-666666666601"
 
-    private fun FakeBrowseApi.people() =
-        PeopleService(Session(StoredServer("server-1", "Test server", baseUrl), StoredUser(TestItems.USER, "tester"), this))
+    private fun FakeBrowseApi.session(userId: String = TestItems.USER) =
+        Session(StoredServer("server-1", "Test server", baseUrl), StoredUser(userId, "tester"), this)
+
+    private fun FakeBrowseApi.people() = PeopleService(session())
 
     private fun personApi() = FakeBrowseApi().apply {
         routes["GET /Items/{itemId}"] = """
@@ -67,12 +69,14 @@ class PeopleTest {
                 """{"Name":"Apollo 11","Id":"${TestItems.MOVIE}","Type":"Movie","People":[{"Id":"$ada","Name":"Ada Example","Type":"Actor","Role":"Navigator"}]}""",
             )
         }
-        val page = Page.Favorites()
-        val other = Page.Favorites()
+        val session = api.session()
+        val page = Page.Movie(TestItems.MOVIE, api.browse(), Tab.HOME)
+        val other = Page.Series(TestItems.SERIES, null, api.browse(), Tab.HOME)
         var services = 0
-        val loader = castLoader(page, TestItems.MOVIE) { services++; api.people() }
-        assertSame(loader, castLoader(page, TestItems.MOVIE) { error("not created again") })
-        assertNotSame(loader, castLoader(other, TestItems.MOVIE) { api.people() })
+        val loader = castLoader(page.cast, session, TestItems.MOVIE) { services++; PeopleService(it) }
+        assertSame(loader, castLoader(page.cast, session, TestItems.MOVIE) { error("not created again") })
+        assertNotSame(loader, castLoader(other.cast, session, TestItems.SERIES))
+        assertNotSame(loader, castLoader(page.cast, api.session(TestItems.OTHER_USER), TestItems.MOVIE), "another account asks for itself")
         loader.refresh()
         assertEquals(listOf("Ada Example"), loader.value?.map { it.name })
         assertEquals(1, services)
