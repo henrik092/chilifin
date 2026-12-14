@@ -74,7 +74,17 @@ def browser_files(dist):
     return files
 
 
-def verify_apk(apk, code, version, abi):
+def check_revision(archive, commit, prefix=""):
+    marker = prefix + "chilifin-commit.txt"
+    check(
+        re.fullmatch(r"[a-f0-9]{40}", commit)
+        and archive.namelist().count(marker) == 1
+        and archive.read(marker) == commit.encode("ascii"),
+        f"Missing or stale revision in {archive.filename or 'archive'}",
+    )
+
+
+def verify_apk(apk, code, version, abi, commit):
     sdk = FDROID["SDK"]
     certs = command(sdk / "apksigner", "verify", "--print-certs", apk)
     check(
@@ -93,6 +103,7 @@ def verify_apk(apk, code, version, abi):
         "Not a matching release APK",
     )
     with zipfile.ZipFile(apk) as archive:
+        check_revision(archive, commit, "assets/")
         targets = {abi} if abi else {"armeabi-v7a", "arm64-v8a", "x86_64"}
         names = set(archive.namelist())
         # Some dependencies also ship x86 libraries in the universal APK.
@@ -114,7 +125,9 @@ def verify_apk(apk, code, version, abi):
 
 def check_browser_build(files, version, commit):
     # Check the entry actually loaded by this page. Old assets left next to it do not count.
-    entries = re.findall(rb'<script\b[^>]*\bsrc="/(assets/[\w-]+\.js)"', files["index.html"])
+    entries = re.findall(
+        rb'<script\b[^>]*\bsrc="/(assets/[\w-]+\.js)"', files["index.html"]
+    )
     expected = f"ChiliFin-build-{version}-{commit}".encode()
     check(
         len(entries) == 1
@@ -122,6 +135,50 @@ def check_browser_build(files, version, commit):
         and expected in files.get(entries[0].decode("ascii"), b""),
         "Stale browser build: rebuild from the approved clean commit",
     )
+
+
+def check_desktop_build(lib, windows, code, version, commit):
+    # Check the two JARs built from this repository in the actual Linux and Windows packages.
+    main = lib / "chilifin-desktop.jar"
+    (shared,) = lib.glob("app.chilifin-shared-jvm-*.jar")
+    check(
+        [
+            n
+            for n in windows.namelist()
+            if re.fullmatch(r"chilifin-desktop/lib/app\.chilifin-shared-jvm-.*\.jar", n)
+        ]
+        == ["chilifin-desktop/lib/" + shared.name],
+        "Unexpected Windows shared library",
+    )
+    for jar in (main, shared):
+        with zipfile.ZipFile(jar) as app:
+            check_revision(app, commit)
+            check_desktop_files(app)
+            if jar == main:
+                meta = app.read("chilifin-version.properties").decode().splitlines()
+                check(
+                    meta == [f"version={version}", f"buildNumber={code}"],
+                    "Wrong desktop version",
+                )
+        member = "chilifin-desktop/lib/" + jar.name
+        check(
+            windows.namelist().count(member) == 1
+            and windows.read(member) == jar.read_bytes(),
+            f"Windows JAR differs: {jar.name}",
+        )
+
+
+def check_desktop_packages(output, code, version, commit, *, launch=False):
+    linux = output / DESKTOP["asset_name"](code)
+    win = output / f"chilifin-desktop-{code}-windows-x64.zip"
+    # Check what the existing updater will actually install.
+    with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(win) as windows:
+        app = Path(temp) / "app"
+        app.mkdir()
+        DESKTOP["unpack"](linux, app, code, version, FDROID["digest"](linux))
+        check_desktop_build(app / "lib", windows, code, version, commit)
+        if launch:
+            DESKTOP["verify_launch"](app, Path(temp))
 
 
 def package(output, code, version, commit):
@@ -135,18 +192,11 @@ def package(output, code, version, commit):
             (apk,) = Path("app/build/outputs/apk/default/release").glob(
                 f"*-{version}-{code}{suffix}.apk"
             )
-            verify_apk(apk, code, version, abi)
-            shutil.copyfile(apk, stage / f"chilifin-{code}-{label}.apk")
+            copy = stage / f"chilifin-{code}-{label}.apk"
+            shutil.copyfile(apk, copy)
+            verify_apk(copy, code, version, abi, commit)
 
         desktop = Path("desktop/build")
-        jar = desktop / "stage/lib/chilifin-desktop.jar"
-        with zipfile.ZipFile(jar) as app:
-            check_desktop_files(app)
-            meta = app.read("chilifin-version.properties").decode().splitlines()
-            check(
-                f"version={version}" in meta and f"buildNumber={code}" in meta,
-                "Wrong desktop version",
-            )
         win = stage / f"chilifin-desktop-{code}-windows-x64.zip"
         shutil.copyfile(desktop / "distributions/chilifin-desktop-windows-x64.zip", win)
         with zipfile.ZipFile(win) as archive:
@@ -155,10 +205,6 @@ def package(output, code, version, commit):
                 not archive.testzip()
                 and "chilifin-desktop/chilifin-desktop.bat" in archive.namelist(),
                 "Invalid Windows ZIP",
-            )
-            check(
-                archive.read("chilifin-desktop/lib/" + jar.name) == jar.read_bytes(),
-                "Windows JAR differs",
             )
         check(
             os.access(desktop / "stage/chilifin-desktop.sh", os.X_OK),
@@ -170,10 +216,7 @@ def package(output, code, version, commit):
         linux = stage / DESKTOP["asset_name"](code)
         with tarfile.open(linux, "w:gz", compresslevel=3) as archive:
             archive.add(desktop / "stage", arcname="chilifin-desktop")
-        # Reject changes to the archive layout that would strand menu installations.
-        with tempfile.TemporaryDirectory(dir=temp) as app:
-            DESKTOP["unpack"](linux, Path(app), code, version, FDROID["digest"](linux))
-            DESKTOP["verify_launch"](Path(app), Path(temp))
+        check_desktop_packages(stage, code, version, commit, launch=True)
         files = browser_files(DIST)
         check_browser_build(files, version, commit)
         with zipfile.ZipFile(
@@ -227,7 +270,9 @@ def released(output, code, version, commit):
         and len(release["assets"]) == len(names),
         "Release assets differ from local packages",
     )
-    verify_apk(output / apk, code, version, "arm64-v8a")
+    for abi, label in ABIS.items():
+        verify_apk(output / f"chilifin-{code}-{label}.apk", code, version, abi, commit)
+    check_desktop_packages(output, code, version, commit)
     files = browser_files(DIST)
     check_browser_build(files, version, commit)
     with zipfile.ZipFile(output / f"chilifin-browser-{code}.zip") as archive:
@@ -372,7 +417,7 @@ def deliver(web, phone, files, apk, blob, code, version, commit, verify):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["package", "check", "deploy"])
+    parser.add_argument("action", choices=["package", "check", "deploy", "fdroid"])
     parser.add_argument("--commit", required=True, help="Full approved commit ID")
     parser.add_argument("--site", action="append", default=[])
     phone = parser.add_mutually_exclusive_group()
@@ -399,12 +444,18 @@ def main():
     if args.action == "package":
         package(output, code, version, args.commit)
         return
-    check(
-        len(set(args.site)) == 2 and (args.phone or args.skip_phone_page),
-        "Supply both browser origins and either --phone URL or --skip-phone-page",
-    )
+    if args.action == "fdroid":
+        check(
+            not (args.site or args.phone or args.skip_phone_page),
+            "The fdroid action does not deploy sites",
+        )
+    else:
+        check(
+            len(set(args.site)) == 2 and (args.phone or args.skip_phone_page),
+            "Supply both browser origins and either --phone URL or --skip-phone-page",
+        )
     files, apk, sha = released(output, code, version, args.commit)
-    if args.action == "deploy":
+    if args.action in ("deploy", "fdroid"):
         subprocess.run(
             ["systemctl", "--user", "start", "chilifin-fdroid.service"], check=True
         )
@@ -418,6 +469,10 @@ def main():
             checksum(fetch(FDROID["ADDRESS"] + "/" + name)) == receipt["files"][name],
             "Public F-Droid mismatch",
         )
+
+    if args.action == "fdroid":
+        print(f"Verified GitHub and F-Droid for {version} ({code})")
+        return
 
     def verify():
         for site in args.site:

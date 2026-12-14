@@ -583,7 +583,10 @@ commit for all platforms. Leave `wholphinBase` alone unless merging Wholphin.
    contains the contents of `dist/` at the root.
 2. Set `commit=$(git rev-parse HEAD)`. Run `python3 tools/release.py package --commit "$commit"`.
    It checks the three APKs, signer, package, version, native libraries and both desktop
-   packages. It rejects the home LAN prefix in APKs, browser files, the desktop
+   packages. Each APK carries the full commit in `assets/chilifin-commit.txt`.
+   Both desktop JARs (application and shared code) carry `chilifin-commit.txt`
+   and must match across Linux and Windows. A dirty checkout records `local`.
+   The tool rejects the home LAN prefix in APKs, browser files, the desktop
    application JAR, launchers and installation notes. It creates the six downloads and their `SHA256SUMS` under
    `~/Downloads/ChiliFin-<code>-<short-commit>/`. Check the hashes before publishing.
    Verify the commit on `main` and wait for CI before releasing it.
@@ -594,9 +597,13 @@ commit for all platforms. Leave `wholphinBase` alone unless merging Wholphin.
    folder as `chilifin-desktop/`), `chilifin-desktop-<code>-windows-x64.zip`, `chilifin-browser-<code>.zip` and `SHA256SUMS`.
    The x86_64 APK is left out (emulator only).
 4. With deployment approval, publish the verified draft as the latest stable release.
-   The signed F-Droid repository takes its APK from that release. Supply both
-   HTTPS browser origins. For each release select the approved download channels.
-   Choose the matching Bash array before deployment.
+   The signed F-Droid repository takes its APK from that release. For GitHub and
+   F-Droid alone, run `python3 tools/release.py fdroid --commit "$commit"`.
+   This verifies the release and the public F-Droid indexes and APK. It leaves
+   the hosted sites untouched.
+
+   Only for a separately approved web deployment, supply both HTTPS browser
+   origins and choose the matching Bash array before deployment.
 
    - To leave the private APK page untouched, as requested for 1.0.4, use `phone=(--skip-phone-page)`.
    - To include the private page and verify its primary download, use `phone=(--phone "$PHONE_URL")`.
@@ -606,7 +613,7 @@ python3 tools/release.py deploy --commit "$commit" "${phone[@]}" \
   --site "$BROWSER_URL" --site "$PRIVATE_BROWSER_URL"
 ```
 
-5. Check the PC installation for the same build. On a reachable, opted-in Linux PC run
+5. If a PC update was requested, check the installation for the same build. On a reachable, opted-in Linux PC run
    `~/.local/bin/chilifin-update --update "$code"` followed by
    `~/.local/bin/chilifin-update --check "$code"` with `code` set to the published
    build number. Record the installed build separately from the published downloads.

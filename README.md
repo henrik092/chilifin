@@ -34,6 +34,10 @@ accounts and viewing history. ChiliFin provides the interface and player.
   [client comparison](docs/client-parity.md) lists which features each interface exposes.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
+Version 1.1.1 keeps saved sign-ins out of new Android backups, protects
+PIN-locked accounts in recovery copies on desktop and in the browser,
+and checks the source commit of all six release packages.
+
 Version 1.1.0 shares player preferences across TV, phone, desktop and browser.
 Desktop adds offline downloads, account switching, playlists and Seerr requests.
 The browser remembers the audio language you select for a series and can save

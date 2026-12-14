@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- chillfin: own file (step 2.7). Android auto-backup (up to Android 11) without the phone's
      downloads: videos of several GB exceed the 25 MB backup quota, and a restored download list
-     without its files would show downloads that are not there. -->
+     without its files would show downloads that are not there. Since 1.1.1 also without saved
+     sign-ins, PINs and stored crash reports (see ui/chili/ChiliBackup.kt). Keep the three lists
+     the same; ChiliBackupRulesTest checks them. -->
 <full-backup-content>
     <exclude domain="external" path="downloads" />
     <exclude domain="file" path="chilifin" />
     <exclude domain="sharedpref" path="phone_video_return.xml" />
+    <!-- Saved sign-ins (ui/chili/ChiliBackup.kt): the agent adds the database without them. -->
+    <exclude domain="database" path="wholphin" />
+    <exclude domain="database" path="wholphin-wal" />
+    <exclude domain="database" path="wholphin-shm" />
+    <exclude domain="database" path="wholphin-journal" />
+    <exclude domain="sharedpref" path="app.chilifin_server.xml" />
+    <exclude domain="sharedpref" path="app.chilifin.debug_server.xml" />
+    <exclude domain="root" path="app_ACRA-approved" />
+    <exclude domain="root" path="app_ACRA-unapproved" />
 </full-backup-content>

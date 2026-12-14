@@ -5,6 +5,7 @@ import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { version } from '../package.json'
 import type { AuthenticationResult } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Session } from './contracts'
+import { redactTokens, sameId, type LockedAccount } from './tokenRedaction'
 
 export function address(input: string) {
   const url = new URL(input.trim())
@@ -74,7 +75,10 @@ export const problem = (error: unknown): AccountProblem | undefined =>
 
 const accountsKey = 'chili.accounts'
 const activeKey = 'chili.active'
-/** Where saved-account data that could not be used is kept (never used to sign in). */
+/**
+ * Where saved-account data that could not be used is kept (never used to sign in). It never keeps
+ * a plain token of a PIN-protected account; see [redactTokens].
+ */
 export const damagedKey = 'chili.accounts.damaged'
 
 const encoder = new TextEncoder()
@@ -151,11 +155,18 @@ function clean(a: Account): Account {
   return lock ? { ...base, token: '', lock } : { ...base, token }
 }
 
+const lockedIn = (list: Account[]): LockedAccount[] =>
+  list
+    .filter((a) => a.lock)
+    .map((a) => ({ userId: a.userId, serverId: keyParts(a.key)?.[1] ?? null, tokens: [] }))
+
 type Saved = { list: Account[]; active: string | null }
 /**
  * Reads the saved accounts. Damaged entries are never used; the original data is kept under
- * [damagedKey] before anything is saved over it. Throws `storage` if the browser refuses access or
- * the damaged data cannot be kept.
+ * [damagedKey] before anything is saved over it, without plain tokens of PIN-protected accounts.
+ * An existing copy (also one from before this rule) and the saved data itself lose such tokens
+ * here too; that only empties token values and is retried on the next read if the browser refuses
+ * it. Throws `storage` if the browser refuses access or the damaged data cannot be kept.
  */
 function load(): Saved {
   let raw: string | null, active: string | null
@@ -173,18 +184,52 @@ function load(): Saved {
     parsed = undefined
   }
   const entries = Array.isArray(parsed) ? parsed : []
+  const valid = entries.filter(usable)
+  // Prefer a protected sign-in over a plain duplicate, in either order.
+  const protectedEntries = valid.filter((a) => a.lock)
   const list: Account[] = []
-  for (const entry of entries)
-    if (usable(entry) && !list.some((a) => a.key === entry.key)) list.push(clean(entry))
+  for (const entry of valid) {
+    if (!entry.lock && protectedEntries.some((a) => a.key === entry.key || sameUser(a, entry))) continue
+    if (!list.some((a) => a.key === entry.key)) list.push(clean(entry))
+  }
   const damaged = !Array.isArray(parsed) || list.length !== entries.length
-  if (damaged) {
-    try {
-      if (localStorage.getItem(damagedKey) == null) localStorage.setItem(damagedKey, raw)
-    } catch {
-      throw new AccountError('storage')
+  const locked = lockedIn(list)
+  const safe = damaged || protectedEntries.some((a) => a.token) ? redactTokens(raw, locked) : raw
+  let copy: string | null
+  try {
+    copy = localStorage.getItem(damagedKey)
+    if (damaged && copy == null) {
+      localStorage.setItem(damagedKey, safe)
+      copy = null
     }
+  } catch {
+    throw new AccountError('storage')
+  }
+  // Best effort: a refused write leaves the data as it was and is tried again on the next read.
+  try {
+    if (copy != null) {
+      const safe = redactTokens(copy, locked)
+      if (safe !== copy) localStorage.setItem(damagedKey, safe)
+    }
+    if (safe !== raw) localStorage.setItem(accountsKey, safe)
+  } catch {
+    // See above.
   }
   return { list, active }
+}
+/**
+ * Removes every plain token of [locked] (and of the accounts already protected in [list]) from
+ * the recovery copy. Throws `storage` if the copy cannot be read or the change cannot be saved.
+ */
+function redactCopy(list: Account[], locked: LockedAccount) {
+  try {
+    const copy = localStorage.getItem(damagedKey)
+    if (copy == null) return
+    const safe = redactTokens(copy, [locked, ...lockedIn(list)])
+    if (safe !== copy) localStorage.setItem(damagedKey, safe)
+  } catch {
+    throw new AccountError('storage')
+  }
 }
 /**
  * Saves [list] and, unless undefined, the active key. Either both are saved or, as far as the
@@ -244,7 +289,7 @@ const sameSignIn = (a: Account, b: { key: string; device: string }) =>
 function sameUser(a: Account, b: Account) {
   const x = keyParts(a.key)
   const y = keyParts(b.key)
-  return !!x && !!y && x[1] !== null && x[1] === y[1] && x[2] === y[2]
+  return !!x && !!y && x[1] !== null && y[1] !== null && sameId(x[1], y[1]) && sameId(x[2], y[2])
 }
 
 /** The account a sign-in answer describes. Throws `incomplete` if parts are missing or do not fit. */
@@ -427,34 +472,54 @@ export function expire(a: Account): boolean {
 let pinChanges = 0
 /**
  * Protects the signed-in account's saved token with [pin] (4 to 12 digits), or removes the PIN with
- * an empty one. With a PIN only the encrypted token is saved. A later change, a sign-out or another
- * change of the saved account in the meantime wins (`changed`).
+ * an empty one. With a PIN only the encrypted token is saved, and the recovery copy of damaged
+ * account data keeps no plain token of this user either (other accounts keep theirs). A later
+ * change, a sign-out or another change of the saved account in the meantime wins (`changed`).
+ * Throws `storage`, without setting the PIN, if the recovery copy cannot be cleaned.
  */
 export async function protect(session: Session, pin: string) {
   if (pin && !isValidPin(pin)) throw new AccountError('pin-format')
   const own = { key: session.key, device: session.api.deviceInfo.id }
   const token = session.api.accessToken
   const change = ++pinChanges
-  const before = load().list.find((a) => sameSignIn(a, own))
+  const initial = load().list
+  const before = initial.find((a) => sameSignIn(a, own))
   if (!before || !token || closed.has(session)) throw new AccountError('changed')
-  let lock: Account['lock']
-  if (pin) {
+  // Each address has its own token and key. Seal all existing plain sign-ins of this
+  // account, just as a new plain sign-in through a different address would be refused.
+  const targets = (list: Account[]) => list.filter((a) => sameSignIn(a, own) || sameUser(a, before))
+  const previous = targets(initial)
+  const changes = new Map<string, Account>()
+  const tokens: string[] = []
+  for (const a of previous) {
+    const current = sameSignIn(a, own)
+    // Already sealed aliases cannot be opened without their old PIN. Forget those
+    // saved sign-ins when changing or removing the PIN so the old PIN stops working.
+    if (!current && a.lock) continue
+    const { lock: _old, ...plain } = a
+    const secret = current ? token : a.token
+    if (!pin) {
+      changes.set(a.key, { ...plain, token: secret })
+      continue
+    }
+    tokens.push(secret)
     const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)))
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: encoder.encode(before.key) },
+      { name: 'AES-GCM', iv, additionalData: encoder.encode(a.key) },
       await derive(pin, salt),
-      encoder.encode(token),
+      encoder.encode(secret),
     )
-    lock = { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(sealed)) }
+    const lock = { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(sealed)) }
+    changes.set(a.key, { ...plain, token: '', lock })
   }
   if (change !== pinChanges || closed.has(session)) throw new AccountError('changed')
   const { list } = load()
-  const index = list.findIndex((a) => sameSignIn(a, own))
-  if (index < 0 || JSON.stringify(list[index]) !== JSON.stringify(before)) throw new AccountError('changed')
-  const { lock: _old, ...plain } = before
-  const next: Account = lock ? { ...plain, token: '', lock } : { ...plain, token }
-  save(list.map((a, i) => (i === index ? next : a)))
+  const currentTargets = targets(list)
+  if (JSON.stringify(currentTargets) !== JSON.stringify(previous)) throw new AccountError('changed')
+  // Clean the copy first. A failed account write still leaves the active sign-in usable.
+  if (pin) redactCopy(list, { userId: before.userId, serverId: keyParts(before.key)?.[1] ?? null, tokens })
+  save(list.flatMap((a) => changes.get(a.key) ?? (currentTargets.includes(a) ? [] : [a])))
 }
 /** Whether the signed-in account is saved with a PIN in this browser. */
 export function isProtected(session: Session) {

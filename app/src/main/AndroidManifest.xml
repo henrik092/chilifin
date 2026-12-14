@@ -43,9 +43,12 @@
         </intent>
     </queries>
 
-    <!-- chillfin: backup rules without the phone's downloads (step 2.7) -->
+    <!-- chillfin: backup rules without the phone's downloads (step 2.7); since 1.1.1 an own
+         agent replaces the database in backups with a copy without saved sign-ins -->
     <application
         android:allowBackup="true"
+        android:backupAgent="com.github.damontecres.wholphin.ui.chili.ChiliBackupAgent"
+        android:fullBackupOnly="true"
         android:dataExtractionRules="@xml/chilifin_data_extraction_rules"
         android:fullBackupContent="@xml/chilifin_backup_rules"
         android:banner="@mipmap/ic_chilifin_banner"

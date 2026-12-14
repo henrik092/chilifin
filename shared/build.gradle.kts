@@ -10,6 +10,8 @@ plugins {
     id("com.android.kotlin.multiplatform.library")
 }
 
+apply(from = "../gradle/chilifin-revision.gradle.kts")
+
 group = "app.chilifin"
 version = "0.2.0"
 
@@ -33,6 +35,7 @@ kotlin {
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutines")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization")
         }
+        jvmMain { resources.srcDir(tasks.named("writeChiliFinRevision")) }
         jvmTest {
             kotlin.srcDir("../player-core/src/jvmTest/kotlin")
             resources.srcDir("../player-core/src/jvmTest/resources")
