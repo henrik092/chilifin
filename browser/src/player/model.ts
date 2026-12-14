@@ -69,7 +69,12 @@ function languageKey(value?: string | null): string {
     pol: 'pl',
     ara: 'ar',
   }
-  return aliases[key] ?? key
+  return Object.hasOwn(aliases, key) ? aliases[key] : key
+}
+
+export function trackLanguage(track?: Track): string | undefined {
+  const key = languageKey(track?.Language)
+  return key && !['auto', 'default', 'original', 'und'].includes(key) ? key : undefined
 }
 
 function preferredLanguage(tracks: Track[], preference: string): Track | undefined {
@@ -79,12 +84,22 @@ function preferredLanguage(tracks: Track[], preference: string): Track | undefin
   return tracks.find((track) => languageKey(track.Language) === key)
 }
 
+export function episodeAudio(request: Play, settings: Settings): string | undefined {
+  const { item } = request
+  if (item.Type !== 'Episode' || !item.SeriesId) return undefined
+  const saved = settings.seriesAudio?.[item.SeriesId]
+  if (typeof saved === 'string') return saved
+  return settings.audio ? undefined : request.queueAudio
+}
+
 export function selectAudio(
   tracks: Track[],
   preference: string,
   defaultIndex?: number | null,
+  episodeLanguage?: string,
 ): Track | undefined {
   return (
+    preferredLanguage(tracks, episodeLanguage ?? '') ??
     preferredLanguage(tracks, preference) ??
     tracks.find((track) => track.Index === defaultIndex) ??
     tracks.find((track) => track.IsDefault) ??

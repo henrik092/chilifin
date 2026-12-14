@@ -42,6 +42,13 @@ near either edge to seek. Use Space or K for play/pause, Left/Right for ten-seco
 Up/Down for volume, M for mute, F for fullscreen, S for a marked segment, N/P for next or
 previous and Escape to leave the menu, fullscreen or player.
 
+Choose an audio track during online playback to remember its language for that series
+and account in this browser. If a dub is missing, the player tries it again on the next
+episode. This requires a series ID and language tags. Changing **Audio language** in
+Settings resets the saved series choices. With **Server default** and no manual choice,
+the queue keeps the language of the first episode that offers multiple languages
+within the same series.
+
 ## Comparison with phone and Linux
 
 Reference sources at `6d8b47e9` include the phone's `ui/handy/`, the Linux screens in

@@ -10,7 +10,7 @@ import type {
   PlaybackInfoDto,
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Item, Play, Session, Settings } from '../contracts'
-import { selectAudio, selectSubtitle, tracksOf, type Track } from './model'
+import { episodeAudio, selectAudio, selectSubtitle, tracksOf, type Track } from './model'
 
 const textFormats = ['srt', 'subrip', 'vtt', 'webvtt']
 const encodeFormats = [
@@ -218,7 +218,12 @@ export async function resolveStream(
   const subtitles = tracksOf(streams, 'Subtitle')
   const audio =
     config.audio === undefined
-      ? selectAudio(audioTracks, settings.audio, source.DefaultAudioStreamIndex)
+      ? selectAudio(
+          audioTracks,
+          settings.audio,
+          source.DefaultAudioStreamIndex,
+          episodeAudio(request, settings),
+        )
       : audioTracks.find((track) => track.Index === config.audio)
   const sourceHint = request.item.MediaSources?.find((candidate) => candidate.Id === source.Id)
   const subtitle =
