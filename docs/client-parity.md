@@ -284,7 +284,7 @@ Sources: Desktop [DesktopDiscover.kt](../desktop/src/main/kotlin/app/chilifin/de
 |---|---|---|---|---|---|
 | Discover rows and search | ✅ | ✅ | ✅ | ✅ | Desktop offers a Home header entry (`DiscoverHomeEntry`), a Discover screen and an explicit "Search Seerr" block in the Search tab. |
 | Title details and availability | ✅ | ✅ | ✅ | ✅ | Desktop detail dialog links directly to the Jellyfin library item when available. |
-| Request movies, series seasons, 4K | ✅ | ✅ | ✅ | ✅ | Desktop checks permissions and asks for confirmation before sending. TV and phone edit the pending request for the selected quality and recheck the target before cancellation. TV managers can also select another user's request. |
+| Request movies, series seasons, 4K | ✅ | ✅ | ✅ | ✅ | Desktop checks permissions and asks for confirmation before sending. TV and phone recheck permissions and season availability, keep the selected quality and destination, and verify the request ID before cancellation. TV managers can also select another user's request. |
 | Connection setup | cookies/CORS | server plugin or session sign-in | server plugin or device login (`DISCOVER_ENABLED`) | same as Phone | Desktop manual Seerr sign-ins stay in memory for the current process and are cleared on sign-out, removal or 401. |
 
 ## Feedback, crash reports and integrations

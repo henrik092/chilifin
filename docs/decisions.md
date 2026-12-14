@@ -6,9 +6,16 @@ Newest at the top. Every decision with date, reason and rejected alternatives.
 
 Seerr can return several requests for one title in any order. Keep the title,
 account and server with the list. Before cancelling or editing a request,
-read the title again and compare the request ID, author, quality, status and
-seasons. A missing, changed or ambiguous target requires a fresh selection.
-The server can still change between that read and the write.
+read the title again and compare the ID, author, quality, status, seasons
+and destination. Recheck the login, request rights, 4K availability and
+selectable seasons before submitting. Preserve the existing server, profile
+and folder when only the seasons change. A server can still change between
+the last read and the write.
+
+An approval takes precedence over past declines. If one person has two
+pending requests for the same quality, editing either by guessing which one
+they meant could drop seasons. They can cancel a specific request by ID or
+edit it in Seerr before continuing here.
 
 On the phone, cancellation stays limited to personal pending requests. On TV,
 managers retain the ability to select another person's request. Show the
@@ -24,7 +31,8 @@ the episode list and observes download changes for each visible title.
 
 Desktop keeps cast and playback choices with each page and its login. A
 favorite or watched change refreshes the title. Reuse complete extra rows
-and versions until playback or a relevant change, and retry incomplete rows.
+until playback or a relevant change, and retry incomplete rows. Recheck
+versions on each visit so Back cannot keep a selection whose file disappeared.
 One queue determines both adjacent titles, including repeated playlist items.
 Local playback reads device defaults once and still follows live account settings.
 
