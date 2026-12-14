@@ -2,12 +2,11 @@ package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (feature parity with the TV), not from Wholphin.
 // Pure logic of the Seerr pages (Discover tab, Seerr detail page, requests, search), kept free of
-// Android so it can be unit tested. serienStaffeln and serienVerfuegbarkeit are ported from
-// Wholphin's DiscoverSeriesViewModel (GPL-2.0), the button rules from ExpandableDiscoverButtons.
+// Android so it can be unit tested. The button rules come from Wholphin's
+// ExpandableDiscoverButtons (GPL-2.0).
 
 import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
-import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
@@ -15,121 +14,12 @@ import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.hasPermission
 import com.github.damontecres.wholphin.services.SeerrUserConfig
-import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
-import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
-import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
-import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.util.DataLoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 // ---------------------------------------------------------------- Status of a Seerr item
 
-/**
- * Status of each season of [tv] for normal ([is4k] = false) or 4K requests, exactly as Wholphin's
- * DiscoverSeriesViewModel.updateSeasonStatus computes it. [userId] = the Seerr user (own pending
- * or declined requests stay editable).
- */
-fun serienStaffeln(
-    tv: TvDetails,
-    is4k: Boolean,
-    userId: Int?,
-): List<RequestSeason> {
-    val status = mutableMapOf<Int, RequestStatus>()
-    val verfuegbarkeit = mutableMapOf<Int, SeerrAvailability>()
-    val bearbeitbar = mutableMapOf<Int, Boolean>()
-    tv.seasons?.forEach { staffel ->
-        staffel.seasonNumber?.let { nr ->
-            status[nr] = RequestStatus.UNKNOWN
-            verfuegbarkeit[nr] =
-                SeerrAvailability.from(if (is4k) staffel.status4k else staffel.status) ?: SeerrAvailability.UNKNOWN
-        }
-    }
-    tv.mediaInfo?.seasons?.forEach { staffel ->
-        staffel.seasonNumber?.let { nr ->
-            val neu = SeerrAvailability.from(if (is4k) staffel.status4k else staffel.status) ?: SeerrAvailability.UNKNOWN
-            if (neu > verfuegbarkeit.getOrDefault(nr, SeerrAvailability.UNKNOWN)) verfuegbarkeit[nr] = neu
-        }
-    }
-    tv.mediaInfo
-        ?.requests
-        ?.filter { (it.is4k ?: false) == is4k }
-        ?.forEach { anfrage ->
-            anfrage.seasons?.forEach { staffel ->
-                val nr = staffel.seasonNumber ?: return@forEach
-                val bisher = status[nr]
-                // The season's status in a request; the request itself says whether it is 4K.
-                val neu = RequestStatus.from(staffel.status)
-                if (bisher == null || neu.status > bisher.status) status[nr] = neu
-                bearbeitbar[nr] = userId != null && userId == anfrage.requestedBy?.id &&
-                    (anfrage.status == RequestStatus.PENDING.status || anfrage.status == RequestStatus.DECLINED.status)
-            }
-        }
-    return status.mapNotNull { (nr, st) ->
-        tv.seasons?.firstOrNull { it.seasonNumber == nr }?.let { staffel ->
-            val v =
-                when (st) {
-                    RequestStatus.PENDING -> SeerrAvailability.PENDING
-                    RequestStatus.APPROVED -> SeerrAvailability.PROCESSING
-                    RequestStatus.DECLINED, RequestStatus.FAILURE -> SeerrAvailability.UNKNOWN
-                    RequestStatus.UNKNOWN, RequestStatus.COMPLETED -> verfuegbarkeit.getOrDefault(nr, SeerrAvailability.UNKNOWN)
-                }
-            val standardBearbeitbar =
-                v != SeerrAvailability.AVAILABLE &&
-                    v != SeerrAvailability.PARTIALLY_AVAILABLE &&
-                    v != SeerrAvailability.PROCESSING &&
-                    v != SeerrAvailability.BLOCKLISTED
-            RequestSeason(
-                season = staffel,
-                status = st,
-                availability = v,
-                editable = bearbeitbar.getOrDefault(nr, standardBearbeitbar),
-            )
-        }
-    }.sortedBy { it.season.seasonNumber }
-}
-
-/**
- * Overall status of a series (Wholphin's DiscoverSeriesViewModel.updateAvailability): Seerr's media
- * status, or while that is unknown, the state of the user's own requests.
- */
-fun serienVerfuegbarkeit(
-    tv: TvDetails,
-    userId: Int?,
-): SeerrAvailability {
-    val gesamt = SeerrAvailability.from(tv.mediaInfo?.status)
-    if (gesamt != null && gesamt != SeerrAvailability.UNKNOWN) return gesamt
-    val eigene = tv.mediaInfo?.requests?.filter { userId != null && it.requestedBy?.id == userId }.orEmpty()
-    return when {
-        eigene.any { RequestStatus.from(it.status) == RequestStatus.PENDING } -> SeerrAvailability.PENDING
-        eigene.any { RequestStatus.from(it.status) == RequestStatus.APPROVED } -> SeerrAvailability.PROCESSING
-        else -> SeerrAvailability.UNKNOWN
-    }
-}
-
-/**
- * The request "Cancel request" deletes: only the user's own request that is not approved yet, also
- * for users who manage requests (docs/decisions.md). null = nothing to cancel. Wholphin always
- * deletes the first request (a TODO there); with several requests that may be someone else's.
- */
-fun abzubrechendeAnfrage(
-    nutzer: SeerrUserConfig?,
-    anfragen: List<MediaRequest>?,
-): MediaRequest? {
-    val liste = anfragen.orEmpty()
-    if (liste.isEmpty() || nutzer == null) return null
-    val eigene =
-        liste.firstOrNull {
-            it.requestedBy?.id == nutzer.id && RequestStatus.from(it.status) < RequestStatus.APPROVED
-        }
-    return eigene?.takeIf {
-        nutzer.hasPermission(SeerrPermission.REQUEST) || nutzer.hasPermission(SeerrPermission.MANAGE_REQUESTS)
-    }
-}
-
-// ---------------------------------------------------------------- Buttons on the detail page
-
-/** The main button of the Seerr detail page. */
 enum class SeerrHauptAktion {
     /** "Request" (enabled). */
     ANFRAGEN,
@@ -188,35 +78,6 @@ fun seerrKnoepfe(
 /** Whether the request starts as a 4K request: only when normal requests are not allowed (Wholphin). */
 fun startMit4k(darfNormal: Boolean): Boolean = !darfNormal
 
-/** Season numbers the user can switch on or off. */
-fun waehlbareStaffeln(staffeln: List<RequestSeason>): Set<Int> =
-    staffeln.filter { it.editable }.mapNotNull { it.season.seasonNumber }.toSet()
-
-/** Seasons shown switched on but locked: already requested, approved or (partially) available. */
-fun vorhandeneStaffeln(staffeln: List<RequestSeason>): Set<Int> =
-    staffeln
-        .filter {
-            !it.editable && (
-                it.status == RequestStatus.PENDING ||
-                    it.status == RequestStatus.APPROVED ||
-                    it.status == RequestStatus.COMPLETED ||
-                    it.availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
-                    it.availability == SeerrAvailability.AVAILABLE
-            )
-        }.mapNotNull { it.season.seasonNumber }
-        .toSet()
-
-/**
- * Seasons selected when the sheet opens: those of the user's own pending request, so that "Submit"
- * keeps them when the request is changed. Wholphin also preselects pending seasons of other users,
- * which would put them into a new request of this user.
- */
-fun anfangsAuswahl(staffeln: List<RequestSeason>): Set<Int> =
-    staffeln
-        .filter { it.editable && it.status == RequestStatus.PENDING }
-        .mapNotNull { it.season.seasonNumber }
-        .toSet()
-
 /** "Select all": all selectable seasons on, or off again if they all are on already. */
 fun alleUmschalten(
     auswahl: Set<Int>,
@@ -233,43 +94,6 @@ fun staffelUmschalten(
         nummer !in waehlbar -> auswahl
         nummer in auswahl -> auswahl - nummer
         else -> auswahl + nummer
-    }
-
-/**
- * What a request sends besides media and seasons. All null = Seerr decides (its default server,
- * profile and folder, including its own rules, e.g. an anime profile and folder for anime). The
- * request sheet starts with "Server default" for profile and folder, so overrides go out only when
- * the user picks one explicitly (decision 2026-12-06, review of step 2.8).
- */
-data class SeerrUeberschreibung(
-    val serverId: Int?,
-    val profilId: Int?,
-    val ordner: String?,
-)
-
-fun seerrUeberschreibung(
-    daten: SeerrRequestData,
-    is4k: Boolean,
-    profil: SeerrProfile?,
-    ordner: SeerrRootFolder?,
-): SeerrUeberschreibung =
-    SeerrUeberschreibung(
-        serverId = anfrageServerId(daten, is4k, profil?.id, ordner?.path),
-        profilId = profil?.id,
-        ordner = ordner?.path,
-    )
-
-/** Radarr/Sonarr server for the request; null lets Seerr choose (no profile or folder chosen). */
-fun anfrageServerId(
-    daten: SeerrRequestData,
-    is4k: Boolean,
-    profilId: Int?,
-    ordner: String?,
-): Int? =
-    when {
-        profilId == null && ordner == null -> null
-        is4k -> daten.server4kId
-        else -> daten.serverId
     }
 
 // ---------------------------------------------------------------- My requests

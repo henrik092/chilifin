@@ -38,6 +38,10 @@
     <string name="handy_discover_open_in_library">In der Mediathek öffnen</string>
     <string name="handy_discover_not_in_library">Jellyfin kennt diesen Titel (noch) nicht.</string>
     <string name="handy_discover_cancel_request">Anfrage zurückziehen</string>
+    <string name="seerr_options_failed">Qualitätsprofile konnten nicht geladen werden. Schließe den Dialog und versuche es erneut.</string>
+    <string name="seerr_request_changed">Die Anfrage oder deine Seerr-Anmeldung hat sich geändert. Öffne den Titel erneut.</string>
+    <string name="seerr_request_failed">Seerr konnte die Änderung nicht bestätigen. Prüfe die Anfrage vor einem weiteren Versuch.</string>
+    <string name="seerr_standard">Standard</string>
     <string name="handy_discover_cancel_title">Anfrage zurückziehen?</string>
     <string name="handy_discover_cancel_text">Die Anfrage wird auf dem Seerr-Server gelöscht.</string>
     <string name="handy_discover_cancelled">Anfrage zurückgezogen</string>

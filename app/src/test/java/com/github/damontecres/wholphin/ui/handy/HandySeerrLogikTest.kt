@@ -12,10 +12,18 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
+import com.github.damontecres.wholphin.ui.detail.discover.RequestOverrides
 import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
+import com.github.damontecres.wholphin.ui.detail.discover.cancellableRequests
+import com.github.damontecres.wholphin.ui.detail.discover.existingSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.initialSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.overrides
+import com.github.damontecres.wholphin.ui.detail.discover.requestSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.selectableSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.seriesAvailability
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.util.DataLoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -69,7 +77,7 @@ class HandySeerrLogikTest {
     @Test
     fun `seasons without requests take their availability and are editable unless available`() {
         val tv = serie(listOf(1 to SeerrAvailability.AVAILABLE, 2 to SeerrAvailability.UNKNOWN))
-        val s = serienStaffeln(tv, is4k = false, userId = 7)
+        val s = requestSeasons(tv, is4k = false, userId = 7)
         assertEquals(listOf(1, 2), s.map { it.season.seasonNumber })
         assertEquals(SeerrAvailability.AVAILABLE, s[0].availability)
         assertFalse(s[0].editable)
@@ -87,15 +95,26 @@ class HandySeerrLogikTest {
                         anfrage(2, RequestStatus.PENDING, anderer, listOf(2 to RequestStatus.PENDING)),
                     ),
             )
-        val s = serienStaffeln(tv, is4k = false, userId = 7)
+        val s = requestSeasons(tv, is4k = false, userId = 7)
         assertEquals(SeerrAvailability.PENDING, s[0].availability)
         assertTrue(s[0].editable)
         assertEquals(SeerrAvailability.PENDING, s[1].availability)
         assertFalse(s[1].editable)
         // Only the own pending season is preselected; the other one shows as already requested.
-        assertEquals(setOf(1), anfangsAuswahl(s))
-        assertEquals(setOf(1), waehlbareStaffeln(s))
-        assertEquals(setOf(2), vorhandeneStaffeln(s))
+        assertEquals(setOf(1), initialSeasons(s))
+        assertEquals(setOf(1), selectableSeasons(s))
+        assertEquals(setOf(2), existingSeasons(s))
+    }
+
+    @Test
+    fun `historical declines cannot hide an own pending season or unlock a foreign one`() {
+        val declined = anfrage(1, RequestStatus.DECLINED, ich, listOf(1 to RequestStatus.DECLINED))
+        val active = anfrage(2, RequestStatus.PENDING, ich, listOf(1 to RequestStatus.PENDING))
+        fun choice(request: MediaRequest) =
+            requestSeasons(serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(declined, request)), false, ich.id)
+
+        assertEquals(setOf(1), initialSeasons(choice(active)))
+        assertTrue(selectableSeasons(choice(active.copy(requestedBy = anderer))).isEmpty())
     }
 
     @Test
@@ -105,8 +124,8 @@ class HandySeerrLogikTest {
                 listOf(1 to SeerrAvailability.UNKNOWN),
                 anfragen = listOf(anfrage(1, RequestStatus.APPROVED, anderer, listOf(1 to RequestStatus.APPROVED), is4k = true)),
             )
-        assertEquals(SeerrAvailability.UNKNOWN, serienStaffeln(tv, is4k = false, userId = 7)[0].availability)
-        val vierK = serienStaffeln(tv, is4k = true, userId = 7)[0]
+        assertEquals(SeerrAvailability.UNKNOWN, requestSeasons(tv, is4k = false, userId = 7)[0].availability)
+        val vierK = requestSeasons(tv, is4k = true, userId = 7)[0]
         assertEquals(SeerrAvailability.PROCESSING, vierK.availability)
         assertFalse(vierK.editable)
     }
@@ -114,11 +133,11 @@ class HandySeerrLogikTest {
     @Test
     fun `series status falls back to own requests while Seerr says unknown`() {
         val offen = serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(anfrage(1, RequestStatus.PENDING, ich)))
-        assertEquals(SeerrAvailability.PENDING, serienVerfuegbarkeit(offen, 7))
+        assertEquals(SeerrAvailability.PENDING, seriesAvailability(offen, 7))
         // Someone else's request does not change the status for me.
-        assertEquals(SeerrAvailability.UNKNOWN, serienVerfuegbarkeit(offen, 9 + 1))
+        assertEquals(SeerrAvailability.UNKNOWN, seriesAvailability(offen, 9 + 1))
         val teil = serie(listOf(1 to SeerrAvailability.AVAILABLE), status = SeerrAvailability.PARTIALLY_AVAILABLE)
-        assertEquals(SeerrAvailability.PARTIALLY_AVAILABLE, serienVerfuegbarkeit(teil, 7))
+        assertEquals(SeerrAvailability.PARTIALLY_AVAILABLE, seriesAvailability(teil, 7))
     }
 
     // ------------------------------------------------ cancel
@@ -127,39 +146,14 @@ class HandySeerrLogikTest {
     fun `user cancels the own unapproved request, not someone else's`() {
         val fremd = anfrage(1, RequestStatus.PENDING, anderer)
         val eigen = anfrage(2, RequestStatus.PENDING, ich)
-        assertEquals(2, abzubrechendeAnfrage(ich, listOf(fremd, eigen))?.id)
-        assertNull(abzubrechendeAnfrage(ich, listOf(fremd)))
-        assertNull(abzubrechendeAnfrage(ich, listOf(anfrage(3, RequestStatus.APPROVED, ich))))
-        // Also admins (manage requests) only get their own unapproved request, never someone else's.
-        assertNull(abzubrechendeAnfrage(admin, listOf(fremd)))
-        assertNull(abzubrechendeAnfrage(admin, emptyList()))
-    }
-
-    // ------------------------------------------------ buttons
-
-    @Test
-    fun `buttons follow Wholphin's discover buttons`() {
-        assertEquals(SeerrHauptAktion.ANFRAGEN, seerrKnoepfe(SeerrAvailability.UNKNOWN, false, true, false).haupt)
-        assertEquals(SeerrHauptAktion.ANFRAGEN_GESPERRT, seerrKnoepfe(SeerrAvailability.UNKNOWN, false, false, false).haupt)
-        assertEquals(SeerrHauptAktion.AUSSTEHEND, seerrKnoepfe(SeerrAvailability.PENDING, false, true, true).haupt)
-        assertEquals(SeerrHauptAktion.AUSSTEHEND_AENDERN, seerrKnoepfe(SeerrAvailability.PROCESSING, true, true, false).haupt)
-        val teil = seerrKnoepfe(SeerrAvailability.PARTIALLY_AVAILABLE, true, true, true)
-        assertEquals(SeerrHauptAktion.OEFFNEN, teil.haupt)
-        assertTrue(teil.zusaetzlichAnfragen)
-        assertTrue(teil.abbrechen)
-        assertFalse(seerrKnoepfe(SeerrAvailability.AVAILABLE, true, true, false).zusaetzlichAnfragen)
-        assertEquals(SeerrHauptAktion.GESPERRT, seerrKnoepfe(SeerrAvailability.BLOCKLISTED, false, true, false).haupt)
-        assertEquals(SeerrHauptAktion.GELOESCHT, seerrKnoepfe(SeerrAvailability.DELETED, false, true, false).haupt)
-    }
-
-    // ------------------------------------------------ request sheet
-
-    @Test
-    fun `select all switches only selectable seasons`() {
-        val waehlbar = setOf(1, 2, 3)
-        assertEquals(setOf(1, 2, 3), alleUmschalten(setOf(1), waehlbar))
-        assertEquals(emptySet<Int>(), alleUmschalten(setOf(1, 2, 3), waehlbar))
-        assertEquals(setOf(9), alleUmschalten(setOf(1, 2, 3, 9), waehlbar))
+        val uhd = eigen.copy(id = 3, is4k = true)
+        assertEquals(listOf(eigen), cancellableRequests(ich, listOf(fremd, eigen)))
+        assertEquals(listOf(eigen, uhd), cancellableRequests(ich, listOf(fremd, eigen, uhd)))
+        assertTrue(cancellableRequests(ich, listOf(fremd)).isEmpty())
+        assertTrue(cancellableRequests(ich, listOf(anfrage(3, RequestStatus.APPROVED, ich))).isEmpty())
+        // Even a manager can cancel only a personal, pending request on the phone.
+        assertTrue(cancellableRequests(admin, listOf(fremd)).isEmpty())
+        assertTrue(cancellableRequests(admin, emptyList()).isEmpty())
     }
 
     @Test
@@ -177,9 +171,9 @@ class HandySeerrLogikTest {
                 staffel(2, RequestStatus.APPROVED, SeerrAvailability.PROCESSING, bearbeitbar = false),
                 staffel(3),
             )
-        assertEquals(setOf(1, 2), vorhandeneStaffeln(s))
-        assertEquals(setOf(3), waehlbareStaffeln(s))
-        assertTrue(anfangsAuswahl(s).isEmpty())
+        assertEquals(setOf(1, 2), existingSeasons(s))
+        assertEquals(setOf(3), selectableSeasons(s))
+        assertTrue(initialSeasons(s).isEmpty())
     }
 
     @Test
@@ -192,22 +186,22 @@ class HandySeerrLogikTest {
     fun `server default sends no overrides, an explicit pick does`() {
         val d = SeerrRequestData(serverId = 3, server4kId = 4)
         // Nothing picked ("Server default"): Seerr chooses server, profile and folder itself.
-        assertEquals(SeerrUeberschreibung(null, null, null), seerrUeberschreibung(d, false, null, null))
-        assertEquals(SeerrUeberschreibung(null, null, null), seerrUeberschreibung(d, true, null, null))
+        assertEquals(RequestOverrides(null, null, null), d.overrides(false, null, null))
+        assertEquals(RequestOverrides(null, null, null), d.overrides(true, null, null))
         // An explicit profile (even the server's default one) is sent with its server.
-        assertEquals(SeerrUeberschreibung(3, 2, null), seerrUeberschreibung(d, false, SeerrProfile(2, "HD", true), null))
+        assertEquals(RequestOverrides(3, 2, null), d.overrides(false, SeerrProfile(2, "HD", true).id, null))
         assertEquals(
-            SeerrUeberschreibung(4, null, "/4k"),
-            seerrUeberschreibung(d, true, null, SeerrRootFolder(1, "/4k", "", true)),
+            RequestOverrides(4, null, "/4k"),
+            d.overrides(true, null, SeerrRootFolder(1, "/4k", "", true).path),
         )
     }
 
     @Test
     fun `server id only when a profile or folder is chosen`() {
         val d = SeerrRequestData(serverId = 3, server4kId = 4)
-        assertNull(anfrageServerId(d, false, null, null))
-        assertEquals(3, anfrageServerId(d, false, 1, null))
-        assertEquals(4, anfrageServerId(d, true, null, "/4k"))
+        assertNull(d.overrides(false, null, null).serverId)
+        assertEquals(3, d.overrides(false, 1, null).serverId)
+        assertEquals(4, d.overrides(true, null, "/4k").serverId)
     }
 
     // ------------------------------------------------ requests page

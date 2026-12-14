@@ -38,6 +38,10 @@
     <string name="handy_discover_open_in_library">Open in library</string>
     <string name="handy_discover_not_in_library">Jellyfin does not know this title (yet).</string>
     <string name="handy_discover_cancel_request">Cancel request</string>
+    <string name="seerr_options_failed">Quality profiles could not be loaded. Close this dialog and try again.</string>
+    <string name="seerr_request_changed">This request or your Seerr login changed. Open the title again.</string>
+    <string name="seerr_request_failed">Seerr could not confirm the change. Check the request before trying again.</string>
+    <string name="seerr_standard">Standard</string>
     <string name="handy_discover_cancel_title">Cancel request?</string>
     <string name="handy_discover_cancel_text">The request is deleted on the Seerr server.</string>
     <string name="handy_discover_cancelled">Request cancelled</string>

@@ -22,6 +22,8 @@ class CancellationRuleTest {
             "ui/playback/ResumeSkipBack.kt", "ui/playback/SegmentButtonTimeout.kt",
             "ui/playback/AndroidPlayerInput.kt", "ui/playback/EpisodeNextUp.kt",
             "ui/playback/PlayerStreamChanges.kt",
+            "ui/detail/discover/DiscoverRequests.kt", "ui/detail/discover/SeerrRequests.kt", "ui/detail/discover/SeerrSeasons.kt",
+            "ui/detail/discover/DiscoverDetails.kt", "ui/detail/discover/RequestOptions.kt",
             "ui/playback/SubtitleSearchUtils.kt", "ui/playback/SubtitleSearchSession.kt",
             "data/filter/ChiliLibraryRules.kt", "services/TrackPolicyAdapter.kt",
         ).map { File(wholphin, it) }

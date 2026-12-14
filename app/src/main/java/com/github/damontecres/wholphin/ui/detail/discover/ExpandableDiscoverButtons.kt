@@ -132,7 +132,7 @@ fun ExpandableDiscoverButtons(
                         .onFocusChanged(buttonOnFocusChanged),
             )
         }
-        if (availability == SeerrAvailability.PARTIALLY_AVAILABLE) {
+        if (canRequest && availability == SeerrAvailability.PARTIALLY_AVAILABLE) {
             item("request_partial") {
                 ExpandableFaButton(
                     title = R.string.request,
@@ -140,7 +140,6 @@ fun ExpandableDiscoverButtons(
                     onClick = {
                         requestOnClick.invoke()
                     },
-                    enabled = availability == SeerrAvailability.PARTIALLY_AVAILABLE,
                     modifier =
                         Modifier
                             .onFocusChanged(buttonOnFocusChanged),

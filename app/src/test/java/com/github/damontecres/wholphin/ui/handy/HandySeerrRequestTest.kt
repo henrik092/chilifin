@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.handy
 
+import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
+import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
+import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.api.seerr.model.User
 import com.github.damontecres.wholphin.data.SeerrServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -8,10 +11,18 @@ import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
 import com.github.damontecres.wholphin.data.model.SeerrServer
 import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.services.SeerrServerRepository
+import com.github.damontecres.wholphin.ui.detail.discover.RequestOverrides
+import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestPage
+import com.github.damontecres.wholphin.ui.detail.discover.cancelRequest
+import com.github.damontecres.wholphin.ui.detail.discover.submitRequest
 import com.sun.net.httpserver.HttpServer
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -21,11 +32,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.TimeUnit
 
-/** Exercise the generated Seerr API, cookies and phone request bodies against loopback only. */
+/** Exercise the generated Seerr API, cookies and Android request bodies against loopback only. */
 class HandySeerrRequestTest {
     private data class Write(val method: String, val path: String, val cookie: String?, val body: String)
 
@@ -33,6 +41,7 @@ class HandySeerrRequestTest {
     fun `validating a different login keeps the active cookie and only updates our pending season request`() {
         val writes = ConcurrentLinkedQueue<Write>()
         val timeouts = ConcurrentLinkedQueue<Pair<String, Pair<Int, Int>>>()
+        val requests = AtomicReference<List<MediaRequest>>(emptyList())
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/") { exchange ->
             val path = exchange.requestURI.path.removePrefix("/api/v1")
@@ -45,10 +54,18 @@ class HandySeerrRequestTest {
                         exchange.responseHeaders.add("Set-Cookie", "connect.sid=test$id; Path=/; HttpOnly")
                         """{"id":$id}"""
                     }
-                    "/auth/me" -> """{"id":${if (cookie == "connect.sid=test1") 1 else 2}}"""
+                    "/auth/me" -> """{"id":${if (cookie == "connect.sid=test1") 1 else 2},"permissions":32}"""
+                    "/movie/123" -> Json.encodeToString(MovieDetails(id = 123, mediaInfo = MediaInfo(requests = requests.get())))
+                    "/tv/456" -> Json.encodeToString(TvDetails(id = 456, mediaInfo = MediaInfo(requests = requests.get())))
                     "/settings/public" -> """{"initialized":true}"""
                     else -> {
                         writes.add(Write(exchange.requestMethod, path, cookie, body))
+                        if (exchange.requestMethod == "DELETE") {
+                            requests.updateAndGet { all -> all.filterNot { it.id.toString() == path.substringAfterLast('/') } }
+                            exchange.sendResponseHeaders(204, -1)
+                            exchange.close()
+                            return@createContext
+                        }
                         """{"id":72,"status":1}"""
                     }
                 }.toByteArray()
@@ -93,12 +110,25 @@ class HandySeerrRequestTest {
                 assertTrue(session.client !== page.client)
                 val user = session.user
                 assertEquals(1, user.id)
-                val defaults = SeerrUeberschreibung(null, null, null)
-                session.client.sendPhoneRequest(123, false, false, emptyList(), defaults, user.id, emptyList())
+                val defaults = RequestOverrides(null, null, null)
+                repository.submitRequest(SeerrRequestPage(page.owner, 123, false, emptyList()), false, emptyList(), defaults)
                 val pending = MediaRequest(id = 72, status = 1, requestedBy = User(id = 1))
                 val others = listOf(pending.copy(id = 70, requestedBy = User(id = 2)), pending.copy(id = 71, is4k = true))
-                session.client.sendPhoneRequest(456, true, false, listOf(1), defaults, user.id, others)
-                session.client.sendPhoneRequest(456, true, false, listOf(1, 3), defaults, user.id, others + pending)
+                fun seriesPage() = SeerrRequestPage(page.owner, 456, true, requests.get())
+                requests.set(others)
+                repository.submitRequest(seriesPage(), false, listOf(1), defaults)
+                requests.set(others + pending)
+                repository.submitRequest(seriesPage(), false, listOf(1, 3), defaults)
+                val seriesSelection = seriesPage()
+                requests.set(listOf(others.last(), pending, others.first()))
+                repository.cancelRequest(seriesSelection, pending)
+                assertEquals(others.reversed(), requests.get())
+                val foreign = others.first().copy(id = 81)
+                val own = pending.copy(id = 82)
+                requests.set(listOf(foreign, own))
+                repository.cancelRequest(SeerrRequestPage(page.owner, 123, false, requests.get()), own)
+                assertEquals(listOf(foreign), requests.get())
+
                 assertTrue(repository.saveServerForAccount(other))
                 assertNull(repository.requestSession(page.owner))
                 account = 20
@@ -107,10 +137,13 @@ class HandySeerrRequestTest {
                 assertFalse(repository.saveServerForAccount(other))
                 assertTrue(repository.saveServerForAccount(prepare("first@example.invalid")))
                 assertNull(repository.requestSession(page.owner))
-                assertEquals(3, writes.size)
+                assertEquals(5, writes.size)
                 assertTrue(writes.all { it.cookie == "connect.sid=test1" })
-                assertEquals(listOf("POST /request", "POST /request", "PUT /request/72"), writes.map { "${it.method} ${it.path}" })
-                val (movie, series, update) = writes.map { Json.parseToJsonElement(it.body).jsonObject }
+                assertEquals(
+                    listOf("POST /request", "POST /request", "PUT /request/72", "DELETE /request/72", "DELETE /request/82"),
+                    writes.map { "${it.method} ${it.path}" },
+                )
+                val (movie, series, update) = writes.take(3).map { Json.parseToJsonElement(it.body).jsonObject }
                 assertEquals("\"movie\"", movie["mediaType"].toString())
                 assertEquals("123", movie["mediaId"].toString())
                 assertFalse("seasons" in movie)
@@ -120,9 +153,10 @@ class HandySeerrRequestTest {
                 for (request in listOf(movie, series, update)) {
                     assertTrue(request.keys.none { it in setOf("profileId", "serverId", "rootFolder") })
                 }
-                assertEquals(15, timeouts.size)
+                assertEquals(21, timeouts.size)
                 timeouts.forEach { (path, limits) ->
-                    assertEquals(if ("/request" in path) 11_000 to 17_000 else 2_000 to 6_000, limits)
+                    val request = "/request" in path || path.endsWith("/tv/456") || path.endsWith("/movie/123")
+                    assertEquals(if (request) 11_000 to 17_000 else 2_000 to 6_000, limits)
                 }
             }
         } finally {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
@@ -22,8 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,13 +40,8 @@ import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.ui.cards.AvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PartiallyAvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PendingIndicator
-import com.github.damontecres.wholphin.ui.components.BasicDialog
-import com.github.damontecres.wholphin.ui.components.ErrorMessage
-import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.formatSeasonNumber
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
-import com.github.damontecres.wholphin.ui.tryRequestFocus
-import com.github.damontecres.wholphin.util.LoadingState
 
 data class RequestSeason(
     val season: Season,
@@ -70,72 +62,26 @@ fun RequestSeasons(
     onSubmit: (TvRequest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var is4k by remember { mutableStateOf(!requestEnabled) }
-    val seasons = remember(is4k, seasons, seasons4k) { if (is4k) seasons4k else seasons }
+    var is4k by remember(requestEnabled, request4kEnabled) { mutableStateOf(!requestEnabled) }
+    val current = if (is4k) seasons4k else seasons
 
-    val allSeasonNumbers =
-        remember(seasons) {
-            seasons
-                .filter { it.editable }
-                .mapNotNull { it.season.seasonNumber }
-                .toSet()
-        }
-    val availableSeasons =
-        remember(seasons) {
-            mutableStateSetOf(
-                *seasons
-                    .filter { season ->
-                        !season.editable && (
-                            season.status == RequestStatus.PENDING ||
-                                season.status == RequestStatus.APPROVED ||
-                                season.status == RequestStatus.COMPLETED ||
-                                season.availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
-                                season.availability == SeerrAvailability.AVAILABLE
-                        )
-                    }.mapNotNull { season -> season.season.seasonNumber }
-                    .toTypedArray(),
-            )
-        }
+    val allSeasonNumbers = remember(current) { selectableSeasons(current) }
+    val availableSeasons = remember(current) { existingSeasons(current) }
     val selectedSeasons =
-        remember(seasons) {
-            mutableStateSetOf<Int>(
-                *seasons
-                    .filter { season -> season.status == RequestStatus.PENDING }
-                    .mapNotNull { season -> season.season.seasonNumber }
-                    .toTypedArray(),
-            )
+        remember(is4k, current) {
+            mutableStateSetOf<Int>().apply { addAll(initialSeasons(current)) }
         }
 
-    var profile by remember(is4k) {
-        mutableStateOf(
-            if (is4k) {
-                data.profiles4k.firstOrNull { it.default } ?: data.profiles4k.firstOrNull()
-            } else {
-                data.profiles.firstOrNull { it.default } ?: data.profiles.firstOrNull()
-            },
-        )
-    }
-    var folder by remember(is4k) {
-        mutableStateOf(
-            if (is4k) {
-                data.rootFolders4k.firstOrNull { it.default } ?: data.rootFolders4k.firstOrNull()
-            } else {
-                data.rootFolders.firstOrNull { it.default } ?: data.rootFolders.firstOrNull()
-            },
-        )
-    }
-    val profiles = remember(is4k, data) { if (is4k) data.profiles4k else data.profiles }
-    val folders = remember(is4k, data) { if (is4k) data.rootFolders4k else data.rootFolders }
-
-    fun submit() {
+    val options = remember(is4k, data) { RequestOptions(data, is4k) }
+    val submit = {
         onSubmit.invoke(
             TvRequest(
                 data = data,
                 tvId = id,
                 seasons = selectedSeasons.toList(),
-                is4k = is4k,
-                profileId = profile?.id,
-                folder = folder?.path,
+                is4k = options.is4k,
+                profileId = options.profile?.id,
+                folder = options.folder?.path,
             ),
         )
     }
@@ -153,56 +99,14 @@ fun RequestSeasons(
         LazyColumn(
             modifier = Modifier,
         ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                ) {
-                    if (requestEnabled && request4kEnabled) {
-                        ClickSwitch(
-                            label = stringResource(R.string.request_4k),
-                            checked = is4k,
-                            onClick = { is4k = !is4k },
-                        )
-                    }
-                    Button(
-                        onClick = ::submit,
-                        enabled = selectedSeasons.isNotEmpty(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.submit),
-                        )
-                    }
-                }
-            }
-            if (profiles.isNotEmpty()) {
-                profile?.let {
-                    item {
-                        ChooseProfile(
-                            selectedProfile = it,
-                            profiles = profiles,
-                            onClickProfile = { profile = it },
-                            modifier = Modifier,
-                        )
-                    }
-                }
-            }
-            if (folders.isNotEmpty()) {
-                folder?.let {
-                    item {
-                        ChooseFolder(
-                            selectedFolder = it,
-                            folders = folders,
-                            onClickFolder = { folder = it },
-                            modifier = Modifier,
-                        )
-                    }
-                }
-            }
+            requestOptions(
+                options = options,
+                showQuality = requestEnabled && request4kEnabled,
+                toggleQuality = { is4k = !is4k },
+                onSubmit = submit,
+                enabled = selectedSeasons.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
             item {
                 HorizontalDivider()
             }
@@ -225,7 +129,7 @@ fun RequestSeasons(
                     },
                 )
             }
-            itemsIndexed(seasons) { index, season ->
+            itemsIndexed(current) { index, season ->
                 val seasonNumber = season.season.seasonNumber
                 val checked = seasonNumber in selectedSeasons || seasonNumber in availableSeasons
                 SeasonListItem(
@@ -241,7 +145,7 @@ fun RequestSeasons(
                     modifier = Modifier,
                 )
             }
-            if (seasons.size > 3) {
+            if (current.size > 3) {
                 item {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -251,7 +155,7 @@ fun RequestSeasons(
                                 .padding(vertical = 8.dp),
                     ) {
                         Button(
-                            onClick = ::submit,
+                            onClick = submit,
                             enabled = selectedSeasons.isNotEmpty(),
                         ) {
                             Text(
@@ -380,55 +284,6 @@ fun ClickSwitch(
             Text(
                 text = label,
             )
-        }
-    }
-}
-
-@Composable
-fun RequestSeasonsDialog(
-    id: Int,
-    title: String,
-    loading: LoadingState,
-    data: SeerrRequestData,
-    seasons: List<RequestSeason>,
-    seasons4k: List<RequestSeason>,
-    requestEnabled: Boolean,
-    request4kEnabled: Boolean,
-    onSubmit: (TvRequest) -> Unit,
-    onDismissRequest: () -> Unit,
-) {
-    BasicDialog(
-        onDismissRequest = onDismissRequest,
-    ) {
-        when (loading) {
-            is LoadingState.Error -> {
-                ErrorMessage(loading, Modifier)
-            }
-
-            LoadingState.Loading,
-            LoadingState.Pending,
-            -> {
-                LoadingPage(Modifier)
-            }
-
-            LoadingState.Success -> {
-                val focusRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
-                RequestSeasons(
-                    id = id,
-                    title = title,
-                    data = data,
-                    seasons = seasons,
-                    seasons4k = seasons4k,
-                    requestEnabled = requestEnabled,
-                    request4kEnabled = request4kEnabled,
-                    onSubmit = onSubmit,
-                    modifier =
-                        Modifier
-                            .padding(16.dp)
-                            .focusRequester(focusRequester),
-                )
-            }
         }
     }
 }
