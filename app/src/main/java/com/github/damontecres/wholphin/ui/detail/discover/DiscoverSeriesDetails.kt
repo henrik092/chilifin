@@ -116,6 +116,7 @@ fun DiscoverSeriesDetails(
                 RequestDialog({ viewModel.requests.profiles(page) }, { showRequestDialog = false }) { profiles, mod ->
                     RequestSeasons(
                         id = page.mediaId,
+                        page = page,
                         title = item.name.orEmpty(),
                         seasons = state.seasons,
                         seasons4k = state.seasons4k,

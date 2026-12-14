@@ -59,20 +59,26 @@ class SeerrDialogTest {
     fun `switching to 4K submits the selected 4K season and profile`() {
         fun pending(number: Int) =
             RequestSeason(Season(seasonNumber = number), RequestStatus.PENDING, SeerrAvailability.PENDING, true)
+        val saved = MediaRequest(43, 1, requestedBy = User(7), is4k = true, serverId = 4, profileId = 23, rootFolder = "/series")
+        val page = SeerrRequestPage(SeerrRequestOwner(1, "test", 7), 12, true, listOf(saved))
         val data = SeerrRequestData(
+            server4kId = 4,
             profiles = listOf(SeerrProfile(21, "Standard", true)),
-            profiles4k = listOf(SeerrProfile(22, "4K", true)),
+            profiles4k = listOf(SeerrProfile(22, "4K", true), SeerrProfile(23, "Saved UHD", false)),
+            rootFolders4k = listOf(SeerrRootFolder(1, "/default", "", true), SeerrRootFolder(2, "/series", "", false)),
         )
         var sent: TvRequest? = null
         compose.setContent {
             WholphinTheme {
-                RequestSeasons(12, "Series", listOf(pending(1)), listOf(pending(3)), data, true, true, { sent = it })
+                RequestSeasons(12, "Series", listOf(pending(1)), listOf(pending(3)), data, true, true, { sent = it }, page = page)
             }
         }
         compose.onNodeWithText("Request in 4K").requestFocus().performClickEnter()
+        compose.onNodeWithText("Saved UHD", substring = true).assertExists()
+        compose.onNodeWithText("/series", substring = true).assertExists()
         compose.onNodeWithText("Season 3", substring = true).assertExists()
         compose.onAllNodesWithText("Submit")[0].requestFocus().performClickEnter()
-        compose.runOnIdle { assertEquals(TvRequest(data, 12, listOf(3), true, 22, null), sent) }
+        compose.runOnIdle { assertEquals(TvRequest(data, 12, listOf(3), true, 23, "/series"), sent) }
     }
 
     @Test

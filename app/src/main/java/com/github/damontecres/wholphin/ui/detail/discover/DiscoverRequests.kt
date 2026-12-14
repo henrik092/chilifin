@@ -80,7 +80,10 @@ internal class DiscoverRequests(
 
     private fun change(page: SeerrRequestPage, send: suspend () -> Unit) {
         scope.launchIO {
-            if (!writing.tryLock()) return@launchIO
+            if (!writing.tryLock()) {
+                showToast(context, context.getString(R.string.seerr_write_busy))
+                return@launchIO
+            }
             try {
                 try {
                     send()
@@ -171,9 +174,10 @@ internal fun cancellationChoices(
                     val author = request.requestedBy
                     val name =
                         when {
-                            author?.id == userId -> stringResource(R.string.handy_discover_requests_mine)
-                            !author?.username.isNullOrBlank() -> author.username
-                            else -> "${stringResource(R.string.user)} #${author?.id}"
+                            author == null || author.id <= 0 -> stringResource(R.string.unknown)
+                            author.id == userId -> stringResource(R.string.handy_discover_requests_mine)
+                            !author.username.isNullOrBlank() -> author.username
+                            else -> "${stringResource(R.string.user)} #${author.id}"
                         }
                     Text("${requestLabel(request)} · $name", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },

@@ -103,11 +103,13 @@ import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
+import com.github.damontecres.wholphin.ui.detail.discover.RequestOptions
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestPage
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
 import com.github.damontecres.wholphin.ui.detail.discover.StaleRequest
 import com.github.damontecres.wholphin.ui.detail.discover.cancelRequest
 import com.github.damontecres.wholphin.ui.detail.discover.cancellableRequests
+import com.github.damontecres.wholphin.ui.detail.discover.editing
 import com.github.damontecres.wholphin.ui.detail.discover.existingSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.initialSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.movie
@@ -884,12 +886,10 @@ private fun AnfrageFormular(
     onSenden: (SeerrRequestData, Boolean, List<Int>, SeerrProfile?, SeerrRootFolder?) -> Unit,
 ) {
     val daten = blatt.daten
-    var is4k by rememberSaveable { mutableStateOf(startMit4k(rechte.normal)) }
-    val profile = if (is4k) daten.profiles4k else daten.profiles
-    val ordnerListe = if (is4k) daten.rootFolders4k else daten.rootFolders
-    // null = "Server default": no override is sent (Seerr may pick e.g. an anime profile and folder itself).
-    var profil by remember(is4k, daten) { mutableStateOf<SeerrProfile?>(null) }
-    var ordner by remember(is4k, daten) { mutableStateOf<SeerrRootFolder?>(null) }
+    var is4k by rememberSaveable(rechte.normal, rechte.vierK) { mutableStateOf(startMit4k(rechte.normal)) }
+    val saved = detail.requestPage.editing(is4k)
+    val options = remember(is4k, daten, saved) { RequestOptions(daten, is4k, saved, useDefaults = false) }
+    val defaultLabel = stringResource(if (saved == null) R.string.handy_discover_server_default else R.string.seerr_keep_destination)
     val staffeln = if (is4k) detail.staffeln4k else detail.staffeln
     val waehlbar = remember(staffeln) { selectableSeasons(staffeln) }
     val vorhanden = remember(staffeln) { existingSeasons(staffeln) }
@@ -922,27 +922,27 @@ private fun AnfrageFormular(
                 SchalterZeile(stringResource(R.string.handy_discover_request_4k), is4k) { is4k = !is4k }
             }
         }
-        if (profile.isNotEmpty()) {
+        if (options.profiles.isNotEmpty()) {
             item(key = "profil") {
                 Auswahl(
                     titel = stringResource(R.string.handy_discover_quality_profile),
-                    gewaehlt = profil,
-                    optionen = profile,
+                    gewaehlt = options.profile,
+                    optionen = options.profiles,
                     text = { it.name },
-                    standard = stringResource(R.string.handy_discover_server_default),
-                    onWahl = { profil = it },
+                    standard = defaultLabel,
+                    onWahl = { options.profile = it },
                 )
             }
         }
-        if (ordnerListe.isNotEmpty()) {
+        if (options.folders.isNotEmpty()) {
             item(key = "ordner") {
                 Auswahl(
                     titel = stringResource(R.string.handy_discover_root_folder),
-                    gewaehlt = ordner,
-                    optionen = ordnerListe,
+                    gewaehlt = options.folder,
+                    optionen = options.folders,
                     text = { if (it.freeSpace.isBlank()) it.path else "${it.path} (${it.freeSpace})" },
-                    standard = stringResource(R.string.handy_discover_server_default),
-                    onWahl = { ordner = it },
+                    standard = defaultLabel,
+                    onWahl = { options.folder = it },
                 )
             }
         }
@@ -977,7 +977,7 @@ private fun AnfrageFormular(
         }
         item(key = "senden") {
             Button(
-                onClick = { onSenden(daten, is4k, auswahl.sorted(), profil, ordner) },
+                onClick = { onSenden(daten, is4k, auswahl.sorted(), options.profile, options.folder) },
                 enabled = kannSenden,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {

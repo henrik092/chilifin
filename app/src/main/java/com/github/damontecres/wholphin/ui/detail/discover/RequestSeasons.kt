@@ -61,6 +61,7 @@ fun RequestSeasons(
     request4kEnabled: Boolean,
     onSubmit: (TvRequest) -> Unit,
     modifier: Modifier = Modifier,
+    page: SeerrRequestPage? = null,
 ) {
     var is4k by remember(requestEnabled, request4kEnabled) { mutableStateOf(!requestEnabled) }
     val current = if (is4k) seasons4k else seasons
@@ -72,7 +73,7 @@ fun RequestSeasons(
             mutableStateSetOf<Int>().apply { addAll(initialSeasons(current)) }
         }
 
-    val options = remember(is4k, data) { RequestOptions(data, is4k) }
+    val options = remember(is4k, data, page) { RequestOptions(data, is4k, page?.editing(is4k)) }
     val submit = {
         onSubmit.invoke(
             TvRequest(
@@ -116,7 +117,7 @@ fun RequestSeasons(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val isSelected = selectedSeasons.containsAll(allSeasonNumbers)
+                val isSelected = allSeasonNumbers.isNotEmpty() && selectedSeasons.containsAll(allSeasonNumbers)
                 ClickSwitch(
                     label = stringResource(R.string.select_all),
                     checked = isSelected,

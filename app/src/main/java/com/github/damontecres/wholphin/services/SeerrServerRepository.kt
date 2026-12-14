@@ -316,20 +316,23 @@ data class CurrentSeerr(
     val config: SeerrUserConfig,
     val serverConfig: PublicSettings,
 ) {
-    val requestMovieEnabled: Boolean
-        get() = config.hasPermission(SeerrPermission.REQUEST_MOVIE)
-    val request4kMovieEnabled: Boolean
-        get() =
-            (serverConfig.movie4kEnabled ?: false) &&
-                config.hasPermission(SeerrPermission.REQUEST_4K_MOVIE)
-
-    val requestTvEnabled: Boolean
-        get() = config.hasPermission(SeerrPermission.REQUEST_TV)
-    val request4kTvEnabled: Boolean
-        get() =
-            (serverConfig.series4kEnabled ?: false) &&
-                config.hasPermission(SeerrPermission.REQUEST_4K_TV)
+    val requestMovieEnabled get() = config.canRequest(isSeries = false, is4k = false, serverConfig)
+    val request4kMovieEnabled get() = config.canRequest(isSeries = false, is4k = true, serverConfig)
+    val requestTvEnabled get() = config.canRequest(isSeries = true, is4k = false, serverConfig)
+    val request4kTvEnabled get() = config.canRequest(isSeries = true, is4k = true, serverConfig)
 }
+
+internal fun SeerrUserConfig.canRequest(
+    isSeries: Boolean,
+    is4k: Boolean,
+    settings: PublicSettings?,
+): Boolean =
+    when {
+        is4k && isSeries -> settings?.series4kEnabled == true && hasPermission(SeerrPermission.REQUEST_4K_TV)
+        is4k -> settings?.movie4kEnabled == true && hasPermission(SeerrPermission.REQUEST_4K_MOVIE)
+        isSeries -> hasPermission(SeerrPermission.REQUEST_TV)
+        else -> hasPermission(SeerrPermission.REQUEST_MOVIE)
+    }
 
 suspend fun seerrLogin(
     client: SeerrApiClient,

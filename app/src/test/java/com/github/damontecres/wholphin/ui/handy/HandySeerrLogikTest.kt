@@ -115,6 +115,10 @@ class HandySeerrLogikTest {
 
         assertEquals(setOf(1), initialSeasons(choice(active)))
         assertTrue(selectableSeasons(choice(active.copy(requestedBy = anderer))).isEmpty())
+        val approved = anfrage(3, RequestStatus.APPROVED, anderer, listOf(1 to RequestStatus.APPROVED))
+        assertTrue(selectableSeasons(choice(approved)).isEmpty())
+        val refused = serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(declined.copy(requestedBy = anderer)))
+        assertEquals(setOf(1), selectableSeasons(requestSeasons(refused, false, ich.id)))
     }
 
     @Test
@@ -149,11 +153,39 @@ class HandySeerrLogikTest {
         val uhd = eigen.copy(id = 3, is4k = true)
         assertEquals(listOf(eigen), cancellableRequests(ich, listOf(fremd, eigen)))
         assertEquals(listOf(eigen, uhd), cancellableRequests(ich, listOf(fremd, eigen, uhd)))
+        assertEquals(listOf(uhd), cancellableRequests(ich.copy(permissions = 4096), listOf(fremd, uhd)))
         assertTrue(cancellableRequests(ich, listOf(fremd)).isEmpty())
         assertTrue(cancellableRequests(ich, listOf(anfrage(3, RequestStatus.APPROVED, ich))).isEmpty())
         // Even a manager can cancel only a personal, pending request on the phone.
         assertTrue(cancellableRequests(admin, listOf(fremd)).isEmpty())
         assertTrue(cancellableRequests(admin, emptyList()).isEmpty())
+    }
+
+    // ------------------------------------------------ buttons
+
+    @Test
+    fun `buttons follow Wholphin's discover buttons`() {
+        assertEquals(SeerrHauptAktion.ANFRAGEN, seerrKnoepfe(SeerrAvailability.UNKNOWN, false, true, false).haupt)
+        assertEquals(SeerrHauptAktion.ANFRAGEN_GESPERRT, seerrKnoepfe(SeerrAvailability.UNKNOWN, false, false, false).haupt)
+        assertEquals(SeerrHauptAktion.AUSSTEHEND, seerrKnoepfe(SeerrAvailability.PENDING, false, true, true).haupt)
+        assertEquals(SeerrHauptAktion.AUSSTEHEND_AENDERN, seerrKnoepfe(SeerrAvailability.PROCESSING, true, true, false).haupt)
+        val teil = seerrKnoepfe(SeerrAvailability.PARTIALLY_AVAILABLE, true, true, true)
+        assertEquals(SeerrHauptAktion.OEFFNEN, teil.haupt)
+        assertTrue(teil.zusaetzlichAnfragen)
+        assertTrue(teil.abbrechen)
+        assertFalse(seerrKnoepfe(SeerrAvailability.AVAILABLE, true, true, false).zusaetzlichAnfragen)
+        assertEquals(SeerrHauptAktion.GESPERRT, seerrKnoepfe(SeerrAvailability.BLOCKLISTED, false, true, false).haupt)
+        assertEquals(SeerrHauptAktion.GELOESCHT, seerrKnoepfe(SeerrAvailability.DELETED, false, true, false).haupt)
+    }
+
+    // ------------------------------------------------ request sheet
+
+    @Test
+    fun `select all switches only selectable seasons`() {
+        val waehlbar = setOf(1, 2, 3)
+        assertEquals(setOf(1, 2, 3), alleUmschalten(setOf(1), waehlbar))
+        assertEquals(emptySet<Int>(), alleUmschalten(setOf(1, 2, 3), waehlbar))
+        assertEquals(setOf(9), alleUmschalten(setOf(1, 2, 3, 9), waehlbar))
     }
 
     @Test

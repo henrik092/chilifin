@@ -12,13 +12,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 
-/** The movie and season forms use the same profile defaults and TV controls (Wholphin v1.1.2). */
-internal class RequestOptions(data: SeerrRequestData, val is4k: Boolean) {
-    val profiles = if (is4k) data.profiles4k else data.profiles
-    val folders = if (is4k) data.rootFolders4k else data.rootFolders
-    var profile by mutableStateOf(profiles.firstOrNull { it.default } ?: profiles.firstOrNull())
-    var folder by mutableStateOf(folders.firstOrNull { it.default } ?: folders.firstOrNull())
+/** A TV starts new requests with the offered defaults. Edits start with the saved destination. */
+internal class RequestOptions(
+    data: SeerrRequestData,
+    val is4k: Boolean,
+    saved: MediaRequest? = null,
+    useDefaults: Boolean = true,
+) {
+    // Profiles and root folders belong to one Sonarr or Radarr server.
+    private val sameServer = saved?.serverId == null || saved.serverId == (if (is4k) data.server4kId else data.serverId)
+    val profiles = if (!sameServer) emptyList() else if (is4k) data.profiles4k else data.profiles
+    val folders = if (!sameServer) emptyList() else if (is4k) data.rootFolders4k else data.rootFolders
+    var profile by mutableStateOf(
+        if (saved == null && useDefaults) profiles.firstOrNull { it.default } ?: profiles.firstOrNull()
+        else profiles.firstOrNull { it.id == saved?.profileId },
+    )
+    var folder by mutableStateOf(
+        if (saved == null && useDefaults) folders.firstOrNull { it.default } ?: folders.firstOrNull()
+        else folders.firstOrNull { it.path == saved?.rootFolder },
+    )
 }
 
 internal fun LazyListScope.requestOptions(
@@ -45,10 +59,10 @@ internal fun LazyListScope.requestOptions(
             Button(onClick = onSubmit, enabled = enabled) { Text(stringResource(R.string.submit)) }
         }
     }
-    options.profile?.let { profile ->
-        item { ChooseProfile(profile, options.profiles, { options.profile = it }) }
+    if (options.profiles.isNotEmpty()) {
+        item { ChooseProfile(options.profile, options.profiles, { options.profile = it }) }
     }
-    options.folder?.let { folder ->
-        item { ChooseFolder(folder, options.folders, { options.folder = it }) }
+    if (options.folders.isNotEmpty()) {
+        item { ChooseFolder(options.folder, options.folders, { options.folder = it }) }
     }
 }

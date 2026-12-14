@@ -14,44 +14,37 @@ internal fun requestSeasons(
     val known = media?.seasons.orEmpty().associateBy { it.seasonNumber }
     val requests =
         media?.requests.orEmpty()
-            .filter { (it.is4k == true) == is4k }
+            .filter { (it.is4k == true) == is4k && it.status != RequestStatus.DECLINED.status }
             .flatMap { request -> request.seasons.orEmpty().map { it to request } }
             .groupBy { (season, _) -> season.seasonNumber }
 
     return tv.seasons.orEmpty().mapNotNull { season ->
         val number = season.seasonNumber ?: return@mapNotNull null
         val entries = requests[number].orEmpty()
-        // The editable selection belongs to the active request. Older declined requests for the
-        // same season must neither hide it nor make another user's pending season editable.
-        val pending = entries.filter { (_, request) -> request.status == RequestStatus.PENDING.status }
+        // Declines are history. An approval always locks a season, even if an older request is still listed.
         val status =
-            if (pending.isNotEmpty()) RequestStatus.PENDING
-            else entries.maxOfOrNull { (s, request) -> RequestStatus.from(s.status ?: request.status) } ?: RequestStatus.UNKNOWN
+            when {
+                entries.any { (s, r) -> s.status == RequestStatus.APPROVED.status || r.status == RequestStatus.APPROVED.status } -> RequestStatus.APPROVED
+                entries.any { (_, r) -> r.status == RequestStatus.PENDING.status } -> RequestStatus.PENDING
+                else -> entries.maxOfOrNull { (_, r) -> RequestStatus.from(r.status) } ?: RequestStatus.UNKNOWN
+            }
+        val tracked = known[number]
         val availability =
             when (status) {
                 RequestStatus.PENDING -> SeerrAvailability.PENDING
                 RequestStatus.APPROVED -> SeerrAvailability.PROCESSING
-                RequestStatus.DECLINED, RequestStatus.FAILURE -> SeerrAvailability.UNKNOWN
-                RequestStatus.UNKNOWN, RequestStatus.COMPLETED -> {
-                    val tracked = known[number]
+                else ->
                     maxOf(
                         SeerrAvailability.from(if (is4k) season.status4k else season.status) ?: SeerrAvailability.UNKNOWN,
                         SeerrAvailability.from(if (is4k) tracked?.status4k else tracked?.status) ?: SeerrAvailability.UNKNOWN,
                     )
-                }
             }
         val editable =
             if (entries.isEmpty()) {
-                availability != SeerrAvailability.AVAILABLE &&
-                    availability != SeerrAvailability.PARTIALLY_AVAILABLE &&
-                    availability != SeerrAvailability.PROCESSING &&
-                    availability != SeerrAvailability.BLOCKLISTED
+                availability == SeerrAvailability.UNKNOWN || availability == SeerrAvailability.DELETED
             } else {
-                val active = pending.ifEmpty { entries }
-                active.any { (_, request) ->
-                    userId != null && request.requestedBy?.id == userId &&
-                        (request.status == RequestStatus.PENDING.status || request.status == RequestStatus.DECLINED.status)
-                }
+                status == RequestStatus.PENDING && userId != null &&
+                    entries.all { (_, r) -> r.status == RequestStatus.PENDING.status && r.requestedBy?.id == userId }
             }
         RequestSeason(season, status, availability, editable)
     }.sortedBy { it.season.seasonNumber }

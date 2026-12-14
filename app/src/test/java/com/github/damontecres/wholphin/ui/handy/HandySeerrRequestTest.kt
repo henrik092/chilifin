@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.handy
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
+import com.github.damontecres.wholphin.api.seerr.model.Season
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.api.seerr.model.User
 import com.github.damontecres.wholphin.data.SeerrServerDao
@@ -42,6 +43,8 @@ class HandySeerrRequestTest {
         val writes = ConcurrentLinkedQueue<Write>()
         val timeouts = ConcurrentLinkedQueue<Pair<String, Pair<Int, Int>>>()
         val requests = AtomicReference<List<MediaRequest>>(emptyList())
+        val rights = 32 or 4096 or 8192 // standard, 4K TV and destination overrides
+        val tv = TvDetails(id = 456, seasons = listOf(Season(seasonNumber = 1), Season(seasonNumber = 3)))
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/") { exchange ->
             val path = exchange.requestURI.path.removePrefix("/api/v1")
@@ -54,10 +57,10 @@ class HandySeerrRequestTest {
                         exchange.responseHeaders.add("Set-Cookie", "connect.sid=test$id; Path=/; HttpOnly")
                         """{"id":$id}"""
                     }
-                    "/auth/me" -> """{"id":${if (cookie == "connect.sid=test1") 1 else 2},"permissions":32}"""
+                    "/auth/me" -> """{"id":${if (cookie == "connect.sid=test1") 1 else 2},"permissions":$rights}"""
                     "/movie/123" -> Json.encodeToString(MovieDetails(id = 123, mediaInfo = MediaInfo(requests = requests.get())))
-                    "/tv/456" -> Json.encodeToString(TvDetails(id = 456, mediaInfo = MediaInfo(requests = requests.get())))
-                    "/settings/public" -> """{"initialized":true}"""
+                    "/tv/456" -> Json.encodeToString(tv.copy(mediaInfo = MediaInfo(requests = requests.get())))
+                    "/settings/public" -> """{"initialized":true,"series4kEnabled":true}"""
                     else -> {
                         writes.add(Write(exchange.requestMethod, path, cookie, body))
                         if (exchange.requestMethod == "DELETE") {
@@ -113,12 +116,16 @@ class HandySeerrRequestTest {
                 val defaults = RequestOverrides(null, null, null)
                 repository.submitRequest(SeerrRequestPage(page.owner, 123, false, emptyList()), false, emptyList(), defaults)
                 val pending = MediaRequest(id = 72, status = 1, requestedBy = User(id = 1))
-                val others = listOf(pending.copy(id = 70, requestedBy = User(id = 2)), pending.copy(id = 71, is4k = true))
+                val uhd = Json.decodeFromString<MediaRequest>(
+                    """{"id":71,"status":1,"requestedBy":{"id":1},"is4k":true,"serverId":4,"profileId":7,"rootFolder":"/tv"}""",
+                )
+                val others = listOf(pending.copy(id = 70, requestedBy = User(id = 2)), uhd)
                 fun seriesPage() = SeerrRequestPage(page.owner, 456, true, requests.get())
                 requests.set(others)
                 repository.submitRequest(seriesPage(), false, listOf(1), defaults)
                 requests.set(others + pending)
                 repository.submitRequest(seriesPage(), false, listOf(1, 3), defaults)
+                repository.submitRequest(seriesPage(), true, listOf(3), defaults)
                 val seriesSelection = seriesPage()
                 requests.set(listOf(others.last(), pending, others.first()))
                 repository.cancelRequest(seriesSelection, pending)
@@ -137,10 +144,10 @@ class HandySeerrRequestTest {
                 assertFalse(repository.saveServerForAccount(other))
                 assertTrue(repository.saveServerForAccount(prepare("first@example.invalid")))
                 assertNull(repository.requestSession(page.owner))
-                assertEquals(5, writes.size)
+                assertEquals(6, writes.size)
                 assertTrue(writes.all { it.cookie == "connect.sid=test1" })
                 assertEquals(
-                    listOf("POST /request", "POST /request", "PUT /request/72", "DELETE /request/72", "DELETE /request/82"),
+                    listOf("POST /request", "POST /request", "PUT /request/72", "PUT /request/71", "DELETE /request/72", "DELETE /request/82"),
                     writes.map { "${it.method} ${it.path}" },
                 )
                 val (movie, series, update) = writes.take(3).map { Json.parseToJsonElement(it.body).jsonObject }
@@ -153,7 +160,11 @@ class HandySeerrRequestTest {
                 for (request in listOf(movie, series, update)) {
                     assertTrue(request.keys.none { it in setOf("profileId", "serverId", "rootFolder") })
                 }
-                assertEquals(21, timeouts.size)
+                assertEquals(
+                    Json.parseToJsonElement("""{"mediaType":"tv","is4k":true,"seasons":[3],"serverId":4,"profileId":7,"rootFolder":"/tv"}"""),
+                    Json.parseToJsonElement(writes.elementAt(3).body),
+                )
+                assertEquals(30, timeouts.size)
                 timeouts.forEach { (path, limits) ->
                     val request = "/request" in path || path.endsWith("/tv/456") || path.endsWith("/movie/123")
                     assertEquals(if (request) 11_000 to 17_000 else 2_000 to 6_000, limits)

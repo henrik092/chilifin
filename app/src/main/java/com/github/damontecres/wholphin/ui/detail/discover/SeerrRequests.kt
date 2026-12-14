@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.services.SeerrRequestOwner
 import com.github.damontecres.wholphin.services.SeerrRequestSession
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrUserConfig
+import com.github.damontecres.wholphin.services.canRequest
 
 /** A title and the login that supplied its requests. Never keep a mutable "current client" in UI state. */
 data class SeerrRequestPage(
@@ -26,13 +27,11 @@ internal fun cancellableRequests(
     requests: List<MediaRequest>?,
     manage: Boolean = false,
 ): List<MediaRequest> {
-    if (user == null || requests.isNullOrEmpty()) return emptyList()
-    val manager = user.hasPermission(SeerrPermission.MANAGE_REQUESTS)
-    if (!manager && !user.hasPermission(SeerrPermission.REQUEST)) return emptyList()
-    return requests.filter {
-        it.id > 0 && (it.requestedBy?.id ?: 0) > 0 &&
-            ((it.requestedBy?.id == user.id && it.status == RequestStatus.PENDING.status) || (manage && manager))
-    }.sortedByDescending { it.requestedBy?.id == user.id && it.status == RequestStatus.PENDING.status }
+    if (user == null || user.id <= 0 || requests.isNullOrEmpty()) return emptyList()
+    // DELETE depends on ownership and pending status, even with only a title-specific request right.
+    val manager = manage && user.hasPermission(SeerrPermission.MANAGE_REQUESTS)
+    fun mine(request: MediaRequest) = request.requestedBy?.id == user.id && request.status == RequestStatus.PENDING.status
+    return requests.filter { it.id > 0 && (manager || mine(it)) }.sortedByDescending(::mine)
 }
 
 /** Server, profile and folder all stay unset when Seerr should choose the defaults. */
@@ -40,7 +39,15 @@ internal data class RequestOverrides(
     val serverId: Int?,
     val profileId: Int?,
     val folder: String?,
-)
+) {
+    val specified get() = serverId != null || profileId != null || folder != null
+
+    /** A season edit must not move existing downloads to the defaults or another server. */
+    fun keepDestination(request: MediaRequest): RequestOverrides {
+        if (serverId != null && request.serverId != null && serverId != request.serverId) throw StaleRequest()
+        return RequestOverrides(serverId ?: request.serverId, profileId ?: request.profileId, folder ?: request.rootFolder)
+    }
+}
 
 internal fun SeerrRequestData.overrides(
     is4k: Boolean,
@@ -83,8 +90,16 @@ private fun MediaRequest?.sameTarget(other: MediaRequest?): Boolean {
     if (this == null || other == null) return this == other
     return id == other.id && status == other.status && requestedBy?.id == other.requestedBy?.id &&
         (is4k == true) == (other.is4k == true) &&
+        serverId == other.serverId && profileId == other.profileId && rootFolder == other.rootFolder &&
         seasons.orEmpty().map { it.seasonNumber to it.status }.toSet() ==
         other.seasons.orEmpty().map { it.seasonNumber to it.status }.toSet()
+}
+
+/** Re-read privileges immediately before a write. A login restored during the checks needs a fresh attempt. */
+private suspend fun SeerrServerRepository.confirmUser(session: SeerrRequestSession): SeerrUserConfig {
+    val user = session.client.usersApi.authMeGet()
+    if (user.id != session.owner.userId || requestSession(session.owner)?.client !== session.client) throw StaleRequest()
+    return user
 }
 
 internal suspend fun SeerrServerRepository.cancelRequest(
@@ -94,21 +109,22 @@ internal suspend fun SeerrServerRepository.cancelRequest(
 ) {
     val session = requestSession(page.owner) ?: throw StaleRequest()
     val current = session.reload(page)
-    val login = requestSession(page.owner) ?: throw StaleRequest()
+    val user = confirmUser(session)
     for (requests in listOf(page.requests, current)) {
         val target = requests.singleOrNull { it.id == selected.id }
-        if (!selected.sameTarget(target) || target !in cancellableRequests(login.user, requests, manage)) throw StaleRequest()
+        if (!selected.sameTarget(target) || target !in cancellableRequests(user, requests, manage)) throw StaleRequest()
     }
-    login.client.requestApi.requestRequestIdDelete(selected.id.toString())
+    session.client.requestApi.requestRequestIdDelete(selected.id.toString())
 }
 
-private fun List<MediaRequest>.pending(
-    userId: Int,
-    is4k: Boolean,
-): MediaRequest? {
-    val matches = filter {
-        it.status == RequestStatus.PENDING.status && it.requestedBy?.id == userId && (it.is4k == true) == is4k
-    }
+private fun MediaRequest.pendingFor(userId: Int, uhd: Boolean) =
+    status == RequestStatus.PENDING.status && requestedBy?.id == userId && (is4k == true) == uhd
+
+internal fun SeerrRequestPage.editing(is4k: Boolean): MediaRequest? =
+    requests.singleOrNull { isSeries && it.pendingFor(owner.userId, is4k) }
+
+private fun List<MediaRequest>.pending(userId: Int, is4k: Boolean): MediaRequest? {
+    val matches = filter { it.pendingFor(userId, is4k) }
     if (matches.isEmpty()) return null
     val target = matches.singleOrNull() ?: throw StaleRequest()
     if (target.id <= 0 || count { it.id == target.id } != 1) throw StaleRequest()
@@ -121,15 +137,23 @@ internal suspend fun SeerrServerRepository.submitRequest(
     seasons: List<Int>,
     choices: RequestOverrides,
 ) {
+    val session = requestSession(page.owner) ?: throw StaleRequest()
     val pending = if (page.isSeries) page.requests.pending(page.owner.userId, is4k) else null
     if (page.isSeries) {
-        val session = requestSession(page.owner) ?: throw StaleRequest()
-        val current = session.reload(page).pending(page.owner.userId, is4k)
-        if (seasons.isEmpty() || !pending.sameTarget(current)) throw StaleRequest()
+        val tv = session.series(page.mediaId)
+        val current = tv.mediaInfo?.requests.orEmpty().pending(page.owner.userId, is4k)
+        if (!pending.sameTarget(current) || seasons.isEmpty()) throw StaleRequest()
+        val selectable = selectableSeasons(requestSeasons(tv, is4k, page.owner.userId))
+        if (!selectable.containsAll(seasons)) throw StaleRequest()
     }
-    val login = requestSession(page.owner) ?: throw StaleRequest()
-    val api = login.client.requestApi
+    val settings = if (is4k) session.client.settingsApi.settingsPublicGet() else null
+    val user = confirmUser(session)
+    val advanced = user.hasPermission(SeerrPermission.REQUEST_ADVANCED)
+    if (!user.canRequest(page.isSeries, is4k, settings) || (choices.specified && !advanced)) throw StaleRequest()
+
+    val api = session.client.requestApi
     if (pending != null) {
+        val destination = if (advanced) choices.keepDestination(pending) else choices
         api.requestRequestIdPut(
             requestId = pending.id.toString(),
             requestRequestIdPutRequest =
@@ -137,9 +161,9 @@ internal suspend fun SeerrServerRepository.submitRequest(
                     is4k = is4k,
                     mediaType = RequestRequestIdPutRequest.MediaType.TV,
                     seasons = seasons,
-                    serverId = choices.serverId,
-                    profileId = choices.profileId,
-                    rootFolder = choices.folder,
+                    serverId = destination.serverId,
+                    profileId = destination.profileId,
+                    rootFolder = destination.folder,
                 ),
         )
     } else {

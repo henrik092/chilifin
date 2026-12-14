@@ -112,7 +112,7 @@ private fun RequestMovieWithOptions(
 
 @Composable
 fun ChooseProfile(
-    selectedProfile: SeerrProfile,
+    selectedProfile: SeerrProfile?,
     profiles: List<SeerrProfile>,
     onClickProfile: (SeerrProfile) -> Unit,
     modifier: Modifier = Modifier,
@@ -126,11 +126,10 @@ fun ChooseProfile(
             Text(qualityProfileStr)
         },
         supportingContent = {
-            val text =
-                remember(selectedProfile) {
-                    if (selectedProfile.default) "${selectedProfile.name} ($defaultStr)" else selectedProfile.name
-                }
-            Text(text)
+            Text(
+                selectedProfile?.let { if (it.default) "${it.name} ($defaultStr)" else it.name }
+                    ?: stringResource(R.string.seerr_keep_destination),
+            )
         },
         onClick = { showProfileDialog = true },
         modifier = modifier,
@@ -172,7 +171,7 @@ fun ChooseProfile(
 
 @Composable
 fun ChooseFolder(
-    selectedFolder: SeerrRootFolder,
+    selectedFolder: SeerrRootFolder?,
     folders: List<SeerrRootFolder>,
     onClickFolder: (SeerrRootFolder) -> Unit,
     modifier: Modifier = Modifier,
@@ -186,14 +185,13 @@ fun ChooseFolder(
             Text(rootFolderStr)
         },
         supportingContent = {
-            val text =
-                remember(selectedFolder) {
-                    if (selectedFolder.default) "${selectedFolder.path} ($defaultStr)" else selectedFolder.path
-                }
-            Text(text)
+            Text(
+                selectedFolder?.let { if (it.default) "${it.path} ($defaultStr)" else it.path }
+                    ?: stringResource(R.string.seerr_keep_destination),
+            )
         },
         trailingContent = {
-            Text(selectedFolder.freeSpace)
+            Text(selectedFolder?.freeSpace.orEmpty())
         },
         onClick = { showFolderDialog = true },
         modifier = modifier,
