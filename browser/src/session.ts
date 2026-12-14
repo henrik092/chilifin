@@ -1,5 +1,7 @@
 import axios from 'axios'
 import { Api } from '@jellyfin/sdk'
+import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
+import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { version } from '../package.json'
 import type { AuthenticationResult } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Session } from './contracts'
@@ -27,11 +29,54 @@ export function read<T>(key: string, fallback: T): T {
     return fallback
   }
 }
+
+/**
+ * A saved sign-in. Every sign-in has its own device id, so the server keeps one session per sign-in
+ * and a new sign-in never ends another account's session. With a PIN only the encrypted token is
+ * saved; [token] is then empty on disk and filled in memory after the PIN was entered.
+ */
 export type Account = Omit<Session, 'api'> & {
   device: string
   token: string
   lock?: { salt: number[]; iv: number[]; cipher: number[] }
 }
+
+/**
+ * Why an account action was refused. The same cases as the desktop app's `SignInError`:
+ * - `locked`: the account is saved with a PIN in this browser. A new sign-in would replace it with a
+ *   plain token, so it is refused and nothing is saved; open it with its PIN or remove it first.
+ * - `changed`: the account was removed, signed out, signed in again or changed (e.g. in another
+ *   tab) while this action was running. Nothing was changed.
+ * - `storage`: saving in this browser failed. Nothing was changed, also not on the server.
+ * - `incomplete`: the server's answer lacks the user, token or server id, or they do not belong
+ *   together.
+ * - `pin`: wrong PIN. `pin-format`: a PIN has 4 to 12 digits.
+ * - `quick-connect-disabled`, `quick-connect-code`: Quick Connect is off or the code is unknown.
+ * - `unreachable`: no answer from the server.
+ */
+export type AccountProblem =
+  | 'locked'
+  | 'changed'
+  | 'storage'
+  | 'incomplete'
+  | 'pin'
+  | 'pin-format'
+  | 'quick-connect-disabled'
+  | 'quick-connect-code'
+  | 'unreachable'
+export class AccountError extends Error {
+  constructor(readonly problem: AccountProblem) {
+    super(problem)
+  }
+}
+export const problem = (error: unknown): AccountProblem | undefined =>
+  error instanceof AccountError ? error.problem : undefined
+
+const accountsKey = 'chili.accounts'
+const activeKey = 'chili.active'
+/** Where saved-account data that could not be used is kept (never used to sign in). */
+export const damagedKey = 'chili.accounts.damaged'
+
 const encoder = new TextEncoder()
 async function derive(pin: string, salt: number[]) {
   const base = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveKey'])
@@ -43,67 +88,428 @@ async function derive(pin: string, salt: number[]) {
     ['encrypt', 'decrypt'],
   )
 }
-export async function protect(session: Session, pin: string) {
-  const a = accounts().find((a) => a.key === session.key && a.device === session.api.deviceInfo.id)
-  if (!a) throw Error()
-  const token = session.api.accessToken
-  if (pin) {
-    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const bytes = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: encoder.encode(a.key) },
-      await derive(pin, salt),
-      encoder.encode(token),
+export const isValidPin = (pin: string) => /^[0-9]{4,12}$/.test(pin)
+
+const bytes = (v: unknown, length?: number) =>
+  Array.isArray(v) &&
+  (length === undefined ? v.length > 0 : v.length === length) &&
+  v.every((n) => Number.isInteger(n) && n >= 0 && n < 256)
+/** The parts of a saved key: [address, server id, user id]. */
+function keyParts(key: string): [string, string | null, string] | undefined {
+  try {
+    const parts = JSON.parse(key)
+    if (
+      Array.isArray(parts) &&
+      parts.length === 3 &&
+      typeof parts[0] === 'string' &&
+      (parts[1] === null || typeof parts[1] === 'string') &&
+      typeof parts[2] === 'string'
     )
-    a.lock = { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(bytes)) }
-  } else delete a.lock
-  if (!accounts().some((old) => old.device === a.device)) throw Error()
-  remember({ ...a, token })
+      return parts as [string, string | null, string]
+  } catch {
+    // An unreadable key is an unusable account.
+  }
+  return undefined
 }
-export async function unlock(a: Account, pin: string) {
-  if (!a.lock) return a
-  const { iv, cipher, salt } = a.lock
-  const bytes = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: new Uint8Array(iv), additionalData: encoder.encode(a.key) },
-    await derive(pin, salt),
-    new Uint8Array(cipher),
+function validAddress(server: string) {
+  try {
+    return address(server) === server
+  } catch {
+    return false
+  }
+}
+/**
+ * A saved entry only counts if its parts belong together: the key names the same address and user
+ * as the entry, a PIN lock is complete, and an entry without a PIN has a token. Anything else could
+ * send a token to another server or open data under another account's key.
+ */
+function usable(v: unknown): v is Account {
+  if (!v || typeof v !== 'object') return false
+  const a = v as Record<string, unknown>
+  if (
+    typeof a.key !== 'string' ||
+    typeof a.server !== 'string' ||
+    typeof a.userId !== 'string' ||
+    typeof a.device !== 'string' ||
+    typeof a.name !== 'string' ||
+    typeof a.token !== 'string' ||
+    !a.userId ||
+    !a.device ||
+    !validAddress(a.server)
   )
-  if (!accounts().some((old) => old.device === a.device)) throw Error()
-  return { ...a, token: new TextDecoder().decode(bytes) }
+    return false
+  const parts = keyParts(a.key)
+  if (!parts || parts[0] !== a.server || parts[2] !== a.userId) return false
+  if (a.lock === undefined) return a.token !== ''
+  const lock = a.lock as Record<string, unknown> | null
+  return !!lock && bytes(lock.salt, 16) && bytes(lock.iv, 12) && bytes(lock.cipher)
 }
-const accountsKey = 'chili.accounts'
-export const accounts = () => read<Account[]>(accountsKey, [])
-export const activeAccount = () =>
-  accounts().find((a) => !a.lock && a.key === localStorage.getItem('chili.active'))
+function clean(a: Account): Account {
+  const { key, server, userId, device, name, token, lock } = a
+  const base = { key, server, userId, device, name, canDownload: a.canDownload === true }
+  // A protected account never keeps a plain copy of its token on disk.
+  return lock ? { ...base, token: '', lock } : { ...base, token }
+}
+
+type Saved = { list: Account[]; active: string | null }
+/**
+ * Reads the saved accounts. Damaged entries are never used; the original data is kept under
+ * [damagedKey] before anything is saved over it. Throws `storage` if the browser refuses access or
+ * the damaged data cannot be kept.
+ */
+function load(): Saved {
+  let raw: string | null, active: string | null
+  try {
+    raw = localStorage.getItem(accountsKey)
+    active = localStorage.getItem(activeKey)
+  } catch {
+    throw new AccountError('storage')
+  }
+  if (raw == null) return { list: [], active }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    parsed = undefined
+  }
+  const entries = Array.isArray(parsed) ? parsed : []
+  const list: Account[] = []
+  for (const entry of entries)
+    if (usable(entry) && !list.some((a) => a.key === entry.key)) list.push(clean(entry))
+  const damaged = !Array.isArray(parsed) || list.length !== entries.length
+  if (damaged) {
+    try {
+      if (localStorage.getItem(damagedKey) == null) localStorage.setItem(damagedKey, raw)
+    } catch {
+      throw new AccountError('storage')
+    }
+  }
+  return { list, active }
+}
+/**
+ * Saves [list] and, unless undefined, the active key. Either both are saved or, as far as the
+ * browser allows, neither: a failed second write restores the first.
+ */
+function save(list: Account[], active?: string | null) {
+  let before: string | null
+  try {
+    before = localStorage.getItem(accountsKey)
+    localStorage.setItem(accountsKey, JSON.stringify(list.map(clean)))
+  } catch {
+    throw new AccountError('storage')
+  }
+  if (active === undefined) return
+  try {
+    if (active === null) localStorage.removeItem(activeKey)
+    else localStorage.setItem(activeKey, active)
+  } catch {
+    try {
+      if (before == null) localStorage.removeItem(accountsKey)
+      else localStorage.setItem(accountsKey, before)
+    } catch {
+      // Nothing more can be done; the caller reports that saving failed.
+    }
+    throw new AccountError('storage')
+  }
+}
+
+/** Saved accounts in the order they were added, for display. Never throws. */
+export function accounts(): Account[] {
+  try {
+    return load().list
+  } catch {
+    return []
+  }
+}
+/** Whether saved-account data could not be used and was set aside. */
+export function accountsProblem() {
+  try {
+    return localStorage.getItem(damagedKey) != null
+  } catch {
+    return false
+  }
+}
+/** The account to open at start: the active one, unless it is protected with a PIN. */
+export function activeAccount() {
+  try {
+    const { list, active } = load()
+    return list.find((a) => !a.lock && a.key === active)
+  } catch {
+    return undefined
+  }
+}
+const sameSignIn = (a: Account, b: { key: string; device: string }) =>
+  a.key === b.key && a.device === b.device
+/** The same user on the same server, also when it was reached through another address. */
+function sameUser(a: Account, b: Account) {
+  const x = keyParts(a.key)
+  const y = keyParts(b.key)
+  return !!x && !!y && x[1] !== null && x[1] === y[1] && x[2] === y[2]
+}
+
+/** The account a sign-in answer describes. Throws `incomplete` if parts are missing or do not fit. */
 export function account(api: Api, result: AuthenticationResult): Account {
-  const { User, AccessToken } = result
-  if (!User?.Id || !AccessToken) throw Error()
+  const { User, AccessToken, ServerId } = result
+  if (!User?.Id || !AccessToken || !ServerId) throw new AccountError('incomplete')
+  // The user must come from the server that answered.
+  if (
+    User.ServerId &&
+    User.ServerId.replace(/-/g, '').toLowerCase() !== ServerId.replace(/-/g, '').toLowerCase()
+  )
+    throw new AccountError('incomplete')
   return {
     name: User.Name ?? '',
     server: api.basePath,
     userId: User.Id,
-    key: JSON.stringify([api.basePath, result.ServerId, User.Id]),
+    key: JSON.stringify([api.basePath, ServerId, User.Id]),
     device: api.deviceInfo.id,
     token: AccessToken,
     canDownload: User.Policy?.EnableContentDownloading === true,
   }
 }
-export function remember(a: Account) {
-  localStorage.setItem(
-    accountsKey,
-    JSON.stringify([...accounts().filter((old) => old.key !== a.key), a.lock ? { ...a, token: '' } : a]),
+
+/** Ends a server session (best effort, at most 5 s). Never through an active session's client. */
+async function endServerSession(server: string, device: string, token: string) {
+  try {
+    const api = client(server, device, token)
+    api.axiosInstance.defaults.timeout = 5000
+    await getSessionApi(api).reportSessionEnded()
+  } catch {
+    // Best effort: the server drops unused sessions on its own.
+  }
+}
+
+// A sign-in that started before the last account change no longer changes anything.
+let attempts = 0
+let staleUpTo = 0
+/** Call before a sign-in request; pass the number to [signIn]. */
+export const beginSignIn = () => ++attempts
+function settle() {
+  staleUpTo = attempts
+}
+
+/**
+ * Saves a sign-in the server confirmed and makes it active. Refused without saving: an outdated
+ * attempt (`changed`), an incomplete answer, and an account that is saved with a PIN (`locked`).
+ * The server session of a refused sign-in is ended again; a replaced plain sign-in of the same
+ * account is ended after the new one was saved.
+ */
+export async function signIn(api: Api, result: AuthenticationResult, attempt: number): Promise<Account> {
+  let replaced: Account | undefined
+  let a: Account | undefined
+  try {
+    if (attempt <= staleUpTo) throw new AccountError('changed')
+    a = account(api, result)
+    const { list } = load()
+    if (list.some((old) => old.lock && (old.key === a!.key || sameUser(old, a!))))
+      throw new AccountError('locked')
+    const index = list.findIndex((old) => old.key === a!.key)
+    replaced = list[index]
+    const next = index < 0 ? [...list, a] : list.map((old, i) => (i === index ? a! : old))
+    save(next, a.key)
+    staleUpTo = Math.max(staleUpTo, attempt)
+  } catch (error) {
+    if (result.AccessToken) void endServerSession(api.basePath, api.deviceInfo.id, result.AccessToken)
+    throw error
+  }
+  if (replaced && replaced.device !== a.device && replaced.token)
+    void endServerSession(replaced.server, replaced.device, replaced.token)
+  return a
+}
+
+/** Ends the server session of a sign-in that is not used (cancelled while the answer arrived). */
+export function discard(api: Api, result: AuthenticationResult) {
+  if (result.AccessToken) void endServerSession(api.basePath, api.deviceInfo.id, result.AccessToken)
+}
+
+/** Opens a saved account without a PIN. Throws `changed` if it is gone, replaced or protected now. */
+export function open(a: Account): Account {
+  const { list } = load()
+  const saved = list.find((old) => sameSignIn(old, a))
+  if (!saved || saved.lock) throw new AccountError('changed')
+  save(list, saved.key)
+  settle()
+  return saved
+}
+
+/** Opens a PIN-protected account. The account stays protected on disk. */
+export async function unlock(a: Account, pin: string): Promise<Account> {
+  const saved = load().list.find((old) => sameSignIn(old, a))
+  if (!saved) throw new AccountError('changed')
+  if (!saved.lock) return open(saved)
+  const { iv, cipher, salt } = saved.lock
+  let token: string
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(iv), additionalData: encoder.encode(saved.key) },
+      await derive(pin, salt),
+      new Uint8Array(cipher),
+    )
+    token = new TextDecoder().decode(plain)
+  } catch {
+    throw new AccountError('pin')
+  }
+  // The PIN was checked against this lock; a changed or removed account is not opened.
+  const { list } = load()
+  const now = list.find((old) => sameSignIn(old, a))
+  if (!now || JSON.stringify(now.lock) !== JSON.stringify(saved.lock)) throw new AccountError('changed')
+  save(list, now.key)
+  settle()
+  return { ...now, token }
+}
+
+/**
+ * Back to the account picker without signing out. Another tab may have opened another account or a
+ * newer sign-in of this one in the meantime; that one stays active. Not saving only means the next
+ * start opens this account again.
+ */
+export function leave(a: Account) {
+  settle()
+  try {
+    const { list, active } = load()
+    const saved = list.find((old) => old.key === a.key)
+    if (active === a.key && (!saved || sameSignIn(saved, a))) localStorage.removeItem(activeKey)
+  } catch {
+    // See above.
+  }
+}
+
+/** Removes [a]'s own entry (not a newer sign-in of the same account). False if there was none. */
+function removeOwn(a: Account): boolean {
+  const { list, active } = load()
+  if (!list.some((old) => sameSignIn(old, a))) return false
+  save(
+    list.filter((old) => !sameSignIn(old, a)),
+    active === a.key ? null : undefined,
   )
-  localStorage.setItem('chili.active', a.key)
+  return true
 }
-export function forget(a: Account) {
-  localStorage.setItem(accountsKey, JSON.stringify(accounts().filter((old) => old.device !== a.device)))
-  if (localStorage.getItem('chili.active') === a.key) localStorage.removeItem('chili.active')
+
+/**
+ * Removes the signed-in account from this browser and then ends its server session. Throws
+ * `storage` at once (before anything is sent) if the removal cannot be saved; the account then stays signed in and the server is not
+ * asked. A newer sign-in of the same account (e.g. from another tab) stays.
+ */
+export function signOut(a: Account): Promise<void> {
+  removeOwn(a)
+  settle()
+  return a.token ? endServerSession(a.server, a.device, a.token) : Promise.resolve()
 }
+
+/**
+ * Removes a saved account from the account picker after the user confirmed it. With a plain token
+ * its server session is ended too; a PIN-protected token cannot be read without the PIN, so its
+ * device stays listed on the server. Throws `changed` if the entry was replaced or removed in the
+ * meantime and `storage` if the removal cannot be saved.
+ */
+export async function removeAccount(a: Account) {
+  const saved = load().list.find((old) => sameSignIn(old, a))
+  if (!saved || !removeOwn(saved)) throw new AccountError('changed')
+  settle()
+  if (saved.token) await endServerSession(saved.server, saved.device, saved.token)
+}
+
+/**
+ * The server rejected [a]'s token: forget this sign-in. True if it was still saved (then the user
+ * is told the session expired); a newer sign-in of the same account stays. If the removal cannot be
+ * saved the account stays listed.
+ */
+export function expire(a: Account): boolean {
+  settle()
+  try {
+    return removeOwn(a)
+  } catch {
+    return true
+  }
+}
+
+// Only the PIN change started last is saved.
+let pinChanges = 0
+/**
+ * Protects the signed-in account's saved token with [pin] (4 to 12 digits), or removes the PIN with
+ * an empty one. With a PIN only the encrypted token is saved. A later change, a sign-out or another
+ * change of the saved account in the meantime wins (`changed`).
+ */
+export async function protect(session: Session, pin: string) {
+  if (pin && !isValidPin(pin)) throw new AccountError('pin-format')
+  const own = { key: session.key, device: session.api.deviceInfo.id }
+  const token = session.api.accessToken
+  const change = ++pinChanges
+  const before = load().list.find((a) => sameSignIn(a, own))
+  if (!before || !token || closed.has(session)) throw new AccountError('changed')
+  let lock: Account['lock']
+  if (pin) {
+    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: encoder.encode(before.key) },
+      await derive(pin, salt),
+      encoder.encode(token),
+    )
+    lock = { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(sealed)) }
+  }
+  if (change !== pinChanges || closed.has(session)) throw new AccountError('changed')
+  const { list } = load()
+  const index = list.findIndex((a) => sameSignIn(a, own))
+  if (index < 0 || JSON.stringify(list[index]) !== JSON.stringify(before)) throw new AccountError('changed')
+  const { lock: _old, ...plain } = before
+  const next: Account = lock ? { ...plain, token: '', lock } : { ...plain, token }
+  save(list.map((a, i) => (i === index ? next : a)))
+}
+/** Whether the signed-in account is saved with a PIN in this browser. */
+export function isProtected(session: Session) {
+  return !!accounts().find((a) => sameSignIn(a, { key: session.key, device: session.api.deviceInfo.id }))
+    ?.lock
+}
+
+/**
+ * Lets the device that shows [code] sign in as [session]'s user. Not through the session's own
+ * client: the server answers 401 when Quick Connect is disabled, and that must not sign the user out.
+ */
+export async function approveQuickConnect(session: Session, code: string) {
+  const digits = code.replace(/\s/g, '')
+  if (!/^[0-9]{6}$/.test(digits)) throw new AccountError('quick-connect-code')
+  if (closed.has(session)) throw new AccountError('changed')
+  const api = client(session.server, session.api.deviceInfo.id, session.api.accessToken)
+  let approved: boolean
+  try {
+    approved = (
+      await getAuthenticationApi(api).authorizeQuickConnect({ code: digits, userId: session.userId })
+    ).data
+  } catch (error) {
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined
+    if (status === 401 || status === 403) throw new AccountError('quick-connect-disabled')
+    if (status === 400 || status === 404) throw new AccountError('quick-connect-code')
+    throw new AccountError('unreachable')
+  }
+  if (approved !== true) throw new AccountError('quick-connect-code')
+}
+
+const closed = new WeakSet<Session>()
+/**
+ * A session for a saved account. A 401 calls [onExpired] once, and only while the session is open:
+ * a late answer after a sign-out or account switch changes nothing.
+ */
 export function connect(a: Account, onExpired: () => void): Session {
   const api = client(a.server, a.device, a.token)
+  const session: Session = {
+    api,
+    name: a.name,
+    server: a.server,
+    userId: a.userId,
+    key: a.key,
+    canDownload: a.canDownload,
+  }
   api.axiosInstance.interceptors.response.use(undefined, (error) => {
-    if (error.response?.status === 401) onExpired()
+    if (axios.isAxiosError(error) && error.response?.status === 401 && !closed.has(session)) {
+      closed.add(session)
+      onExpired()
+    }
     return Promise.reject(error)
   })
-  return { api, name: a.name, server: a.server, userId: a.userId, key: a.key, canDownload: a.canDownload }
+  return session
+}
+/** Ends [session] in this tab: later answers to its requests no longer sign anyone out. */
+export function disconnect(session: Session) {
+  closed.add(session)
 }

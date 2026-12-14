@@ -54,6 +54,9 @@ import com.github.damontecres.wholphin.preferences.SubtitlePreferences
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
 import com.github.damontecres.wholphin.preferences.resetSubtitles
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
+import com.github.damontecres.wholphin.ui.chili.LocalPlaybackProfile
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.statusText
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.applyTo
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.calculateEdgeSize
@@ -94,6 +97,7 @@ fun sprachenFiltern(
 fun sprachWert(option: PreferredLanguageType): String? =
     when (option) {
         PreferredLanguageType.AnyLanguage -> UserProfileSettings.PREFER_ANY_LANGUAGE
+        PreferredLanguageType.OriginalLanguage -> UserProfileSettings.PREFER_ORIGINAL_LANGUAGE
         is PreferredLanguageType.Language -> option.iso
         is PreferredLanguageType.ServerProfile -> UserProfileSettings.USE_USER_PROFILE
         PreferredLanguageType.Divider -> null
@@ -123,8 +127,19 @@ private fun HandyUntertitelSeite(
         viewModel.aendern { app -> app.updateInterfacePreferences { subtitlesPreferences = f(subtitlesPreferences) } }
     }
 
+    val konto = LocalPlaybackProfile.current
     HandyEinstellungenRahmen(stringResource(R.string.handy_settings_subtitles_audio)) {
         item(key = "t-profil") { HandyAbschnitt(stringResource(R.string.handy_settings_languages)) }
+        if (konto.active) {
+            // Languages and subtitle mode are account-wide; show whether they are synced.
+            item(key = "konto") {
+                HandyWertZeile(
+                    titel = stringResource(R.string.chili_profile_title),
+                    wert = konto.statusText(),
+                    onClick = { konto.retry() },
+                )
+            }
+        }
         item(key = "audio") {
             HandyWertZeile(
                 titel = stringResource(R.string.preferred_audio_language),
@@ -142,7 +157,11 @@ private fun HandyUntertitelSeite(
             )
         }
         item(key = "modus") {
-            HandyEinstellung(UserProfileSettings.SubtitleModePref, profilPrefs, { f -> profil.updatePreferences(f) })
+            HandyEinstellung(
+                UserProfileSettings.SubtitleModePref,
+                profilPrefs,
+                { f -> profil.updatePreferences(PlaybackProfileMapping.SUBTITLES, f) },
+            )
             HandyHinweis(stringResource(R.string.handy_settings_languages_hint))
         }
 
@@ -175,7 +194,7 @@ private fun HandyUntertitelSeite(
             onWahl = { option ->
                 sprachDialog = null
                 val wert = sprachWert(option) ?: return@SprachDialog
-                profil.updatePreferences {
+                profil.updatePreferences(if (istAudio) PlaybackProfileMapping.AUDIO else PlaybackProfileMapping.SUBTITLE) {
                     if (istAudio) it.copy(preferredAudioLanguage = wert) else it.copy(preferredSubtitleLanguage = wert)
                 }
             },
@@ -268,6 +287,7 @@ private fun SprachDialog(
 private fun sprachSchluessel(option: PreferredLanguageType): String =
     when (option) {
         PreferredLanguageType.AnyLanguage -> "any"
+        PreferredLanguageType.OriginalLanguage -> "original"
         PreferredLanguageType.Divider -> "divider"
         is PreferredLanguageType.Language -> "l-${option.iso}"
         is PreferredLanguageType.ServerProfile -> "server"

@@ -2,3 +2,6 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+
+# Kotlin/JS player module (rebuilt from ../player-core)
+/src/generated/

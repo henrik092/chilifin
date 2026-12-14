@@ -5,10 +5,13 @@ import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import app.chilifin.player.PlayerPolicy
+import app.chilifin.player.QualityLimits
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.preferences.ConditionalPreferences
@@ -62,10 +65,10 @@ sealed interface AppPreference<Pref, T> {
         val SkipForward =
             AppSliderPreference<AppPreferences>(
                 title = R.string.skip_forward_preference,
-                defaultValue = 30,
+                defaultValue = PlayerPolicy.defaults.getValue("forward").toLong(),
                 min = manualSkipSeconds.first,
                 max = manualSkipSeconds.last,
-                interval = 5,
+                interval = manualSkipSeconds.step.toInt(),
                 getter = {
                     it.playbackPreferences.skipForwardMs.milliseconds.manualSkip().inWholeSeconds
                 },
@@ -90,10 +93,10 @@ sealed interface AppPreference<Pref, T> {
         val SkipBack =
             AppSliderPreference<AppPreferences>(
                 title = R.string.skip_back_preference,
-                defaultValue = 10,
+                defaultValue = PlayerPolicy.defaults.getValue("back").toLong(),
                 min = manualSkipSeconds.first,
                 max = manualSkipSeconds.last,
-                interval = 5,
+                interval = manualSkipSeconds.step.toInt(),
                 getter = {
                     it.playbackPreferences.skipBackMs.milliseconds.manualSkip().inWholeSeconds
                 },
@@ -257,7 +260,7 @@ sealed interface AppPreference<Pref, T> {
         val AutoPlayNextUp =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.auto_play_next,
-                defaultValue = true,
+                defaultValue = PlayerPolicy.defaults.getValue("autoplay").toBooleanStrict(),
                 getter = { it.playbackPreferences.autoPlayNext },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { autoPlayNext = value }
@@ -269,10 +272,10 @@ sealed interface AppPreference<Pref, T> {
         val SkipBackOnResume =
             AppSliderPreference<AppPreferences>(
                 title = R.string.skip_back_on_resume_preference,
-                defaultValue = 0,
-                min = 0,
-                max = 10,
-                interval = 1,
+                defaultValue = PlayerPolicy.defaults.getValue("resumeBack").toLong(),
+                min = resumeSkipSeconds.first,
+                max = resumeSkipSeconds.last,
+                interval = resumeSkipSeconds.step.toInt(),
                 getter = { it.playbackPreferences.skipBackOnResumeSeconds.milliseconds.inWholeSeconds },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences {
@@ -291,10 +294,10 @@ sealed interface AppPreference<Pref, T> {
         val AutoPlayNextDelay =
             AppSliderPreference<AppPreferences>(
                 title = R.string.auto_play_next_delay,
-                defaultValue = 15,
-                min = 0,
-                max = 60,
-                interval = 5,
+                defaultValue = PlayerPolicy.defaults.getValue("delay").toLong(),
+                min = autoPlayDelaySeconds.first,
+                max = autoPlayDelaySeconds.last,
+                interval = autoPlayDelaySeconds.step.toInt(),
                 getter = { it.playbackPreferences.autoPlayNextDelaySeconds },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { autoPlayNextDelaySeconds = value }
@@ -344,21 +347,14 @@ sealed interface AppPreference<Pref, T> {
 
         const val MEGA_BIT = 1024 * 1024L
         const val DEFAULT_BITRATE = 100 * MEGA_BIT
+        // Keep Wholphin’s binary unit and extra low/high levels to read existing preferences.
         val bitrateValues =
-            listOf(
-                500 * 1024L,
-                750 * 1024L,
-                1 * MEGA_BIT,
-                2 * MEGA_BIT,
-                3 * MEGA_BIT,
-                5 * MEGA_BIT,
-                8 * MEGA_BIT,
-                10 * MEGA_BIT,
-                15 * MEGA_BIT,
-                20 * MEGA_BIT,
-                *(30..100 step 10).map { it * MEGA_BIT }.toTypedArray(),
-                *(120..200 step 20).map { it * MEGA_BIT }.toTypedArray(),
-            )
+            (QualityLimits.bitrateMbps.map { it * MEGA_BIT } +
+                listOf(500 * 1024L, 750 * 1024L, 3 * MEGA_BIT, 5 * MEGA_BIT, 10 * MEGA_BIT, 15 * MEGA_BIT) +
+                (30..100 step 10).map { it * MEGA_BIT } +
+                (120..200 step 20).map { it * MEGA_BIT })
+                .distinct()
+                .sorted()
         val MaxBitrate =
             AppSliderPreference<AppPreferences>(
                 title = R.string.max_bitrate,
@@ -657,7 +653,7 @@ sealed interface AppPreference<Pref, T> {
         val SkipIntros =
             AppChoicePreference<AppPreferences, SkipSegmentBehavior>(
                 title = R.string.skip_intro_behavior,
-                defaultValue = SkipSegmentBehavior.ASK_TO_SKIP,
+                defaultValue = PlaybackProfileMapping.defaultSegment("skip"),
                 getter = { it.playbackPreferences.skipIntros },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { skipIntros = value }
@@ -670,7 +666,7 @@ sealed interface AppPreference<Pref, T> {
         val SkipOutros =
             AppChoicePreference<AppPreferences, SkipSegmentBehavior>(
                 title = R.string.skip_outro_behavior,
-                defaultValue = SkipSegmentBehavior.ASK_TO_SKIP,
+                defaultValue = PlaybackProfileMapping.defaultSegment("outro"),
                 getter = { it.playbackPreferences.skipOutros },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { skipOutros = value }
@@ -683,7 +679,7 @@ sealed interface AppPreference<Pref, T> {
         val SkipCommercials =
             AppChoicePreference<AppPreferences, SkipSegmentBehavior>(
                 title = R.string.skip_commercials_behavior,
-                defaultValue = SkipSegmentBehavior.ASK_TO_SKIP,
+                defaultValue = PlaybackProfileMapping.defaultSegment("commercial"),
                 getter = { it.playbackPreferences.skipCommercials },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { skipCommercials = value }
@@ -696,7 +692,7 @@ sealed interface AppPreference<Pref, T> {
         val SkipPreviews =
             AppChoicePreference<AppPreferences, SkipSegmentBehavior>(
                 title = R.string.skip_previews_behavior,
-                defaultValue = SkipSegmentBehavior.IGNORE,
+                defaultValue = PlaybackProfileMapping.defaultSegment("preview"),
                 getter = { it.playbackPreferences.skipPreviews },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { skipPreviews = value }
@@ -709,7 +705,7 @@ sealed interface AppPreference<Pref, T> {
         val SkipRecaps =
             AppChoicePreference<AppPreferences, SkipSegmentBehavior>(
                 title = R.string.skip_recap_behavior,
-                defaultValue = SkipSegmentBehavior.IGNORE,
+                defaultValue = PlaybackProfileMapping.defaultSegment("recap"),
                 getter = { it.playbackPreferences.skipRecaps },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { skipRecaps = value }
@@ -838,7 +834,7 @@ sealed interface AppPreference<Pref, T> {
         val ShowNextUpTiming =
             AppChoicePreference<AppPreferences, ShowNextUpWhen>(
                 title = R.string.show_next_up_when,
-                defaultValue = ShowNextUpWhen.END_OF_PLAYBACK,
+                defaultValue = PlaybackProfileMapping.defaultNextWhen(),
                 getter = { it.playbackPreferences.showNextUpWhen },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { showNextUpWhen = value }
@@ -1185,6 +1181,9 @@ val basicPreferences =
             title = R.string.playback,
             preferences =
                 listOf(
+                    // ChiliFin: sync status of the account-wide playback settings
+                    com.github.damontecres.wholphin.ui.chili.PlaybackProfileStatus,
+                    com.github.damontecres.wholphin.ui.chili.PlayerInputSettings,
                     AppPreference.SkipForward,
                     AppPreference.SkipBack,
                     AppPreference.SkipBackOnResume,
@@ -1302,6 +1301,7 @@ val SkipSegmentPreferences =
                     AppPreference.SkipPreviews,
                     AppPreference.SkipRecaps,
                     // ChiliFin
+                    com.github.damontecres.wholphin.ui.chili.PlaybackProfileStatus,
                     com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout.Preference,
                 ),
         ),

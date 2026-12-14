@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.Jellyfin
@@ -72,6 +74,23 @@ class ServerRepository
                     }
 
         val serverPluginInstalled = MutableStateFlow<Boolean>(false)
+
+        private val localeWrites = Mutex()
+
+        /** Change only the local language. UserSwitchListener observes the Room row, also offline. */
+        suspend fun setUiLanguage(owner: CurrentUser, tag: String?) {
+            localeWrites.withLock {
+                withContext(ioDispatcher) {
+                    val user = owner.user
+                    if (currentUser?.rowId != user.rowId) return@withContext
+                    if (serverDao.updateUiLanguage(user.rowId, user.serverId, user.id, tag) == 1) {
+                        _current.update { active ->
+                            if (active?.user?.rowId == user.rowId) active.copy(user = active.user.copy(uiLanguage = tag)) else active
+                        }
+                    }
+                }
+            }
+        }
 
         /**
          * Adds a server to the app database and updated the [ApiClient] to the server's URL

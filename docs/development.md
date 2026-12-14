@@ -568,14 +568,19 @@ or stable release following the [Wholphin checklist](wholphin-review.md).
 
 For a new public version, update `gradle/chilifin-version.txt` (major.minor.patch) before
 building. Match the browser package and lockfile version with `npm version <version> --no-git-tag-version`
-in `browser/`. Run `npm ci && npm run build && npm test && npm run e2e && npm run engines`
-there and archive the contents of `dist/` at the ZIP root. Use the same commit for all platforms. Leave `wholphinBase` alone unless merging
-Wholphin.
+in `browser/`. Commit the version files before building distribution packages. Use the same
+commit for all platforms. Leave `wholphinBase` alone unless merging Wholphin.
 
 1. Use a clean checkout of the exact commit intended for `main`. Run
    `tools/zusatzbausteine-bauen.sh` to populate `app/libs/` before building. Run
    `tools/gradle-gedrosselt.sh :app:assembleDefaultRelease`, then in `desktop/`
-   `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`.
+   `../tools/gradle-gedrosselt.sh stage windowsZip test :shared:jvmTest`. With Node.js 22,
+   JDK 21, FFmpeg and [Playwright](browser.md#verification) installed, run
+   `npm ci && npm run build && npm test && npm run e2e && npm run engines` in `browser/`.
+   The build compiles [the common rules](player.md#where-to-change-a-rule) into the browser
+   bundle. It records the clean commit in the entry script. Packaging, verification and
+   deployment reject `local` builds and mismatched versions or commits. The browser ZIP
+   contains the contents of `dist/` at the root.
 2. Set `commit=$(git rev-parse HEAD)`. Run `python3 tools/release.py package --commit "$commit"`.
    It checks the three APKs, signer, package, version, native libraries and both desktop
    packages. It rejects the home LAN prefix in APKs, browser files, the desktop
@@ -731,20 +736,25 @@ Include both tasks when checking the PC application, as the CI desktop job does.
 - `--stats` shows renderer, hardware decoder, video size and play method in the player.
 - `--play` plays a file or URL without a server (no progress reports), e.g. a generated test
   video.
-- Files: `settings.json`, `skips.json` (custom intervals) and `session.json` (the token, owner-only) in `~/.config/chilifin`,
-  on Windows `%APPDATA%\chilifin`; `CHILIFIN_CONFIG_DIR` overrides the folder (use a scratch
-  folder for tests). Image cache: `~/.cache/chilifin/images`, on Windows
-  `%LOCALAPPDATA%\chilifin\cache`, at most 300 MB.
-- The start script sets `-Xmx768m`; `CHILIFIN_JAVA_OPTS` adds JVM options.
-- Keys in the player: Space or K play/pause, ← or J skip back, → or L skip forward,
-  ↑/↓ volume, M mute, F or double-click fullscreen, Ctrl+M minimize, Esc leave fullscreen
-  and then the player, S skip intro, N next episode. In fullscreen the top bar also has
-  a minimize button. The next episode button appears before speed when available.
-- Account → Playback controls automatic transitions, the episode limit, skip button duration,
-  separate backward and forward skips (5–60 seconds in steps of five, initially 10 and 30),
-  a bitrate cap and space for ASS subtitles. Changes apply when opening the player. The speed
-  menu changes the current mpv session. The defaults are automatic playback, a question after
-  three episodes, five seconds for skip, original quality and the full video area.
+- Use `CHILIFIN_CONFIG_DIR` to isolate the configuration for tests. The default is
+  `~/.config/chilifin` on Linux and `%APPDATA%\chilifin` on Windows. The client stores local
+  preferences in `settings.json`, older skip preferences in `skips.json` and saved sign-ins
+  in an owner-only `accounts.json`. On upgrade it imports the old `session.json` once.
+  A local PIN protects the saved token. Account selection and PIN checks do not require a
+  server round trip. Downloaded videos remain readable by the operating system user.
+  The image cache lives in `~/.cache/chilifin/images` or `%LOCALAPPDATA%\chilifin\cache`
+  and holds up to 300 MB.
+- The start script sets `-Xmx768m`. Use `CHILIFIN_JAVA_OPTS` for additional JVM options.
+- See [player controls](player.md#controls) for the eight editable keys, chapter jumps,
+  skip intervals and fullscreen. Ctrl+M minimizes the window, including from fullscreen.
+- Account → Playback separates account choices from local settings for quality, maximum
+  resolution, subtitles and rendering. The player's options menu can change quality for
+  the current session. Account → Switch account preserves a saved sign-in. Sign out
+  removes the current sign-in and tries to end its server session.
+- The Downloads tab plays local copies. To test offline startup, first complete a download
+  and confirm its title and account. Disconnect the test server, reopen the same account
+  and start the title from Downloads. Stop at a new position, then reconnect and check
+  the resulting position in Jellyfin.
 - A useful check for HLS is to set 2 Mbit/s, start a higher bitrate title with external
   subtitles, select one, close and inspect the test session after a few seconds. Check both
   the now-playing item and the transcoder. An old encoder can keep running after the item

@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chili_shortcuts">Keyboard shortcuts</string>
+    <string name="chili_shortcuts_hint">Change letter keys for all your ChiliFin players</string>
+    <string name="chili_shortcut_toggle">Play or pause</string>
+    <string name="chili_shortcut_back">Skip back</string>
+    <string name="chili_shortcut_forward">Skip forward</string>
+    <string name="chili_shortcut_mute">Mute or unmute</string>
+    <string name="chili_shortcut_fullscreen">Full screen</string>
+    <string name="chili_shortcut_skip">Skip segment</string>
+    <string name="chili_shortcut_next">Next episode</string>
+    <string name="chili_shortcut_previous">Previous episode</string>
+    <string name="chili_shortcut_reset">Restore default shortcuts</string>
+    <string name="chili_shortcut_swap">%1$s · Swap with %2$s</string>
     <!-- ChiliFin: "skip back on resume" only after a longer pause -->
     <string name="skip_back_on_resume_min_pause">Minimum pause before skipping back</string>
     <string-array name="skip_back_on_resume_min_pause_options">
@@ -28,4 +40,12 @@
     <string name="chili_reopening">Reopening video…</string>
     <string name="chili_retry_wait">Still waiting for video. Press Back to exit.</string>
     <string name="chili_early_end">Video ended before the picture caught up.</string>
+    <!-- Account-wide playback settings (shared with the other ChiliFin players) -->
+    <string name="chili_profile_title">Playback settings for this account</string>
+    <string name="chili_profile_status_synced">Synced across all devices on this account</string>
+    <string name="chili_profile_status_pending">Saving for this account…</string>
+    <string name="chili_profile_status_failed">Not synced right now. Retrying automatically, select to retry now.</string>
+    <string name="chili_profile_status_offline_pending">Saved on this device, uploads when the server is reachable. Select to retry now.</string>
+    <string name="chili_profile_status_device">Sign in to share these settings across devices</string>
+    <string name="chili_original_language">Original language or file default</string>
 </resources>

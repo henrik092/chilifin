@@ -2,11 +2,14 @@ package com.github.damontecres.wholphin.ui.playback
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.ItemPlayback
+import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.Playlist
@@ -52,7 +55,10 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -74,6 +80,7 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaSegmentDtoQueryResult
 import org.jellyfin.sdk.model.api.MediaSegmentType
 import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.jellyfin.sdk.model.api.PlaybackInfoResponse
 import org.jellyfin.sdk.model.extensions.inWholeTicks
 import org.jellyfin.sdk.model.extensions.ticks
@@ -142,6 +149,7 @@ class PlaybackViewModelTests {
         val appPrefs = AppPreferences.getDefaultInstance().updatePlaybackPreferences(block)
         val prefs = UserPreferences(appPrefs, null)
         coEvery { mockUserPreferencesService.getCurrent() } returns prefs
+        every { mockUserPreferencesService.forCurrentSession() } returns kotlinx.coroutines.flow.flowOf(prefs)
     }
 
     private val serverId = UUID.randomUUID()
@@ -178,6 +186,8 @@ class PlaybackViewModelTests {
     @Before
     fun setUp() {
         WholphinDispatchers.configure(testDispatcher)
+        // The player builds a profile from this protobuf, including temporary resolution limits.
+        setupPreferences { cinemaMode = false }
 
         every { mockApi.userLibraryApi } returns mockUserLibraryApi
         every { mockApi.mediaInfoApi } returns mockMediaInfoApi
@@ -465,6 +475,115 @@ class PlaybackViewModelTests {
         }
 
     @Test
+    fun `a newer resolution and bitrate win over a delayed reply without resuming paused video`() =
+        runTest(testDispatcher) {
+            setupForPlaylist()
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.playbackState } returns Player.STATE_READY
+            every { mockPlayer.currentPosition } returns 17_000L
+            every { mockPlayer.playWhenReady } returns false
+            coEvery { mockStreamChoiceService.resolveSubtitleIndex(any(), any(), any(), any(), any()) } answers { arg<Int>(3) }
+            val blocked = CompletableDeferred<Unit>()
+            val requests = mutableListOf<PlaybackInfoDto>()
+            coEvery { mockMediaInfoApi.getPostedPlaybackInfo(any(), capture(requests)) } coAnswers {
+                val id = "selection-${requests.size}"
+                if (requests.size == 1) withContext(NonCancellable) { blocked.await() }
+                successResponse(PlaybackInfoResponse(mediaSources = listOf(mediaSource), playSessionId = id))
+            }
+            every {
+                mockVideosApi.getVideoStreamUrl(
+                    itemId = any(), mediaSourceId = mediaSource.id, static = true, tag = mediaSource.eTag, playSessionId = any(),
+                )
+            } returns videoStreamUrl
+            val start = requireNotNull(viewModel.state.value.currentPlayback)
+            viewModel.changeMaxHeight(720)
+            testScheduler.runCurrent()
+            Assert.assertEquals(1, requests.size)
+            viewModel.changeMaxBitrate(4_000_000L)
+            testScheduler.runCurrent()
+            val selected = viewModel.state.value
+            Assert.assertEquals(720, selected.maxHeight)
+            coVerify {
+                mockDeviceProfileService.getOrCreateDeviceProfile(
+                    match { it.playbackPreferences.overrides.maxResolution == 720 },
+                    any(),
+                )
+            }
+            Assert.assertEquals(4_000_000L, selected.maxBitrate)
+            Assert.assertEquals(start.audioIndex, requests.last().audioStreamIndex)
+            Assert.assertEquals(start.subtitleIndex, requests.last().subtitleStreamIndex)
+            Assert.assertEquals(start.mediaSourceInfo.id, requests.last().mediaSourceId)
+            Assert.assertEquals(4_000_000, requests.last().maxStreamingBitrate)
+            Assert.assertNull(selected.pendingSelection)
+            blocked.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            Assert.assertEquals("selection-2", viewModel.state.value.currentPlayback?.playSessionId)
+            Assert.assertEquals(4_000_000L, viewModel.state.value.maxBitrate)
+            verify(exactly = 1) { mockPlayer.setMediaItem(any(), 17_000L) }
+            verify(exactly = 1) { mockPlayer.play() }
+        }
+
+    @Test
+    fun `a player error keeps the latest tracks and quality and only forced follows the new audio`() =
+        runTest(testDispatcher) {
+            setupForPlaylist()
+            val source = TestTracks.Builder().addVideo().addAudio(2).addSubtitle(2).buildMediaSourceInfo()
+            coEvery { mockStreamChoiceService.chooseSource(any(), any()) } returns source
+            coEvery { mockMediaInfoApi.getPostedPlaybackInfo(any(), any()) } returns
+                successResponse(PlaybackInfoResponse(mediaSources = listOf(source), playSessionId = playSessionId))
+            every {
+                mockVideosApi.getVideoStreamUrl(
+                    itemId = any(), mediaSourceId = source.id, static = true, tag = source.eTag, playSessionId = any(),
+                )
+            } returns videoStreamUrl
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.playbackState } returns Player.STATE_READY
+            every { mockPlayer.currentPosition } returns 17_000L
+            every { mockPlayer.playWhenReady } returns false
+            val choices = mutableListOf<Pair<MediaStreamType, Int>>()
+            coEvery { mockItemPlaybackRepository.saveTrackSelection(any(), any(), any(), any()) } coAnswers {
+                val type = arg<MediaStreamType>(3)
+                val index = arg<Int>(2)
+                val old = arg<ItemPlayback?>(1) ?: ItemPlayback(userId = user.rowId, itemId = movie.id)
+                choices += type to index
+                if (type == MediaStreamType.AUDIO) old.copy(audioIndex = index) else old.copy(subtitleIndex = index)
+            }
+            coEvery { mockStreamChoiceService.resolveSubtitleIndex(any(), any(), any(), any(), any()) } answers {
+                if (arg<Int>(3) == TrackIndex.ONLY_FORCED) {
+                    if (arg<Int>(1) == 1) 3 else 4
+                } else {
+                    arg<Int>(3)
+                }
+            }
+            val requests = mutableListOf<PlaybackInfoDto>()
+            coEvery { mockMediaInfoApi.getPostedPlaybackInfo(any(), capture(requests)) } returns
+                successResponse(PlaybackInfoResponse(mediaSources = listOf(source), playSessionId = playSessionId))
+            viewModel.changeMaxHeight(720)
+            viewModel.changeAudioStream(2)
+            viewModel.changeSubtitleStream(TrackIndex.ONLY_FORCED)
+            viewModel.onPlayerError(PlaybackException("Synthetic failure", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+            viewModel.changeMaxBitrate(4_000_000L)
+            testScheduler.advanceUntilIdle()
+            Assert.assertEquals(listOf(MediaStreamType.AUDIO to 2, MediaStreamType.SUBTITLE to TrackIndex.ONLY_FORCED), choices)
+            val retry = requests.single()
+            Assert.assertEquals(2, retry.audioStreamIndex)
+            Assert.assertEquals(4, retry.subtitleStreamIndex)
+            Assert.assertEquals(4_000_000, retry.maxStreamingBitrate)
+            Assert.assertEquals(false, retry.enableDirectPlay)
+            Assert.assertEquals(false, retry.enableDirectStream)
+            Assert.assertEquals(720, viewModel.state.value.maxHeight)
+            Assert.assertEquals(TrackIndex.ONLY_FORCED, viewModel.state.value.selectedSubtitle)
+            Assert.assertEquals(4, viewModel.state.value.currentPlayback?.subtitleIndex)
+            viewModel.changeAudioStream(1)
+            viewModel.changeMaxHeight(360)
+            testScheduler.advanceUntilIdle()
+            Assert.assertEquals(3, requests.last().subtitleStreamIndex)
+            Assert.assertEquals(TrackIndex.ONLY_FORCED, viewModel.state.value.selectedSubtitle)
+            Assert.assertEquals(1, viewModel.state.value.currentPlayback?.audioIndex)
+            verify(exactly = 1) { mockPlayer.play() }
+        }
+
+    @Test
     fun `Play next up`() =
         runTest(testDispatcher) {
             setupForPlaylist()
@@ -554,7 +673,18 @@ class PlaybackViewModelTests {
 
             viewModel.state.value.also { state ->
                 Assert.assertEquals(movie2, state.nextUp?.data)
+                Assert.assertTrue(state.endCard)
             }
+            viewModel.onPlaybackStateChanged(Player.STATE_READY)
+            testScheduler.advanceUntilIdle()
+            Assert.assertNull(viewModel.state.value.nextUp)
+            Assert.assertFalse(viewModel.state.value.endCard)
+
+            // Seeking can race the coroutine that was about to present the end card.
+            viewModel.onPlaybackStateChanged(Player.STATE_ENDED)
+            viewModel.onPlaybackStateChanged(Player.STATE_BUFFERING)
+            testScheduler.advanceUntilIdle()
+            Assert.assertNull(viewModel.state.value.nextUp)
         }
 
     @Test
@@ -684,6 +814,104 @@ class PlaybackViewModelTests {
         }
 
     @Test
+    fun `Next up during credits hides after seeking back and stays hidden after Back`() =
+        runTest(testDispatcher, timeout = 8.seconds) {
+            // ChiliFin: "During end credits" uses the rule shared with the PC and the browser (NextUpTiming)
+            setupForPlaylist()
+            setupPreferences {
+                showNextUpWhen = ShowNextUpWhen.DURING_CREDITS
+                skipOutros = SkipSegmentBehavior.IGNORE
+            }
+            val outro =
+                MediaSegmentDto(
+                    id = UUID.randomUUID(),
+                    itemId = movie2.id,
+                    type = MediaSegmentType.OUTRO,
+                    startTicks = 20.seconds.inWholeTicks,
+                    endTicks = 30.seconds.inWholeTicks,
+                )
+            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
+                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
+            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
+                successResponse(MediaSegmentDtoQueryResult(listOf(outro), 1, 0))
+
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            var position = 5.seconds.inWholeMilliseconds
+            every { mockPlayer.currentPosition } answers { position }
+
+            try {
+                viewModel.playNextUp()
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertNull(viewModel.state.value.nextUp)
+
+                // The credits start: the card appears, also with "Ignore" for the outro button
+                position = 21.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertEquals(movie3, viewModel.state.value.nextUp?.data)
+
+                // After the outro segment (post-credits scene) the card stays
+                position = 31.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertEquals(movie3, viewModel.state.value.nextUp?.data)
+
+                // Seeking back before the credits hides it, reaching them again shows it again
+                position = 10.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertNull(viewModel.state.value.nextUp)
+                position = 22.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertEquals(movie3, viewModel.state.value.nextUp?.data)
+
+                // Back closes it for the rest of the credits; the end of playback shows it again
+                viewModel.cancelUpNextEpisode()
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertNull(viewModel.state.value.nextUp)
+                position = 10.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                position = 25.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(1000.milliseconds)
+                Assert.assertNull(viewModel.state.value.nextUp)
+                verify(exactly = 0) { mockPlayer.seekTo(any()) }
+            } finally {
+                viewModel.segmentJob?.cancel()
+            }
+        }
+
+    @Test
+    fun `a credits pause while buffering cancels only this title when going next and back`() =
+        runTest(testDispatcher, timeout = 8.seconds) {
+            setupForPlaylist()
+            setupPreferences { showNextUpWhen = ShowNextUpWhen.DURING_CREDITS }
+            val credits = introSegmentMovie2.copy(type = MediaSegmentType.OUTRO)
+            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
+                successResponse(MediaSegmentDtoQueryResult(listOf(credits), 1, 0))
+            for (other in listOf(movie, movie3)) {
+                coEvery { mockMediaSegmentsApi.getItemSegments(other.id) } returns
+                    successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
+            }
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.currentPosition } returns 6.seconds.inWholeMilliseconds
+            every { mockPlayer.playbackState } returns Player.STATE_BUFFERING
+            every { mockPlayer.playWhenReady } returns false
+            try {
+                for (target in listOf(2, 0)) {
+                    if (target == 2) viewModel.playNextUp() else viewModel.playPrevious()
+                    testScheduler.advanceTimeBy(1000.milliseconds)
+                    Assert.assertEquals(movie3, viewModel.state.value.nextUp?.data)
+                    Assert.assertTrue(viewModel.state.value.pausedDuringCredits)
+                    if (target == 2) viewModel.playNextUp() else viewModel.playPrevious()
+                    testScheduler.advanceTimeBy(1000.milliseconds)
+                    Assert.assertEquals(target, viewModel.state.value.playlistIndex)
+                    Assert.assertNull(viewModel.state.value.nextUp)
+                    Assert.assertFalse(viewModel.state.value.pausedDuringCredits)
+                    Assert.assertFalse(viewModel.state.value.endCard)
+                }
+            } finally {
+                viewModel.segmentJob?.cancel()
+            }
+        }
+
+    @Test
     fun playItemInPlaylist() =
         runTest(testDispatcher) {
             setupForPlaylist()
@@ -760,11 +988,41 @@ class PlaybackViewModelTests {
                 viewModel.state.value.also { state ->
                     Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
                     Assert.assertTrue(state.currentSegment?.interacted == true)
+                    Assert.assertNull(state.offeredSegment)
                 }
+                viewModel.updateSegment(introSegmentMovie2.id, false)
+                testScheduler.advanceTimeBy(600.milliseconds)
                 verify(exactly = 1) {
                     // Verify only skipping a single time
                     mockPlayer.seekTo(introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1)
                 }
+            } finally {
+                viewModel.segmentJob?.cancel()
+            }
+        }
+
+    @Test
+    fun `a disabled preview cannot cover an overlapping intro`() =
+        runTest(testDispatcher, timeout = 8.seconds) {
+            setupForPlaylist()
+            setupPreferences {
+                skipPreviews = SkipSegmentBehavior.IGNORE
+                skipIntros = SkipSegmentBehavior.ASK_TO_SKIP
+            }
+            val preview = introSegmentMovie2.copy(id = UUID.randomUUID(), type = MediaSegmentType.PREVIEW, startTicks = 0)
+            val overlap = MediaSegmentDtoQueryResult(listOf(preview, introSegmentMovie2), 2, 0)
+            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
+                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
+            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns successResponse(overlap)
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
+            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
+            try {
+                viewModel.playNextUp()
+                testScheduler.advanceTimeBy(1100.milliseconds)
+                Assert.assertEquals(introSegmentMovie2, viewModel.state.value.offeredSegment?.segment)
+                every { mockPlayer.currentPosition } returns 9.6.seconds.inWholeMilliseconds
+                testScheduler.advanceTimeBy(600.milliseconds)
+                Assert.assertNull(viewModel.state.value.offeredSegment)
             } finally {
                 viewModel.segmentJob?.cancel()
             }

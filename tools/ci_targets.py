@@ -13,6 +13,7 @@ DIRECTORY_TARGETS = {
     b"browser": ("browser",),
     b"desktop": ("desktop",),
     b"docs": ("docs",),
+    b"player-core": ("android", "desktop", "browser"),
     b"shared": ("android", "desktop"),
     b"tools": ("tools",),
     b"wholphin-mpv-stub": ("android",),
@@ -20,6 +21,7 @@ DIRECTORY_TARGETS = {
 REPOSITORY_WIDE_TOOLS = {
     b"tools/ci_targets.py",
     b"tools/release.py",
+    b"tools/gradle-gedrosselt.sh",
     b"tools/tests/test_ci_targets.py",
 }
 

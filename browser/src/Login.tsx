@@ -1,8 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
-import { account, accounts, client, unlock, type Account } from './session'
+import {
+  accounts,
+  accountsProblem,
+  beginSignIn,
+  client,
+  discard,
+  open,
+  problem,
+  removeAccount,
+  signIn,
+  unlock,
+  type Account,
+  type AccountProblem,
+} from './session'
 import type { Context } from './contracts'
-import { ArrowRight, UserRound } from 'lucide-react'
+import { ArrowRight, Trash2, UserRound } from 'lucide-react'
+
+/** A 5xx answer or no answer at all: worth asking again while Quick Connect waits. */
+const transient = (error: unknown) =>
+  axios.isAxiosError(error) && (!error.response || error.response.status >= 500)
+
 export function Login({
   enter,
   t,
@@ -10,22 +29,62 @@ export function Login({
   language,
   toggle,
 }: {
-  enter: (a: ReturnType<typeof account>) => void
+  /** Called with an account that is saved and active already. */
+  enter: (a: Account) => void
   t: Context['t']
   expired: boolean
   language: string
   toggle: () => void
 }) {
-  const saved = accounts()
-  const [server, setServer] = useState(saved.at(-1)?.server ?? '')
+  const [saved, setSaved] = useState(accounts)
+  const [server, setServer] = useState(() => saved.at(-1)?.server ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(
     expired ? t('Session expired. Sign in again.', 'Sitzung abgelaufen. Bitte erneut anmelden.') : '',
   )
   const [code, setCode] = useState('')
   const [locked, select] = useState<Account>()
+  const [managing, manage] = useState(false)
+  const [removing, confirmRemoval] = useState<Account>()
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
+  const reload = useCallback(() => setSaved(accounts()), [])
+  useEffect(() => {
+    // Another tab may add, remove or protect accounts while this one shows the picker.
+    function storage(e: StorageEvent) {
+      if (e.key === null || e.key === 'chili.accounts') reload()
+    }
+    window.addEventListener('storage', storage)
+    return () => window.removeEventListener('storage', storage)
+  }, [reload])
+  function explain(p: AccountProblem | undefined, fallback: string) {
+    switch (p) {
+      case 'locked':
+        return t(
+          'This account is saved with a PIN in this browser. Open it with its PIN, or remove it first to sign in again.',
+          'Dieses Konto ist in diesem Browser mit PIN gespeichert. Öffne es mit der PIN oder entferne es zuerst, um dich neu anzumelden.',
+        )
+      case 'changed':
+        return t(
+          'This account was changed in another tab. Check the list and try again.',
+          'Dieses Konto wurde in einem anderen Tab geändert. Prüfe die Liste und versuche es erneut.',
+        )
+      case 'storage':
+        return t(
+          'Could not save in this browser. Nothing was changed.',
+          'Speichern in diesem Browser fehlgeschlagen. Es wurde nichts geändert.',
+        )
+      case 'incomplete':
+        return t(
+          'The server sent an incomplete or inconsistent sign-in. Check the address.',
+          'Der Server hat eine unvollständige oder widersprüchliche Anmeldung geschickt. Prüfe die Adresse.',
+        )
+      case 'pin':
+        return t('Incorrect PIN', 'Falsche PIN')
+      default:
+        return fallback
+    }
+  }
   async function login(form?: FormData) {
     const abort = new AbortController()
     controller.current = abort
@@ -45,6 +104,7 @@ export function Login({
         )
         return
       }
+      const attempt = beginSignIn()
       const api = client(server)
       const auth = getAuthenticationApi(api)
       const options = { signal: abort.signal }
@@ -58,7 +118,8 @@ export function Login({
           },
           options,
         )
-        if (!abort.signal.aborted) enter(account(api, result.data))
+        if (abort.signal.aborted) discard(api, result.data)
+        else enter(await signIn(api, result.data, attempt))
       } else {
         const { data } = await auth.initiateQuickConnect(options)
         if (!data.Code || !data.Secret) throw Error()
@@ -66,35 +127,65 @@ export function Login({
         for (let n = 0; n < 60; n++) {
           await new Promise((resolve) => setTimeout(resolve, 3000))
           if (abort.signal.aborted) return
-          if ((await auth.getQuickConnectState({ secret: data.Secret }, options)).data.Authenticated) {
+          let authenticated
+          try {
+            authenticated = (await auth.getQuickConnectState({ secret: data.Secret }, options)).data
+              .Authenticated
+          } catch (e) {
+            // Only a missing answer is worth asking again; an unknown or expired code is final.
+            if (transient(e) && !abort.signal.aborted) continue
+            throw e
+          }
+          if (authenticated) {
             const result = await auth.authenticateWithQuickConnect(
               { quickConnectDto: { Secret: data.Secret } },
               options,
             )
-            if (!abort.signal.aborted) enter(account(api, result.data))
+            if (abort.signal.aborted) discard(api, result.data)
+            else enter(await signIn(api, result.data, attempt))
             return
           }
         }
         throw Error()
       }
-    } catch {
-      if (!abort.signal.aborted)
+    } catch (e) {
+      if (!abort.signal.aborted) {
+        reload()
         setError(
-          form
-            ? t(
-                'Could not sign in. Check the address, connection and credentials.',
-                'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
-              )
-            : t(
-                'Quick Connect is unavailable or expired.',
-                'Quick Connect ist nicht verfügbar oder abgelaufen.',
-              ),
+          explain(
+            problem(e),
+            form
+              ? t(
+                  'Could not sign in. Check the address, connection and credentials.',
+                  'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
+                )
+              : t(
+                  'Quick Connect is unavailable or expired.',
+                  'Quick Connect ist nicht verfügbar oder abgelaufen.',
+                ),
+          ),
         )
+      }
     } finally {
       if (!abort.signal.aborted) {
         setBusy(false)
         setCode('')
       }
+    }
+  }
+  async function remove(a: Account) {
+    setBusy(true)
+    setError('')
+    try {
+      await removeAccount(a)
+      if (locked && locked.key === a.key) select(undefined)
+    } catch (e) {
+      setError(explain(problem(e), t('Could not remove the account.', 'Konto konnte nicht entfernt werden.')))
+    } finally {
+      confirmRemoval(undefined)
+      if (accounts().length === 0) manage(false)
+      reload()
+      setBusy(false)
     }
   }
   return (
@@ -104,26 +195,81 @@ export function Login({
           <img src="/icon.svg" alt="" width="50" />
           ChiliFin<button onClick={toggle}>{language === 'de' ? 'EN' : 'DE'}</button>
         </header>
+        {accountsProblem() && (
+          <p role="note">
+            {t(
+              'Some saved accounts could not be read and were set aside. Sign in again.',
+              'Einige gespeicherte Konten waren nicht lesbar und wurden beiseitegelegt. Bitte neu anmelden.',
+            )}
+          </p>
+        )}
         {saved.length > 0 && (
           <div className="saved">
-            {saved.map((a) => (
-              <button
-                key={a.key}
-                disabled={busy}
-                onClick={() => {
-                  if (a.lock) {
-                    select(a)
+            {saved.map((a) =>
+              removing?.key === a.key ? (
+                <div key={a.key} className="actions" role="group" aria-label={a.name}>
+                  <span>
+                    {t('Remove ', 'Entfernen: ')}
+                    <strong>{a.name}</strong>
+                    {t(' from this browser?', ' aus diesem Browser?')}
+                  </span>
+                  <button className="primary" disabled={busy} onClick={() => void remove(a)}>
+                    {t('Remove', 'Entfernen')}
+                  </button>
+                  <button disabled={busy} onClick={() => confirmRemoval(undefined)}>
+                    {t('Keep', 'Behalten')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  key={a.key}
+                  disabled={busy}
+                  onClick={() => {
                     setError('')
-                  } else enter(a)
-                }}
-              >
-                <UserRound />
-                {a.name}
-                <small>{a.server}</small>
-                <ArrowRight />
-              </button>
-            ))}
+                    if (managing) {
+                      confirmRemoval(a)
+                      return
+                    }
+                    if (a.lock) {
+                      select(a)
+                      return
+                    }
+                    try {
+                      enter(open(a))
+                    } catch (e) {
+                      reload()
+                      setError(
+                        explain(
+                          problem(e),
+                          t('Could not open the account.', 'Konto konnte nicht geöffnet werden.'),
+                        ),
+                      )
+                    }
+                  }}
+                >
+                  {managing ? <Trash2 /> : <UserRound />}
+                  {a.name}
+                  <small>{a.server}</small>
+                  {!managing && <ArrowRight />}
+                </button>
+              ),
+            )}
           </div>
+        )}
+        {saved.length > 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            aria-pressed={managing}
+            onClick={() => {
+              manage(!managing)
+              confirmRemoval(undefined)
+              select(undefined)
+              setError('')
+            }}
+          >
+            {managing ? t('Done', 'Fertig') : t('Remove saved accounts…', 'Gespeicherte Konten entfernen…')}
+          </button>
         )}
         {locked ? (
           <form
@@ -133,8 +279,13 @@ export function Login({
               setBusy(true)
               try {
                 enter(await unlock(locked, String(form.get('pin'))))
-              } catch {
-                setError(t('Incorrect PIN', 'Falsche PIN'))
+              } catch (e) {
+                const p = problem(e)
+                if (p !== 'pin') {
+                  select(undefined)
+                  reload()
+                }
+                setError(explain(p, t('Incorrect PIN', 'Falsche PIN')))
               } finally {
                 setBusy(false)
               }

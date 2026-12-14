@@ -5,6 +5,7 @@ package com.github.damontecres.wholphin.ui.handy
 // the same as on the TV (player creation, stream choice, audio/subtitle change, intro segments,
 // next up, progress reports to the server). Only the page around it is new.
 
+import com.github.damontecres.wholphin.ui.playback.EpisodeNextUp
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.derivedStateOf
@@ -40,7 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -90,7 +91,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -123,6 +125,8 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
+import app.chilifin.player.ChapterPolicy
+import app.chilifin.player.PlayerPolicy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.PlaylistItem
@@ -137,6 +141,10 @@ import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
 import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
 import com.github.damontecres.wholphin.ui.playback.PlayerInstance
+import com.github.damontecres.wholphin.ui.playback.ResumeSkipBack
+import com.github.damontecres.wholphin.ui.playback.playerKeyboard
+import com.github.damontecres.wholphin.ui.playback.playerTaps
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.playback.PlayerState
 import com.github.damontecres.wholphin.ui.playback.PopOut
 import com.github.damontecres.wholphin.ui.playback.PopOutMoeglich
@@ -324,7 +332,7 @@ internal fun StreamSpieler(
     }
     val navigator = handyNavigator()
     val instanz by viewModel.currentPlayer.collectAsState()
-    val nextUp = remember(viewModel) { PhoneNextUp() }
+    val nextUp = remember(viewModel) { EpisodeNextUp() }
     fun stopPlayer() {
         // A pending start has no player to release yet. Do not let it finish off screen.
         nextUp.dismiss()
@@ -450,13 +458,13 @@ private fun spielerAnzeige(state: PlaybackState): SpielerAnzeige {
         titel = item?.let { titelZeile(it) } ?: "",
         untertitel = item?.let { untertitelZeile(it) },
         tonSpuren = state.currentMediaInfo.audioStreams,
-        tonGewaehlt = state.currentPlayback?.audioIndex,
+        tonGewaehlt = state.selectedAudio,
         utSpuren = state.currentMediaInfo.subtitleStreams,
-        utGewaehlt = state.currentPlayback?.subtitleIndex,
+        utGewaehlt = state.selectedSubtitle,
         hatNaechste = state.hasNext,
         hatVorherige = state.hasPrevious,
-        tonName = kurz(state.currentPlayback?.audioIndex),
-        utName = kurz(state.currentPlayback?.subtitleIndex),
+        tonName = kurz(state.selectedAudio),
+        utName = kurz(state.selectedSubtitle),
     )
 }
 
@@ -488,7 +496,7 @@ private fun SpielerInhalt(
     instanz: PlayerInstance,
     viewModel: PlaybackViewModel,
     state: PlaybackState,
-    nextUp: PhoneNextUp,
+    nextUp: EpisodeNextUp,
     onSchliessen: () -> Unit,
 ) {
     val player = instanz.player
@@ -499,7 +507,8 @@ private fun SpielerInhalt(
         (player as? MpvPlayer)?.subtitleDelay = state.currentPlayback?.subtitleDelay ?: Duration.ZERO
     }
     val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    val prefs = viewModel.preferences.appPreferences
+    val current by viewModel.livePreferences.collectAsState()
+    val prefs = (current ?: viewModel.preferences).appPreferences
     val wiedergabe = prefs.playbackPreferences
     val spruenge =
         remember(wiedergabe) {
@@ -519,10 +528,6 @@ private fun SpielerInhalt(
     val kapitel = state.currentMediaInfo.chapters
     val kapitelMs = remember(kapitel) { kapitel.map { it.position.inWholeMilliseconds } }
 
-    BackHandler(state.nextUp != null && player.isPlaying) {
-        nextUp.dismiss()
-        scope.launch { viewModel.cancelUpNextEpisode() }
-    }
     BackHandler(verzoegerungOffen) { verzoegerungOffen = false }
 
     SpielerFlaeche(
@@ -532,7 +537,20 @@ private fun SpielerInhalt(
         onTon = { viewModel.changeAudioStream(it) },
         onUntertitel = { viewModel.changeSubtitleStream(it) },
         onNaechste = { viewModel.playNextUp() },
+        onSkipSegment = {
+            state.offeredSegment?.let { viewModel.updateSegment(it.segment.id, false) }
+        },
+        onPreviousItem = { if (state.hasPrevious) viewModel.playPrevious() },
         onZurueck = onSchliessen,
+        dismissCredits =
+            if (state.nextUp != null && !state.endCard) {
+                {
+                    nextUp.dismiss()
+                    scope.launch { viewModel.cancelUpNextEpisode() }
+                }
+            } else {
+                null
+            },
         onInteraktion = { viewModel.reportInteraction() },
         untertitel = { sichtbar, angehoben ->
             Untertitel(
@@ -564,7 +582,7 @@ private fun SpielerInhalt(
         },
         segmentKnopf = { sichtbar ->
             // The button times out by itself and stays available with the controls during the segment.
-            val segment = state.currentSegment
+            val segment = state.offeredSegment
             if (segment != null && state.nextUp == null && (!segment.interacted || sichtbar)) {
                 SegmentKnopf(
                     segment = segment,
@@ -582,7 +600,8 @@ private fun SpielerInhalt(
                 viewModel = viewModel,
                 onDismiss = nextUp::dismiss,
                 onAbbrechen = {
-                    if (player.isPlaying) {
+                    nextUp.cancelCountdown()
+                    if (!state.endCard) {
                         scope.launch { viewModel.cancelUpNextEpisode() }
                     } else {
                         onSchliessen()
@@ -623,8 +642,10 @@ private fun SpielerInhalt(
                         onSkalierung = { skalierung = it },
                         verzoegerung = (state.currentPlayback?.subtitleDelay ?: Duration.ZERO).takeIf { player is MpvPlayer },
                         onVerzoegerung = { verzoegerungOffen = true },
-                        bitrate = bitrateWahlAus(state.maxBitrate),
+                        bitrate = bitrateWahlAus(state.selectedBitrate),
                         onBitrate = { viewModel.changeMaxBitrate(bitrateZumSenden(it)) },
+                        maxHeight = state.selectedHeight,
+                        onMaxHeight = viewModel::changeMaxHeight,
                         untertitelSuche = darfUntertitelLaden,
                         onUntertitelSuche = { viewModel.searchForSubtitles() },
                         kapitelAnzahl = kapitel.size,
@@ -713,12 +734,16 @@ internal fun SpielerFlaeche(
     onInteraktion: () -> Unit,
     untertitel: @Composable (sichtbar: Boolean, angehoben: Boolean) -> Unit,
     spruenge: SpielerSpruenge = SpielerSpruenge.STANDARD,
+    shortcuts: String? = null,
     skalierung: ContentScale? = null,
     onSkalierung: ((ContentScale) -> Unit)? = null,
     onMehr: (() -> Unit)? = null,
     festhalten: Boolean = false,
     verbergen: Boolean = false,
     onVorherige: () -> Unit = {},
+    onPreviousItem: () -> Unit = {},
+    dismissCredits: (() -> Unit)? = null,
+    onSkipSegment: () -> Unit = {},
     onWarteschlange: (() -> Unit)? = null,
     kapitel: List<Long> = emptyList(),
     vorschau: @Composable (positionMs: Long) -> Unit = { SuchVorschau(it, null, null) },
@@ -797,24 +822,91 @@ internal fun SpielerFlaeche(
             fuellt = bildSkalierung == ContentScale.Crop || bildSkalierung == ContentScale.FillHeight,
         )
     val skalierungAendern by rememberUpdatedState(onSkalierung)
+    val focus = remember { FocusRequester() }
+    val inputEnabled = !popOut && !festhalten && !verbergen && menue == null && !ziehenAktiv && !swipeAktiv
+    // A focused transport button can disappear while the keyboard is still in use.
+    LaunchedEffect(player, popOut, inputEnabled, sichtbar) {
+        if (inputEnabled) focus.tryRequestFocus()
+    }
+
+    // Keep gestures, the on-screen arrow and keyboard navigation on the same path.
+    // Sheets and the subtitle delay editor still own Back while they are visible.
+    fun back() {
+        when (PlayerPolicy.exitTarget(panel = dismissCredits != null, fullscreen = quer)) {
+            "panel" -> dismissCredits?.invoke()
+            "fullscreen" -> vollbild(false)
+            else -> onZurueck()
+        }
+    }
+    BackHandler(inputEnabled && (dismissCredits != null || quer)) { back() }
+
+    fun togglePlayback() {
+        val resume = playPause.showPlay && player.playbackState != Player.STATE_ENDED
+        if (resume) {
+            ResumeSkipBack.resume(player, spruenge.beimFortsetzen) { playPause.onClick() }
+        } else {
+            playPause.onClick()
+        }
+        interaktion()
+    }
+
+    fun jump(forward: Boolean) {
+        if (forward) player.seekForward(spruenge.vor) else player.seekBack(spruenge.zurueck)
+        position = player.currentPosition.coerceAtLeast(0)
+        interaktion()
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(player, spruenge) {
-                detectTapGestures(
-                    onTap = {
-                        sichtbar = !sichtbar
+            .playerTaps(
+                source = player to player.currentMediaItem?.mediaId,
+                enabled = inputEnabled,
+                onClick = {
+                    sichtbar = true
+                    togglePlayback()
+                },
+                onDoubleClick = {
+                    interaktion()
+                    vollbild(!quer)
+                },
+                onTap = {
+                    sichtbar = !sichtbar
+                    interaktion()
+                },
+                onDoubleTap = ::jump,
+            )
+            .playerKeyboard(inputEnabled, television = false, bindings = shortcuts) { action ->
+                sichtbar = true
+                when (action) {
+                    "toggle" -> togglePlayback()
+                    "back", "forward" -> jump(action == "forward")
+                    else -> {
                         interaktion()
-                    },
-                    onDoubleTap = { punkt ->
-                        if (punkt.x < size.width / 2) player.seekBack(spruenge.zurueck) else player.seekForward(spruenge.vor)
-                        position = player.currentPosition.coerceAtLeast(0)
-                        interaktion()
-                    },
-                )
-            }.playerDrags(
+                        when (action) {
+                            "previous" -> onPreviousItem()
+                            "next" -> if (anzeige.hatNaechste) onNaechste()
+                            "skip" -> onSkipSegment()
+                            "nextChapter", "previousChapter" -> {
+                                ChapterPolicy.target(
+                                    kapitel.map { it / 1000.0 },
+                                    player.currentPosition / 1000.0,
+                                    next = action == "nextChapter",
+                                )?.let { target ->
+                                    position = (target * 1000).toLong()
+                                    player.seekTo(position)
+                                }
+                            }
+                            "fullscreen" -> vollbild(!quer)
+                            "exit" -> back()
+                        }
+                    }
+                }
+            }
+            .focusRequester(focus)
+            .focusable()
+            .playerDrags(
                 player = player,
                 enabled = !popOut && !festhalten && !verbergen && menue == null,
                 onPreview = { swipe = it },
@@ -893,20 +985,8 @@ internal fun SpielerFlaeche(
                             interaktion()
                         }
                     },
-                onPlayPause = {
-                    val warPausiert = playPause.showPlay
-                    playPause.onClick()
-                    // As on the TV: optionally jump back a little when playback resumes
-                    if (warPausiert && player.playbackState != Player.STATE_ENDED) {
-                        spruenge.beimFortsetzen?.let { player.seekBack(it) }
-                    }
-                    interaktion()
-                },
-                onSprung = { vor ->
-                    if (vor) player.seekForward(spruenge.vor) else player.seekBack(spruenge.zurueck)
-                    position = player.currentPosition.coerceAtLeast(0)
-                    interaktion()
-                },
+                onPlayPause = ::togglePlayback,
+                onSprung = ::jump,
                 onZiehen = {
                     ziehen = it
                     interaktion()
@@ -937,7 +1017,7 @@ internal fun SpielerFlaeche(
                             interaktion()
                         }
                     },
-                onZurueck = onZurueck,
+                onZurueck = ::back,
             )
         }
 
@@ -1153,7 +1233,7 @@ internal fun SegmentKnopf(
 /** Card "Next episode" at the end of an episode, with Wholphin's auto-play countdown. */
 @Composable
 internal fun NaechsteFolge(
-    card: PhoneNextUp.Card,
+    card: EpisodeNextUp.Card,
     viewModel: PlaybackViewModel,
     onDismiss: () -> Unit,
     onAbbrechen: () -> Unit,
@@ -1208,8 +1288,9 @@ internal fun NaechsteFolge(
                 modifier = Modifier.align(Alignment.End),
             ) {
                 TextButton(onClick = {
-                    onDismiss()
+                    // Cancel while the card is visible so the timer also stays off at the end.
                     onAbbrechen()
+                    onDismiss()
                 }) { Text(stringResource(R.string.handy_cancel)) }
                 Button(onClick = {
                     onDismiss()

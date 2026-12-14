@@ -2,7 +2,7 @@
 
 | Checked on | Reviewed main commit | Latest stable release seen |
 |---|---|---|
-| 2026-12-13 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
+| 2026-12-14 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
 
 This row records what we have **reviewed**. The app's integrated release is
 `wholphinBase` in [app/build.gradle.kts](../app/build.gradle.kts). Those can differ.
@@ -31,6 +31,12 @@ This row records what we have **reviewed**. The app's integrated release is
    is ahead of main on a separate branch, inspect the two histories separately before using
    `--since-base` again. Review new releases even when main has not moved. Publishing needs
    separate approval.
+
+## December 14, 2026
+
+The check before ChiliFin 1.1.0 found no new commits on Wholphin main since
+the last review. The latest stable release is still v1.1.2. No further merge
+or backport was needed.
 
 ## December 13, 2026
 

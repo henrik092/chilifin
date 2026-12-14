@@ -1,6 +1,7 @@
 package app.chilifin.desktop.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.chilifin.player.PlayerPolicy
 import app.chilifin.shared.browse.LibrarySort
 import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.theme.PlayerTheme
@@ -102,12 +103,52 @@ interface Strings {
     fun episodeLimit(count: Int): String
     val skipBack: String
     val skipForward: String
+    val resumeBack: String
+    val minPause: String
     val skipDuration: String
     val qualityLimit: String
     val originalQuality: String
     val reserveAssSpace: String
     val cannotSave: String
     val playbackSpeed: String
+
+    // Account player settings (synced) and device settings
+    val accountPlayback: String
+    val devicePlayback: String
+    val settingsSynced: String
+    val settingsPending: String
+    val settingsLocal: String
+    val nextDelay: String
+    fun delayValue(seconds: Int): String
+    val segmentsHeading: String
+    /** Segment key as in PlayerPrefs.SEGMENT_KEYS ("skip" is the intro). */
+    fun segmentName(key: String): String
+    /** "ask", "auto" or "off". */
+    fun segmentMode(mode: String): String
+    val audioLanguage: String
+    val subtitleLanguage: String
+    val subtitleMode: String
+    /** "subtitles" field value: "auto", "default", "smart", "off", "forced", "always". */
+    fun subtitleModeName(mode: String): String
+    val serverProfile: String
+    val anyLanguage: String
+    val originalLanguage: String
+    /** Language choice: "" (server profile), "any", "original" or an ISO code. */
+    fun languageChoice(code: String): String = when (code) {
+        "" -> serverProfile
+        "any" -> anyLanguage
+        "original" -> originalLanguage
+        else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag(this.code))
+            .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+            ?.replaceFirstChar { it.titlecase(Locale.forLanguageTag(this.code)) }
+            ?: code
+    }
+    val shortcutsHeading: String
+    /** Name of a shortcut action ("toggle", "back", ...). */
+    fun shortcutAction(action: String): String
+    val pressLetter: String
+    val changeShortcut: String
+    val resetShortcuts: String
 
     // Errors
     val errorHome: String
@@ -147,9 +188,15 @@ interface Strings {
     val code: String
     val skipIntro: String
     val skipRecap: String
+    val skipOutro: String
+    val skipPreview: String
+    val skipCommercial: String
     val nextEpisode: String
     val nextVideo: String
+    val previousVideo: String
     fun nextEpisodeIn(seconds: Int): String
+    fun upcomingVideo(seconds: Int?): String
+    val queue: String
     val fullscreen: String
     val exitFullscreen: String
     val minimize: String
@@ -159,7 +206,10 @@ interface Strings {
     fun rewind(seconds: Int): String
     fun forward(seconds: Int): String
     val playbackFailed: String
-    fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int): String
+    /** Key overview with the account's letters ([shortcuts] in PlayerPolicy.shortcutActions order). */
+    fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int, shortcuts: String): String
+    fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int): String =
+        keyboardHelp(skipBackSeconds, skipForwardSeconds, DEFAULT_SHORTCUTS)
     val volume: String
     val position: String
 
@@ -266,11 +316,65 @@ object EnglishStrings : Strings {
     override fun episodeLimit(count: Int) = if (count == 0) "Never" else "After $count episodes"
     override val skipBack = "Skip back"
     override val skipForward = "Skip forward"
+    override val resumeBack = "Skip back on resume"
+    override val minPause = "Minimum pause"
     override val skipDuration = "Show the skip button for"
     override val qualityLimit = "Streaming bitrate limit"
     override val originalQuality = "No limit"
     override val reserveAssSpace = "Keep controls below the picture for ASS subtitles"
     override val cannotSave = "Could not save your settings."
+    override val accountPlayback = "Player (your account)"
+    override val devicePlayback = "This device"
+    override val settingsSynced = "Saved in your Jellyfin account and used on all your devices."
+    override val settingsPending = "Saving to your Jellyfin account …"
+    override val settingsLocal = "Not synced right now; this device keeps your choice and tries again."
+    override val nextDelay = "Countdown to the next episode"
+    override fun delayValue(seconds: Int) = if (seconds == 0) "Immediately" else "$seconds s"
+    override val segmentsHeading = "Intros, credits and more"
+    override fun segmentName(key: String) = when (key) {
+        "skip" -> "Intro"
+        "outro" -> "Credits"
+        "recap" -> "Recap"
+        "preview" -> "Preview"
+        "commercial" -> "Commercials"
+        else -> key
+    }
+    override fun segmentMode(mode: String) = when (mode) {
+        "ask" -> "Show skip button"
+        "auto" -> "Skip automatically"
+        "off" -> "Ignore"
+        else -> mode
+    }
+    override val audioLanguage = "Audio language"
+    override val subtitleLanguage = "Subtitle language"
+    override val subtitleMode = "Show subtitles"
+    override fun subtitleModeName(mode: String) = when (mode) {
+        "auto" -> "As in your Jellyfin profile"
+        "default" -> "Default tracks"
+        "smart" -> "When the audio is in another language"
+        "off" -> "Never"
+        "forced" -> "Only forced"
+        "always" -> "Always"
+        else -> mode
+    }
+    override val serverProfile = "As in your Jellyfin profile"
+    override val anyLanguage = "Any language"
+    override val originalLanguage = "Original language or file default"
+    override val shortcutsHeading = "Keyboard shortcuts"
+    override fun shortcutAction(action: String) = when (action) {
+        "toggle" -> "Play/pause"
+        "back" -> "Skip back"
+        "forward" -> "Skip forward"
+        "mute" -> "Mute"
+        "fullscreen" -> "Fullscreen"
+        "skip" -> "Skip intro or credits"
+        "next" -> "Next episode"
+        "previous" -> "Previous episode"
+        else -> action
+    }
+    override val pressLetter = "Press a letter (Esc cancels)"
+    override val changeShortcut = "Change"
+    override val resetShortcuts = "Reset shortcuts"
     override val playbackSpeed = "Playback speed"
 
     override val errorHome = "Couldn't load the home page"
@@ -306,9 +410,15 @@ object EnglishStrings : Strings {
     override val code = "en"
     override val skipIntro = "Skip intro"
     override val skipRecap = "Skip recap"
+    override val skipOutro = "Skip credits"
+    override val skipPreview = "Skip preview"
+    override val skipCommercial = "Skip commercial"
     override val nextEpisode = "Next episode"
     override val nextVideo = "Next video (N)"
+    override val previousVideo = "Previous video (P)"
     override fun nextEpisodeIn(seconds: Int) = "Next episode in $seconds s"
+    override fun upcomingVideo(seconds: Int?) = if (seconds == null) "Next video" else "Next video in $seconds s"
+    override val queue = "Play queue"
     override val fullscreen = "Fullscreen (F)"
     override val exitFullscreen = "Exit fullscreen (Esc)"
     override val minimize = "Minimize (Ctrl+M)"
@@ -318,8 +428,11 @@ object EnglishStrings : Strings {
     override fun rewind(seconds: Int) = "Back $seconds s (← / J)"
     override fun forward(seconds: Int) = "Forward $seconds s (→ / L)"
     override val playbackFailed = "Playback failed"
-    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int) =
-        "Space/K play/pause · ←/J −$skipBackSeconds s · →/L +$skipForwardSeconds s · N next video · ↑/↓ volume · M mute · F fullscreen · Ctrl+M minimize · Esc back"
+    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int, shortcuts: String): String {
+        val k = keys(shortcuts)
+        return "Space/${k[0]} play/pause · ←/${k[1]} −$skipBackSeconds s · →/${k[2]} +$skipForwardSeconds s · ${k[6]} next video · " +
+            "${k[7]} previous video · ${k[5]} skip segment · PgUp/PgDn chapters · ↑/↓ volume · ${k[3]} mute · ${k[4]} fullscreen · Ctrl+M minimize · Esc back"
+    }
     override val volume = "Volume (↑/↓)"
     override val position = "Position (←/→, J/L)"
     override val foundInNetwork = "Found in your network"
@@ -421,11 +534,65 @@ object GermanStrings : Strings {
     override fun episodeLimit(count: Int) = if (count == 0) "Nie" else "Nach $count Folgen"
     override val skipBack = "Zurückspringen"
     override val skipForward = "Vorspringen"
+    override val resumeBack = "Beim Fortsetzen zurückspringen"
+    override val minPause = "Mindestdauer der Pause"
     override val skipDuration = "Überspringen-Knopf anzeigen für"
     override val qualityLimit = "Maximale Streaming-Bitrate"
     override val originalQuality = "Unbegrenzt"
     override val reserveAssSpace = "Bei ASS-Untertiteln Bedienelemente unter dem Bild anzeigen"
     override val cannotSave = "Die Einstellungen konnten nicht gespeichert werden."
+    override val accountPlayback = "Player (dein Konto)"
+    override val devicePlayback = "Dieses Gerät"
+    override val settingsSynced = "In deinem Jellyfin-Konto gespeichert und auf allen deinen Geräten genutzt."
+    override val settingsPending = "Wird in deinem Jellyfin-Konto gespeichert …"
+    override val settingsLocal = "Gerade nicht synchronisiert; dieses Gerät behält deine Wahl und versucht es erneut."
+    override val nextDelay = "Countdown bis zur nächsten Folge"
+    override fun delayValue(seconds: Int) = if (seconds == 0) "Sofort" else "$seconds s"
+    override val segmentsHeading = "Intros, Abspann und mehr"
+    override fun segmentName(key: String) = when (key) {
+        "skip" -> "Intro"
+        "outro" -> "Abspann"
+        "recap" -> "Rückblick"
+        "preview" -> "Vorschau"
+        "commercial" -> "Werbung"
+        else -> key
+    }
+    override fun segmentMode(mode: String) = when (mode) {
+        "ask" -> "Überspringen-Knopf zeigen"
+        "auto" -> "Automatisch überspringen"
+        "off" -> "Ignorieren"
+        else -> mode
+    }
+    override val audioLanguage = "Audiosprache"
+    override val subtitleLanguage = "Untertitelsprache"
+    override val subtitleMode = "Untertitel anzeigen"
+    override fun subtitleModeName(mode: String) = when (mode) {
+        "auto" -> "Wie im Jellyfin-Profil"
+        "default" -> "Standardspuren"
+        "smart" -> "Wenn der Ton eine andere Sprache hat"
+        "off" -> "Nie"
+        "forced" -> "Nur erzwungene"
+        "always" -> "Immer"
+        else -> mode
+    }
+    override val serverProfile = "Wie im Jellyfin-Profil"
+    override val anyLanguage = "Beliebige Sprache"
+    override val originalLanguage = "Originalsprache oder Dateistandard"
+    override val shortcutsHeading = "Tastenkürzel"
+    override fun shortcutAction(action: String) = when (action) {
+        "toggle" -> "Wiedergabe/Pause"
+        "back" -> "Zurückspringen"
+        "forward" -> "Vorspringen"
+        "mute" -> "Ton aus"
+        "fullscreen" -> "Vollbild"
+        "skip" -> "Intro oder Abspann überspringen"
+        "next" -> "Nächste Folge"
+        "previous" -> "Vorherige Folge"
+        else -> action
+    }
+    override val pressLetter = "Buchstaben drücken (Esc bricht ab)"
+    override val changeShortcut = "Ändern"
+    override val resetShortcuts = "Tastenkürzel zurücksetzen"
     override val playbackSpeed = "Geschwindigkeit"
 
     override val errorHome = "Startseite konnte nicht geladen werden"
@@ -461,9 +628,15 @@ object GermanStrings : Strings {
     override val code = "de"
     override val skipIntro = "Intro überspringen"
     override val skipRecap = "Rückblick überspringen"
+    override val skipOutro = "Abspann überspringen"
+    override val skipPreview = "Vorschau überspringen"
+    override val skipCommercial = "Werbung überspringen"
     override val nextEpisode = "Nächste Folge"
     override val nextVideo = "Nächstes Video (N)"
+    override val previousVideo = "Vorheriges Video (P)"
     override fun nextEpisodeIn(seconds: Int) = "Nächste Folge in $seconds s"
+    override fun upcomingVideo(seconds: Int?) = if (seconds == null) "Nächstes Video" else "Nächstes Video in $seconds s"
+    override val queue = "Warteschlange"
     override val fullscreen = "Vollbild (F)"
     override val exitFullscreen = "Vollbild verlassen (Esc)"
     override val minimize = "Minimieren (Strg+M)"
@@ -473,8 +646,11 @@ object GermanStrings : Strings {
     override fun rewind(seconds: Int) = "$seconds s zurück (← / J)"
     override fun forward(seconds: Int) = "$seconds s vor (→ / L)"
     override val playbackFailed = "Wiedergabe fehlgeschlagen"
-    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int) =
-        "Leertaste/K Pause · ←/J −$skipBackSeconds s · →/L +$skipForwardSeconds s · N nächstes Video · ↑/↓ Lautstärke · M Ton · F Vollbild · Strg+M minimieren · Esc zurück"
+    override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int, shortcuts: String): String {
+        val k = keys(shortcuts)
+        return "Leertaste/${k[0]} Pause · ←/${k[1]} −$skipBackSeconds s · →/${k[2]} +$skipForwardSeconds s · ${k[6]} nächstes Video · " +
+            "${k[7]} vorheriges Video · ${k[5]} Abschnitt überspringen · Bild↑/Bild↓ Kapitel · ↑/↓ Lautstärke · ${k[3]} Ton · ${k[4]} Vollbild · Strg+M minimieren · Esc zurück"
+    }
     override val volume = "Lautstärke (↑/↓)"
     override val position = "Position (←/→, J/L)"
     override val foundInNetwork = "Im Netzwerk gefunden"
@@ -489,6 +665,12 @@ object GermanStrings : Strings {
         date.format(java.time.format.DateTimeFormatter.ofPattern(if (withYear) "EEEE, d. MMMM yyyy" else "EEEE, d. MMMM", Locale.GERMAN))
     override fun atTime(time: String) = "$time Uhr"
 }
+
+private const val DEFAULT_SHORTCUTS = PlayerPolicy.DEFAULT_SHORTCUTS
+
+/** The eight shortcut letters as upper-case labels; a damaged value shows the defaults. */
+private fun keys(shortcuts: String): List<String> =
+    (shortcuts.takeIf { it.length == DEFAULT_SHORTCUTS.length } ?: DEFAULT_SHORTCUTS).map { it.uppercase() }
 
 /** German if the language is German, otherwise English. */
 fun stringsFor(language: String = Locale.getDefault().language): Strings =

@@ -78,6 +78,9 @@ object DownloadFehler {
 
     /** A "smaller" download was stopped too often ([MAX_ABBRUECHE_KLEINER]). */
     const val ABGEBROCHEN = "interrupted"
+
+    /** The selected media version is no longer available on the server. */
+    const val VERSION_NICHT_VERFUEGBAR = "version_unavailable"
 }
 
 /** The download was deleted while it was running. */
@@ -207,9 +210,17 @@ class HandyDownloadWorker
                     withContext(Dispatchers.IO) { downloads.apiFuer(d.serverId, d.userId) }
                         ?: throw ZustandFehler(DownloadFehler.ABGEMELDET)
                 val item = api.userLibraryApi.getItem(itemId = id, userId = d.userId).content
-                val quelle =
-                    item.mediaSources?.firstOrNull { it.id == d.mediaSourceId } ?: item.mediaSources?.firstOrNull()
+                val requestedSource = d.mediaSourceId?.trim()?.takeIf { it.isNotEmpty() }
+                val quelle = downloadQuelle(item, requestedSource)
                 if (d.art == DownloadArt.ORIGINAL && item.canDownload == false) throw ZustandFehler(DownloadFehler.NICHT_ERLAUBT)
+                if (requestedSource != null && quelle == null) throw ZustandFehler(DownloadFehler.VERSION_NICHT_VERFUEGBAR)
+                val originalId =
+                    if (d.art == DownloadArt.ORIGINAL) {
+                        originalDownloadId(item, quelle, requestedSource)
+                            ?: throw ZustandFehler(DownloadFehler.VERSION_NICHT_VERFUEGBAR)
+                    } else {
+                        null
+                    }
                 val auth =
                     AuthorizationHeaderBuilder.buildHeader(
                         clientName = clientInfo.name,
@@ -227,21 +238,23 @@ class HandyDownloadWorker
                 }
                 // Subtitles (small) before the video
                 val untertitel = quelle?.let { untertitelLaden(api, auth, item, it, d) } ?: emptyList()
-                d = downloads.aendern(d) { it.copy(untertitel = untertitel) } ?: throw Entfernt()
+                // Track facts of this version, so offline playback chooses tracks as streaming does.
+                val spurInfo = quelle?.let { OfflineSpurWahl.info(it, d.art, d.tonSpur) }
+                d = downloads.aendern(d) { it.copy(untertitel = untertitel, spurInfo = spurInfo) } ?: throw Entfernt()
 
                 val name =
                     if (d.art == DownloadArt.ORIGINAL) "video." + dateiEndung(quelle?.container) else "video.$KLEINER_CONTAINER"
                 val sitzung = UUID.randomUUID().toString().replace("-", "")
                 val url =
                     if (d.art == DownloadArt.ORIGINAL) {
-                        api.libraryApi.getDownloadUrl(id)
+                        api.libraryApi.getDownloadUrl(originalId!!)
                     } else {
                         Timber.i("chillfin: download %s: converting, play session %s", id, sitzung)
                         api.videosApi.getVideoStreamByContainerUrl(
                             itemId = id,
                             container = KLEINER_CONTAINER,
                             static = false,
-                            mediaSourceId = quelle?.id ?: d.mediaSourceId,
+                            mediaSourceId = quelle?.id ?: requestedSource,
                             // Own device id for the conversion, so starting playback on this phone
                             // (same device) does not end the server's conversion job of the download.
                             deviceId = deviceInfo.id + "-download",
@@ -253,7 +266,7 @@ class HandyDownloadWorker
                             audioChannels = 2,
                             maxWidth = KLEINER_MAX_BREITE,
                             maxHeight = KLEINER_MAX_HOEHE,
-                            audioStreamIndex = d.tonSpur,
+                            audioStreamIndex = gueltigeTonSpur(quelle, d.tonSpur),
                         )
                     }
                 val teil = downloads.datei(d, "$name.part")
@@ -269,9 +282,10 @@ class HandyDownloadWorker
                     // The server ends the converted stream normally also when its conversion
                     // stopped early; only the file's own duration shows that.
                     val dauer = withContext(Dispatchers.IO) { tsDauer(teil) }
-                    Timber.i("chillfin: download %s: converted file %s ms, runtime %s ms", id, dauer, d.laufzeitMs)
-                    if (!kleinerVollstaendig(dauer, d.laufzeitMs)) {
-                        throw Unvollstaendig("converted file has $dauer of ${d.laufzeitMs} ms")
+                    val laufzeitMs = downloadLaufzeitMs(item, quelle) ?: d.laufzeitMs
+                    Timber.i("chillfin: download %s: converted file %s ms, runtime %s ms", id, dauer, laufzeitMs)
+                    if (!kleinerVollstaendig(dauer, laufzeitMs)) {
+                        throw Unvollstaendig("converted file has $dauer of $laufzeitMs ms")
                     }
                 }
                 val ziel = downloads.datei(d, name)
@@ -585,6 +599,8 @@ class HandyDownloadWorker
                             titel = spur.displayTitle ?: spur.title,
                             standard = spur.isDefault,
                             erzwungen = spur.isForced,
+                            index = spur.index,
+                            extern = spur.isExternal,
                         )
                     } catch (ex: CancellationException) {
                         throw ex

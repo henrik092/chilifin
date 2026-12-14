@@ -52,6 +52,23 @@
   font-size: var(--player-caption-size, 100%);
 }
 
+/* Only chosen parts are written, so "browser default" keeps the browser's own cue box. */
+.player[data-caption-bold='true'] .player-video::cue {
+  font-weight: bold;
+}
+
+.player[data-caption-italic='true'] .player-video::cue {
+  font-style: italic;
+}
+
+.player[data-caption-shadow='true'] .player-video::cue {
+  text-shadow: var(--player-caption-shadow);
+}
+
+.player[data-caption-background='true'] .player-video::cue {
+  background-color: var(--player-caption-background);
+}
+
 .player[data-controls='true'] .player-video::-webkit-media-text-track-container {
   transform: translateY(-76px);
 }
@@ -338,7 +355,9 @@
 
 .player .player-label {
   display: grid;
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  flex-shrink: 1;
+  justify-content: start;
   align-content: center;
   gap: 2px;
   min-inline-size: 44px;
@@ -351,9 +370,19 @@
   white-space: nowrap;
 }
 
-.player .player-label span,
-.player .player-option-meta,
-.player .player-stream-mode {
+.player .player-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player .player-label svg {
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+}
+
+.player .player-label span:first-child,
+.player .player-option-meta {
   color: var(--muted, #c0c2c8);
   font-size: 0.75rem;
 }
@@ -624,7 +653,8 @@
   }
 
   .player .player-options .player-label {
-    max-inline-size: 31%;
+    flex: 1 1 0;
+    max-inline-size: none;
   }
 
   .player .player-play,

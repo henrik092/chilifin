@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.playback
 
 import android.os.SystemClock
 import androidx.media3.common.Player
+import app.chilifin.player.PlayerPolicy
+import app.chilifin.player.ResumeTracker
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppChoicePreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
@@ -9,7 +11,6 @@ import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.ui.seekBack
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -22,12 +23,12 @@ import kotlin.time.Duration.Companion.seconds
 object ResumeSkipBack : Player.Listener {
     /** Choices of [MinPausePreference], in the order of its display values */
     val MIN_PAUSE_OPTIONS: List<Duration> =
-        listOf(Duration.ZERO, 5.seconds, 10.seconds, 30.seconds, 1.minutes, 5.minutes)
+        PlayerPolicy.choices("minPause").map { it.seconds }
 
     val MinPausePreference =
         AppChoicePreference<AppPreferences, Duration>(
             title = R.string.skip_back_on_resume_min_pause,
-            defaultValue = Duration.ZERO,
+            defaultValue = PlayerPolicy.defaults.getValue("minPause").toInt().seconds,
             getter = { it.playbackPreferences.skipBackOnResumeMinPauseMs.milliseconds },
             setter = { prefs, value ->
                 prefs.updatePlaybackPreferences { skipBackOnResumeMinPauseMs = value.inWholeMilliseconds }
@@ -39,8 +40,8 @@ object ResumeSkipBack : Player.Listener {
 
     internal var clock: () -> Long = SystemClock::elapsedRealtime
 
-    @Volatile
-    private var pausedAtMs: Long? = null
+    private val tracker = ResumeTracker()
+    private var attached = java.lang.ref.WeakReference<Player>(null)
 
     @Volatile
     var minPause: Duration = Duration.ZERO
@@ -48,26 +49,48 @@ object ResumeSkipBack : Player.Listener {
 
     /**
      * Start tracking a newly created [player], which must be paused for at least [minPause]
-     * before skipping back. Called off the main thread, so it only uses the thread-safe
-     * [Player.addListener] and does not read the player's state.
+     * before skipping back. Attach and detach on the player's application thread.
+     * ExoPlayer checks this for listener removal, including when switching backends.
      */
+    @Synchronized
     fun attach(
         player: Player,
         minPause: Duration,
     ) {
         this.minPause = minPause
-        pausedAtMs = null
+        attached.get()?.removeListener(this)
+        tracker.cancel()
+        attached = java.lang.ref.WeakReference(player)
         player.addListener(this)
     }
 
+    @Synchronized
+    fun detach(player: Player) {
+        if (attached.get() !== player) return
+        player.removeListener(this)
+        attached.clear()
+        tracker.cancel()
+    }
+
+    @Synchronized
+    fun updateMinimum(player: Player, value: Duration) {
+        if (attached.get() === player) minPause = value
+    }
+
+    @Synchronized
     override fun onPlayWhenReadyChanged(
         playWhenReady: Boolean,
         reason: Int,
     ) {
-        if (playWhenReady) {
-            pausedAtMs = null
-        } else if (pausedAtMs == null) {
-            pausedAtMs = clock()
+        val player = attached.get() ?: return
+        val interrupted =
+            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+        if (playWhenReady || !interrupted) {
+            tracker.cancel()
+        } else if (!tracker.pending) {
+            tracker.paused(clock(), player.currentPosition, player.currentMediaItem?.mediaId.orEmpty())
         }
     }
 
@@ -75,11 +98,13 @@ object ResumeSkipBack : Player.Listener {
      * How far to skip back if playback resumed now, or null for not at all.
      * Call before resuming, because resuming resets the pause time.
      */
+    @Synchronized
     fun amountNow(skipBack: Duration?): Duration? {
-        if (skipBack == null) return null
-        if (minPause <= Duration.ZERO) return skipBack
-        val pausedAt = pausedAtMs ?: return null
-        return if (clock() - pausedAt >= minPause.inWholeMilliseconds) skipBack else null
+        val player = attached.get() ?: return null
+        return tracker.resumed(
+            clock(), player.currentPosition, player.currentMediaItem?.mediaId.orEmpty(),
+            skipBack?.inWholeSeconds?.toInt() ?: 0, minPause.inWholeSeconds.toInt(),
+        ).takeIf { it > 0 }?.milliseconds
     }
 
     /** Resume via [resume] and skip back by [skipBack] if the pause was long enough */

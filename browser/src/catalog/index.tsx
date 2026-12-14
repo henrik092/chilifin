@@ -1,60 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getUserViewApi } from '@jellyfin/sdk/lib/utils/api/user-view-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api'
 import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api'
 import { getFilterApi } from '@jellyfin/sdk/lib/utils/api/filter-api'
-import type { BaseItemKind, ItemSortBy, QueryFilters } from '@jellyfin/sdk/lib/generated-client/models'
+import type { QueryFilters } from '@jellyfin/sdk/lib/generated-client/models'
 import { ArrowDown, ArrowUp, SlidersHorizontal, X } from 'lucide-react'
 import type { Context, Item } from '../contracts'
 import { Card } from '../ui'
 import { read } from '../session'
 import { Detail } from './Detail'
+import {
+  clean,
+  descendingByDefault,
+  empty,
+  fields,
+  itemsQuery,
+  kinds as offeredKinds,
+  letters,
+  prune,
+  qualities,
+  ratings,
+  sorts,
+  type Filter,
+} from './libraryFilter'
 import './catalog.css'
 
 export function Catalog({ ctx }: { ctx: Context }) {
   return ctx.route.page === 'detail' ? <Detail ctx={ctx} /> : <Browse ctx={ctx} />
 }
-const categories: Record<string, BaseItemKind[]> = {
-  movies: ['Movie', 'BoxSet'],
-  tvshows: ['Series'],
-  music: ['MusicAlbum', 'MusicArtist'],
-  musicvideos: ['MusicVideo'],
-  boxsets: ['BoxSet'],
-  playlists: ['Playlist'],
-  homevideos: ['Video', 'Photo', 'Folder'],
-}
 const pageSize = 60
-type Filter = {
-  sort: ItemSortBy
-  desc: boolean
-  kind: BaseItemKind | ''
-  watched: string
-  favorite: boolean
-  genre: string
-  year: string
-  audio: string
-  subtitle: string
-  tag: string
-  rating: string
-  quality: string
-  letter: string
-}
-const empty: Filter = {
-  sort: 'SortName',
-  desc: false,
-  kind: '',
-  watched: '',
-  favorite: false,
-  genre: '',
-  year: '',
-  audio: '',
-  subtitle: '',
-  tag: '',
-  rating: '',
-  quality: '',
-  letter: '',
-}
 function Browse({ ctx }: { ctx: Context }) {
   const {
     t,
@@ -67,7 +42,11 @@ function Browse({ ctx }: { ctx: Context }) {
   const [section, changeSection] = useState('titles')
   const savedKey = 'filters.' + key + '.' + id
   const recentKey = 'recent.' + key
-  const [filters, set] = useState<Filter>(() => (library ? read(savedKey, empty) : empty))
+  // Raw stored value; a changed account or library key reads its own entry (no stale filter).
+  const [stored, set] = useState(() => ({
+    key: savedKey,
+    value: library ? read<unknown>(savedKey, empty) : empty,
+  }))
   const [term, type] = useState(query ?? history.state?.term ?? '')
   const [recent, remember] = useState<string[]>(() => read(recentKey, []))
   const [expanded, toggle] = useState(false)
@@ -77,11 +56,31 @@ function Browse({ ctx }: { ctx: Context }) {
   const [loading, busy] = useState(true)
   const [pages, more] = useState(history.state?.pages ?? 1)
   const [total, count] = useState(0)
-  const [collection, parent] = useState<Item | null | undefined>()
+  // undefined while the library item loads, null when that failed.
+  const [collection, parent] = useState<Item | null>()
   const text = term.trim()
+  // Sorts, types and filters follow the shared LibraryRules (player-core), like the PC app.
+  const scope = library
+    ? (collection?.CollectionType ?? '')
+    : page === 'favorites'
+      ? 'favorites'
+      : search
+        ? 'search'
+        : ''
+  const raw: unknown =
+    stored.key === savedKey ? stored.value : library ? read<unknown>(savedKey, empty) : empty
+  const typedYear =
+    raw && typeof raw === 'object' && typeof (raw as Filter).year === 'string' ? (raw as Filter).year : ''
+  // A stable object per content, so loading the filter lists alone never reloads the grid.
+  const filterKey = JSON.stringify(prune(clean(raw, scope), library ? options : undefined))
+  const filters = useMemo(() => JSON.parse(filterKey) as Filter, [filterKey])
+  const offered = new Set<string>(fields(scope, filters.kind))
+  // Titles wait for the library type: until then the rules of a plain folder would apply.
+  const waiting = library && !!id && collection === undefined
   function change(update: Partial<Filter>) {
-    const value = { ...filters, ...update }
-    set(value)
+    // Keep a partly typed year in storage and in the field; the query ignores it until complete.
+    const value = { ...filters, year: typedYear, ...update }
+    set({ key: savedKey, value })
     more(1)
     if (library) localStorage.setItem(savedKey, JSON.stringify(value))
   }
@@ -120,7 +119,7 @@ function Browse({ ctx }: { ctx: Context }) {
     return () => abort.abort()
   }, [id, userId, api, library, expanded, options])
   useEffect(() => {
-    if (library && id && section === 'titles' && collection === undefined) return
+    if (waiting) return
     const controller = new AbortController()
     const opts = { signal: controller.signal }
     busy(true)
@@ -132,22 +131,6 @@ function Browse({ ctx }: { ctx: Context }) {
         count(0)
         return
       }
-      const {
-        sort,
-        kind,
-        desc,
-        watched,
-        favorite,
-        genre,
-        year,
-        audio,
-        subtitle,
-        tag,
-        rating,
-        quality,
-        letter,
-      } = filters
-      const defaultKinds = categories[collection?.CollectionType ?? '']
       const result =
         page === 'libraries'
           ? await getUserViewApi(api).getUserViews({ userId }, opts)
@@ -164,65 +147,20 @@ function Browse({ ctx }: { ctx: Context }) {
               : await getLibraryApi(api).getItems(
                   {
                     userId,
-                    recursive:
-                      !library ||
-                      !!defaultKinds ||
-                      !!kind ||
-                      !!text ||
-                      !!genre ||
-                      !!tag ||
-                      !!year ||
-                      !!audio ||
-                      !!subtitle ||
-                      !!quality ||
-                      !!letter ||
-                      !!rating ||
-                      !!watched ||
-                      favorite,
                     parentId: library ? id : undefined,
                     limit,
                     enableUserData: true,
                     fields: library ? ['PrimaryImageAspectRatio'] : undefined,
                     isMissing: false,
-                    ...(letter && { nameStartsWith: letter }),
                     ...(text && { searchTerm: text }),
-                    ...(genre && { genreIds: [genre] }),
-                    ...(year && { years: [Number(year)] }),
-                    ...(audio && { audioLanguages: [audio] }),
-                    ...(subtitle && { subtitleLanguages: [subtitle] }),
-                    ...(tag && { tags: [tag] }),
-                    ...(rating && { minCommunityRating: Number(rating) }),
-                    ...(quality === '4k' && { is4K: true }),
-                    ...(quality === 'hd' && { isHd: true }),
-                    ...(watched && { isPlayed: watched === 'yes' }),
-                    ...(favorite || page === 'favorites' ? { isFavorite: true } : {}),
-                    sortBy: historyPage
-                      ? ['DatePlayed']
-                      : search && sort === 'SortName' && !desc
-                        ? undefined
-                        : [sort],
-                    sortOrder: [historyPage || desc ? 'Descending' : 'Ascending'],
-                    includeItemTypes: historyPage
-                      ? ['Movie', 'Episode', 'Video', 'Audio', 'MusicVideo']
-                      : kind
-                        ? [kind]
-                        : library
-                          ? defaultKinds
-                          : search
-                            ? [
-                                'Movie',
-                                'Series',
-                                'Episode',
-                                'BoxSet',
-                                'Video',
-                                'Person',
-                                'MusicArtist',
-                                'MusicAlbum',
-                                'MusicVideo',
-                                'Audio',
-                                'Playlist',
-                              ]
-                            : undefined,
+                    ...(historyPage
+                      ? {
+                          recursive: true,
+                          sortBy: ['DatePlayed'],
+                          sortOrder: ['Descending'],
+                          includeItemTypes: ['Movie', 'Episode', 'Video', 'Audio', 'MusicVideo'],
+                        }
+                      : itemsQuery(filters, scope, !!text)),
                   },
                   opts,
                 )
@@ -248,7 +186,8 @@ function Browse({ ctx }: { ctx: Context }) {
       controller.abort()
     }
   }, [
-    collection,
+    scope,
+    waiting,
     api,
     userId,
     section,
@@ -280,7 +219,8 @@ function Browse({ ctx }: { ctx: Context }) {
     Runtime: t('Runtime', 'Laufzeit'),
     DatePlayed: t('Last played', 'Zuletzt gespielt'),
     PlayCount: t('Plays', 'Wiedergaben'),
-  }
+    DateLastContentAdded: t('Last episode added', 'Neueste Folge'),
+  } as Record<string, string>
   const kinds = {
     Movie: t('Movies', 'Filme'),
     Series: t('Series', 'Serien'),
@@ -289,19 +229,21 @@ function Browse({ ctx }: { ctx: Context }) {
     MusicAlbum: t('Albums', 'Alben'),
     Audio: t('Tracks', 'Musiktitel'),
     Video: 'Videos',
+    MusicVideo: t('Music videos', 'Musikvideos'),
     Playlist: 'Playlists',
     Person: t('People', 'Personen'),
-  }
-  const select = (k: keyof Filter, label: string, values: Record<string, string>) => (
-    <select aria-label={label} value={String(filters[k])} onChange={(e) => change({ [k]: e.target.value })}>
-      <option value="">{label}</option>
-      {Object.entries(values).map(([v, name]) => (
-        <option key={v} value={v}>
-          {name}
-        </option>
-      ))}
-    </select>
-  )
+  } as Record<string, string>
+  const select = (k: keyof Filter, label: string, values: Record<string, string>) =>
+    offered.has(k) && (
+      <select aria-label={label} value={String(filters[k])} onChange={(e) => change({ [k]: e.target.value })}>
+        <option value="">{label}</option>
+        {Object.entries(values).map(([v, name]) => (
+          <option key={v} value={v}>
+            {name}
+          </option>
+        ))}
+      </select>
+    )
   // Use a stable sample so loading another page never changes the column count.
   const landscape =
     library &&
@@ -385,12 +327,12 @@ function Browse({ ctx }: { ctx: Context }) {
             aria-label={t('Sort by', 'Sortierung')}
             value={filters.sort}
             onChange={(e) =>
-              change({ sort: e.target.value as ItemSortBy, desc: e.target.value !== 'SortName' })
+              change({ sort: e.target.value as Filter['sort'], desc: descendingByDefault(e.target.value) })
             }
           >
-            {Object.entries(sortNames).map(([v, name]) => (
+            {sorts(scope, filters.kind).map((v) => (
               <option key={v} value={v}>
-                {name}
+                {sortNames[v] ?? v}
               </option>
             ))}
           </select>
@@ -407,17 +349,21 @@ function Browse({ ctx }: { ctx: Context }) {
           {expanded && (
             <>
               <div className="actions">
-                {select('kind', t('All types', 'Alle Typen'), kinds)}
+                {select(
+                  'kind',
+                  t('All types', 'Alle Typen'),
+                  Object.fromEntries(offeredKinds(scope).map((k) => [k, kinds[k] ?? k])),
+                )}
                 {select(
                   'letter',
                   t('Initial', 'Anfangsbuchstabe'),
-                  Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => [c, c])),
+                  Object.fromEntries(letters().map((c) => [c, c])),
                 )}
                 {select('watched', t('Watched state', 'Gesehen-Status'), {
                   yes: t('Watched', 'Gesehen'),
                   no: t('Unwatched', 'Ungesehen'),
                 })}
-                {page !== 'favorites' && (
+                {offered.has('favorite') && (
                   <label className="actions">
                     <input
                       type="checkbox"
@@ -443,23 +389,27 @@ function Browse({ ctx }: { ctx: Context }) {
                     t('Subtitles', 'Untertitel'),
                     Object.fromEntries(options.SubtitleLanguages.map((x) => [x.Value, x.Name])),
                   )}
-                {select('quality', t('Resolution', 'Auflösung'), { hd: 'HD', '4k': '4K' })}
-                {select('rating', t('Minimum rating', 'Mindestwertung'), {
-                  5: '5+',
-                  6: '6+',
-                  7: '7+',
-                  8: '8+',
-                  9: '9+',
-                })}
-                <input
-                  aria-label={t('Year', 'Jahr')}
-                  type="number"
-                  placeholder={t('Year', 'Jahr')}
-                  min="1800"
-                  max="2100"
-                  value={filters.year}
-                  onChange={(e) => change({ year: e.target.value })}
-                />
+                {select(
+                  'quality',
+                  t('Resolution', 'Auflösung'),
+                  Object.fromEntries(qualities().map((q) => [q, q.toUpperCase()])),
+                )}
+                {select(
+                  'rating',
+                  t('Minimum rating', 'Mindestwertung'),
+                  Object.fromEntries(ratings().map((r) => [r, `${r}+`])),
+                )}
+                {offered.has('year') && (
+                  <input
+                    aria-label={t('Year', 'Jahr')}
+                    type="number"
+                    placeholder={t('Year', 'Jahr')}
+                    min="1800"
+                    max="2100"
+                    value={typedYear}
+                    onChange={(e) => change({ year: e.target.value })}
+                  />
+                )}
                 <button onClick={() => change(empty)}>{t('Reset', 'Zurücksetzen')}</button>
               </div>
             </>

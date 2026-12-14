@@ -231,8 +231,17 @@ configure<ApplicationExtension> {
     sourceSets {
         getByName("main") {
             kotlin.directories += "$buildDir/generated/seerr_api/src/main/kotlin"
-            // Both builds compile the same account theme and Jellyfin sync code.
+            // Share the portable rules with Kotlin/JS and the account transports with desktop.
+            kotlin.directories += "../player-core/src/commonMain/kotlin"
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/profile"
             kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/theme"
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/subtitle"
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/quality"
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/remote/targets"
+        }
+        getByName("test") {
+            kotlin.directories += "../player-core/src/jvmTest/kotlin"
+            resources.srcDir("../player-core/src/jvmTest/resources")
         }
     }
 

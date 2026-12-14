@@ -4,6 +4,7 @@ package com.github.damontecres.wholphin.data.model
 
 import com.github.damontecres.wholphin.data.filter.FilterVideoType
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.filter.libraryResolution
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -99,20 +100,9 @@ data class GetItemsFilter(
                 years?.letNotEmpty(::addAll)
                 decades?.forEach { addAll(it..<(it + 10)) }
             },
-        is4k =
-            videoTypes?.letNotEmpty {
-                videoTypes.contains(FilterVideoType.FOUR_K).takeIf { it }
-            },
-        isHd =
-            videoTypes?.letNotEmpty {
-                if (videoTypes.contains(FilterVideoType.HD)) {
-                    true
-                } else if (videoTypes.contains(FilterVideoType.SD)) {
-                    false
-                } else {
-                    null
-                }
-            },
+        // ChiliFin: 4K/HD/SD as on the web and PC (any of the chosen ones, 4K counts as HD).
+        is4k = libraryResolution(videoTypes).is4K,
+        isHd = libraryResolution(videoTypes).isHd,
         is3d =
             videoTypes?.letNotEmpty {
                 videoTypes.contains(FilterVideoType.THREE_D).takeIf { it }

@@ -13,7 +13,7 @@ fun ticksToSeconds(ticks: Long): Double = ticks.toDouble() / TICKS_PER_SECOND
 fun secondsToTicks(seconds: Double): Long = (seconds * TICKS_PER_SECOND).toLong()
 
 /** What the UI distinguishes. Everything else is [OTHER]. */
-enum class ItemKind { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, FOLDER, VIDEO, MUSIC_VIDEO, OTHER }
+enum class ItemKind { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, FOLDER, VIDEO, MUSIC_VIDEO, PLAYLIST, OTHER }
 
 /**
  * The part of a Jellyfin item the UIs need, independent of the SDK's large DTO. Ids are strings
@@ -119,6 +119,7 @@ fun BaseItemKind.toItemKind(): ItemKind = when (this) {
     BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW -> ItemKind.FOLDER
     BaseItemKind.VIDEO -> ItemKind.VIDEO
     BaseItemKind.MUSIC_VIDEO -> ItemKind.MUSIC_VIDEO
+    BaseItemKind.PLAYLIST -> ItemKind.PLAYLIST
     else -> ItemKind.OTHER
 }
 
@@ -174,6 +175,12 @@ fun BaseItemDto.toLibrary(): Library = Library(
 )
 
 /** One page of a paged list. */
-data class Page<T>(val items: List<T>, val startIndex: Int, val totalCount: Int) {
-    val hasMore: Boolean get() = startIndex + items.size < totalCount
+data class Page<T>(
+    val items: List<T>,
+    val startIndex: Int,
+    val totalCount: Int,
+    /** Rows received, including unplayable playlist types omitted from the desktop grid. */
+    val consumed: Int = items.size,
+) {
+    val hasMore: Boolean get() = startIndex + consumed < totalCount
 }

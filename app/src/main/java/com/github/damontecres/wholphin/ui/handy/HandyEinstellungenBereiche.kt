@@ -55,10 +55,16 @@ import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.chili.ChiliUpdate
+import com.github.damontecres.wholphin.ui.chili.LocalPlaybackProfile
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.ShortcutDialog
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
+import com.github.damontecres.wholphin.ui.chili.editor
+import com.github.damontecres.wholphin.ui.chili.statusText
 import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.playback.SegmentButtonTimeout
+import com.github.damontecres.wholphin.ui.playback.ResumeSkipBack
 import com.github.damontecres.wholphin.ui.playback.StillWatching
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -79,7 +85,7 @@ import javax.inject.Inject
 // ---------------------------------------------------------------- Playback
 
 private val wiedergabeSpruenge =
-    listOf(AppPreference.SkipForward, AppPreference.SkipBack, AppPreference.SkipBackOnResume)
+    listOf(AppPreference.SkipForward, AppPreference.SkipBack, AppPreference.SkipBackOnResume, ResumeSkipBack.MinPausePreference)
 
 private val wiedergabeSegmente =
     listOf(
@@ -106,30 +112,52 @@ data object HandyWiedergabeEinstellungenZiel : HandyZiel.EigeneSeite {
 @Composable
 private fun HandyWiedergabeSeite(viewModel: HandyAppEinstellungenViewModel = hiltViewModel()) {
     val prefs by viewModel.prefs.collectAsState()
+    // Account-wide fields show the account's choice and are saved for the account, not the device.
+    val profil = LocalPlaybackProfile.current
     HandyEinstellungenRahmen(stringResource(R.string.handy_settings_playback)) {
-        val p = prefs
-        if (p == null) {
+        val geraet = prefs
+        if (geraet == null) {
             item(key = "laden") { HandyLadenKlein() }
         } else {
+            val p = PlaybackProfileMapping.apply(geraet, profil.values)
+            val aendernFuer = { pref: AppPreference<AppPreferences, *> -> profil.editor(pref, p, viewModel::aendern) }
+            item(key = "konto") {
+                HandyWertZeile(
+                    titel = stringResource(R.string.chili_profile_title),
+                    wert = profil.statusText() ?: stringResource(R.string.chili_profile_status_device),
+                    onClick = { profil.retry() },
+                    aktiv = profil.active,
+                )
+            }
+            item(key = "shortcuts") {
+                var open by rememberSaveable { mutableStateOf(false) }
+                HandyWertZeile(
+                    titel = stringResource(R.string.chili_shortcuts),
+                    wert = stringResource(R.string.chili_shortcuts_hint),
+                    onClick = { open = true },
+                    aktiv = profil.active,
+                )
+                if (open) ShortcutDialog(television = false) { open = false }
+            }
             item(key = "t-sprung") { HandyAbschnitt(stringResource(R.string.handy_settings_skipping)) }
-            handyAppEinstellungen(p, wiedergabeSpruenge, viewModel::aendern)
+            handyAppEinstellungen(p, wiedergabeSpruenge, viewModel::aendern, aendernFuer = aendernFuer)
 
             item(key = "t-naechste") { HandyAbschnitt(stringResource(R.string.next_up)) }
             item(key = "naechste") {
-                HandyEinstellung(AppPreference.ShowNextUpTiming, p, viewModel::aendern)
-                HandyEinstellung(AppPreference.AutoPlayNextUp, p, viewModel::aendern)
+                HandyEinstellung(AppPreference.ShowNextUpTiming, p, aendernFuer(AppPreference.ShowNextUpTiming))
+                HandyEinstellung(AppPreference.AutoPlayNextUp, p, aendernFuer(AppPreference.AutoPlayNextUp))
                 HandyEinstellung(
                     AppPreference.AutoPlayNextDelay,
                     p,
-                    viewModel::aendern,
+                    aendernFuer(AppPreference.AutoPlayNextDelay),
                     aktiv = p.playbackPreferences.autoPlayNext,
                 )
                 HandyEinstellung(AppPreference.PassOutProtection, p, viewModel::aendern)
-                HandyEinstellung(StillWatching.Preference, p, viewModel::aendern)
+                HandyEinstellung(StillWatching.Preference, p, aendernFuer(StillWatching.Preference))
             }
 
             item(key = "t-segmente") { HandyAbschnitt(stringResource(R.string.skip_behavior)) }
-            handyAppEinstellungen(p, wiedergabeSegmente, viewModel::aendern)
+            handyAppEinstellungen(p, wiedergabeSegmente, viewModel::aendern, aendernFuer = aendernFuer)
             item(key = "h-segmente") { HandyHinweis(stringResource(R.string.handy_settings_segments_hint)) }
 
             item(key = "t-mehr") { HandyAbschnitt(stringResource(R.string.more)) }

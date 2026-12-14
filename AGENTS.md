@@ -18,9 +18,13 @@ is written in English; the phone UI has German translations in values-de. Goal a
   Independent, tested fixes may be backported before a release. Record the source commit
   and preserve the full merge for released versions.
 - Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
-  (Compose for TV), phone with regular Compose, PC with Compose Desktop. The PC uses the
-  `shared/` module through the separate Gradle build in `desktop/`; the Android app does not
-  use it yet.
+  (Compose for TV), phone with regular Compose, PC with Compose Desktop. Keep rules shared across TV, phone, PC
+  and browser in `player-core/`. Change them once and test the behavior on JVM and JS.
+  Keep input delivery, rendering and device capabilities in the adapters. See
+  `docs/player.md` and update `docs/client-parity.md` when support changes.
+  The PC uses the `shared/` module through the separate Gradle build in `desktop/`.
+  Android compiles selected SDK adapters from `shared/` directly. The browser builds
+  its Kotlin/JS bindings via the npm scripts. Never edit `browser/src/generated/`.
 - Jellyfin access through the official Kotlin SDK `org.jellyfin.sdk` (runs on Android and
   JVM, not in the browser). No own HTTP calls where the SDK offers something.
 - Player: Android Media3 (ExoPlayer), PC mpv.

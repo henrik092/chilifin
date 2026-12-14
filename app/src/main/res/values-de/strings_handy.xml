@@ -76,6 +76,7 @@
     <string name="handy_group_music_videos">Musikvideos</string>
 
     <!-- Library -->
+    <string name="handy_home_libraries">Bibliotheken</string>
     <string name="handy_library_title">Bibliothek</string>
     <string name="handy_empty">Hier ist nichts.</string>
     <plurals name="handy_items_count">
@@ -113,8 +114,6 @@
     <!-- Player (step 2.4) -->
     <string name="handy_player_error">Dieser Titel konnte nicht abgespielt werden</string>
     <string name="handy_play_pause">Abspielen oder Pause</string>
-    <string name="handy_seek_back_10">10 Sekunden zurück</string>
-    <string name="handy_seek_forward_10">10 Sekunden vor</string>
     <string name="handy_seek_bar">Wiedergabeposition</string>
     <string name="handy_audio_track">Tonspur</string>
     <string name="handy_subtitles">Untertitel</string>
@@ -203,6 +202,8 @@
     <string name="handy_download_delete_title">Download löschen?</string>
     <string name="handy_download_delete_text">„%1$s“ wird von diesem Handy entfernt.</string>
     <string name="handy_delete">Löschen</string>
+    <string name="handy_download_other_track">Diese Spur fehlt im Download. Die Wiedergabe wird vom Server gestreamt.</string>
+    <string name="handy_download_other_version">Diese Fassung wird gestreamt. Unter Downloads liegt „%1$s“.</string>
     <string name="handy_download_state">Download: %1$s</string>
     <string name="handy_downloads_empty">Noch nichts heruntergeladen. Filme und Folgen haben einen Download-Knopf.</string>
     <string name="handy_downloads_summary">%1$s belegt · %2$s frei</string>

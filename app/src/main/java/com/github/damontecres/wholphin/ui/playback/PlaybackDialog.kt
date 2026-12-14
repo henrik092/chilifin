@@ -40,6 +40,7 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
+import app.chilifin.player.QualityLimits
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.preferences.AppPreference
@@ -63,6 +64,7 @@ enum class PlaybackDialogType {
     VIDEO_SCALE,
     SUBTITLE_DELAY,
     BITRATE,
+    RESOLUTION,
 }
 
 data class PlaybackSettings(
@@ -77,6 +79,7 @@ data class PlaybackSettings(
     val hasSubtitleDownloadPermission: Boolean,
     val playbackSpeedEnabled: Boolean,
     val maxBitrate: Long,
+    val maxHeight: Int = 0,
 )
 
 /**
@@ -171,6 +174,13 @@ fun PlaybackDialog(
                             data = PlaybackDialogType.BITRATE,
                             headline = stringResource(R.string.max_bitrate),
                             supporting = remember(settings.maxBitrate) { formatMaxBitrate(settings.maxBitrate) },
+                        ),
+                    )
+                    add(
+                        BottomDialogItem(
+                            data = PlaybackDialogType.RESOLUTION,
+                            headline = stringResource(R.string.resolution),
+                            supporting = QualityLimits.limitName(settings.maxHeight) ?: stringResource(R.string.no_limit),
                         ),
                     )
                     add(
@@ -281,6 +291,29 @@ fun PlaybackDialog(
                     )
                 }
             }
+        }
+
+        PlaybackDialogType.RESOLUTION -> {
+            val choices =
+                QualityLimits.resolutions.map { limit ->
+                    BottomDialogItem(
+                        data = limit,
+                        headline = QualityLimits.limitName(limit) ?: stringResource(R.string.no_limit),
+                        supporting = null,
+                    )
+                }
+            BottomDialog(
+                choices = choices,
+                currentChoice = choices.firstOrNull { it.data == settings.maxHeight },
+                onDismissRequest = {
+                    onControllerInteraction.invoke()
+                    onDismissRequest.invoke()
+                },
+                onSelectChoice = { _, choice ->
+                    onPlaybackActionClick.invoke(PlaybackAction.ChangeResolution(choice.data))
+                },
+                gravity = leftGravity,
+            )
         }
 
         PlaybackDialogType.BITRATE -> {

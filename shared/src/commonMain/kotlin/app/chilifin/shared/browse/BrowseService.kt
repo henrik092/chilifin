@@ -1,5 +1,9 @@
 package app.chilifin.shared.browse
 
+import app.chilifin.player.browse.LibraryFilterOptions
+import app.chilifin.player.browse.LibraryRequest
+import app.chilifin.player.browse.LibraryRules
+import app.chilifin.player.browse.LibraryScope
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.Library
@@ -12,10 +16,15 @@ import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import org.jellyfin.sdk.api.client.extensions.get
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.playStateApi
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.client.extensions.userViewsApi
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemDtoQueryResult
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -114,41 +123,39 @@ class BrowseService(private val session: Session) {
         startIndex: Int,
         limit: Int = 60,
         query: LibraryQuery = LibraryQuery(),
-    ): Page<MediaItem> {
-        val types = when (type) {
-            LibraryType.MOVIES -> listOf(BaseItemKind.MOVIE)
-            LibraryType.SHOWS -> listOf(BaseItemKind.SERIES)
-            LibraryType.COLLECTIONS -> listOf(BaseItemKind.BOX_SET)
-            LibraryType.MUSIC_VIDEOS -> listOf(BaseItemKind.MUSIC_VIDEO)
-            else -> emptyList()
+    ): Page<MediaItem> =
+        itemsPage(LibraryRules.request(query.filter, type.scope, openable = OPENABLE_KINDS), parentId, startIndex, limit)
+
+    /**
+     * Genres, tags and audio and subtitle languages below a library or folder, for its filter
+     * menus. The SDK's `QueryFilters` model has no language lists yet, so the SDK client reads
+     * the same endpoint into [FilterListsDto].
+     */
+    suspend fun filterOptions(parentId: String): LibraryFilterOptions =
+        api.get<FilterListsDto>(
+            "/Items/Filters2",
+            queryParameters = mapOf("userId" to userId, "parentId" to parentId.toUUID(), "recursive" to true),
+        ).content.toOptions()
+
+    /**
+     * One page of `/Items` for [request]. Paging, the user and the fields are added here, so all
+     * pages of a grid send the same criteria. The SDK's typed `getItems` has no language
+     * parameters, so the SDK client sends the parameters by their API names.
+     */
+    private suspend fun itemsPage(request: LibraryRequest, parentId: String?, startIndex: Int, limit: Int): Page<MediaItem> {
+        val parameters = buildMap {
+            put("userId", userId)
+            parentId?.let { put("parentId", it.toUUID()) }
+            putAll(request.parameters())
+            put("startIndex", startIndex)
+            put("limit", limit)
+            put("fields", LIST_FIELDS)
+            put("enableUserData", true)
+            put("enableTotalRecordCount", true)
         }
-        val sort = when (query.sort) {
-            LibrarySort.NAME -> ItemSortBy.SORT_NAME
-            LibrarySort.DATE_ADDED -> ItemSortBy.DATE_CREATED
-            LibrarySort.RATING -> ItemSortBy.COMMUNITY_RATING
-        }
-        val direction = if (query.ascending) SortOrder.ASCENDING else SortOrder.DESCENDING
-        val played = when (query.watched) {
-            WatchedFilter.ALL -> null
-            WatchedFilter.WATCHED -> true
-            WatchedFilter.UNWATCHED -> false
-        }
-        val r = api.itemsApi.getItems(
-            userId = userId,
-            parentId = parentId.toUUID(),
-            recursive = types.isNotEmpty(),
-            includeItemTypes = types,
-            sortBy = if (sort == ItemSortBy.SORT_NAME) listOf(sort) else listOf(sort, ItemSortBy.SORT_NAME),
-            sortOrder = if (sort == ItemSortBy.SORT_NAME) listOf(direction) else listOf(direction, SortOrder.ASCENDING),
-            isPlayed = played,
-            isFavorite = if (query.favoritesOnly) true else null,
-            startIndex = startIndex,
-            limit = limit,
-            fields = LIST_FIELDS,
-            enableUserData = true,
-            enableTotalRecordCount = true,
-        ).content
-        return Page(r.items.map { it.toMediaItem() }, startIndex, r.totalRecordCount)
+        val r = api.get<BaseItemDtoQueryResult>("/Items", queryParameters = parameters).content
+        val items = r.items.filter { it.openableHere() }.map { it.toMediaItem() }
+        return Page(items, startIndex, r.totalRecordCount, consumed = r.items.size)
     }
 
     /** One item with everything a detail page shows (overview, genres, user data). */
@@ -164,6 +171,55 @@ class BrowseService(private val session: Session) {
             api.userLibraryApi.unmarkFavoriteItem(itemId = itemId, userId = userId)
         }
         return response.content.isFavorite
+    }
+
+    /**
+     * Mark a movie, episode or video as watched or unwatched for the current user and return the
+     * state confirmed by Jellyfin. [played] is the target value, not a toggle, so repeating the
+     * same request cannot flip the mark back. Only called after an explicit user action.
+     */
+    suspend fun setPlayed(id: String, played: Boolean): PlayedState {
+        val itemId = id.toUUID()
+        val response = if (played) {
+            api.playStateApi.markPlayedItem(itemId = itemId, userId = userId)
+        } else {
+            api.playStateApi.markUnplayedItem(itemId = itemId, userId = userId)
+        }
+        val data = response.content
+        return PlayedState(data.played, data.playbackPositionTicks, data.playedPercentage)
+    }
+
+    /**
+     * One page of the user's favorites across all libraries (the types the PC app can open),
+     * with the sort order and filters of [query]; its favorites flag is ignored.
+     */
+    suspend fun favoritesPage(startIndex: Int, limit: Int = 60, query: LibraryQuery = LibraryQuery()): Page<MediaItem> =
+        itemsPage(LibraryRules.request(query.filter, LibraryScope.FAVORITES, openable = OPENABLE_KINDS), null, startIndex, limit)
+
+    /**
+     * Local trailers, extras and similar titles of a movie or series, loaded in parallel. Each
+     * part fails on its own: a failing part is empty and flagged, the others still show.
+     */
+    suspend fun detailExtras(id: String, similarLimit: Int = 18): DetailExtras = coroutineScope {
+        val itemId = id.toUUID()
+        val trailers = async {
+            runCatchingCancellable {
+                api.userLibraryApi.getLocalTrailers(itemId = itemId, userId = userId).content.map { it.toExtraItem() }
+            }
+        }
+        val extras = async {
+            runCatchingCancellable {
+                api.userLibraryApi.getSpecialFeatures(itemId = itemId, userId = userId).content.map { it.toExtraItem() }
+            }
+        }
+        val similar = async {
+            runCatchingCancellable {
+                api.libraryApi.getSimilarItems(itemId = itemId, userId = userId, limit = similarLimit, fields = LIST_FIELDS)
+                    .content.items.map { it.toMediaItem() }
+                    .filter { it.id != id }
+            }
+        }
+        DetailExtras.of(trailers.await(), extras.await(), similar.await())
     }
 
     suspend fun seasons(seriesId: String): List<MediaItem> =
@@ -259,7 +315,11 @@ class BrowseService(private val session: Session) {
         return result.take(max)
     }
 
-    /** Movies, shows, episodes, collections and videos whose name matches [term]. */
+    // A mediaTypes filter on the whole query would also discard series and collections.
+    private fun BaseItemDto.openableHere(): Boolean =
+        type != BaseItemKind.PLAYLIST || mediaType !in PlaylistService.NOT_VIDEO
+
+    /** Movies, shows, episodes, collections, videos and video playlists matching [term]. */
     suspend fun search(term: String, limit: Int = 80): List<MediaItem> {
         if (term.isBlank()) return emptyList()
         return api.itemsApi.getItems(
@@ -271,7 +331,7 @@ class BrowseService(private val session: Session) {
             fields = LIST_FIELDS,
             enableUserData = true,
             enableTotalRecordCount = false,
-        ).content.items.map { it.toMediaItem() }
+        ).content.items.filter { it.openableHere() }.map { it.toMediaItem() }
     }
 
     companion object {
@@ -283,8 +343,14 @@ class BrowseService(private val session: Session) {
         const val HISTORY_END = 10
         val SEARCH_TYPES = listOf(
             BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE,
-            BaseItemKind.BOX_SET, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO,
+            BaseItemKind.BOX_SET, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO, BaseItemKind.PLAYLIST,
         )
+
+        /** What the favorites page lists: the same types search finds, all of them openable. */
+        val FAVORITE_TYPES = SEARCH_TYPES
+
+        /** Item types the PC app can open, by API name: the limit for type filters and favorites. */
+        val OPENABLE_KINDS: List<String> = FAVORITE_TYPES.map { it.serialName }
     }
 }
 
@@ -305,6 +371,6 @@ fun pickNextEpisode(current: MediaItem, listFromCurrent: List<MediaItem>): Media
 
 /** Search results grouped for display, in a fixed order. */
 fun groupSearchResults(items: List<MediaItem>): List<Pair<ItemKind, List<MediaItem>>> {
-    val order = listOf(ItemKind.MOVIE, ItemKind.SERIES, ItemKind.EPISODE, ItemKind.COLLECTION, ItemKind.VIDEO, ItemKind.MUSIC_VIDEO)
+    val order = listOf(ItemKind.MOVIE, ItemKind.SERIES, ItemKind.EPISODE, ItemKind.COLLECTION, ItemKind.VIDEO, ItemKind.MUSIC_VIDEO, ItemKind.PLAYLIST)
     return order.mapNotNull { kind -> items.filter { it.kind == kind }.takeIf { it.isNotEmpty() }?.let { kind to it } }
 }

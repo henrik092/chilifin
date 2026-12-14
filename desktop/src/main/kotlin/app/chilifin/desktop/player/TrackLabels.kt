@@ -2,7 +2,7 @@ package app.chilifin.desktop.player
 
 import app.chilifin.desktop.ui.Strings
 import app.chilifin.shared.playback.StreamTrack
-import app.chilifin.shared.runCatchingCancellable
+import app.chilifin.player.PlayerPolicy
 import java.util.Locale
 
 /**
@@ -21,24 +21,9 @@ fun trackLabel(t: StreamTrack, s: Strings): String {
     return parts.joinToString(" · ").ifBlank { "#${t.index}" }
 }
 
-/** ISO 639-2 (T and B codes, as Jellyfin reports them) to ISO 639-1. */
-private val iso3To1: Map<String, String> by lazy {
-    val m = HashMap<String, String>()
-    for (code in Locale.getISOLanguages()) {
-        runCatchingCancellable { m[Locale.of(code).isO3Language] = code }
-    }
-    // Bibliographic codes that differ from the terminology codes Java knows.
-    mapOf(
-        "ger" to "de", "fre" to "fr", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "per" to "fa",
-        "rum" to "ro", "slo" to "sk", "ice" to "is", "mac" to "mk", "alb" to "sq", "arm" to "hy", "baq" to "eu",
-        "bur" to "my", "geo" to "ka", "may" to "ms", "wel" to "cy", "tib" to "bo",
-    ).forEach { (k, v) -> m[k] = v }
-    m
-}
-
 fun languageName(code: String?, uiLanguage: String): String? {
     val c = code?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "und" } ?: return null
-    val two = if (c.length == 2) c else iso3To1[c] ?: return c
+    val two = PlayerPolicy.language(c).takeIf { it.length == 2 } ?: return c
     val name = Locale.of(two).getDisplayLanguage(Locale.of(uiLanguage))
     return name.takeIf { it.isNotBlank() && it != two }?.replaceFirstChar { it.titlecase(Locale.of(uiLanguage)) } ?: c
 }

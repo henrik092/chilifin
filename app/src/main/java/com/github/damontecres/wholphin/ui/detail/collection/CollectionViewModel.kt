@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.LibraryDisplayInfoDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.FilterValueOption
+import com.github.damontecres.wholphin.data.filter.GridOrder
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.filter.gridOrder
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.data.model.LibraryDisplayInfo
@@ -295,6 +297,16 @@ class CollectionViewModel
                 includeItemTypes = types
                 excludeItemTypes = null
             }
+            // ChiliFin: name as tie-breaker, so equal dates or ratings page stably. The collection's
+            // own order is still sent as Wholphin did.
+            val order =
+                sort?.let {
+                    if (it.sort == ItemSortBy.DEFAULT) {
+                        GridOrder(listOf(it.sort), listOf(it.direction))
+                    } else {
+                        gridOrder(it, types)
+                    }
+                }
             val request =
                 GetItemsRequest(
                     userId = serverRepository.currentUser?.id,
@@ -302,8 +314,8 @@ class CollectionViewModel
                     includeItemTypes = includeItemTypes,
                     excludeItemTypes = excludeItemTypes,
                     recursive = false,
-                    sortBy = sort?.let { listOf(sort.sort) },
-                    sortOrder = sort?.let { listOf(sort.direction) },
+                    sortBy = order?.sortBy,
+                    sortOrder = order?.sortOrder,
                     fields = SlimItemFields,
                 ).let {
                     filter?.applyTo(it, false) ?: it

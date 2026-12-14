@@ -25,8 +25,9 @@ class DesktopThemeSettings(session: Session, private val store: SettingsStore) {
 
     private fun save(value: CachedTheme) {
         val result = runCatchingCancellable {
-            val settings = checkNotNull(store.loadSettings())
-            store.saveSettings(settings.copy(themes = settings.themes + (cacheKey to value.encode())))
+            store.updateSettings { settings ->
+                settings.copy(themes = settings.themes + (cacheKey to value.encode()))
+            }
         }
         unsaved = if (result.isFailure) value else null
         writeFailure.value = result.isFailure

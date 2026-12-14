@@ -73,7 +73,7 @@ class BrowseServiceTest {
     }
 
     @Test
-    fun `movie library page asks recursively for movies sorted by name`() = runTest {
+    fun `movie library page asks recursively for movies and collections sorted by name`() = runTest {
         val a = api().apply { routes["GET /Items"] = Fixtures.result(Fixtures.movie, total = 130, start = 60) }
         val s = BrowseService(testSession(a))
         val lib = s.libraries().first()
@@ -84,7 +84,8 @@ class BrowseServiceTest {
         assertEquals(60, q["startIndex"])
         assertEquals(true, q["recursive"])
         assertEquals(Ids.MOVIES, q["parentId"].toString())
-        assertEquals("[Movie]", q["includeItemTypes"].toString())
+        // Same types as the web client (LibraryRules): grouped collections show in a movie library.
+        assertEquals("[Movie, BoxSet]", q["includeItemTypes"].toString())
         assertEquals("[SortName]", q["sortBy"].toString())
         assertEquals("[Ascending]", q["sortOrder"].toString())
         assertNull(q["isFavorite"])

@@ -65,6 +65,7 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.util.DataLoadingState
 import kotlinx.coroutines.delay
+import kotlin.time.Duration
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 /** Access to the remote control from every phone page (provided by [HandyApp]). */
@@ -164,7 +165,7 @@ fun FernZielAuswahl(
                             ZielZeile(
                                 symbol = R.drawable.handy_tv,
                                 name = ziel.name,
-                                gewaehlt = gewaehlt?.geraeteId == ziel.geraeteId,
+                                gewaehlt = gewaehlt?.sessionId == ziel.sessionId,
                             ) {
                                 viewModel.waehlen(ziel)
                                 onSchliessen()
@@ -229,7 +230,7 @@ private fun Hinweis(
 
 /**
  * Panel above the bottom bar while a device is chosen: what plays there, play/pause, and when
- * expanded a time bar, ±10 s and stop. Asks the server every 2 s while the app is visible.
+ * expanded a time bar, the account’s seek steps and stop. Asks the server every 2 s while the app is visible.
  */
 @Composable
 fun FernBedienung(
@@ -245,12 +246,13 @@ fun FernBedienung(
 
     val ziel by viewModel.ziel.collectAsState()
     val z = ziel ?: return
+    val steps by viewModel.steps.collectAsState(SpielerSpruenge.STANDARD)
     val anzeige by viewModel.anzeige.collectAsState()
     var offen by rememberSaveable { mutableStateOf(false) }
 
     // The shown position runs on between two server updates.
-    var position by remember(viewModel, z.geraeteId) { mutableLongStateOf(viewModel.position()) }
-    LaunchedEffect(viewModel, z.geraeteId, lebenszyklus) {
+    var position by remember(viewModel, z.sessionId) { mutableLongStateOf(viewModel.position()) }
+    LaunchedEffect(viewModel, z.sessionId, lebenszyklus) {
         lebenszyklus.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 position = viewModel.position()
@@ -371,7 +373,7 @@ fun FernBedienung(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 ) {
-                    FernSprung(vor = false) { viewModel.springen(-SPRUNG_MS) }
+                    FernSprung(vor = false, steps.zurueck) { viewModel.springen(-steps.zurueck.inWholeMilliseconds) }
                     IconButton(onClick = { viewModel.pauseUmschalten() }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             painterResource(if (a.pausiert) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24),
@@ -379,7 +381,7 @@ fun FernBedienung(
                             modifier = Modifier.size(40.dp),
                         )
                     }
-                    FernSprung(vor = true) { viewModel.springen(SPRUNG_MS) }
+                    FernSprung(vor = true, steps.vor) { viewModel.springen(steps.vor.inWholeMilliseconds) }
                     IconButton(onClick = { viewModel.stoppen() }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             painterResource(R.drawable.baseline_stop_24),
@@ -440,19 +442,24 @@ private fun ZeitLeiste(
 @Composable
 private fun FernSprung(
     vor: Boolean,
+    step: Duration,
     onClick: () -> Unit,
 ) {
+    val seconds = sprungZahl(step)
     IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painterResource(R.drawable.handy_replay),
                 contentDescription =
-                    stringResource(if (vor) R.string.handy_seek_forward_10 else R.string.handy_seek_back_10),
+                    stringResource(if (vor) R.string.handy_player_seek_forward else R.string.handy_player_seek_back, seconds),
                 modifier = Modifier.size(36.dp).graphicsLayer(scaleX = if (vor) -1f else 1f),
             )
-            Text("10", fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                seconds.toString(),
+                fontSize = if (seconds >= 100) 7.sp else 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
-
-private const val SPRUNG_MS = 10_000L

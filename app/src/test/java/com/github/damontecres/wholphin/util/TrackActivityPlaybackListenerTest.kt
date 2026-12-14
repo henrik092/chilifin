@@ -107,6 +107,72 @@ class TrackActivityPlaybackListenerTest {
     }
 
     @Test
+    fun `a paused reload also restarts reporting for a backend with only a ready event`() = testPlayback {
+        every { player.isPlaying } returns false
+        every { player.playWhenReady } returns false
+        every { player.currentPosition } returns 26_000L
+        listener.onPlaybackStateChanged(Player.STATE_READY)
+        testScheduler.runCurrent()
+        coVerify(exactly = 0) { playStateApi.reportPlaybackStart(any()) }
+        listener.pausedReload = true
+        listener.onPlaybackStateChanged(Player.STATE_READY)
+        listener.onRenderedFirstFrame()
+        testScheduler.runCurrent()
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackStart(match { it.isPaused && it.positionTicks == 260_000_000L })
+        }
+    }
+
+    @Test
+    fun `a paused reload keeps the remote session after the replacement frame appears`() = testPlayback {
+        every { player.isPlaying } returns false
+        every { player.playWhenReady } returns false
+        every { player.currentPosition } returns 61_000L
+        listener.pausedReload = true
+        listener.onIsPlayingChanged(false)
+        testScheduler.runCurrent()
+        coVerify(exactly = 0) { playStateApi.reportPlaybackStart(any()) }
+        listener.onRenderedFirstFrame()
+        listener.onRenderedFirstFrame()
+        testScheduler.runCurrent()
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackStart(match { it.isPaused && it.positionTicks == 610_000_000L })
+        }
+        verify(exactly = 0) { player.play() }
+    }
+
+    @Test
+    fun `start progress and stop describe the playing cut of the same library item`() = testPlayback {
+        val alternate = UUID.randomUUID().toString().replace("-", "")
+        val playback = mockk<com.github.damontecres.wholphin.ui.playback.CurrentPlayback>(relaxed = true)
+        every { playback.item.id } returns itemId
+        every { playback.mediaSourceInfo.id } returns alternate
+        every { playback.playMethod } returns PlayMethod.DIRECT_PLAY
+        val state = PlaybackItemState(playback)
+        assertTrue(!state.sameSessionAs(state.copy(mediaSourceId = itemId.toString())))
+        listener = TrackActivityPlaybackListener(api, player) { state }
+        every { player.currentPosition } returns 64_000L
+        listener.onIsPlayingChanged(true)
+        testScheduler.runCurrent()
+        listener.streamsChanged(1, null)
+        testScheduler.runCurrent()
+        listener.release()
+        testScheduler.runCurrent()
+
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackStart(match { it.itemId == itemId && it.mediaSourceId == alternate })
+        }
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackProgress(
+                match { it.itemId == itemId && it.mediaSourceId == alternate && it.audioStreamIndex == 1 },
+            )
+        }
+        coVerify(exactly = 1) {
+            playStateApi.reportPlaybackStopped(match { it.itemId == itemId && it.mediaSourceId == alternate })
+        }
+    }
+
+    @Test
     fun `clock without a first frame cannot start or finish a video and only reopens once`() = testPlayback {
         withVideo { exo, watch, _ ->
             listener.onIsPlayingChanged(true)

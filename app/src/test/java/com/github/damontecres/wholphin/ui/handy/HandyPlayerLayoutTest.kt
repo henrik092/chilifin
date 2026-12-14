@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.handy
 
 import android.app.Application
+import android.content.pm.ActivityInfo
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -42,6 +46,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.playback.EpisodeNextUp
 import com.github.damontecres.wholphin.ui.playback.MediaSegmentState
 import com.github.damontecres.wholphin.ui.playback.PlaybackState
 import com.github.damontecres.wholphin.ui.playback.PlaybackViewModel
@@ -71,6 +76,35 @@ import kotlin.time.Duration.Companion.seconds
 class HandyPlayerLayoutTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-port-mdpi")
+    fun `choosing a picture height on the phone closes the sheet and leaves bitrate alone`() {
+        var height = 0
+        var closes = 0
+        compose.setContent {
+            MaterialTheme {
+                SpielerMehrBlatt(
+                    MehrEintraege(
+                        tempo = SpielerTempo(1f, true) {},
+                        skalierung = null,
+                        onSkalierung = {},
+                        bitrate = 4_000_000L,
+                        onBitrate = { error("Resolution does not change bitrate") },
+                        maxHeight = 0,
+                        onMaxHeight = { height = it },
+                    ),
+                    onSchliessen = { closes++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Resolution").performScrollTo().performClick()
+        compose.onNodeWithText("360p").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(360, height)
+            assertEquals(1, closes)
+        }
+    }
 
     @Test
     @Config(qualifiers = "en-w900dp-h500dp-land-mdpi")
@@ -150,7 +184,54 @@ class HandyPlayerLayoutTest {
         verify(exactly = 1) { player.seekTo(any<Long>()) }
     }
 
-    private fun showPlayer(onInteraction: () -> Unit = {}, onZoom: (ContentScale) -> Unit = {}): Player {
+    @Test
+    @Config(qualifiers = "en-w900dp-h500dp-land-mdpi")
+    fun `system back dismisses credits before leaving fullscreen and keeps the video open`() {
+        lateinit var activity: ComponentActivity
+        val credits = mutableStateOf(true)
+        var closed = false
+        showPlayer(
+            onActivity = { activity = it },
+            onBack = { closed = true },
+            dismissCredits = { if (credits.value) ({ credits.value = false }) else null },
+        )
+        compose.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle {
+            assertTrue(!credits.value)
+            assertTrue(!closed)
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, activity.requestedOrientation)
+            assertTrue(!closed)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w412dp-h850dp-port-mdpi")
+    fun `tapping the transport buttons seeks once using the current account steps`() {
+        val player = showPlayer(
+            jumps = spielerSpruenge(40_000, 20_000, 0),
+            portrait = true,
+        )
+        compose.onNodeWithContentDescription("Forward 40 seconds").assertIsDisplayed().performTouchInput { click(center) }
+        verify(exactly = 1) { player.seekTo(100_000L) }
+        every { player.currentPosition } returns 100_000L
+        compose.onNodeWithContentDescription("Back 20 seconds").assertIsDisplayed().performTouchInput { click(center) }
+        verify(exactly = 1) { player.seekTo(80_000L) }
+        verify(exactly = 2) { player.seekTo(any<Long>()) }
+        verify(exactly = 0) { player.play() }
+    }
+
+    private fun showPlayer(
+        jumps: SpielerSpruenge = SpielerSpruenge(10.seconds, 10.seconds, null),
+        portrait: Boolean = false,
+        onInteraction: () -> Unit = {},
+        onActivity: (ComponentActivity) -> Unit = {},
+        onBack: () -> Unit = {},
+        dismissCredits: () -> (() -> Unit)? = { null },
+        onZoom: (ContentScale) -> Unit = {},
+    ): Player {
         val player = mockk<Player>(relaxed = true)
         every { player.playbackState } returns Player.STATE_READY
         every { player.applicationLooper } returns android.os.Looper.getMainLooper()
@@ -162,7 +243,9 @@ class HandyPlayerLayoutTest {
         every { player.duration } returns 120_000L
         compose.setContent {
             MaterialTheme {
-                Box(Modifier.requiredSize(760.dp, 360.dp).testTag("picture")) {
+                onActivity(LocalActivity.current as ComponentActivity)
+                val size = if (portrait) Modifier.requiredSize(412.dp, 764.dp) else Modifier.requiredSize(760.dp, 360.dp)
+                Box(size.testTag("picture")) {
                     SpielerFlaeche(
                         instanz = PlayerInstance(player, PlayerBackend.EXO_PLAYER, null),
                         tempo = rememberSpielerTempo(player, true),
@@ -170,7 +253,9 @@ class HandyPlayerLayoutTest {
                         onTon = {},
                         onUntertitel = {},
                         onNaechste = {},
-                        onZurueck = {},
+                        onZurueck = onBack,
+                        dismissCredits = dismissCredits(),
+                        spruenge = jumps,
                         onInteraktion = onInteraction,
                         untertitel = { _, _ -> },
                         onSkalierung = onZoom,
@@ -241,7 +326,7 @@ class HandyPlayerLayoutTest {
         val episode = BaseItem(BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.EPISODE, name = "Test"))
         val images = mockk<ImageUrlService>(relaxed = true)
         every { viewModel.state } returns MutableStateFlow(PlaybackState(nextUp = episode))
-        val nextUp = PhoneNextUp()
+        val nextUp = EpisodeNextUp()
         var cancelled = 0
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -303,7 +388,7 @@ class HandyPlayerLayoutTest {
                                 dauer = 7_200_000L,
                                 quer = landscape,
                                 bild = BildLage(16f / 9f, fuellt = true),
-                                spruenge = SpielerSpruenge.STANDARD.copy(vor = 30.seconds),
+                                spruenge = SpielerSpruenge.STANDARD,
                                 ziehenAnteil = preview.value,
                                 kapitel = emptyList(),
                                 vorschau = { Text("Preview") },

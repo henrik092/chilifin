@@ -31,9 +31,24 @@ class MpvPlayerTest {
             assertEquals(listOf("sub-add", "https://media.test/sub.srt", "auto", "English", "eng"), command.second)
             player.setVolume(35.0)
             player.setSubtitleTrack(null)
+            native.addSubtitle(7)
             native.reply(command.first)
             assertEquals(7, withTimeout(2000) { subtitle.await() })
             assertEquals("no", native.properties["sid"], "loading must not select over a newer choice")
+        }
+    }
+
+    @Test
+    fun `a renumbered subtitle can reuse an existing URL but must select the new mpv track`() = runBlocking {
+        val native = FakeMpv()
+        native.addSubtitle(7)
+        MpvPlayer(lib = native.lib).use { player ->
+            val subtitle = async(start = CoroutineStart.UNDISPATCHED) {
+                player.addSubtitle("https://media.test/sub.srt", "German", "ger")
+            }
+            native.addSubtitle(9)
+            native.reply(native.asyncCommands.single().first)
+            assertEquals(9, withTimeout(2000) { subtitle.await() })
         }
     }
 
@@ -111,11 +126,17 @@ private class FakeMpv {
     val asyncCommands = CopyOnWriteArrayList<Pair<Long, List<String>>>()
     val aborted = CopyOnWriteArrayList<Long>()
     val properties = java.util.concurrent.ConcurrentHashMap<String, String>().apply {
-        put("track-list/count", "1")
-        put("track-list/0/type", "sub")
-        put("track-list/0/external-filename", "https://media.test/sub.srt")
-        put("track-list/0/id", "7")
+        put("track-list/count", "0")
     }
+
+    fun addSubtitle(id: Int) {
+        val index = properties.getValue("track-list/count").toInt()
+        properties["track-list/$index/type"] = "sub"
+        properties["track-list/$index/external-filename"] = "https://media.test/sub.srt"
+        properties["track-list/$index/id"] = id.toString()
+        properties["track-list/count"] = (index + 1).toString()
+    }
+
     private val events = LinkedBlockingQueue<Memory>()
     private val none = event(LibMpv.EVENT_NONE)
     private var current = none

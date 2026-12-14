@@ -57,7 +57,7 @@ export function Receiver({ ctx }: { ctx: Context }) {
               })
           })
           .catch(() => {
-            if (!abort.signal.aborted)
+            if (id === generation && !abort.signal.aborted)
               ref.current.notify(ref.current.t('Remote start failed', 'Fernstart fehlgeschlagen'))
           })
       }

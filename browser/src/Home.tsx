@@ -6,6 +6,10 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, Info, Play, SlidersHorizontal } from '
 import type { Context, Item } from './contracts'
 import { Card, Art, Row, episode, Progress } from './ui'
 import { read } from './session'
+import { homeRowOrder, moveHomeRow, toggleHiddenRow } from './generated/player.mjs'
+
+const rowIds = (input: unknown): string[] =>
+  Array.isArray(input) ? input.filter((id) => typeof id === 'string') : []
 
 type Shelf = { id: string; items: Item[]; title: string; wide?: boolean }
 export function Home({ ctx }: { ctx: Context }) {
@@ -80,17 +84,18 @@ export function Home({ ctx }: { ctx: Context }) {
       })
     return () => controller.abort()
   }, [api, userId, parentId, settings.language, ctx.revision])
-  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-  const sorted = rows.slice().sort((a, b) => rank(a.id) - rank(b.id))
-  const visible = sorted.filter((row) => row.items.length && !settings.hidden.includes(row.id))
+  const byId = new Map(rows.filter((r) => !!r.id).map((r) => [r.id, r]))
+  const ids = homeRowOrder([...byId.keys()], rowIds(order))
+  const sorted = ids.map((id) => byId.get(id)!)
+  const hidden = rowIds(settings.hidden)
+  const visible = sorted.filter((row) => row.items.length && !hidden.includes(row.id))
   const feature =
     visible.find((row) => row.id === 'resume') ?? visible.find((row) => row.id === 'next') ?? visible[0]
   const hero = feature?.items[0]
   function move(i: number, d: number) {
-    const ids = sorted.map((r) => r.id)
-    ;[ids[i], ids[i + d]] = [ids[i + d], ids[i]]
-    reorder(ids)
-    localStorage.setItem('order.' + key, JSON.stringify(ids))
+    const moved = moveHomeRow(ids, ids[i], d)
+    reorder(moved)
+    localStorage.setItem('order.' + key, JSON.stringify(moved))
   }
   return (
     <>
@@ -138,13 +143,11 @@ export function Home({ ctx }: { ctx: Context }) {
                 aria-label={t('Show or hide', 'Ein- oder ausblenden')}
                 onClick={() =>
                   ctx.update({
-                    hidden: settings.hidden.includes(r.id)
-                      ? settings.hidden.filter((id) => id !== r.id)
-                      : [...settings.hidden, r.id],
+                    hidden: toggleHiddenRow(hidden, r.id),
                   })
                 }
               >
-                {settings.hidden.includes(r.id) ? <EyeOff /> : <Eye />}
+                {hidden.includes(r.id) ? <EyeOff /> : <Eye />}
               </button>
             </div>
           </div>
@@ -193,15 +196,17 @@ export function Home({ ctx }: { ctx: Context }) {
           </div>
           <Progress item={hero} />
         </article>
+      ) : !parentId && libraries.length > 0 ? (
+        <section>
+          <h2>{t('Libraries', 'Bibliotheken')}</h2>
+          <div className="grid landscape">
+            {libraries.map((lib) => (
+              <Card key={lib.Id} ctx={ctx} item={lib} kind="Library" />
+            ))}
+          </div>
+        </section>
       ) : (
-        !error && (
-          <p>
-            {t(
-              'No titles to show. Check your home rows.',
-              'Keine Titel vorhanden. Prüfe deine Startseiten-Reihen.',
-            )}
-          </p>
-        )
+        !error && <p>{t('No titles to show.', 'Keine Titel vorhanden.')}</p>
       )}
       {parentId && (
         <button

@@ -1,5 +1,8 @@
 package app.chilifin.desktop.ui.screens
 
+import app.chilifin.desktop.discover.DiscoverSearchBlock
+import app.chilifin.desktop.discover.discoverSearchSection
+import app.chilifin.desktop.ui.DismissOnBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,8 @@ import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.UiLanguage
+import app.chilifin.desktop.ui.uiLanguageStrings
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.PageHeader
@@ -72,7 +76,6 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.theme.PlayerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private fun Strings.group(kind: ItemKind) = when (kind) {
     ItemKind.MOVIE -> groupMovies
@@ -80,6 +83,7 @@ private fun Strings.group(kind: ItemKind) = when (kind) {
     ItemKind.EPISODE -> groupEpisodes
     ItemKind.COLLECTION -> groupCollections
     ItemKind.MUSIC_VIDEO -> groupMusicVideos
+    ItemKind.PLAYLIST -> playlistStrings(this).playlists
     else -> groupVideos
 }
 
@@ -105,6 +109,7 @@ fun SearchScreen(app: AppState, page: Page.Search) {
             Load.Failed(e)
         }
     }
+    PersonSearchEffect(app, page.query, page.people)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val m = metricsFor(maxWidth)
         Column(Modifier.fillMaxSize()) {
@@ -127,8 +132,15 @@ fun SearchScreen(app: AppState, page: Page.Search) {
                 is Load.Failed -> ErrorBox(s.errorSearch, r.error, onRetry = { page.query = page.query.trim() + " " })
                 is Load.Ready -> {
                     val groups = groupSearchResults(r.value)
-                    if (groups.isEmpty()) {
-                        Hint(s.nothingFound(page.query.trim()))
+                    if (groups.isEmpty() && page.people.isLoading) {
+                        Loading()
+                    } else if (groups.isEmpty() && page.people.foundNothing) {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                                Text(s.nothingFound(page.query.trim()), color = ChillColors.text2, fontSize = 16.sp)
+                            }
+                            DiscoverSearchBlock(page.query, m.margin, m.poster) { app.openDiscover() }
+                        }
                     } else {
                         LazyColumn(state = page.list, modifier = Modifier.fillMaxSize()) {
                             groups.forEach { (kind, items) ->
@@ -158,6 +170,8 @@ fun SearchScreen(app: AppState, page: Page.Search) {
                                     }
                                 }
                             }
+                            personSearchResults(app, page.people, m.margin, m.poster)
+                            discoverSearchSection(page.query, m.margin, m.poster) { app.openDiscover() }
                             item { Spacer(Modifier.height(32.dp)) }
                         }
                     }
@@ -172,11 +186,10 @@ private fun Hint(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = ChillColors.text2, fontSize = 16.sp) }
 }
 
-/** Server, user, version, color theme, playback preferences and sign-out. */
+/** Server, user, version, color theme, account switch, sign-out, PIN, Quick Connect approval, playback preferences. */
 @Composable
 fun AccountScreen(app: AppState) {
     val s = LocalStrings.current
-    val scope = rememberCoroutineScope()
     val session = app.session ?: return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val m = metricsFor(maxWidth)
@@ -208,31 +221,89 @@ fun AccountScreen(app: AppState) {
                         RendererChoice.EGL -> "OpenGL (EGL)"
                         RendererChoice.SW -> "Software"
                     } + if (!app.playerOptions.audio) " · ${s.audioOff} (--mute)" else "")
+                    Spacer(Modifier.height(20.dp))
+                    UiLanguagePicker(app)
                     app.themeSettings?.let { settings ->
                         Spacer(Modifier.height(20.dp))
                         key(settings) { ThemePicker(settings) }
                     }
                     Spacer(Modifier.height(20.dp))
-                    OutlinedButton(onClick = { scope.launch { app.signOut() } }) {
-                        Icon(ChillIcons.Logout, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(s.signOut)
+                    key(session) { AccountActions(app, session) }
+                }
+            }
+            // Saved sign-in protection and approving other devices, per account.
+            Surface(
+                color = ChillColors.surface, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.padding(horizontal = m.margin).padding(bottom = 12.dp).widthIn(max = 640.dp).fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    // Damaged saved-account data is never used; say where it was kept.
+                    app.sessions.accountsProblem?.let { path ->
+                        Notice(accountStrings(s).accountsDamaged(path))
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    key(session) {
+                        LocalPinSection(app, session)
+                        if (app.sessions.pinSupported) Spacer(Modifier.height(24.dp))
+                        QuickConnectApprovalSection(app, session)
                     }
                 }
             }
-            var playback by remember(app) { mutableStateOf(app.sessions.settings.playback.normalized()) }
+            // The key overview sits inside the account part, next to the shortcuts it shows.
             PlaybackPreferences(
                 app,
-                Modifier.padding(horizontal = m.margin).widthIn(max = 640.dp).fillMaxWidth(),
-                onChanged = { playback = it },
-            )
-            Text(
-                s.keyboardHelp(playback.skipBackSeconds, playback.skipForwardSeconds),
-                color = ChillColors.text2,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = m.margin, vertical = 16.dp),
+                Modifier.padding(horizontal = m.margin).padding(bottom = 16.dp).widthIn(max = 640.dp).fillMaxWidth(),
             )
         }
+    }
+}
+
+@Composable
+private fun UiLanguagePicker(app: AppState) {
+    val s = LocalStrings.current
+    val l = uiLanguageStrings(s)
+    val current = app.uiLanguage.active
+    var expanded by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+
+    Text(l.heading, color = ChillColors.text2)
+    Box {
+        OutlinedButton(onClick = { expanded = true }) {
+            Text(l.optionName(current))
+            Spacer(Modifier.width(8.dp))
+            Icon(ChillIcons.ChevronRight, null, Modifier.size(18.dp).rotate(90f))
+        }
+        if (expanded) DismissOnBack { expanded = false }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            UiLanguage.entries.forEach { option ->
+                val isSelected = option == current
+                DropdownMenuItem(
+                    text = { Text(l.optionName(option)) },
+                    onClick = {
+                        expanded = false
+                        saveFailed = !app.uiLanguage.select(option)
+                    },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    trailingIcon = if (isSelected) {
+                        { Icon(ChillIcons.Check, null, tint = ChillColors.accent) }
+                    } else null,
+                )
+            }
+        }
+    }
+    if (saveFailed) {
+        Text(
+            s.cannotSave,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    } else {
+        Text(
+            if (app.uiLanguage.isOverridden) l.cliOverrideHint else l.localHint,
+            color = ChillColors.text2,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -253,6 +324,7 @@ private fun ThemePicker(settings: DesktopThemeSettings) {
             Spacer(Modifier.width(8.dp))
             Icon(ChillIcons.ChevronRight, null, Modifier.size(18.dp).rotate(90f))
         }
+        if (expanded) DismissOnBack { expanded = false }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PlayerTheme.entries.forEach { option ->
                 val isSelected = option == theme

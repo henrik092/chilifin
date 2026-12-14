@@ -7,9 +7,11 @@ import { Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
 import type { Context, Item } from '../contracts'
 import { SubtitleSearch } from './SubtitleSearch'
 import { Art, Row, episode, Progress } from '../ui'
-import { DownloadButton } from '../downloads'
+import { DownloadButton, SeasonDownloadButton } from '../downloads'
 import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
+import { StartChoice } from './StartChoice'
+import { playChoice, validIn, versionOf, type StartSelection } from './startChoice'
 
 function PlaylistButton({ ctx, item }: { ctx: Context; item: Item }) {
   const {
@@ -140,7 +142,12 @@ export function Detail({ ctx }: { ctx: Context }) {
   const [seasonId, choose] = useState<string>()
   const [queue, fill] = useState<Item[]>([])
   const [next, setNext] = useState<Item>()
-  const [sourceId, version] = useState<string>()
+  // Kept per account and title, so neither a choice nor a late answer reaches another one.
+  const [picked, pick] = useState<{
+    key: string
+    selection: StartSelection
+    version: ReturnType<typeof versionOf>
+  }>()
   const [order, sort] = useState('original')
   const [filter, filterBy] = useState('')
   const library = getLibraryApi(api)
@@ -269,13 +276,20 @@ export function Detail({ ctx }: { ctx: Context }) {
         : playlist || item.Type === 'MusicAlbum'
           ? tracks[0]
           : undefined
-  const position = target ? resumeSeconds(ctx.session, target) : 0
+  const position = target && !playlist ? resumeSeconds(ctx.session, target) : 0
+  const choiceKey = `${ctx.session.key}/${itemId}`
+  const selection: StartSelection =
+    picked?.key === choiceKey && item.Id === itemId ? validIn(picked.selection, item, picked.version) : {}
+  const sourceId = selection.sourceId ?? item.MediaSources?.[0]?.Id ?? undefined
+  const versionKey = JSON.stringify([choiceKey, sourceId])
   const start = (entry: Item, index?: number, seconds?: number) => {
     ctx.play({
       item: entry,
       seconds,
-      sourceId: entry === item ? sourceId : undefined,
+      // The choice belongs to this title only; queue entries and next titles stay automatic.
+      ...(entry === item ? playChoice(selection) : {}),
       ...(collection && index !== undefined ? { queue: tracks, index } : {}),
+      ...(playlist || item.Type === 'BoxSet' ? { playlist: true, seconds: seconds ?? 0 } : {}),
     })
   }
   const meta = [
@@ -333,7 +347,7 @@ export function Detail({ ctx }: { ctx: Context }) {
                     const j = Math.floor(Math.random() * (i + 1))
                     ;[q[i], q[j]] = [q[j], q[i]]
                   }
-                  ctx.play({ item: q[0], queue: q, index: 0 })
+                  ctx.play({ item: q[0], queue: q, index: 0, playlist: true, seconds: 0 })
                 }}
               >
                 <Shuffle />
@@ -341,13 +355,21 @@ export function Detail({ ctx }: { ctx: Context }) {
               </button>
             )}
           </div>
+          {playable(item) && (
+            <StartChoice
+              ctx={ctx}
+              item={item}
+              selection={selection}
+              change={(next) => pick({ key: choiceKey, selection: next, version: versionOf(item, next) })}
+            />
+          )}
         </div>
       </div>
       <div className="actions">
         <Marks ctx={ctx} item={item} />
         {playable(item) && (
           <>
-            <DownloadButton ctx={ctx} item={item} sourceId={sourceId} />
+            <DownloadButton key={versionKey} ctx={ctx} item={item} sourceId={sourceId} />
             <CastButton ctx={ctx} item={item} />
             <PlaylistButton ctx={ctx} item={item} />
           </>
@@ -368,15 +390,6 @@ export function Detail({ ctx }: { ctx: Context }) {
           ))}
       </div>
       <p className="overview">{item.Overview}</p>
-      {(item.MediaSources?.length ?? 0) > 1 && (
-        <select aria-label="Version" onChange={(e) => version(e.target.value)}>
-          {item.MediaSources?.map((s) => (
-            <option key={s.Id} value={s.Id ?? ''}>
-              {s.Name}
-            </option>
-          ))}
-        </select>
-      )}
       {!!item.MediaSources?.length && (
         <details>
           <summary>{t('Media information', 'Medieninformationen')}</summary>
@@ -395,7 +408,7 @@ export function Detail({ ctx }: { ctx: Context }) {
       )}
       {playable(item) && item.MediaType === 'Video' && (
         <>
-          <SubtitleSearch ctx={ctx} itemId={itemId} />
+          <SubtitleSearch key={versionKey} ctx={ctx} itemId={itemId} sourceId={sourceId} />
           {!!item.Chapters?.length && (
             <details>
               <summary>{t('Chapters', 'Kapitel')}</summary>
@@ -430,6 +443,18 @@ export function Detail({ ctx }: { ctx: Context }) {
             </button>
           ))}
         </div>
+      )}
+      {seriesId && seasonId && seasons.some((s) => s.Id === seasonId) && (
+        <SeasonDownloadButton
+          ctx={ctx}
+          seriesId={seriesId}
+          seasonId={seasonId}
+          title={
+            (item.SeriesName ?? (item.Type === 'Series' ? item.Name : '')) +
+            ' · ' +
+            seasons.find((s) => s.Id === seasonId)!.Name
+          }
+        />
       )}
       {playlist && (
         <div className="actions">

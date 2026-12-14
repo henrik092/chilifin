@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.preferences
 
+import app.chilifin.player.QualityLimits
+
 enum class MaxResolution(
     val value: Int,
 ) {
@@ -14,6 +16,9 @@ enum class MaxResolution(
     ;
 
     companion object {
-        fun fromValue(value: Int): MaxResolution = entries.firstOrNull { it.value == value } ?: NO_LIMIT
+        fun fromValue(value: Int): MaxResolution {
+            val height = QualityLimits.resolution(value)
+            return entries.firstOrNull { it.value == height } ?: NO_LIMIT
+        }
     }
 }

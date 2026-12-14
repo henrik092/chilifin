@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,24 +50,29 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.mpv.PlaybackState
+import app.chilifin.desktop.offline.offlineStrings
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
@@ -85,14 +90,21 @@ import app.chilifin.desktop.ui.Strings
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.playback.PlayerPrefs
+import app.chilifin.shared.playback.Segment
 import app.chilifin.shared.playback.StreamTrack
+import app.chilifin.shared.playback.SubtitleLanguages
 import app.chilifin.shared.runCatchingCancellable
+import app.chilifin.player.NextUpTiming
+import app.chilifin.player.PlayerPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.MediaSegmentType
 import org.jetbrains.skia.Rect
 import java.awt.Point
 import java.awt.Toolkit
 import java.awt.image.BufferedImage
+import kotlin.math.roundToInt
 
 private val hiddenCursor: PointerIcon by lazy {
     PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "hidden"))
@@ -107,6 +119,7 @@ internal object PlayerControlKeys {
     const val PLAY_PAUSE = "play_pause"
     const val FORWARD = "forward"
     const val NEXT = "next"
+    const val PREVIOUS = "previous"
     const val SPEED = "speed"
     const val TIME = "time"
     const val MUTE = "mute"
@@ -114,44 +127,15 @@ internal object PlayerControlKeys {
     const val FULLSCREEN = "fullscreen"
 }
 
-internal data class PlayerKeyActions(
-    val onActivity: () -> Unit,
-    val onTogglePause: () -> Unit,
-    val onSeekBack: () -> Unit,
-    val onSeekForward: () -> Unit,
-    val onVolumeDelta: (Double) -> Unit,
-    val onToggleMute: () -> Unit,
-    val onMinimize: () -> Unit,
-    val onToggleFullscreen: () -> Unit,
-    val onPlayNext: () -> Unit,
-    val onSkipSegment: () -> Unit,
-    val onBack: () -> Unit,
-)
-
-internal fun handlePlayerKey(
-    type: KeyEventType,
-    key: Key,
-    actions: PlayerKeyActions,
-    ctrlPressed: Boolean = false,
-): Boolean {
-    if (type != KeyEventType.KeyDown) return false
-    actions.onActivity()
-    return when (key) {
-        Key.Spacebar, Key.K, Key.MediaPlayPause -> { actions.onTogglePause(); true }
-        Key.DirectionLeft, Key.J -> { actions.onSeekBack(); true }
-        Key.DirectionRight, Key.L -> { actions.onSeekForward(); true }
-        Key.DirectionUp -> { actions.onVolumeDelta(5.0); true }
-        Key.DirectionDown -> { actions.onVolumeDelta(-5.0); true }
-        Key.M -> {
-            if (ctrlPressed) actions.onMinimize() else actions.onToggleMute()
-            true
-        }
-        Key.F -> { actions.onToggleFullscreen(); true }
-        Key.N -> { actions.onPlayNext(); true }
-        Key.S -> { actions.onSkipSegment(); true }
-        Key.Escape, Key.Backspace -> { actions.onBack(); true }
-        else -> false
-    }
+/**
+ * Puts the viewer's letter into a hint such as "Mute (M)" or "Back 10 s (← / J)" in place of the
+ * default letter [from], so labels stay right after a shortcut was changed.
+ */
+internal fun relabel(label: String, from: Char, to: Char?): String {
+    if (to == null || to.equals(from, ignoreCase = true)) return label
+    val f = from.uppercaseChar()
+    val t = to.uppercaseChar()
+    return label.replace("($f)", "($t)").replace("/ $f)", "/ $t)").replace("/$f", "/$t").replace(", $f/", ", $t/")
 }
 
 internal fun speedLabel(value: Double, s: Strings): String =
@@ -161,6 +145,9 @@ fun formatTime(seconds: Double): String {
     val s = seconds.toLong().coerceAtLeast(0)
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
+
+internal fun Strings.queuedTitle(item: MediaItem): String =
+    if (item.kind == ItemKind.EPISODE) listOfNotNull(item.seriesName, episodeLine(item)).joinToString(" · ") else item.name
 
 private fun Strings.episodeLine(item: MediaItem): String? {
     if (item.kind != ItemKind.EPISODE) return item.productionYear?.toString()
@@ -182,7 +169,11 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
         runCatchingCancellable {
             PlayerController(
                 scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume,
-                onVolumeChanged, app.sessions.settings.playback.normalized(),
+                onVolumeChanged, app.sessions.settings.playback.normalized(), app::playerPrefs,
+                downloads = app.downloads.takeIf { request.offline },
+                journal = app.session?.let { app.downloads.journal(it) },
+                afterStreaming = app.downloads::afterStreaming,
+                missingDownload = offlineStrings(s).missingFile,
             ) { s.episodeLine(it) }
         }.onFailure { System.err.println("player failed to start: $it") }
     }
@@ -227,7 +218,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     DisposableEffect(Unit) {
         app.player = controller
         val item = request.item
-        if (item != null) controller.play(item, request.startSeconds) else request.localUrl?.let { controller.playLocal(it) }
+        if (item != null) controller.play(item, request.startSeconds, choice = request.choice, queue = request.queue) else request.localUrl?.let { controller.playLocal(it) }
         onDispose {
             app.player = null
             app.playerKeys = null
@@ -245,12 +236,35 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     // is not recomposed for every frame; the bar reads [playback] itself.
     val playback = controller.mpv.state.collectAsState()
     val paused by remember(playback) { derivedStateOf { playback.value.paused } }
+    val ended by remember(playback) { derivedStateOf { playback.value.ended } }
+    val loaded by remember(playback) { derivedStateOf { playback.value.loaded } }
     val buffering by remember(playback) { derivedStateOf { playback.value.buffering } }
     val frame by controller.frames.collectAsState()
+    // Recompose when synced settings arrive (seek seconds, shortcuts in labels).
+    app.playbackSettings?.values?.collectAsState()?.value
+    val prefs: PlayerPrefs = controller.prefs()
+    // A very short episode can end before the server answers the next-episode request.
+    val leaveAtEnd = ended && loaded && !ui.loading && ui.error == null && ui.nextResolved &&
+        NextUpTiming.atEnd(prefs.nextWhen, prefs.autoplay, ui.nextEpisode != null) == NextUpTiming.LEAVE
+    LaunchedEffect(leaveAtEnd) {
+        if (leaveAtEnd && app.playRequest === request) app.closePlayer()
+    }
 
     var lastActivity by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var menuOpen by remember { mutableStateOf(false) }
+    var dropdownOpen by remember { mutableStateOf(false) }
+    val searchUi by controller.subtitleSearch.ui.collectAsState()
+    val menuOpen = dropdownOpen || searchUi.open
+    fun clickTime() = System.nanoTime() / 1_000_000L
+    fun menuChanged(open: Boolean) {
+        dropdownOpen = open
+        // A popup can consume the first press of a double click. Its second press must not
+        // become a delayed play/pause on the picture behind the popup.
+        if (open) controller.clicks.cancel() else controller.clicks.handled(clickTime())
+    }
+    LaunchedEffect(searchUi.open) {
+        if (searchUi.open) controller.clicks.cancel()
+    }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -261,8 +275,8 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     val busy = ui.loading || buffering
     // Derived: the clock above ticks four times a second, but the page only changes when the
     // controls appear or hide.
-    val controlsVisible by remember {
-        derivedStateOf { paused || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS }
+    val controlsVisible by remember(playback, menuOpen) {
+        derivedStateOf { paused || ended || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS }
     }
     fun activity() { lastActivity = System.currentTimeMillis(); now = lastActivity }
     // Compose also sends move events when the layout under a resting pointer changes (the time
@@ -272,7 +286,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     // libass does not move explicitly positioned subtitles with sub-pos. Optionally fit the
     // whole video above the controls for these tracks so signs stay aligned with the picture.
     val selectedCodec = ui.plan?.subtitleTracks?.firstOrNull { it.index == ui.subtitleIndex }?.codec
-    val reserveSpace = controller.settings.reserveAssSpace &&
+    val reserveSpace = controller.device.reserveAssSpace &&
         (selectedCodec.equals("ass", true) || selectedCodec.equals("ssa", true))
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -289,26 +303,60 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
         controller.mpv.setProperty("sub-pos", pos.toString())
     }
 
+    // Viewer play/pause with the account's skip back on resume (all inputs share it).
+    val playPause = remember(controller) { ViewerPlayPause.of(controller) }
+    fun perform(action: String) {
+        when (action) {
+            PlayerAction.TOGGLE -> playPause.toggle()
+            PlayerAction.BACK -> controller.seekBack()
+            PlayerAction.NEXT_CHAPTER -> controller.nextChapter()
+            PlayerAction.PREVIOUS_CHAPTER -> controller.previousChapter()
+            PlayerAction.FORWARD -> controller.seekForward()
+            PlayerAction.MUTE -> controller.mpv.setMuted(!controller.mpv.state.value.muted)
+            PlayerAction.FULLSCREEN -> app.isFullscreen = !app.isFullscreen
+            PlayerAction.SKIP -> controller.skipSegment()
+            PlayerAction.NEXT -> controller.playNext()
+            PlayerAction.PREVIOUS -> controller.playPrevious()
+            PlayerAction.LOUDER -> controller.mpv.setVolume(controller.mpv.state.value.volume + 5.0)
+            PlayerAction.QUIETER -> controller.mpv.setVolume(controller.mpv.state.value.volume - 5.0)
+            PlayerAction.EXIT -> when (PlayerPolicy.exitTarget(menuOpen || (ui.showNext && !ended), app.isFullscreen)) {
+                "panel" -> if (!menuOpen) controller.dismissCredits() // menus handle Esc themselves
+                "fullscreen" -> app.isFullscreen = false
+                else -> app.closePlayer()
+            }
+        }
+    }
+    val router = remember { PlayerKeyRouter() }
+    // Pending single clicks die with the page, so nothing toggles after the player closed.
+    val clickScope = androidx.compose.runtime.rememberCoroutineScope()
     val keyActions = PlayerKeyActions(
         onActivity = { activity(); controller.interaction() },
-        onTogglePause = controller.mpv::togglePause,
-        onSeekBack = controller::seekBack,
-        onSeekForward = controller::seekForward,
-        onVolumeDelta = { delta -> controller.mpv.setVolume(controller.mpv.state.value.volume + delta) },
-        onToggleMute = { controller.mpv.setMuted(!controller.mpv.state.value.muted) },
+        onAction = { action ->
+            // A click still waiting for a double click must not toggle after a key acted.
+            controller.clicks.cancel()
+            if (!searchUi.open) perform(action)
+        },
         onMinimize = { app.windowState.isMinimized = true },
-        onToggleFullscreen = { app.isFullscreen = !app.isFullscreen },
-        onPlayNext = { controller.playNext() },
-        onSkipSegment = controller::skipSegment,
-        onBack = { if (app.isFullscreen) app.isFullscreen = false else app.closePlayer() },
     )
-    app.playerKeys = { e: KeyEvent -> handlePlayerKey(e.type, e.key, keyActions, e.isCtrlPressed) }
+    app.playerKeys = { e: KeyEvent ->
+        router.handle(
+            e.type, e.key, keyActions, controller.prefs().shortcuts,
+            ctrl = e.isCtrlPressed, alt = e.isAltPressed, meta = e.isMetaPressed, shift = e.isShiftPressed, menuOpen = menuOpen,
+        )
+    }
+    // A key held while the window loses the focus never reports its release.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { router.reset() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPointerEvent(PointerEventType.Press, pass = PointerEventPass.Initial) {
                 controller.interaction()
                 activity()
+            }
+            .onPointerEvent(PointerEventType.Press, pass = PointerEventPass.Main) { e ->
+                // Buttons and sliders consume their press before the event bubbles up to us.
+                if (e.changes.any { it.isConsumed }) controller.clicks.cancel()
             }
             .onPointerEvent(PointerEventType.Move) { e ->
                 val p = e.changes.firstOrNull()?.position ?: return@onPointerEvent
@@ -326,18 +374,33 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     controller.renderer.setTargetSize(it.width, it.height)
                     videoHeightPx = it.height
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { activity(); controller.mpv.togglePause() },
-                        onDoubleTap = { app.isFullscreen = !app.isFullscreen },
-                    )
+                .onPointerEvent(PointerEventType.Press) { e ->
+                    // Only the primary button; right and middle clicks do nothing on the picture.
+                    if (!e.buttons.isPrimaryPressed) return@onPointerEvent
+                    val time = clickTime()
+                    if (menuOpen) {
+                        controller.clicks.handled(time)
+                        return@onPointerEvent
+                    }
+                    activity()
+                    val click = controller.clicks.click(time)
+                    if (click.previousDue) playPause.toggle()
+                    when (click.action) {
+                        "fullscreen" -> app.isFullscreen = !app.isFullscreen
+                        "wait" -> clickScope.launch {
+                            delay(controller.clicks.windowMs)
+                            if (controller.clicks.due(click.token)) playPause.toggle()
+                        }
+                    }
                 },
         ) {
             @Suppress("UNUSED_EXPRESSION") frame // redraw on every new frame
             val f = controller.renderer.frames.current() ?: return@Canvas
             drawIntoCanvas { canvas ->
                 val (data, image) = f.makeImage()
-                canvas.nativeCanvas.drawImageRect(image, Rect.makeWH(size.width, size.height))
+                // Never stretch: a frame from before a resize keeps its shape until the next one.
+                val r = fitFrame(f.width, f.height, size.width, size.height)
+                canvas.skiaCanvas.drawImageRect(image, Rect.makeXYWH(r.left, r.top, r.width, r.height))
                 image.close()
                 data.close()
             }
@@ -364,14 +427,28 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     }
                     val plan = ui.plan
                     if (plan != null && plan.audioTracks.size > 1) {
-                        TrackMenu(ChillIcons.Audiotrack, s.audio, plan.audioTracks, ui.audioIndex, allowOff = false, s, onOpen = { menuOpen = it }) { t ->
+                        TrackMenu(ChillIcons.Audiotrack, s.audio, plan.audioTracks, ui.audioIndex, allowOff = false, s, onOpen = ::menuChanged) { t ->
                             t?.let(controller::selectAudio)
                         }
                     }
-                    if (plan != null && plan.subtitleTracks.isNotEmpty()) {
-                        TrackMenu(ChillIcons.Subtitles, s.subtitles, plan.subtitleTracks, ui.subtitleIndex, allowOff = true, s, onOpen = { menuOpen = it }) { t ->
-                            controller.selectSubtitle(t)
-                        }
+                    val search = controller.subtitleSearch
+                    if (plan != null && (plan.subtitleTracks.isNotEmpty() || search.available(plan))) {
+                        TrackMenu(
+                            ChillIcons.Subtitles, s.subtitles, plan.subtitleTracks, ui.subtitleIndex, allowOff = true, s,
+                            onOpen = { open ->
+                                menuChanged(open)
+                                if (open && search.available(plan)) search.checkPermission()
+                            },
+                            burned = plan.burnedSubtitle,
+                            searchPermission = searchUi.permission.takeIf { search.available(plan) },
+                            onSearch = {
+                                search.open(plan, SubtitleLanguages.initial(prefs.subtitle, prefs.profileLanguages.subtitle, s.code))
+                            },
+                            onSelect = controller::selectSubtitle,
+                        )
+                    }
+                    if (plan != null) {
+                        PlayerOptionsMenu(controller, ui, playback, s, onOpen = { menuChanged(it); activity() })
                     }
                     if (app.isFullscreen) {
                         BarButton(ChillIcons.Minimize, s.minimize) { app.windowState.isMinimized = true }
@@ -384,12 +461,16 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     app = app,
                     controller = controller,
                     playback = playback,
+                    prefs = prefs,
                     hasNext = ui.nextEpisode != null,
+                    hasPrevious = ui.previousEpisode != null,
                     s = s,
-                    onPlayPause = { activity(); controller.mpv.togglePause() },
+                    onPlayPause = { controller.clicks.cancel(); activity(); playPause.toggle() },
                     onNext = { activity(); controller.playNext() },
+                    onPrevious = { activity(); controller.playPrevious() },
                     onDrag = { dragging = it; activity() },
-                    onMenuOpen = { menuOpen = it; activity() },
+                    onMenuOpen = { menuChanged(it); activity() },
+                    ui = ui,
                 )
                 if (app.playerOptions.showStats) {
                     StatsLine(
@@ -415,13 +496,14 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             var showSkip by remember(segment, ui.item?.id) { mutableStateOf(true) }
             LaunchedEffect(segment, ui.item?.id) {
                 if (segment != null) {
-                    delay(controller.settings.skipButtonSeconds * 1_000L)
+                    // The account's button lifetime; afterwards the button only shows with the controls.
+                    delay(controller.prefs().intro * 1_000L)
                     showSkip = false
                 }
             }
             if (segment != null && (showSkip || controlsVisible)) {
-                Button(onClick = { controller.skipSegment() }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Text(if (segment.type == MediaSegmentType.RECAP) s.skipRecap else s.skipIntro, fontWeight = FontWeight.SemiBold)
+                Button(onClick = { activity(); controller.skipSegment() }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                    Text(skipLabel(segment, s), fontWeight = FontWeight.SemiBold)
                 }
             }
             val next = ui.nextEpisode
@@ -436,10 +518,11 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     Text(s.playbackFailed, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
                     Text(err, color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { app.closePlayer() }) { Text(s.back) }
+                    PlaybackErrorActions(controller, ui, s) { app.closePlayer() }
                 }
             }
         }
+        SubtitleSearchPanel(controller.subtitleSearch, s)
     }
 }
 
@@ -472,6 +555,14 @@ private fun BarButton(
     }
 }
 
+internal fun skipLabel(segment: Segment, s: Strings): String = when (segment.type) {
+    MediaSegmentType.RECAP -> s.skipRecap
+    MediaSegmentType.OUTRO -> s.skipOutro
+    MediaSegmentType.PREVIEW -> s.skipPreview
+    MediaSegmentType.COMMERCIAL -> s.skipCommercial
+    else -> s.skipIntro
+}
+
 /** The `--stats` line; reads [playback] in its own scope, like [BottomBar]. */
 @Composable
 private fun StatsLine(renderer: String, playback: State<PlaybackState>, method: String, modifier: Modifier) {
@@ -489,19 +580,23 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     app: AppState,
     controller: PlayerController,
     playback: State<PlaybackState>,
+    prefs: PlayerPrefs,
     hasNext: Boolean,
+    hasPrevious: Boolean,
     s: Strings,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit,
     onDrag: (Boolean) -> Unit,
     onMenuOpen: (Boolean) -> Unit,
+    ui: PlayerUi,
 ) {
     val state = playback.value
     PlayerBottomBar(
         state = state,
         isFullscreen = app.isFullscreen,
-        skipBackSeconds = controller.settings.skipBackSeconds,
-        skipForwardSeconds = controller.settings.skipForwardSeconds,
+        skipBackSeconds = prefs.back,
+        skipForwardSeconds = prefs.forward,
         hasNext = hasNext,
         s = s,
         onSeekTo = controller.mpv::seekTo,
@@ -509,6 +604,9 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
         onPlayPause = onPlayPause,
         onSeekForward = controller::seekForward,
         onNext = onNext,
+        hasPrevious = hasPrevious,
+        onPrevious = onPrevious,
+        shortcuts = prefs.shortcuts,
         onSpeedSelected = { controller.mpv.setProperty("speed", it.toString()) },
         onToggleMute = { controller.mpv.setMuted(!state.muted) },
         onVolumeChange = { volume ->
@@ -519,6 +617,8 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
         onDrag = onDrag,
         onMenuOpen = onMenuOpen,
         modifier = Modifier.align(Alignment.BottomCenter),
+        chapterMarks = chapterMarks(ui.chapters, state.duration),
+        seekPreview = { seconds -> SeekPreview(controller, ui, seconds, s) },
     )
 }
 
@@ -543,8 +643,18 @@ internal fun PlayerBottomBar(
     onMenuOpen: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onControlBounds: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    hasPrevious: Boolean = false,
+    onPrevious: () -> Unit = {},
+    shortcuts: String = PlayerPrefs.default("shortcuts"),
+    /** Chapter starts as fractions of the duration (see [chapterMarks]). */
+    chapterMarks: List<Float> = emptyList(),
+    /** Bubble over the time bar for a position in seconds while hovering or dragging; null = none. */
+    seekPreview: (@Composable (Double) -> Unit)? = null,
 ) {
+    fun key(action: String): Char? = PlayerPrefs.effective(mapOf("shortcuts" to shortcuts)).letterFor(action)
     var dragValue by remember { mutableStateOf<Float?>(null) }
+    var hoverX by remember { mutableStateOf<Float?>(null) }
+    var barWidth by remember { mutableStateOf(0) }
     val duration = state.duration
     val position = state.timePos
     val fraction = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
@@ -556,43 +666,79 @@ internal fun PlayerBottomBar(
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to ChillColors.background.copy(alpha = 0.85f)))
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 10.dp),
     ) {
-        SlimSlider(
-            value = dragValue ?: fraction,
-            onValueChange = { dragValue = it; onDrag(true) },
-            onValueChangeFinished = {
-                dragValue?.let { if (duration > 0) onSeekTo(it * duration) }
-                dragValue = null
-                onDrag(false)
-            },
-            label = s.position,
-            modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
-        )
+        // The slider itself is unchanged; marks and the preview only sit on top of it and take no input.
+        Box(
+            Modifier.fillMaxWidth()
+                .onSizeChanged { barWidth = it.width }
+                .onPointerEvent(PointerEventType.Enter) { e -> hoverX = e.changes.firstOrNull()?.position?.x }
+                .onPointerEvent(PointerEventType.Move) { e -> hoverX = e.changes.firstOrNull()?.position?.x }
+                .onPointerEvent(PointerEventType.Exit) { hoverX = null },
+        ) {
+            SlimSlider(
+                value = dragValue ?: fraction,
+                onValueChange = { dragValue = it; onDrag(true) },
+                onValueChangeFinished = {
+                    dragValue?.let { if (duration > 0) onSeekTo(it * duration) }
+                    dragValue = null
+                    onDrag(false)
+                },
+                label = relabel(relabel(s.position, 'J', key(PlayerAction.BACK)), 'L', key(PlayerAction.FORWARD)),
+                modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
+            )
+            ChapterMarks(chapterMarks, Modifier.matchParentSize())
+            val padPx = with(LocalDensity.current) { SLIDER_PAD.toPx() }
+            val previewFraction = dragValue ?: hoverX?.let { sliderFraction(it, barWidth, padPx) }
+            if (seekPreview != null && previewFraction != null && duration > 0) {
+                val centerPx = padPx + (barWidth - 2 * padPx).coerceAtLeast(0f) * previewFraction
+                val gapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
+                // Zero-size anchor: the bubble never changes the bar's layout and stays inside its width.
+                Box(
+                    Modifier.align(Alignment.TopStart).layout { measurable, _ ->
+                        val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+                        layout(0, 0) {
+                            val x = (centerPx - p.width / 2f).roundToInt().coerceIn(0, (barWidth - p.width).coerceAtLeast(0))
+                            p.place(x, -p.height - gapPx)
+                        }
+                    },
+                ) { seekPreview(previewFraction * duration) }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             BarButton(
                 ChillIcons.Replay,
-                s.rewind(skipBackSeconds),
+                relabel(s.rewind(skipBackSeconds), 'J', key(PlayerAction.BACK)),
                 overlay = skipBackSeconds.toString(),
                 modifier = Modifier.track(PlayerControlKeys.REWIND),
                 onClick = onSeekBack,
             )
             BarButton(
                 if (state.paused) ChillIcons.Play else ChillIcons.Pause,
-                if (state.paused) s.play else s.pause,
+                relabel(if (state.paused) s.play else s.pause, 'K', key(PlayerAction.TOGGLE)),
                 size = 44.dp,
                 modifier = Modifier.track(PlayerControlKeys.PLAY_PAUSE),
                 onClick = onPlayPause,
             )
             BarButton(
                 ChillIcons.Forward,
-                s.forward(skipForwardSeconds),
+                relabel(s.forward(skipForwardSeconds), 'L', key(PlayerAction.FORWARD)),
                 overlay = skipForwardSeconds.toString(),
                 modifier = Modifier.track(PlayerControlKeys.FORWARD),
                 onClick = onSeekForward,
             )
+            // Previous and next share the optional slot after Forward, so the transport buttons
+            // never move between the first, a middle and the last episode.
+            if (hasPrevious) {
+                BarButton(
+                    ChillIcons.SkipPrevious,
+                    relabel(s.previousVideo, 'P', key(PlayerAction.PREVIOUS)),
+                    modifier = Modifier.track(PlayerControlKeys.PREVIOUS),
+                    onClick = onPrevious,
+                )
+            }
             if (hasNext) {
                 BarButton(
                     ChillIcons.SkipNext,
-                    s.nextVideo,
+                    relabel(s.nextVideo, 'N', key(PlayerAction.NEXT)),
                     modifier = Modifier.track(PlayerControlKeys.NEXT),
                     onClick = onNext,
                 )
@@ -617,7 +763,7 @@ internal fun PlayerBottomBar(
             )
             BarButton(
                 if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp,
-                if (state.muted) s.unmute else s.mute,
+                relabel(if (state.muted) s.unmute else s.mute, 'M', key(PlayerAction.MUTE)),
                 modifier = Modifier.track(PlayerControlKeys.MUTE),
                 onClick = onToggleMute,
             )
@@ -630,7 +776,7 @@ internal fun PlayerBottomBar(
             Spacer(Modifier.width(8.dp))
             BarButton(
                 if (isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
-                if (isFullscreen) s.exitFullscreen else s.fullscreen,
+                if (isFullscreen) s.exitFullscreen else relabel(s.fullscreen, 'F', key(PlayerAction.FULLSCREEN)),
                 modifier = Modifier.track(PlayerControlKeys.FULLSCREEN),
                 onClick = onToggleFullscreen,
             )
@@ -647,6 +793,9 @@ private fun TrackMenu(
     allowOff: Boolean,
     s: Strings,
     onOpen: (Boolean) -> Unit,
+    burned: StreamTrack? = null,
+    searchPermission: SubtitlePermission? = null,
+    onSearch: () -> Unit = {},
     onSelect: (StreamTrack?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -657,9 +806,17 @@ private fun TrackMenu(
             Text(label, color = Color.White)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false; onOpen(false) }) {
+            val options = playerOptionStrings(s.code)
+            if (burned != null) {
+                DropdownMenuItem(
+                    text = { Text("${options.burnedIn} · ${trackLabel(burned, s)}") },
+                    enabled = false,
+                    onClick = {},
+                )
+            }
             if (allowOff) {
                 DropdownMenuItem(
-                    text = { Text(s.subtitlesOff) },
+                    text = { Text(if (burned != null) options.noExtraSubtitles else s.subtitlesOff) },
                     leadingIcon = { CheckMark(selected == null) },
                     onClick = { open = false; onOpen(false); onSelect(null) },
                 )
@@ -669,6 +826,20 @@ private fun TrackMenu(
                     text = { Text(trackLabel(t, s)) },
                     leadingIcon = { CheckMark(selected == t.index) },
                     onClick = { open = false; onOpen(false); onSelect(t) },
+                )
+            }
+            if (searchPermission != null) {
+                val strings = subtitleSearchStrings(s.code)
+                val denied = searchPermission == SubtitlePermission.DENIED
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(strings.findSubtitles)
+                            if (denied) Text(strings.noPermission, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    enabled = !denied,
+                    onClick = { open = false; onOpen(false); onSearch() },
                 )
             }
         }
@@ -726,11 +897,12 @@ private fun NextEpisodeCard(app: AppState, next: MediaItem, countdown: Int?, ask
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 val heading = when {
                     asking -> s.stillWatching
+                    next.kind != ItemKind.EPISODE -> s.upcomingVideo(countdown)
                     countdown != null -> s.nextEpisodeIn(countdown)
                     else -> s.nextEpisode
                 }
                 Text(heading, color = ChillColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(s.episodeLine(next).orEmpty(), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                Text(s.queuedTitle(next), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 FilledIconButton(

@@ -96,6 +96,22 @@ class HandyAnsichtSpeicher(
     }
 }
 
+/**
+ * The stored view of a grid as it may be used: a sort this grid does not offer (anymore) falls
+ * back to the grid's default sort, while the stored filter and grid/list choice stay (as the
+ * shared LibraryRules.clean resets only the sort). Nothing stored: [standard].
+ */
+fun bereinigteAnsicht(
+    gespeichert: HandyAnsicht?,
+    sortOptionen: List<ItemSortBy>,
+    standard: HandyAnsicht,
+): HandyAnsicht =
+    when {
+        gespeichert == null -> standard
+        sortOptionen.isEmpty() || gespeichert.sort in sortOptionen -> gespeichert
+        else -> gespeichert.copy(sort = standard.sort, richtung = standard.richtung)
+    }
+
 /** Only the values of [optionen] from [filter]; everything else (types, a genre page's genre) stays out. */
 fun nurNutzerFilter(
     filter: GetItemsFilter,

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import android.content.Context
+import app.chilifin.player.QualityLimits
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.ExperimentalPreferences
@@ -82,7 +83,7 @@ class DeviceProfileService
                                 forceDisabledHdr =
                                     appPrefs.getHdrRangeTypesFor(HdrOverrideMode.HDR_OVERRIDE_DISABLE, newConfig.jellyfinTenEleven),
                                 jellyfinTenEleven = newConfig.jellyfinTenEleven,
-                                maxResolution = newConfig.overrides.maxResolution,
+                                maxResolution = QualityLimits.resolution(newConfig.overrides.maxResolution),
                             )
                     }
                     this@DeviceProfileService.deviceProfile!!

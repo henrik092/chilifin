@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.data.filter.DefaultForStudiosFilterOption
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.chili.forPlayback
 import com.github.damontecres.wholphin.ui.components.ItemGrid
 import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.data.MovieSortOptions
@@ -92,7 +93,8 @@ fun DestinationContent(
                 )
             } else {
                 PlaybackPage(
-                    preferences = preferences,
+                    // ChiliFin: the account's explicit playback choices over the device settings
+                    preferences = preferences.forPlayback(),
                     destination = destination,
                     modifier = modifier,
                 )
@@ -108,7 +110,8 @@ fun DestinationContent(
                 )
             } else {
                 PlaybackPage(
-                    preferences = preferences,
+                    // ChiliFin: the account's explicit playback choices over the device settings
+                    preferences = preferences.forPlayback(),
                     destination = destination,
                     modifier = modifier,
                 )

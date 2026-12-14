@@ -1,6 +1,6 @@
 # Plan
 
-Status on 2026-12-13. Henrik set the approach, order and scope on 2026-12-06. The reasons are in
+Status on 2026-12-14. Henrik set the approach, order and scope on 2026-12-06. The reasons are in
 [`decisions.md`](decisions.md). The analysis of the base is in
 [`wholphin-base.md`](wholphin-base.md), building and measuring in
 [`development.md`](development.md).
@@ -12,8 +12,18 @@ Status on 2026-12-13. Henrik set the approach, order and scope on 2026-12-06. Th
 | 0 Preparation | Plan, docs, build environment | done (T3 Box and main PC) |
 | 1 ChiliFin on the TV | Wholphin state under its own name, runs next to Wholphin, equally smooth | done except Henrik's verdict (1.13) |
 | 2 Phone app | Touch UI, remote control and offline playback | Built through 2.8. Earlier builds checked in emulators and remote control on the stick. Latest fixes covered by local tests. S25 acceptance open |
-| 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux. Local playback and window controls tested in a Windows 11 VM. Windows GPU and audio tests remain open. Android adoption of shared code follows Wholphin 1.2.0 |
+| 3 PC application | Window application for Linux Mint and Windows with mpv | 3.1 to 3.3 checked on Linux. Local playback and window controls tested in a Windows 11 VM. Windows GPU and audio tests remain open. Android and PC share playback rules and account sync. Broader SDK adoption is a separate step. |
 | 4 Browser | Responsive web app for desktop and touch | Local production build and Chromium checks, [coverage and limitations](browser.md) |
+
+## Shared playback across phases 1–4
+
+The [initial inventory](feature-inventory.md) records the starting point. The
+[current comparison](client-parity.md) links each feature to the relevant client code.
+The [player guide](player.md) lists the controls, account fields, device boundaries,
+build path and verification steps. New playback behavior goes into the portable rules
+first. Client-specific work covers rendering, input delivery, video engines and storage.
+The browser consumes the Kotlin/JS build from the same commit as the Android and desktop
+packages. A release still needs the checks and approval in [development](development.md).
 
 Principle: after every step there is an app that runs. We take over Wholphin completely and
 rebuild it instead of rewriting it.
@@ -802,9 +812,9 @@ State on 2026-12-07:
 | No. | Step | Status |
 |---|---|---|
 | 3.1 | Experiment first: mpv video in a Compose window on Linux Mint and Windows. Biggest technical risk of the whole plan | checked on Linux on 2026-12-06 (below); local playback also checked in a Windows 11 VM on December 13 |
-| 3.2 | Shared part for Android and PC (Kotlin Multiplatform). Done differently than first planned: no Wholphin file is moved; a new module `shared/` holds the Jellyfin logic, written new on the official SDK (`decisions.md`, 2026-12-06 "shared module next to Wholphin") | done 2026-12-06 for the PC; the Android app does not use it yet |
+| 3.2 | Shared part for Android and PC (Kotlin Multiplatform). Done differently than first planned: no Wholphin file is moved; a new module `shared/` holds the Jellyfin logic, written new on the official SDK (`decisions.md`, 2026-12-06 "shared module next to Wholphin") | PC since 2026-12-06. Android now uses the common profile and theme sources alongside player-core. |
 | 3.3 | PC application on the shared module: sign-in, home, libraries, series and movie pages, search, account, mpv player with tracks, skip intro, next episode and progress | checked on Linux on 2026-12-06 (below); Windows 11 VM playback checked on December 13, physical Windows tests open |
-| 3.4 | Switch the Android app (phone first) to `shared/` | after the Wholphin 1.2.0 merge, so the merge is not blocked |
+| 3.4 | Expand Android use of `shared/` beyond profile, theme, subtitle and quality adapters | after the Wholphin 1.2.0 merge, so the merge is not blocked |
 
 ### Step 3.1, as it went on 2026-12-06
 
@@ -924,7 +934,7 @@ Open at the end of the December 6 run, with later results below:
   review fixes below; cause not proven. After them it ended in under a second in 6 of 6 tries
   (see "Review of the PC application"); the 5 s watchdog stays as a safety net.
 - Positioned ASS subtitles can overlap the control bar. An optional setting now reserves space.
-- The Android app does not use `shared/` yet (step 3.4).
+- Android compiles shared account, theme, subtitle and quality adapters alongside `player-core`. Broader replacement of Wholphin SDK calls remains open (step 3.4).
 
 ### Review of the PC application, 2026-12-06
 

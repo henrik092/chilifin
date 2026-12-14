@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.preferences
 
 import android.content.Context
-import android.content.res.XmlResourceParser
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -21,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.ui.chili.appLanguageTags
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopupContent
@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.Locale
 import javax.inject.Inject
@@ -47,14 +48,9 @@ class LocaleChoiceViewModel
         @param:ApplicationContext private val context: Context,
         private val serverRepository: ServerRepository,
     ) : ViewModel() {
-        fun changeLocale(locale: Locale) {
-            viewModelScope.launchDefault {
-                serverRepository.current.value?.let {
-                    Timber.i("Updating user's locale to %s", locale.toLanguageTag())
-                    val newUser = it.user.copy(uiLanguage = locale.toLanguageTag())
-                    serverRepository.changeUser(it.server, newUser)
-                }
-            }
+        fun changeLocale(locale: Locale?) {
+            val owner = serverRepository.current.value ?: return
+            viewModelScope.launch { serverRepository.setUiLanguage(owner, locale?.toLanguageTag()) }
         }
 
         private val _state = MutableStateFlow(LocaleChoiceState())
@@ -63,7 +59,7 @@ class LocaleChoiceViewModel
         init {
             viewModelScope.launchDefault {
                 serverRepository.currentUser?.let {
-                    val availableLocales = extractAvailableLocales()
+                    val availableLocales = appLanguageTags(context).map(Locale::forLanguageTag)
                     Timber.v("availableLocales=%s", availableLocales)
                     _state.update {
                         it.copy(
@@ -75,55 +71,9 @@ class LocaleChoiceViewModel
             }
             viewModelScope.launchDefault {
                 serverRepository.currentUserFlow.collectLatest { user ->
-                    val userLocale = user?.uiLanguage?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
+                    val userLocale = user?.uiLanguage?.let { Locale.forLanguageTag(it) }
                     _state.update { it.copy(userLocale = userLocale) }
                 }
-            }
-        }
-
-        /**
-         * Get the available locales that can be used.
-         *
-         * Defaults to `context.assets.locales` (all locales) if can't find app specific ones
-         */
-        private fun extractAvailableLocales(): List<Locale> {
-            val id =
-                context.resources.getIdentifier(
-                    "_generated_res_locale_config",
-                    "xml",
-                    context.packageName,
-                )
-            return if (id != 0) {
-                try {
-                    val locales = mutableListOf<Locale>()
-                    // This is kind of a hack, the generated locale config is not available,
-                    // programmatically, so this code parses the raw XML
-                    context.resources.getXml(id).use { parser ->
-                        var eventType: Int = parser.eventType
-                        while (eventType != XmlResourceParser.END_DOCUMENT) {
-                            if (eventType == XmlResourceParser.START_TAG) {
-                                val tagName: String? = parser.name
-
-                                // Check for a specific tag name
-                                if ("locale" == tagName) {
-                                    val attr =
-                                        parser.getAttributeValue(
-                                            "http://schemas.android.com/apk/res/android",
-                                            "name",
-                                        )
-                                    attr?.let { locales.add(Locale.forLanguageTag(it)) }
-                                }
-                            }
-                            eventType = parser.next()
-                        }
-                    }
-                    locales
-                } catch (ex: Exception) {
-                    Timber.w(ex, "Exception while parsing generated available locales")
-                    context.assets.locales.map { Locale.forLanguageTag(it) }
-                }
-            } else {
-                context.assets.locales.map { Locale.forLanguageTag(it) }
             }
         }
     }
@@ -131,7 +81,7 @@ class LocaleChoiceViewModel
 data class LocaleChoiceState(
     val loading: LoadingState = LoadingState.Pending,
     val availableLocales: List<Locale> = emptyList(),
-    val userLocale: Locale = Locale.getDefault(),
+    val userLocale: Locale? = null,
 )
 
 @Composable
@@ -161,9 +111,9 @@ fun LocaleChoiceDialog(
                     LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
                     val dialogItems =
                         remember(state.userLocale, state.availableLocales) {
-                            val userLanguage = state.userLocale.toLanguageTag()
-                            state.availableLocales.map { locale ->
-                                val tag = locale.toLanguageTag()
+                            val userLanguage = state.userLocale?.toLanguageTag()
+                            (listOf(null) + state.availableLocales).map { locale ->
+                                val tag = locale?.toLanguageTag()
                                 DialogItem(
                                     selected = tag == userLanguage,
                                     leadingContent = {
@@ -172,10 +122,10 @@ fun LocaleChoiceDialog(
                                         }
                                     },
                                     headlineContent = {
-                                        Text(locale.getDisplayName(locale))
+                                        Text(locale?.getDisplayName(locale) ?: stringResource(R.string.system_default))
                                     },
                                     supportingContent = {
-                                        Text(locale.getDisplayName(Locale.ENGLISH))
+                                        if (locale != null) Text(locale.getDisplayName(Locale.ENGLISH))
                                     },
                                     dismissOnClick = true,
                                     onClick = {

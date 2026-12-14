@@ -62,7 +62,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode">
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|locale|layoutDirection">
             <!-- chillfin: uiMode added (review after step 2.6): a scheduled dark-mode switch on the phone
                  recreated the activity and dropped a running player. The app is always dark, nothing
                  depends on recreation for uiMode. -->

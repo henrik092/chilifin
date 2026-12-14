@@ -2,12 +2,231 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – One playback policy for four interfaces
+
+Henrik wants to change a shortcut or playback rule once. After the
+[initial inventory](feature-inventory.md) we put the rules in [player-core](player.md).
+The two Android interfaces and desktop compile the Kotlin sources directly.
+A small Kotlin/JS build generates the browser module and its declarations. This
+keeps Wholphin in place for future merges and keeps the browser build independent
+of the Android SDK. Moving the UI into one toolkit would cost the browser its
+native video, storage and fullscreen behavior, and the TV its focus navigation.
+
+Keep action names, settings, language identity, captions, chapter jumps, segment
+priority, timer behavior and library query rules here. Map SDK data and actual
+player events at the edge. A shared JSON example must exercise the native and
+JavaScript routes. Changes to this directory trigger all three builds. A browser
+version alone cannot identify the code in its bundled rules. Stamp a production
+entry script only when the full npm build runs from a clean checkout. Release
+tooling verifies the same revision when packaging, checking and deploying.
+
+## 2026-12-14 – Explicit account choices and local capabilities
+
+One Jellyfin display-preferences client, `ChiliFin.Playback`, holds the 18
+[account fields](player.md#account-settings). Keep `ChiliFin.Theme` compatible
+with earlier clients. An absent field leaves an installation's old choice in
+effect. Automatically publishing the first device's settings would replace
+deliberate choices made elsewhere. Let the viewer opt in by changing each field.
+Keep volume, network choices, rendering, resolution and caption appearance local.
+A phone on mobile data and a TV at home should be able to use different limits.
+
+Jellyfin writes a whole display-preferences document. Merge by field version,
+retain other keys, check the result after a write and remember both confirmed
+and pending versions per server and user. This repairs a later stale write
+when a device that knows the newer choice checks again. It cannot provide
+transactional conflict resolution across devices or correct every clock skew.
+Coalesce background refreshes, keep the newest waiting playback position, and
+preserve ordered commands, start and stop reports.
+
+## 2026-12-14 – Shortcuts, mouse clicks, sections and the next episode
+
+Use eight editable letters and keep Space, arrows, Page Up, Page Down and Back
+predictable. Rebinding swaps letters so a key cannot trigger two actions. Only
+volume and seek repeat. Reserve native focus navigation for controls and the
+TV remote. Delay a mouse click until the 500 ms double-click window closes.
+This prevents a fullscreen change from pausing, starting or rewinding the video.
+The browser may handle fullscreen Escape before ChiliFin sees it. In either
+order, one press dismisses one layer.
+
+Entering a chapter more than three seconds ago makes Page Up restart it.
+Order valid section windows by start, ignore a section's last half second and
+give an automatic skip priority over an overlapping prompt. After one automatic
+jump, rewinding into the same section must let it play. An explicit seek while
+paused also supersedes resume rewind.
+
+Use the viewer's selected next-episode timing on every device. The earliest
+outro marks credits. A missing marker falls back to the end. Pausing an active
+credits countdown or explicitly cancelling it prevents another automatic start
+for this title. A player paused by the natural end can still count down. Hiding
+the card during credits permits another offer at the end. The TV remote uses
+Back to cancel a running countdown before dismissing the card. This keeps a
+cancellation action available without a keyboard.
+
+## 2026-12-14 – Version, tracks and subtitle providers
+
+Track numbers belong to a media source. Bind an explicit choice to that version,
+including on the second playback negotiation and a quality reload. Reject a
+missing version. A slow earlier negotiation must not replace a later selection.
+Follow manual track choices between episodes by language and title, including an
+explicit choice to disable subtitles. Reset them for unrelated items. Keep the
+detail-page override specific to the title. Preserve the existing Android series
+memory. A Smart profile must choose dialogue for foreign audio before signs or
+forced lines. Honor explicit server defaults for automatic mode, including
+index zero, except where Smart needs the actual changed audio language.
+
+Search providers on an explicit action. Verify the signed-in user's management
+right before offering the player action. Adding a subtitle saves it on the server
+and may renumber existing streams. Match the refreshed list to its predecessor
+and select the newly loaded mpv track by its new ID. An index-based URL can
+already belong to a different subtitle in memory. Keep the pause and position
+through a stream change. Converting a download can permanently put text in the
+image. Save that choice with the file and do not silently select a second track.
+
+## 2026-12-14 – Keep offline playback tied to the selected cut
+
+Jellyfin can return several media sources under one library item. The original
+download endpoint takes the library ID of the actual file. Asking for the parent
+always returned the first file on the 12.4.0 test server. Resolve the selected
+source when opening the download dialog and keep it through the transfer.
+Require a valid file ID for a title with several cuts. If the selection has
+disappeared, fail the download. Keep a single slot and progress record per
+title as before. Show the version name with the saved copy.
+
+Selecting a different cut on a phone detail page must stream that cut even
+when a copy of the movie is present. Opening the saved copy from Downloads
+still plays the local file. Keep the server's original stream numbers and
+default indices with the copy. A player can reorder tracks and assign other
+numbers to external files. Reconstruct the correspondence once, then leave
+the viewer's manual selection alone. Converted movies only have one audio
+track. Old downloads without stream facts still play with the information
+the local decoder provides. When a movie or episode page already has the source
+details for an older original, reuse them only for the same owner, an unambiguous
+matching file size and source ID, and compatible sidecars. Do not fetch extra
+details for every download or guess the track numbers of a conversion.
+
+The phone also checks explicit audio and subtitle choices when opening a
+local copy from a detail or home page. Home items may lack stream lists, so
+look up the saved choice in Room for the owner of the file when tapped.
+Leaving a page cancels that lookup even if the viewer quickly returns to it.
+A converted file may lack the selected audio. Show when that selection will
+require streaming. The Downloads tab prefers the saved file even when
+another cut is selected. On Android,
+include the actual media source in start, progress and stop reports. Without
+it, the server displayed the first version while the second one was playing.
+When a paused player replaces its stream, report the replacement as paused
+once it has a frame or is ready on a backend without a first-frame callback.
+
+Save external text subtitles for browser originals as WebVTT, in the same
+IndexedDB record as the video metadata. Store the cue text in a blob so
+listing every episode does not load every cue into JavaScript. Check for an
+already downloaded episode by key. A failed subtitle request can leave that
+track unavailable, but should not discard a complete film. Bound both transfer
+time and size so one slow provider cannot stall a season.
+
+## 2026-12-14 – Recheck a repair before writing it from a browser tab
+
+Two tabs may repair the same version of the same account field. The second
+tab cannot detect the first repair through storage events if the saved text
+did not change. A late read can then overwrite a newer choice from another
+device and even lose unrelated fields. Before sending a repair that began
+with no local edit waiting, read the latest display preferences again.
+An actual new edit still takes the ordinary read, merge and write path.
+This adds a read only to recovery. It does not turn the server's whole-document
+write into an atomic update.
+
+## 2026-12-14 – Preserve live choices while the player is loading
+
+A change of quality, resolution, language or subtitle can require a new
+stream. During the wait, a new choice starts with the latest requested
+combination. Keep ordered local saves, replace superseded stream requests
+and carry the requested tracks through decoder recovery. On Android keep
+the intent to follow forced subtitles distinct from the subtitle currently
+shown. The account's playback defaults remain separate from per-session
+stream limits and the language of the user interface. Keep the latter on
+the PC installation or the current Android user row. Changing it needs
+neither a connection nor another sign-in.
+
+## 2026-12-14 – Desktop account migration and session lifetime
+
+Use a separate device ID per login. A name can be reused and an address can
+point to a different server. Verify the authenticated server identity and keep
+local choices under the server and user IDs. Remember completion of the old
+single-session import in `accounts.json`. A later server selection cannot
+re-import a leftover token. Retry deletion of the old file before promising
+that a PIN was set or that the previous sign-in was removed.
+
+A PIN encrypts the saved token with a random salt and IV and binds it to the
+account. A new login cannot silently remove that protection. Keep a restricted
+recovery copy before replacing partially damaged data, and leave unreadable
+stores alone. A failure to save a sign-out leaves the signed-in screen available
+for retry. After a successful local removal, allow up to five seconds for the
+server logout to finish even if the initiating screen disappears. Removing a
+locked entry without the PIN cannot revoke the server token. Account removal
+preserves local downloads for the next sign-in.
+
+## 2026-12-14 – PC offline downloads
+
+Use the Downloads tab to start local files. When the home request fails, show
+available downloads and a retry action. Normal title pages keep their online
+behavior so a downloaded conversion never silently replaces the original.
+Keep downloads per account. They remain unencrypted. A season queues missing
+episodes in order. Only resume a partial original when the server can validate
+the same file and byte range. Check total length or converted duration before
+publishing a completed entry. A failed index write preserves a recoverable file.
+
+Keep one active worker per account. A rapid account switch must finish old
+writes before reactivating that store. Refresh completed items in batches, send
+pending progress when the player stops and let the next file open immediately.
+Keep the last server checkpoint and the last attempted report with local
+positions. This distinguishes a deliberate rewind from overwriting unseen
+progress, including after a lost response. An unchanged playback date can
+still carry a new position. Adopt the server state when there is no local edit.
+An explicit local watched toggle orders against uploads. A remote reset with
+no date cannot always be ordered against a disconnected device's changes.
+
+## 2026-12-14 – Remote targets and requests from desktop
+
+Choose a concrete Jellyfin session. The desktop and phone share the
+[target checks](../shared/src/commonMain/kotlin/app/chilifin/shared/remote/targets/RemoteTargets.kt).
+Verify the account on every play and reuse confirmation for up to one second
+during a burst of other commands. Never redirect a failed command to a newer
+session on the same device. The viewer can select the new session explicitly.
+Use the same forward and back intervals in the remote panel and local player.
+
+On desktop, keep inbound control opt-in and session-local.
+Stop, disabling reception and a newer play
+invalidate a pending title lookup. Only process playback commands.
+
+Open Seerr on demand. A manual connection stays in memory per account.
+A search of the Jellyfin library sends no text to Seerr until explicitly
+requested. Confirm a request and recheck ownership, destination, policy and
+availability before sending. Discard a superseded response, even an
+authentication error. This prevents a delayed retry from ending a new login
+or sending a request for the previous one.
+
+## 2026-12-14 – Desktop library, people and play queues
+
+Share sort and resolution rules across the four grids while preserving
+Wholphin's native collection order and extra sorting options. Remember the
+desktop home layout and top-level library filters per account on this device.
+Query people and the cast separately to avoid expanding every home item.
+Show episodes in a filmography only when their series is absent there.
+
+A playlist can include a title more than once. Address individual occurrences by
+queue index for playback and by entry ID for removal. Confirm removal and retain
+the video itself. Sorting changes the local view. Shuffle a collection with the
+current filters. Starting a new playlist entry at zero makes advancing between
+two copies of the same video visible. A normal episode transition can resume
+the next episode's saved position.
+
 ## 2026-12-13 – Keep the audio language across browser episodes
 
 Jellyfin can offer a different default for each episode. Resolve the language
 against each source because stream indices can change. Save manual choices by
-series in the existing browser account settings. Changing the account's audio
-language resets those choices so the new setting takes effect. With server
+series in the existing browser account settings. Changing the audio language
+in this browser resets those choices. A change synced from another device
+leaves the local series overrides in place, just as a general preference
+does not replace an explicit track choice during playback. With server
 defaults, carry the language of the first multilingual episode within the same
 series in the queue. An episode with only one language offers no choice.
 An episode missing the preferred dub can use the configured language or the

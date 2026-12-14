@@ -62,6 +62,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.player.MediaVersions
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -72,6 +73,7 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -84,7 +86,6 @@ import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.LocationType
-import org.jellyfin.sdk.model.api.MediaStreamType
 import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
@@ -96,6 +97,8 @@ class HandyDownloadsViewModel
     constructor(
         @param:ApplicationContext private val context: Context,
         private val downloads: HandyDownloads,
+        private val accounts: ServerRepository,
+        val savedStart: SavedStartReader,
     ) : ViewModel() {
         val alle: StateFlow<Map<UUID, HandyDownload>> = downloads.alle
         val mobilErlaubt: StateFlow<Boolean> = downloads.mobilErlaubt.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -148,10 +151,31 @@ class HandyDownloadsViewModel
             itemId: UUID,
             serverId: UUID,
             userId: UUID,
-        ): Boolean {
-            val d = downloads.eintrag(itemId) ?: return false
-            return d.serverId == serverId && d.userId == userId && downloads.fertig(itemId)
+        ): Boolean = playableDownload(itemId, serverId, userId) != null
+
+        fun rememberOriginal(file: HandyDownload, item: BaseItemDto) {
+            val owner = accounts.current.value ?: return
+            val info = OfflineSpurWahl.originalInfo(file, item, owner.server.id, owner.user.id) ?: return
+            viewModelScope.launchIO {
+                if (dateiVon(file, file.datei)?.length() != file.geladenBytes) return@launchIO
+                downloads.aendern(file) { current ->
+                    if (current.spurInfo == null && current.datei == file.datei && current.zustand == DownloadZustand.FERTIG) {
+                        current.copy(spurInfo = info)
+                    } else {
+                        current
+                    }
+                }
+            }
         }
+
+        fun playableDownload(
+            itemId: UUID,
+            serverId: UUID,
+            userId: UUID,
+        ): HandyDownload? =
+            downloads.eintrag(itemId)?.takeIf {
+                it.serverId == serverId && it.userId == userId && downloads.fertig(itemId)
+            }
     }
 
 /** What the choice dialog shows for one item or a whole season. */
@@ -168,6 +192,8 @@ data class DownloadWahl(
     /** Bytes that queued and running downloads still need ([ausstehendBytes]). */
     val ausstehend: Long,
     val wartetAufWlan: Boolean,
+    /** Selected media source id for single-item downloads; null for season downloads or when unset. */
+    val mediaSourceId: String? = null,
 )
 
 @HiltViewModel
@@ -181,14 +207,19 @@ class HandyDownloadWahlViewModel
     ) : ViewModel() {
         private val _wahl = MutableStateFlow<DataLoadingState<DownloadWahl>>(DataLoadingState.Pending)
         val wahl: StateFlow<DataLoadingState<DownloadWahl>> = _wahl
+        private var ladeJob: Job? = null
+        private var ladeFolge = 0L
 
-        fun einzeln(itemId: UUID) = laden { listOf(api.userLibraryApi.getItem(itemId = itemId).content) }
+        fun einzeln(
+            itemId: UUID,
+            mediaSourceId: String? = null,
+        ) = laden(mediaSourceId) { listOf(api.userLibraryApi.getItem(itemId = itemId).content) }
 
         /** All episodes of a season that are not downloaded or queued yet. */
         fun staffel(
             serienId: UUID,
             staffelId: UUID,
-        ) = laden {
+        ) = laden(null) {
             api.tvShowsApi
                 .getEpisodes(
                     seriesId = serienId,
@@ -201,60 +232,56 @@ class HandyDownloadWahlViewModel
 
         /** The dialog was closed: the next opening loads again (downloads and free space change). */
         fun zuruecksetzen() {
-            if (_wahl.value !is DataLoadingState.Loading) _wahl.value = DataLoadingState.Pending
+            ladeFolge++
+            ladeJob?.cancel()
+            ladeJob = null
+            _wahl.value = DataLoadingState.Pending
         }
 
         /** Loads the choice; every opening of the dialog loads afresh, never shows an old list. */
-        private fun laden(holen: suspend () -> List<BaseItemDto>) {
-            if (_wahl.value is DataLoadingState.Loading) return
+        private fun laden(
+            mediaSourceId: String?,
+            holen: suspend () -> List<BaseItemDto>,
+        ) {
+            val anfrage = ++ladeFolge
+            ladeJob?.cancel()
             _wahl.value = DataLoadingState.Loading
-            viewModelScope.launchIO {
-                try {
-                    val items = holen()
-                    val quellen = items.map { it.mediaSources?.firstOrNull() }
-                    val original =
-                        quellen.mapNotNull { groesseOriginal(it?.size) }.takeIf { it.isNotEmpty() }?.sum()
-                    val kleiner =
-                        items
-                            .zip(quellen)
-                            .mapNotNull { (item, quelle) ->
-                                groesseKleiner(item.runTimeTicks?.div(TICKS_PRO_MS), quelle?.bitrate?.toLong())
-                            }.takeIf { it.isNotEmpty() }
-                            ?.sum()
-                    val einzeln = items.singleOrNull()
-                    val tonSpuren =
-                        einzeln
-                            ?.mediaSources
-                            ?.firstOrNull()
-                            ?.mediaStreams
-                            .orEmpty()
-                            .filter { it.type == MediaStreamType.AUDIO }
-                            .map { SimpleMediaStream.from(context.resources, it, includeFlags = false) }
-                    _wahl.value =
-                        DataLoadingState.Success(
-                            DownloadWahl(
-                                items = items,
-                                original = original,
-                                kleiner = kleiner,
-                                darfOriginal = items.all { it.canDownload != false },
-                                tonSpuren = tonSpuren.takeIf { it.size > 1 } ?: emptyList(),
-                                tonStandard = einzeln?.mediaSources?.firstOrNull()?.defaultAudioStreamIndex,
-                                bildUntertitel =
-                                    quellen.any { q ->
-                                        q?.mediaStreams.orEmpty().any { it.type == MediaStreamType.SUBTITLE && !it.isTextSubtitleStream }
-                                    },
-                                frei = downloads.freiBytes(),
-                                ausstehend = ausstehendBytes(downloads.alle.value.values),
-                                wartetAufWlan = !downloads.mobilErlaubt.first() && aktuellesNetz(context) == HandyNetz.MOBIL,
-                            ),
-                        )
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: download details not loaded")
-                    _wahl.value = DataLoadingState.Error(exception = ex)
+            ladeJob =
+                viewModelScope.launchIO {
+                    try {
+                        val items = holen()
+                        val angebot = downloadAngebotFuer(items, mediaSourceId)
+                        if (angebot == null) {
+                            val text = "${context.getString(R.string.version)}: ${context.getString(R.string.unavailable)}"
+                            if (ladeFolge == anfrage) _wahl.value = DataLoadingState.Error(message = text)
+                            return@launchIO
+                        }
+                        val tonSpuren =
+                            angebot.tonStreams.map { SimpleMediaStream.from(context.resources, it, includeFlags = false) }
+                        val ergebnis =
+                            DataLoadingState.Success(
+                                DownloadWahl(
+                                    items = angebot.items,
+                                    original = angebot.original,
+                                    kleiner = angebot.kleiner,
+                                    darfOriginal = angebot.darfOriginal,
+                                    tonSpuren = tonSpuren,
+                                    tonStandard = angebot.tonStandard,
+                                    bildUntertitel = angebot.bildUntertitel,
+                                    frei = downloads.freiBytes(),
+                                    ausstehend = ausstehendBytes(downloads.alle.value.values),
+                                    wartetAufWlan = !downloads.mobilErlaubt.first() && aktuellesNetz(context) == HandyNetz.MOBIL,
+                                    mediaSourceId = angebot.mediaSourceId,
+                                ),
+                            )
+                        if (ladeFolge == anfrage) _wahl.value = ergebnis
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.e(ex, "chillfin: download details not loaded")
+                        if (ladeFolge == anfrage) _wahl.value = DataLoadingState.Error(exception = ex)
+                    }
                 }
-            }
         }
 
         /** Queues the downloads of the loaded choice. */
@@ -269,43 +296,17 @@ class HandyDownloadWahlViewModel
             viewModelScope.launchIO {
                 val jetzt = System.currentTimeMillis()
                 val neue =
-                    wahl.items.mapIndexed { nr, item ->
-                        val quelle = item.mediaSources?.firstOrNull()
-                        val erwartet =
-                            if (art == DownloadArt.ORIGINAL) {
-                                groesseOriginal(quelle?.size)
-                            } else {
-                                groesseKleiner(item.runTimeTicks?.div(TICKS_PRO_MS), quelle?.bitrate?.toLong())
-                            }
-                        val episode = item.seriesId != null
-                        HandyDownload(
-                            itemId = item.id,
-                            serverId = current.server.id,
-                            userId = current.user.id,
-                            art = art,
-                            typ = item.type,
-                            titel = item.name ?: "",
-                            serienId = item.seriesId,
-                            serienName = item.seriesName,
-                            staffelId = if (episode) item.seasonId else null,
-                            staffelNummer = if (episode) item.parentIndexNumber else null,
-                            folgenNummer = if (episode) item.indexNumber else null,
-                            beschreibung = item.overview,
-                            laufzeitMs = item.runTimeTicks?.div(TICKS_PRO_MS),
-                            jahr = item.productionYear,
-                            mediaSourceId = quelle?.id,
-                            tonSpur = if (art == DownloadArt.KLEINER) tonSpur else null,
-                            erwartetBytes = erwartet ?: 0,
-                            // The queue runs oldest first: keep the episode order of the season.
-                            erstelltAm = jetzt + nr,
-                        )
-                    }
-                downloads.hinzufuegen(neue)
+                    downloadEintraegeFuer(
+                        items = wahl.items,
+                        mediaSourceId = if (wahl.items.size == 1) wahl.mediaSourceId else null,
+                        art = art,
+                        tonSpur = tonSpur,
+                        serverId = current.server.id,
+                        userId = current.user.id,
+                        erstelltAm = jetzt,
+                    )
+                if (neue.isNotEmpty()) downloads.hinzufuegen(neue)
             }
-        }
-
-        companion object {
-            private const val TICKS_PRO_MS = 10_000L
         }
     }
 
@@ -325,6 +326,8 @@ fun fehlerText(schluessel: String?): String =
         schluessel == DownloadFehler.NETZ -> stringResource(R.string.handy_download_error_network)
         schluessel == DownloadFehler.UNVOLLSTAENDIG -> stringResource(R.string.handy_download_error_incomplete)
         schluessel == DownloadFehler.ABGEBROCHEN -> stringResource(R.string.handy_download_error_interrupted)
+        schluessel == DownloadFehler.VERSION_NICHT_VERFUEGBAR ->
+            "${stringResource(R.string.version)}: ${stringResource(R.string.unavailable)}"
         schluessel?.startsWith(DownloadFehler.HTTP) == true ->
             stringResource(R.string.handy_download_error_http, schluessel.removePrefix(DownloadFehler.HTTP))
         else -> stringResource(R.string.handy_download_failed)
@@ -341,8 +344,16 @@ fun HandyDownloadKnopf(
     downloadsViewModel: HandyDownloadsViewModel,
     modifier: Modifier = Modifier,
     rund: Boolean = false,
+    mediaSourceId: String? = null,
 ) {
     var waehlen by rememberSaveable(item.id) { mutableStateOf(false) }
+    if (eintrag != null && eintrag.spurInfo == null && eintrag.zustand == DownloadZustand.FERTIG) {
+        LaunchedEffect(eintrag.storageId, item.data.mediaSources) {
+            downloadsViewModel.rememberOriginal(eintrag, item.data)
+        }
+    }
+    // A detail refresh behind the dialog must not switch from a removed cut to the first file.
+    var downloadVersion by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     var menue by remember { mutableStateOf(false) }
     var loeschen by remember { mutableStateOf(false) }
     val zustandText =
@@ -354,7 +365,14 @@ fun HandyDownloadKnopf(
             DownloadZustand.FEHLER -> stringResource(R.string.handy_download_failed)
         }
     Box(modifier) {
-        val onClick = { if (eintrag == null) waehlen = true else menue = true }
+        val onClick = {
+            if (eintrag == null) {
+                downloadVersion = mediaSourceId
+                waehlen = true
+            } else {
+                menue = true
+            }
+        }
         val symbol: @Composable () -> Unit = {
             DownloadZustandSymbol(
                 eintrag,
@@ -401,8 +419,8 @@ fun HandyDownloadKnopf(
     }
     if (waehlen) {
         HandyDownloadDialog(
-            schluessel = item.id.toString(),
-            laden = { it.einzeln(item.id) },
+            schluessel = downloadDialogSchluessel(item.id, downloadVersion),
+            laden = { it.einzeln(item.id, downloadVersion) },
             titel = stringResource(R.string.handy_download_title),
             onSchliessen = { waehlen = false },
         )
@@ -517,13 +535,17 @@ fun HandyDownloadDialog(
     DisposableEffect(viewModel) { onDispose { viewModel.zuruecksetzen() } }
     val zustand by viewModel.wahl.collectAsState()
     val context = LocalContext.current
-    var art by rememberSaveable { mutableStateOf<DownloadArt?>(null) }
-    var tonSpur by rememberSaveable { mutableStateOf<Int?>(null) }
-    var trotzdem by rememberSaveable { mutableStateOf(false) }
+    var art by rememberSaveable(schluessel) { mutableStateOf<DownloadArt?>(null) }
+    var tonSpur by rememberSaveable(schluessel) { mutableStateOf<Int?>(null) }
+    var trotzdem by rememberSaveable(schluessel) { mutableStateOf(false) }
     val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val wahl = (zustand as? DataLoadingState.Success)?.data
-    val gewaehlt = art ?: if (wahl?.darfOriginal == false) DownloadArt.KLEINER else DownloadArt.ORIGINAL
+    val gewaehlt =
+        art?.takeIf { it != DownloadArt.ORIGINAL || wahl?.darfOriginal != false }
+            ?: if (wahl?.darfOriginal == false) DownloadArt.KLEINER else DownloadArt.ORIGINAL
+    val gewaehlteTonSpur =
+        tonSpur?.takeIf { idx -> wahl?.tonSpuren?.any { it.index == idx } == true } ?: wahl?.tonStandard
     val erwartet = if (gewaehlt == DownloadArt.ORIGINAL) wahl?.original else wahl?.kleiner
     // Queued downloads will take their space too
     val zuWenig = wahl != null && !genugPlatz(wahl.frei - wahl.ausstehend, erwartet)
@@ -550,6 +572,12 @@ fun HandyDownloadDialog(
 
                     is DataLoadingState.Success -> {
                         val w = z.data
+                        w.items.singleOrNull()?.let { item ->
+                            val version = downloadQuelle(item, w.mediaSourceId)
+                            MediaVersions.label(version?.name, item.mediaSources.orEmpty().size > 1)?.let { label ->
+                                Text("${stringResource(R.string.version)} · $label", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         if (w.items.isEmpty()) {
                             Text(stringResource(R.string.handy_download_season_none))
                             return@Column
@@ -598,7 +626,7 @@ fun HandyDownloadDialog(
                             },
                         )
                         if (gewaehlt == DownloadArt.KLEINER && w.tonSpuren.isNotEmpty()) {
-                            TonWahl(w.tonSpuren, tonSpur ?: w.tonStandard, onWahl = { tonSpur = it })
+                            TonWahl(w.tonSpuren, gewaehlteTonSpur, onWahl = { tonSpur = it })
                         }
                         if (gewaehlt == DownloadArt.KLEINER && w.bildUntertitel) {
                             Text(
@@ -644,7 +672,7 @@ fun HandyDownloadDialog(
                         trotzdem = true
                         return@TextButton
                     }
-                    viewModel.starten(gewaehlt, tonSpur ?: wahl.tonStandard)
+                    viewModel.starten(gewaehlt, gewaehlteTonSpur)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                         PackageManager.PERMISSION_GRANTED

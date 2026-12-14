@@ -82,6 +82,8 @@ import androidx.core.os.ConfigurationCompat
 import coil3.compose.AsyncImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import app.chilifin.player.PlayerPolicy
+import app.chilifin.player.QualityLimits
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
@@ -220,7 +222,11 @@ internal data class SpielerSpruenge(
     val beimFortsetzen: Duration?,
 ) {
     companion object {
-        val STANDARD = SpielerSpruenge(10.seconds, 10.seconds, null)
+        val STANDARD = SpielerSpruenge(
+            vor = PlayerPolicy.defaults.getValue("forward").toLong().seconds,
+            zurueck = PlayerPolicy.defaults.getValue("back").toLong().seconds,
+            beimFortsetzen = null,
+        )
     }
 }
 
@@ -299,6 +305,8 @@ internal class MehrEintraege(
     /** Current choice from [handyBitrateWahl]; null = not offered. */
     val bitrate: Long? = null,
     val onBitrate: (Long) -> Unit = {},
+    val maxHeight: Int? = null,
+    val onMaxHeight: (Int) -> Unit = {},
     /** null = not offered, false = offered but the account may not download subtitles. */
     val untertitelSuche: Boolean? = null,
     val onUntertitelSuche: () -> Unit = {},
@@ -307,7 +315,7 @@ internal class MehrEintraege(
     val onInfo: (() -> Unit)? = null,
 )
 
-private enum class MehrSeite { UEBERSICHT, GESCHWINDIGKEIT, SKALIERUNG, QUALITAET }
+private enum class MehrSeite { UEBERSICHT, GESCHWINDIGKEIT, SKALIERUNG, QUALITAET, AUFLOESUNG }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -345,6 +353,17 @@ internal fun SpielerMehrBlatt(
                         }
                     }
                     Hinweis(stringResource(R.string.handy_player_scale_hint))
+                }
+
+                MehrSeite.AUFLOESUNG -> {
+                    UnterKopf(stringResource(R.string.resolution)) { seite = MehrSeite.UEBERSICHT }
+                    QualityLimits.resolutions.forEach { height ->
+                        val label = QualityLimits.limitName(height) ?: stringResource(R.string.no_limit)
+                        WahlZeile(label, aktiv = height == eintraege.maxHeight) {
+                            if (height != eintraege.maxHeight) eintraege.onMaxHeight(height)
+                            onSchliessen()
+                        }
+                    }
                 }
 
                 MehrSeite.QUALITAET -> {
@@ -400,6 +419,12 @@ private fun MehrUebersicht(
             titel = stringResource(R.string.handy_player_quality),
             wert = bitrateName(bitrate),
         ) { onSeite(MehrSeite.QUALITAET) }
+    }
+    e.maxHeight?.let { height ->
+        MenueZeile(
+            titel = stringResource(R.string.resolution),
+            wert = QualityLimits.limitName(height) ?: stringResource(R.string.no_limit),
+        ) { onSeite(MehrSeite.AUFLOESUNG) }
     }
     e.untertitelSuche?.let { erlaubt ->
         MenueZeile(

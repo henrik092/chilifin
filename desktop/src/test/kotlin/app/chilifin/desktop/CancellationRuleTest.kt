@@ -13,13 +13,17 @@ class CancellationRuleTest {
     private val wholphin = "../app/src/main/java/com/github/damontecres/wholphin"
 
     // ChiliFin's own code. Wholphin's files stay as upstream ships them (merged with git merge).
-    private val roots = listOf("src/main", "../shared/src/commonMain", "../shared/src/jvmMain", "$wholphin/ui/handy", "$wholphin/ui/chili")
+    private val roots = listOf("src/main", "../shared/src/commonMain", "../shared/src/jvmMain", "../player-core/src", "$wholphin/ui/handy", "$wholphin/ui/chili")
         .map(::File) +
         listOf(
             "services/FernsteuerungEmpfaenger.kt", "services/FernsteuerungsVerbindung.kt", "services/VerlaufService.kt",
             "services/hilt/FernsteuerungModul.kt", "data/model/ChapterTrickplay.kt", "ui/VerlaufTexte.kt",
             "ui/cards/ChapterImageModel.kt", "ui/playback/PopOut.kt", "ui/playback/QuickSkip.kt",
             "ui/playback/ResumeSkipBack.kt", "ui/playback/SegmentButtonTimeout.kt",
+            "ui/playback/AndroidPlayerInput.kt", "ui/playback/EpisodeNextUp.kt",
+            "ui/playback/PlayerStreamChanges.kt",
+            "ui/playback/SubtitleSearchUtils.kt", "ui/playback/SubtitleSearchSession.kt",
+            "data/filter/ChiliLibraryRules.kt", "services/TrackPolicyAdapter.kt",
         ).map { File(wholphin, it) }
     private val plainRunCatching = Regex("""\brunCatching\s*\{""")
     private val broadCatch = Regex("""catch \(\w+: (Exception|Throwable)\)""")

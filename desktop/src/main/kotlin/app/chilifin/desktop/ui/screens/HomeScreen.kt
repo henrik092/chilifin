@@ -17,13 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,12 +38,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.chilifin.desktop.discover.DiscoverHomeEntry
+import app.chilifin.desktop.offline.DownloadsScreen
+import app.chilifin.desktop.offline.offlineStrings
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
+import app.chilifin.desktop.ui.Tab
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
@@ -51,9 +59,51 @@ import app.chilifin.desktop.ui.components.bottomScrim
 import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.shared.browse.HomeRow
+import app.chilifin.player.browse.HomeRows
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.launch
+
+/**
+ * Let the viewer open a local copy while Jellyfin is still connecting. On failure the
+ * downloads themselves replace the empty home screen. Keep Retry and the Home tab so a
+ * later reconnect cannot pull the viewer away from a different page.
+ */
+@Composable
+private fun HomeOffline(app: AppState, page: Page.Home, failure: Load.Failed?) {
+    val session = app.session ?: return
+    val entries by app.downloads.entries.collectAsState()
+    val available = app.downloads.activeAccount == session.key && entries.any { it.isDone }
+    val s = LocalStrings.current
+    if (failure == null) {
+        Box(Modifier.fillMaxSize()) {
+            Loading()
+            if (available) {
+                Button(
+                    onClick = { app.selectTab(Tab.DOWNLOADS) },
+                    modifier = Modifier.align(Alignment.Center).padding(top = 144.dp),
+                ) { Text(offlineStrings(s).downloads) }
+            }
+        }
+        return
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val retry: () -> Unit = { scope.launch { page.rows.reload() } }
+    if (!available) {
+        ErrorBox(s.errorHome, failure.error, onRetry = retry)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(s.errorHome, color = ChillColors.text2, modifier = Modifier.weight(1f))
+            TextButton(onClick = retry) { Text(s.tryAgain) }
+        }
+        DownloadsScreen(app.downloads, session, onPlay = app::playDownload, modifier = Modifier.weight(1f))
+    }
+}
 
 /** Horizontal page margin and card sizes grow with the window. */
 data class Metrics(val margin: Dp, val poster: Dp, val wide: Dp, val columns: Int)
@@ -74,21 +124,46 @@ fun HomeScreen(app: AppState, page: Page.Home) {
     val s = LocalStrings.current
     LaunchedEffect(app.refreshTick) { page.rows.refresh() }
     when (val state = page.rows.state) {
-        Load.Loading -> Loading()
-        is Load.Failed -> {
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            ErrorBox(s.errorHome, state.error, onRetry = { scope.launch { page.rows.reload() } })
-        }
+        Load.Loading, is Load.Failed -> HomeOffline(app, page, state as? Load.Failed)
         is Load.Ready -> BoxWithConstraints(Modifier.fillMaxSize()) {
             val m = metricsFor(maxWidth)
-            val rows = state.value
+            val owner = app.session?.key ?: return@BoxWithConstraints
+            val arrangement = rememberHomeArrangement(app, page, owner)
+            val index = state.value.associateBy { it.rowId }
+            val ordered = HomeRows.order(index.keys.toList(), arrangement.order).mapNotNull(index::get)
+            val rows = ordered.filterNot { it.rowId in arrangement.hidden }
             val resume = rows.firstOrNull { it.kind == HomeRow.Kind.RESUME }?.items.orEmpty()
             LazyColumn(state = page.list, modifier = Modifier.fillMaxSize()) {
                 item {
-                    Text(
-                        "ChiliFin", fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = m.margin, top = 20.dp, bottom = 8.dp),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = m.margin, end = m.margin, top = 20.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("ChiliFin", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        DiscoverHomeEntry(onOpen = { app.openDiscover() })
+                        CustomizeHomeButton(arrangement, ordered)
+                    }
+                }
+                // Jellyfin can return no latest titles when the viewer has seen the entire
+                // library. Keep all libraries reachable without making another request.
+                if (rows.none { it.items.isNotEmpty() }) {
+                    val libraries = ordered.mapNotNull { it.library }.distinctBy { it.id }
+                    if (libraries.isNotEmpty()) {
+                        item {
+                            ShelfRow(s.library, contentPadding = m.margin) {
+                                items(libraries, key = { it.id }) { lib -> LibraryTile(app, lib, Modifier.width(m.wide)) }
+                            }
+                        }
+                    }
+                    val failure = rows.firstNotNullOfOrNull { it.error }
+                    if (failure != null) {
+                        item {
+                            val scope = androidx.compose.runtime.rememberCoroutineScope()
+                            ErrorBox(s.errorHome, failure, onRetry = { scope.launch { page.rows.reload() } })
+                        }
+                    } else if (libraries.isEmpty()) {
+                        item { Text(s.nothingHere, Modifier.padding(m.margin)) }
+                    }
                 }
                 if (resume.isNotEmpty()) {
                     item { Hero(app, resume, m) }
@@ -97,11 +172,7 @@ fun HomeScreen(app: AppState, page: Page.Home) {
                     val items = if (row.kind == HomeRow.Kind.RESUME) resume.drop(heroCount(m)) else row.items
                     if (items.isEmpty()) return@forEach
                     item(key = row.kind.name + (row.library?.id ?: "")) {
-                        val title = when (row.kind) {
-                            HomeRow.Kind.RESUME -> s.continueWatching
-                            HomeRow.Kind.NEXT_UP -> s.nextUp
-                            HomeRow.Kind.LATEST -> s.latestIn(row.library?.name.orEmpty())
-                        }
+                        val title = row.title(s)
                         val lib = row.library
                         ShelfRow(title, action = if (lib != null) s.all else null, onAction = lib?.let { { app.openLibrary(it) } }, contentPadding = m.margin) {
                             items(items, key = { it.id }) { item -> HomeCard(app, row.kind, item, m) }

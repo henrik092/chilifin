@@ -67,6 +67,8 @@ class CiTargetsTest(unittest.TestCase):
             "desktop/src/Main.kt": {"desktop"},
             "shared/src/Common.kt": {"android", "desktop"},
             "browser/package.json": {"browser"},
+            "player-core/src/commonMain/kotlin/PlayerPolicy.kt": {"android", "desktop", "browser"},
+            "player-core/scenarios.json": {"android", "desktop", "browser"},
             "docs/images/phone.png": {"docs"},
             "README.md": {"docs"},
             "tools/fdroid-sync.py": {"tools"},
@@ -84,6 +86,7 @@ class CiTargetsTest(unittest.TestCase):
         for path in (
             ".github/workflows/ci.yml",
             "tools/release.py",
+            "tools/gradle-gedrosselt.sh",
             "tools/ci_targets.py",
             "tools/tests/test_ci_targets.py",
             "gradle/chilifin-version.txt",

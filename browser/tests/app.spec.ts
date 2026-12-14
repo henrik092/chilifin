@@ -1,11 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
-async function mock(page: Page, episodes = false, audio?: string[][]) {
+type Accounts = Map<string, Record<string, string>>
+async function mock(page: Page, episodes = false, prefs: Accounts = new Map(), audio?: string[][]) {
   const series = Array.from({ length: 3 }, (_, i) => ({
     ...movie,
     Id: 's' + i,
@@ -18,7 +20,6 @@ async function mock(page: Page, episodes = false, audio?: string[][]) {
   const resume = episodes ? series[0] : movie
   const reports: { path: string; position: number; audio?: number }[] = []
   let position = 7e7
-  let prefs = {}
   await page.routeWebSocket('ws://127.0.0.1:61997/**', () => {})
   await page.route(origin + '/**', async (route) => {
     const req = route.request(),
@@ -47,6 +48,8 @@ async function mock(page: Page, episodes = false, audio?: string[][]) {
     else if (path === '/Items/m1') json = { ...movie, MediaSources: [source] }
     else if (path === '/Items/lib') json = library
     else if (path === '/Shows/show/Episodes') json = { Items: series }
+    else if (path === '/MediaSegments/s0')
+      json = { Items: [{ Id: 'credits', Type: 'Outro', StartTicks: 30e7, EndTicks: 59e7 }] }
     else if (path.endsWith('/PlaybackInfo')) {
       const languages =
         audio?.[series.findIndex((episode) => path === '/Items/' + episode.Id + '/PlaybackInfo')]
@@ -74,8 +77,10 @@ async function mock(page: Page, episodes = false, audio?: string[][]) {
       reports.push({ path, position: body.PositionTicks, audio: body.AudioStreamIndex })
       position = body.PositionTicks
     } else if (path.startsWith('/DisplayPreferences')) {
-      if (body.CustomPrefs) prefs = body.CustomPrefs
-      json = { CustomPrefs: prefs }
+      const params = new URL(req.url()).searchParams
+      const key = params.get('client') + '/' + params.get('userId')
+      if (body.CustomPrefs) prefs.set(key, body.CustomPrefs)
+      json = { CustomPrefs: prefs.get(key) ?? {} }
     } else if (path === '/Sessions' || path.endsWith('/LocalTrailers')) json = []
     else if (path.includes('/Images/'))
       return route.fulfill({
@@ -100,7 +105,12 @@ async function mock(page: Page, episodes = false, audio?: string[][]) {
     }
     return route.fulfill({ headers, json })
   })
-  return { reports, position: () => position, theme: () => prefs }
+  return {
+    reports,
+    position: () => position,
+    theme: () => prefs.get('ChiliFin.Theme/Alex'),
+    profile: (user = 'Alex') => prefs.get('ChiliFin.Playback/' + user),
+  }
 }
 async function login(page: Page, name = 'Alex', title = 'River') {
   await page.goto('/')
@@ -109,6 +119,151 @@ async function login(page: Page, name = 'Alex', title = 'River') {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.feature h1')).toHaveText(title)
 }
+test('subtitle lookup uses the account language and accepts localized ISO variants', async ({ page }) => {
+  await mock(
+    page,
+    false,
+    new Map([['ChiliFin.Playback/Alex', { subtitle: 'de', 'subtitle.changedAt': '123' }]]),
+  )
+  const searches: string[] = []
+  await page.route(origin + '/Items/m1/RemoteSearch/Subtitles/**', (route) => {
+    const req = route.request()
+    if (req.method() === 'GET') searches.push(new URL(req.url()).pathname)
+    return route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      json: [{ Id: 'sub', Name: 'Provider result', ProviderName: 'Fixture' }],
+    })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.getByText('Find subtitles', { exact: true }).click()
+  const code = page.getByLabel('Language code')
+  await expect(code).toHaveValue('ger')
+  expect(searches).toHaveLength(0)
+  await code.fill('fra')
+  await code.press('Enter')
+  await expect(page.getByText(/Provider result/)).toBeVisible()
+  expect(searches).toEqual(['/Items/m1/RemoteSearch/Subtitles/fre'])
+  await code.fill('th')
+  await expect(page.getByText(/Provider result/)).toHaveCount(0)
+  await code.press('Enter')
+  await expect(page.getByText(/Provider result/)).toBeVisible()
+  expect(searches.at(-1)).toBe('/Items/m1/RemoteSearch/Subtitles/tha')
+})
+
+test('subtitle lookup and original downloads follow the selected cut', async ({ page }) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const main = '87e3873092a3409f9e340fe162033744'
+  const other = '661ecc35c81647d8832152e73ce23fa1'
+  const sources = [
+    { ...source, Id: main, Name: 'Extended' },
+    { ...source, Id: other, Name: 'Theatrical' },
+  ]
+  await page.route(origin + '/Items/m1*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({ headers, json: { ...movie, MediaSources: sources } }),
+  )
+  const requests: string[] = []
+  await page.route(origin + '/Items/*/RemoteSearch/Subtitles/**', (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    requests.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ headers, json: [{ Id: 'sub', Name: 'Title result' }] })
+  })
+  await page.route(origin + '/Items/*/Download*', (route) => {
+    if (route.request().method() === 'GET') requests.push(new URL(route.request().url()).pathname)
+    return route.fallback()
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const select = page.getByRole('combobox', { name: 'Version', exact: true })
+  await select.selectOption(other)
+  await page.getByText('Find subtitles', { exact: true }).click()
+  await page.getByLabel('Language code').fill('de')
+  await page.getByLabel('Language code').press('Enter')
+  await expect(page.getByText(/Title result/)).toBeVisible()
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  expect(requests).toEqual([`/Items/${other}/RemoteSearch/Subtitles/ger`, `/Items/${other}/Download`])
+  await select.selectOption(main)
+  await expect(page.getByText(/Title result/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Downloads · Theatrical' }).click()
+  await expect(page.getByText('River · Theatrical', { exact: true })).toBeVisible()
+})
+
+test('a detail selection follows the same subtitle through a delayed library refresh', async ({ page }) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  let saved = false
+  let lookups = 0
+  const posts: string[] = []
+  await page.route(origin + '/Items/m1*', (route) => {
+    const req = route.request()
+    if (req.method() !== 'GET' || new URL(req.url()).pathname !== '/Items/m1') return route.fallback()
+    const changed = saved && ++lookups >= 2
+    const german = {
+      Type: 'Subtitle',
+      Index: 2,
+      IsExternal: true,
+      Codec: 'srt',
+      Language: 'deu',
+      Title: 'German',
+    }
+    const french = { ...german, Index: changed ? 3 : 2, Language: 'fre', Title: 'French' }
+    const MediaStreams = [...source.MediaStreams, ...(changed ? [german] : []), french]
+    return route.fulfill({ headers, json: { ...movie, MediaSources: [{ ...source, MediaStreams }] } })
+  })
+  await page.route(origin + '/Items/m1/RemoteSearch/Subtitles/**', (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    if (req.method() === 'POST') {
+      posts.push(new URL(req.url()).pathname)
+      saved = true
+      return route.fulfill({ headers, status: 204 })
+    }
+    return route.fulfill({
+      headers,
+      json: [{ Id: 'id-ger', Name: 'A German subtitle', ThreeLetterISOLanguageName: 'ger' }],
+    })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const subtitles = page.locator('.start-choice select').last()
+  await subtitles.selectOption({ label: 'French' })
+  await expect(subtitles).toHaveValue('2')
+  await page.getByText('Find subtitles', { exact: true }).click()
+  await page.getByLabel('Language code').fill('de')
+  await page.getByLabel('Language code').press('Enter')
+  page.once('dialog', async (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(subtitles).toHaveValue('3', { timeout: 10_000 })
+  await expect(subtitles.locator('option:checked')).toHaveText('French')
+  expect(posts).toEqual(['/Items/m1/RemoteSearch/Subtitles/id-ger'])
+  expect(lookups).toBeGreaterThanOrEqual(3)
+})
+
+test('home opens libraries even after all the latest titles were watched', async ({ page }) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  for (const [path, json] of [
+    ['/UserItems/Resume', { Items: [] }],
+    ['/Items/Latest', []],
+  ] as const) {
+    await page.route(origin + path + '**', (route) => route.fulfill({ json, headers }))
+  }
+  await page.goto('/')
+  await page.getByLabel('Jellyfin Server').fill(origin)
+  await page.locator('[name=name]').fill('Alex')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const libraryCard = page.locator('.grid .media-card').filter({ hasText: 'Cinema' })
+  await expect(libraryCard).toBeVisible()
+  await libraryCard.click()
+  await expect(page.getByLabel('Sort by')).toBeVisible()
+  await expect(page.locator('.grid .media-card').filter({ hasText: 'River' })).toBeVisible()
+})
+
 test('home, playback, progress and keyboard navigation', async ({ page }) => {
   const app = await mock(page)
   await login(page)
@@ -234,6 +389,237 @@ test('later controls, seeking and keyboard input discard a pending video click',
   await page.clock.fastForward(600)
   await expect(media).toHaveJSProperty('paused', false)
 })
+test('track choices during a slow reload keep the latest audio and subtitles on the paused version', async ({
+  page,
+}) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  let unblock!: () => void
+  const wait = new Promise<void>((resume) => {
+    unblock = resume
+  })
+  let holdNext = true
+  let postponed = 0
+  const requests: (number | string)[][] = []
+  await page.route(origin + '/Videos/**/Subtitles/**', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({
+          contentType: 'text/vtt',
+          headers,
+          body: 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nDialogue\n',
+        }),
+  )
+  await page.route(origin + '/Items/m1/PlaybackInfo*', async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    const { MediaSourceId, AudioStreamIndex, SubtitleStreamIndex } = req.postDataJSON()
+    requests.push([MediaSourceId, AudioStreamIndex, SubtitleStreamIndex])
+    // Hold the first choice on each pass. The viewer can still change their mind.
+    if (AudioStreamIndex === 2 && holdNext) {
+      holdNext = false
+      postponed++
+      await wait
+    }
+    const version = {
+      ...source,
+      TranscodingUrl: '/Videos/m1/stream',
+      DefaultAudioStreamIndex: 1,
+      MediaStreams: [
+        source.MediaStreams[0],
+        { ...source.MediaStreams[1], Title: 'English' },
+        { Index: 2, Type: 'Audio', Codec: 'aac', Language: 'jpn', Title: 'Japanese' },
+        { Index: 3, Type: 'Subtitle', Codec: 'srt', Language: 'deu', Title: 'German' },
+      ],
+    }
+    return route.fulfill({ headers, json: { MediaSources: [version], PlaySessionId: 'ps' } })
+  })
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const player = page.locator('.player')
+  const media = page.locator('video')
+  const audio = player.getByRole('button', { name: /^Audio tracks ·/ })
+  const subtitles = player.getByRole('button', { name: /^Subtitles ·/ })
+  async function pickAudio(title: string) {
+    await audio.click()
+    await player.getByRole('button', { name: title, exact: true }).click()
+  }
+  await expect(media).toHaveJSProperty('paused', false)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  const position = await media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  try {
+    await pickAudio('Japanese')
+    await expect.poll(() => postponed).toBe(1)
+    const beforeQuality = requests.length
+    await player.getByRole('button', { name: 'Playback options' }).click()
+    await player.getByRole('button', { name: /^Quality/ }).click()
+    await player.getByRole('button', { name: '4 Mbit/s', exact: true }).click()
+    await expect.poll(() => requests.slice(beforeQuality).at(-1)).toEqual(['v1', 2, -1])
+    await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2)
+    await subtitles.click()
+    await player.getByRole('button', { name: 'German', exact: true }).click()
+    await expect.poll(() => requests.at(-1)).toEqual(['v1', 2, 3])
+    await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2)
+    await expect(audio).toHaveAccessibleName(/Japanese/)
+    await expect(subtitles).toHaveAccessibleName(/German/)
+    await pickAudio('English')
+    await expect.poll(() => requests.at(-1)).toEqual(['v1', 1, 3])
+    await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2)
+    holdNext = true
+    await pickAudio('Japanese')
+    await expect.poll(() => postponed).toBe(2)
+    const before = requests.length
+    await pickAudio('English')
+    await expect.poll(() => requests.slice(before).at(-1)).toEqual(['v1', 1, 3])
+  } finally {
+    unblock()
+  }
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2)
+  await expect(audio).toHaveAccessibleName(/English/)
+  await expect(subtitles).toHaveAccessibleName(/German/)
+  await expect(media).toHaveJSProperty('paused', true)
+  expect(await media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(position, 0)
+})
+test('player limits stay for the next episode and leave the device defaults intact', async ({ page }) => {
+  await mock(page, true)
+  await login(page, 'Alex', 'Rivers')
+  const player = page.locator('.player')
+  const media = player.locator('video')
+  const limit = player.getByRole('combobox', { name: 'Maximum resolution' })
+  const four = player.getByRole('button', { name: '4 Mbit/s', exact: true })
+  const options = async () => {
+    await player.getByRole('button', { name: 'Playback options' }).click()
+    await player.getByRole('button', { name: /^Quality/ }).click()
+  }
+  await page.locator('.feature .primary').click()
+  await expect(media).toHaveJSProperty('paused', false)
+  await options()
+  await limit.selectOption('720')
+  await four.click()
+  await expect(media).toHaveJSProperty('paused', false)
+  await player.getByRole('button', { name: 'Next in queue', exact: true }).click()
+  await expect(player.getByText(/Chapter 2/).first()).toBeVisible()
+  await options()
+  await expect(limit).toHaveValue('720')
+  await expect(four).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(media).toHaveCount(0)
+  await page.locator('.feature .primary').click()
+  await expect(media).toHaveJSProperty('paused', false)
+  await options()
+  await expect(limit).toHaveValue('0')
+  await expect(player.getByRole('button', { name: 'Automatic', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('manual subtitles follow the episode language and Off until the player closes', async ({ page }) => {
+  await mock(page, true)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const vtt = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nDialogue\n'
+  // Changing an HLS source detaches the media element. A direct MP4 does not exercise that cleanup.
+  const segment = execFileSync('ffmpeg', ['-v', 'error', '-i', '-', '-c', 'copy', '-f', 'mpegts', '-'], {
+    input: clip,
+    maxBuffer: 6e6,
+  })
+  const manifest =
+    '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:60\n#EXTINF:60,\nsegment.ts\n#EXT-X-ENDLIST\n'
+  await page.route(origin + '/Videos/hls/**', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : new URL(route.request().url()).pathname.endsWith('.m3u8')
+        ? route.fulfill({ contentType: 'application/vnd.apple.mpegurl', headers, body: manifest })
+        : route.fulfill({ contentType: 'video/mp2t', headers, body: segment }),
+  )
+  await page.route(origin + '/Videos/**/Subtitles/**', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({ contentType: 'text/vtt', headers, body: vtt }),
+  )
+  await page.route(origin + '/Items/*/PlaybackInfo*', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    const first = new URL(route.request().url()).pathname.startsWith('/Items/s0/')
+    const english = {
+      Index: first ? 2 : 3,
+      Type: 'Subtitle',
+      Codec: 'srt',
+      Language: 'eng',
+      Title: 'English',
+    }
+    const german = { ...english, Index: first ? 3 : 2, Language: first ? 'deu' : 'ger', Title: 'German' }
+    const version = {
+      ...source,
+      SupportsDirectPlay: false,
+      TranscodingUrl: '/Videos/hls/index.m3u8',
+      DefaultSubtitleStreamIndex: english.Index,
+      MediaStreams: [...source.MediaStreams, english, german],
+    }
+    return route.fulfill({ headers, json: { MediaSources: [version], PlaySessionId: 'ps' } })
+  })
+  await login(page, 'Alex', 'Rivers')
+  const resume = page.locator('.feature .primary')
+  const player = page.locator('.player')
+  const active = player.locator('.player-option[aria-pressed=true]')
+  const subtitles = player.getByRole('button', { name: /^Subtitles ·/ })
+  async function checkTrack(chapter: number, title: string) {
+    await expect(player).toContainText('Chapter ' + chapter)
+    await expect
+      .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2))
+      .toBe(true)
+    await subtitles.click()
+    await expect(active).toHaveText(title)
+    // Inspect the native subtitle layer too. The DOM can report a single active cue
+    // while Chromium is still painting a previous track after a source change.
+    const expected = title === 'Off' ? 0 : 1
+    await expect
+      .poll(async () => {
+        const media = page.locator('video')
+        return media.evaluate((v: HTMLVideoElement) =>
+          Array.from(v.textTracks).reduce((n, t) => n + (t.activeCues?.length ?? 0), 0),
+        )
+      })
+      .toBe(expected)
+    const inspector = await page.context().newCDPSession(page)
+    try {
+      await expect
+        .poll(
+          async () => {
+            const { root } = await inspector.send('DOM.getDocument', { depth: -1, pierce: true })
+            const nodes = (node: typeof root): (typeof root)[] => [
+              node,
+              ...(node.children ?? []).flatMap(nodes),
+              ...(node.shadowRoots ?? []).flatMap(nodes),
+            ]
+            const video = nodes(root).find((n) => n.nodeName === 'VIDEO')
+            return video ? nodes(video).filter((n) => n.nodeValue === 'Dialogue').length : -1
+          },
+          { timeout: 2500 },
+        )
+        .toBe(expected)
+    } finally {
+      await inspector.detach()
+    }
+  }
+  await resume.click()
+  await checkTrack(1, 'English')
+  await player.getByRole('button', { name: 'German', exact: true }).click()
+  await checkTrack(1, 'German')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('n')
+  await checkTrack(2, 'German')
+  await player.getByRole('button', { name: 'Off', exact: true }).click()
+  await checkTrack(2, 'Off')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('p')
+  await checkTrack(1, 'Off')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(player).toHaveCount(0)
+  await resume.click()
+  await checkTrack(1, 'English')
+})
 test('pending video clicks do not carry across episodes or a closed player', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
   await page.clock.install()
@@ -282,15 +668,481 @@ test('touch shows the controls and double-taps seek without toggling playback or
   const start = await currentTime()
   await page.touchscreen.tap(right, y)
   await page.touchscreen.tap(right, y)
-  await expect.poll(currentTime).toBeGreaterThan(start + 9)
+  await expect.poll(currentTime).toBeGreaterThan(start + 29)
+  await expect.poll(currentTime).toBeLessThan(start + 33)
+  const afterForward = await currentTime()
   await page.touchscreen.tap(left, y)
   await page.touchscreen.tap(left, y)
-  await expect.poll(currentTime).toBeLessThan(start + 3)
+  await expect.poll(currentTime).toBeLessThan(afterForward - 8)
+  await expect.poll(currentTime).toBeGreaterThan(afterForward - 11)
   await expect(media).toHaveJSProperty('paused', false)
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
 
   await page.mouse.click(bounds.x + bounds.width / 2, y)
   await expect(media).toHaveJSProperty('paused', true)
+})
+test('a second installation uses account shortcuts and jump lengths while quality stays local', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const accounts: Accounts = new Map()
+  const app = await mock(page, false, accounts)
+  await login(page)
+  const account = page.getByRole('button', { name: 'Account', exact: true })
+  await account.click()
+  const field = (name: string) => page.getByRole('combobox', { name, exact: true })
+  await field('Skip backward').selectOption('15')
+  await field('Skip forward').selectOption('25')
+  await field('Skip back on resume').selectOption('4')
+  await field('Minimum pause').selectOption('300')
+  await field('Commercial').selectOption('auto')
+  await field('Audio language').selectOption('de')
+  await field('Quality limit').selectOption('4000000')
+  await page.getByText('Keyboard shortcuts', { exact: true }).click()
+  await field('Play or pause').selectOption('j')
+  await expect(field('Seek backward')).toHaveValue('k')
+  await expect
+    .poll(() => app.profile())
+    .toMatchObject({
+      shortcuts: 'jklmfsnp',
+      back: '15',
+      forward: '25',
+      commercial: 'auto',
+      audio: 'de',
+      resumeBack: '4',
+      minPause: '300',
+    })
+  expect(app.profile()).not.toHaveProperty('quality')
+  expect(app.profile()).not.toHaveProperty('subtitles')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const other = await browser.newPage({ baseURL, locale: 'en-US' })
+  try {
+    await mock(other, false, accounts)
+    await login(other)
+    await other.locator('.who').click()
+    await expect(other.getByRole('combobox', { name: 'Skip forward', exact: true })).toHaveValue('25')
+    await expect(other.getByRole('combobox', { name: 'Quality limit', exact: true })).toHaveValue('0')
+    await other.goBack()
+    await other.locator('.feature .primary').click()
+    const media = other.locator('video')
+    const position = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(position).toBeGreaterThan(7.2)
+    await other.keyboard.down('j')
+    await expect(media).toHaveJSProperty('paused', true)
+    await other.keyboard.down('j')
+    await other.keyboard.up('j')
+    await other.keyboard.press('Control+j')
+    await expect(media).toHaveJSProperty('paused', true)
+    const start = await position()
+    await other.keyboard.press('l')
+    await expect.poll(position).toBeCloseTo(start + 25, 0)
+    await other.keyboard.press('k')
+    await expect.poll(position).toBeCloseTo(start + 10, 0)
+    const slider = other.getByRole('slider', { name: 'Playback position' })
+    await slider.focus()
+    await other.keyboard.press('j')
+    await expect(media).toHaveJSProperty('paused', true)
+    await other.locator('.player').focus()
+    await other.keyboard.press('Space')
+    await expect(media).toHaveJSProperty('paused', false)
+  } finally {
+    await other.close()
+  }
+  await page.getByRole('button', { name: 'Reset shortcuts' }).click()
+  await expect(field('Play or pause')).toHaveValue('k')
+  await expect.poll(() => app.profile()?.shortcuts).toBe('kjlmfsnp')
+})
+test('Escape closes the player menu, exits fullscreen and only then stops playback', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Fullscreen keyboard navigation')
+  const app = await mock(page)
+  await login(page)
+  await page.locator('.feature .primary').click()
+  await expect(page.locator('video')).toHaveJSProperty('paused', false)
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  await page.keyboard.press('f')
+  await expect.poll(full).toBe(true)
+  const options = page.getByRole('button', { name: 'Playback options', exact: true })
+  await options.click()
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(full).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect.poll(full).toBe(false)
+  await expect(page.locator('video')).toHaveJSProperty('paused', false)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect.poll(() => app.reports.at(-1)?.path).toBe('/Sessions/Playing/Stopped')
+})
+async function startPlayer(page: Page) {
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  await expect(media).toHaveJSProperty('paused', false)
+  return media
+}
+const playerFocused = (page: Page) => () =>
+  page.evaluate(() => document.activeElement?.classList.contains('player') ?? false)
+test('pointer use of sliders and buttons leaves the keys with the player, Tab still reaches the controls', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse and keyboard focus')
+  await mock(page)
+  await login(page)
+  const media = await startPlayer(page)
+  const time = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  const seek = page.getByRole('slider', { name: 'Playback position' })
+  const volume = page.getByRole('slider', { name: 'Volume', exact: true })
+
+  // Near the start, so the jumps below stay inside the one-minute clip.
+  await seek.click({ position: { x: 8, y: 8 } })
+  await expect.poll(playerFocused(page)).toBe(true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', false)
+  const before = await time()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(time).toBeGreaterThan(before + 25)
+  await page.keyboard.press('f')
+  await expect.poll(full).toBe(true)
+  await page.keyboard.press('f')
+  await expect.poll(full).toBe(false)
+
+  await volume.click({ position: { x: 4, y: 8 } })
+  await expect.poll(playerFocused(page)).toBe(true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', false)
+
+  const mute = page.getByRole('button', { name: 'Mute', exact: true })
+  await mute.click()
+  await expect(media).toHaveJSProperty('muted', true)
+  await expect.poll(playerFocused(page)).toBe(true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', true)
+  await expect(media).toHaveJSProperty('muted', true)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(media).toHaveJSProperty('paused', false)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', false)
+
+  // Keyboard use is unchanged: Tab reaches the slider, the arrows move it, Space presses a button.
+  await page.locator('.player').focus()
+  for (let i = 0; i < 12 && !(await seek.evaluate((e) => e === document.activeElement)); i++)
+    await page.keyboard.press('Tab')
+  await expect(seek).toBeFocused()
+  const slider = await time()
+  await page.keyboard.press('ArrowRight')
+  await expect(seek).toBeFocused()
+  await page.waitForTimeout(300)
+  expect(await time()).toBeLessThan(slider + 5)
+  await expect(media).toHaveJSProperty('paused', false)
+  await page.getByRole('button', { name: 'Unmute', exact: true }).focus()
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('muted', false)
+  await expect(media).toHaveJSProperty('paused', false)
+})
+test('menus give focus back by input type and keep dropdowns usable', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse and keyboard focus')
+  await mock(page)
+  await login(page)
+  const media = await startPlayer(page)
+  const options = page.getByRole('button', { name: 'Playback options', exact: true })
+  await options.click()
+  const speed = page.getByRole('combobox', { name: 'Playback speed' })
+  await speed.click()
+  await expect(speed).toBeFocused()
+  await speed.selectOption('1.5')
+  await expect(speed).toBeFocused()
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5)
+  await page.getByRole('button', { name: 'Close options', exact: true }).click()
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(playerFocused(page)).toBe(true)
+
+  await options.click()
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(playerFocused(page)).toBe(true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', false)
+
+  await options.focus()
+  await page.keyboard.press('Enter')
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.player-panel')).toBeFocused()
+  const volume = await media.evaluate((v: HTMLVideoElement) => v.volume)
+  const position = await media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await page.keyboard.press('ArrowDown')
+  const close = page.getByRole('button', { name: 'Close options', exact: true })
+  await expect(close).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(close).not.toBeFocused()
+  await expect(media).toHaveJSProperty('volume', volume)
+  expect(await media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(position + 5)
+  await page.keyboard.press('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await expect(options).toBeFocused()
+
+  await options.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Close options', exact: true }).click()
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(playerFocused(page)).toBe(true)
+  await expect(media).toHaveJSProperty('paused', false)
+})
+test('closing the player by keyboard gives focus back to the start button', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Keyboard focus')
+  await mock(page)
+  await login(page)
+  const start = page.locator('.feature .primary')
+  await start.focus()
+  await page.keyboard.press('Enter')
+  const media = page.locator('video')
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
+  await page.keyboard.press('Escape')
+  await expect(media).toHaveCount(0)
+  await expect(start).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('video')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(start).toBeFocused()
+})
+test('quick toggles follow the video element, also before the first frame', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Keyboard playback controls')
+  await mock(page)
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let hold = true
+  await page.route(origin + '/Items/m1/PlaybackInfo**', async (route) => {
+    if (hold) await gate
+    return route.fallback()
+  })
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const media = page.locator('video')
+  await page.locator('.player').waitFor()
+  // A press while the stream loads cancels the pending start, a second one restores it.
+  await page.keyboard.press('k')
+  await page.keyboard.press('k')
+  await page.keyboard.press('k')
+  hold = false
+  release()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await page.waitForTimeout(500)
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', false)
+  await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.4)
+
+  // Several presses within one task, before any media event or render: each one alternates.
+  const press = (count: number) =>
+    page.evaluate((count) => {
+      for (let i = 0; i < count; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }))
+    }, count)
+  for (const [count, paused] of [
+    [2, false],
+    [3, true],
+    [3, false],
+    [4, false],
+  ] as const) {
+    await press(count)
+    await page.waitForTimeout(300)
+    await expect(media).toHaveJSProperty('paused', paused)
+    await expect(page.getByRole('button', { name: paused ? 'Play' : 'Pause', exact: true })).toBeVisible()
+  }
+  // A stalled stream still counts as playing.
+  await media.evaluate((v: HTMLVideoElement) => v.dispatchEvent(new Event('waiting')))
+  await press(1)
+  await expect(media).toHaveJSProperty('paused', true)
+})
+test('the shared 500 ms click window decides, not the system double-click time', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
+  await mock(page)
+  await login(page)
+  const media = await startPlayer(page)
+  const events = await media.evaluateHandle((v) => {
+    const list: string[] = []
+    v.addEventListener('play', () => list.push('play'))
+    v.addEventListener('pause', () => list.push('pause'))
+    return list
+  })
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  const { x, y } = desktopSurface
+
+  // A second click after the window, even one the system counts as a double-click, is a new click.
+  await page.mouse.click(x, y)
+  await page.clock.fastForward(650)
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+  expect(await full()).toBe(false)
+
+  // A second click inside the window only changes fullscreen, even when the system counts one click.
+  await page.mouse.click(x, y)
+  await page.clock.fastForward(450)
+  await page.mouse.click(x, y)
+  await expect.poll(full).toBe(true)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+
+  // A triple click stays one fullscreen change.
+  await page.mouse.click(x, y, { clickCount: 3 })
+  await expect.poll(full).toBe(false)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+  expect(await full()).toBe(false)
+  expect(await events.jsonValue()).toEqual(['pause', 'play'])
+})
+test('a click resume skips back after a viewer pause, a double-click does not', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
+  await mock(page)
+  await login(page)
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Skip back on resume', exact: true }).selectOption('4')
+  await page.goBack()
+  const media = await startPlayer(page)
+  const seeks = await media.evaluateHandle((v: HTMLVideoElement) => {
+    const list: number[] = []
+    v.addEventListener('seeking', () => list.push(v.currentTime))
+    return list
+  })
+  const { x, y } = desktopSurface
+  const time = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await page.mouse.click(x, y)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
+  const pausedAt = await time()
+  // Fullscreen while paused is no resume.
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  await page.mouse.dblclick(x, y)
+  await expect.poll(full).toBe(true)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
+  expect(await seeks.jsonValue()).toEqual([])
+  await page.mouse.dblclick(x, y)
+  await expect.poll(full).toBe(false)
+  await page.clock.fastForward(600)
+  await page.mouse.click(x, y)
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+  await expect.poll(() => seeks.evaluate((list) => list.length)).toBe(1)
+  expect((await seeks.jsonValue())[0]).toBeCloseTo(pausedAt - 4, 0)
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+})
+test('media session commands act once and drop a pending video click', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Media keys')
+  await page.addInitScript(() => {
+    const handlers: Record<string, ((details: object) => void) | null> = {}
+    Object.assign(window, { mediaHandlers: handlers })
+    const session = navigator.mediaSession
+    const original = session.setActionHandler.bind(session)
+    session.setActionHandler = (action, handler) => {
+      handlers[action] = handler as ((details: object) => void) | null
+      original(action, handler)
+    }
+  })
+  await page.clock.install()
+  await mock(page)
+  await login(page)
+  const media = await startPlayer(page)
+  const command = (action: string, details: object = {}) =>
+    page.evaluate(
+      ([action, details]) =>
+        (window as unknown as { mediaHandlers: Record<string, (d: object) => void> }).mediaHandlers[
+          action as string
+        ]({ action, ...(details as object) }),
+      [action, details] as const,
+    )
+  const state = () => page.evaluate(() => navigator.mediaSession.playbackState)
+  const time = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await command('pause')
+  await expect(media).toHaveJSProperty('paused', true)
+  await expect.poll(state).toBe('paused')
+  await command('pause')
+  await expect(media).toHaveJSProperty('paused', true)
+  await command('play')
+  await expect(media).toHaveJSProperty('paused', false)
+  await expect.poll(state).toBe('playing')
+
+  const { x, y } = desktopSurface
+  await page.mouse.click(x, y)
+  await command('pause')
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', true)
+  await page.mouse.click(x, y)
+  await command('play')
+  await page.clock.fastForward(600)
+  await expect(media).toHaveJSProperty('paused', false)
+
+  const before = await time()
+  await command('seekforward')
+  await expect.poll(time).toBeGreaterThan(before + 25)
+  const ahead = await time()
+  await command('seekbackward', { seekOffset: 5 })
+  await expect.poll(time).toBeLessThan(ahead - 3)
+  await command('seekto', { seekTime: 12 })
+  await expect.poll(time).toBeLessThan(14)
+  await expect(media).toHaveJSProperty('paused', false)
+  await command('stop')
+  await expect(media).toHaveCount(0)
+})
+test('held F, Escape and N act once', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Keyboard playback controls')
+  const app = await mock(page, true)
+  await login(page, 'Alex', 'Rivers')
+  await page.locator('.feature .primary').click()
+  const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').length
+  await expect.poll(starts).toBe(1)
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  await page.keyboard.down('f')
+  await expect.poll(full).toBe(true)
+  await page.keyboard.down('f')
+  await page.keyboard.down('f')
+  await page.keyboard.up('f')
+  await page.waitForTimeout(300)
+  expect(await full()).toBe(true)
+
+  const options = page.getByRole('button', { name: 'Playback options', exact: true })
+  await options.click()
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.down('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.down('Escape')
+  await page.keyboard.down('Escape')
+  await page.keyboard.up('Escape')
+  await page.waitForTimeout(300)
+  expect(await full()).toBe(true)
+  await expect(page.locator('video')).toHaveCount(1)
+  await page.keyboard.press('f')
+  await expect.poll(full).toBe(false)
+
+  await page.keyboard.down('n')
+  await expect.poll(starts).toBe(2)
+  await page.keyboard.down('n')
+  await page.keyboard.down('n')
+  await page.keyboard.up('n')
+  await page.waitForTimeout(1000)
+  expect(starts()).toBe(2)
+  await expect(page.locator('.player-title span')).toContainText('Chapter 2')
 })
 test('account theme, language and switching', async ({ page }) => {
   const app = await mock(page)
@@ -298,12 +1150,16 @@ test('account theme, language and switching', async ({ page }) => {
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Purple' }).click()
   await expect.poll(app.theme).toMatchObject({ theme: 'PURPLE' })
+  await page.getByRole('combobox', { name: 'Skip backward', exact: true }).selectOption('20')
+  await expect.poll(() => app.profile()?.back).toBe('20')
   await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('de')
   await page.getByRole('button', { name: 'Konto wechseln' }).click()
   await page.locator('[name=name]').fill('Kim')
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
   await expect(page.locator('.who span')).toHaveText('Kim')
   await page.getByRole('button', { name: 'Konto', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Zurückspringen', exact: true })).toHaveValue('10')
+  expect(app.profile('Kim')).toBeUndefined()
   await page.getByRole('button', { name: 'Konto wechseln' }).click()
   await page.getByRole('button', { name: /Alex/ }).click()
   await expect(page.locator('.who span')).toHaveText('Alex')
@@ -334,7 +1190,7 @@ test('download, restart without network and replay unsent progress', async ({ pa
   await expect(page.getByText('Pending playback updates · 0')).toBeVisible()
 })
 test('the chosen series language survives a missing dub, reordered tracks and a reload', async ({ page }) => {
-  const app = await mock(page, true, [['jpn', 'eng'], ['jpn'], ['jpn', 'deu', 'en-US']])
+  const app = await mock(page, true, undefined, [['jpn', 'eng'], ['jpn'], ['jpn', 'deu', 'en-US']])
   const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').map((r) => r.audio)
   await login(page, 'Alex', 'Rivers')
   const resume = page.locator('.feature .primary')
@@ -362,7 +1218,7 @@ test('the chosen series language survives a missing dub, reordered tracks and a 
   await expect.poll(starts).toEqual([1, 2, 1, 3, 2, 1])
 })
 test('a Japanese-only episode leaves the next English default intact', async ({ page }) => {
-  const app = await mock(page, true, [['jpn'], ['eng', 'jpn'], ['jpn', 'eng']])
+  const app = await mock(page, true, undefined, [['jpn'], ['eng', 'jpn'], ['jpn', 'eng']])
   const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').map((r) => r.audio)
   await login(page, 'Alex', 'Rivers')
   await page.locator('.feature .primary').click()
@@ -436,7 +1292,7 @@ test('a reload after an update shows the new release and open tabs keep their co
   await expect.poll(() => shells(fresh)).toEqual([next])
 })
 test('unattended episode chain stops after two episodes', async ({ page }) => {
-  const app = await mock(page, true, [['eng', 'jpn'], ['jpn', 'eng'], ['eng']])
+  const app = await mock(page, true, undefined, [['eng', 'jpn'], ['jpn', 'eng'], ['eng']])
   await login(page, 'Alex', 'Rivers')
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('combobox', { name: 'Still watching?' }).selectOption('2')
@@ -648,4 +1504,514 @@ test('remote controls ignore other users and send one seek after dragging', asyn
   await page.mouse.up()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]).toContain('/ours/')
+})
+
+test('clean saved library filters before querying and use the shared SD cutoff', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const waitItems = (matches: (q: URLSearchParams) => boolean) =>
+    page.waitForRequest((req) => {
+      const { pathname, searchParams } = new URL(req.url())
+      return (
+        pathname === '/Items' &&
+        searchParams.get('parentId') === 'lib' &&
+        searchParams.has('includeItemTypes') &&
+        matches(searchParams)
+      )
+    })
+  const open = async () => {
+    await page.getByRole('button', { name: 'Libraries' }).first().click()
+    const loading = waitItems(() => true)
+    await page.locator('.grid button').first().click()
+    return new URL((await loading).url()).searchParams
+  }
+  expect((await open()).get('sortBy')).toContain('SortName')
+  const sort = page.getByLabel('Sort by')
+  const options = await sort.locator('option').allTextContents()
+  expect(options).not.toContain('Last episode added')
+  expect(options).toContain('Plays')
+  const sorted = waitItems((q) => q.getAll('sortBy').join(',').includes('PremiereDate'))
+  await sort.selectOption('PremiereDate')
+  await sorted
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('filters.') && k.endsWith('.lib'))
+    if (!key) throw Error('Missing library settings')
+    localStorage.setItem(
+      key,
+      JSON.stringify({ sort: 'Random', desc: true, kind: 'Episode', quality: '8k', year: '20', rating: 7 }),
+    )
+  })
+  const q = await open()
+  expect(q.toString()).not.toContain('Random')
+  expect(q.toString()).not.toContain('Episode')
+  expect(q.get('minCommunityRating')).toBe('7')
+  expect(q.get('years')).toBeNull()
+  expect(q.get('isHd')).toBeNull()
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  await expect(page.getByLabel('Year')).toHaveValue('20')
+  await expect(sort).toHaveValue('SortName')
+  const sd = waitItems((q) => q.get('isHd') === 'false')
+  await page.getByLabel('Resolution').selectOption({ label: 'SD' })
+  expect(new URL((await sd).url()).searchParams.get('is4K')).toBeNull()
+})
+
+test('a hidden preview cannot cover an intro, and auto-skip only runs once', async ({ page }) => {
+  const account = new Map([['ChiliFin.Playback/Alex', { commercial: 'auto', 'commercial.changedAt': '123' }]])
+  await mock(page, false, account)
+  await page.route(origin + '/MediaSegments/m1**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      json: {
+        Items: [
+          { Id: 'preview', Type: 'Preview', StartTicks: 0, EndTicks: 40e7 },
+          { Id: 'intro', Type: 'Intro', StartTicks: 1e7, EndTicks: 20e7 },
+          { Id: 'ad', Type: 'Commercial', StartTicks: 25e7, EndTicks: 32e7 },
+        ],
+      },
+    }),
+  )
+  await login(page)
+  const media = await startPlayer(page)
+  const time = () => media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const seek = (at: number) =>
+    media.evaluate((v: HTMLVideoElement, n) => {
+      v.currentTime = n
+    }, at)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  await expect(page.getByRole('button', { name: 'Skip intro' })).toBeVisible()
+  await page.keyboard.press('s')
+  await expect.poll(time).toBeCloseTo(20, 1)
+  await seek(26)
+  await expect.poll(time).toBeCloseTo(32, 1)
+  await seek(26)
+  await page.waitForTimeout(500)
+  expect(await time()).toBeCloseTo(26, 1)
+  await page.keyboard.press('s')
+  expect(await time()).toBeCloseTo(26, 1)
+})
+
+test('Escape during the credits dismisses only the card until the title ends', async ({ page }) => {
+  const account = new Map([
+    [
+      'ChiliFin.Playback/Alex',
+      { nextWhen: 'credits', 'nextWhen.changedAt': '123', delay: '30', 'delay.changedAt': '123' },
+    ],
+  ])
+  await mock(page, true, account)
+  await login(page, 'Alex', 'Rivers')
+  const media = await startPlayer(page)
+  const card = page.locator('.player-next')
+  await media.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 31
+  })
+  await expect(card).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect(media).toHaveJSProperty('paused', false)
+  await media.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59.6
+  })
+  await expect(media).toHaveJSProperty('ended', true)
+  await expect(card.getByRole('button', { name: 'Cancel countdown' })).toBeVisible()
+})
+
+test('pausing during the credits cancels the countdown for this title, including at the end', async ({
+  page,
+}) => {
+  const account = new Map([
+    [
+      'ChiliFin.Playback/Alex',
+      { nextWhen: 'credits', 'nextWhen.changedAt': '123', delay: '5', 'delay.changedAt': '123' },
+    ],
+  ])
+  await mock(page, true, account)
+  await login(page, 'Alex', 'Rivers')
+  const media = await startPlayer(page)
+  const card = page.locator('.player-next')
+  const counting = card.getByRole('button', { name: 'Cancel countdown' })
+  await media.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 31
+  })
+  await expect(counting).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('paused', true)
+  await expect(counting).toHaveCount(0)
+  await expect(card).toContainText('Chapter 2')
+  await media.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 29
+  })
+  await expect(card).toHaveCount(0)
+  await media.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59.4
+  })
+  await page.keyboard.press('Space')
+  await expect(media).toHaveJSProperty('ended', true)
+  await expect(card).toContainText('Chapter 2')
+  await expect(counting).toHaveCount(0)
+  await card.getByRole('button', { name: 'Play now' }).click()
+  await expect(page.locator('.player-title span')).toContainText('Chapter 2')
+})
+
+test('custom home rows are editable after hiding all titles and persist when reopened', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const customize = page.getByRole('button', { name: 'Customize home' })
+  await customize.click()
+  const rows = page.locator('.setting')
+  await rows.filter({ hasText: 'Cinema' }).getByLabel('Move up').click()
+  await expect(rows.nth(1)).toContainText('Cinema')
+  await rows.filter({ hasText: 'Cinema' }).getByLabel('Show or hide').click()
+  await rows.filter({ hasText: 'Continue watching' }).getByLabel('Show or hide').click()
+  await expect(page.locator('.grid .media-card')).toContainText('Cinema')
+  await page.reload()
+  await expect(page.locator('.grid .media-card')).toContainText('Cinema')
+  await customize.click()
+  await expect(rows.nth(1)).toContainText('Cinema')
+  await rows.filter({ hasText: 'Continue watching' }).getByLabel('Show or hide').click()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+})
+test('the player asks before adding a subtitle and keeps a paused title across renumbering', async ({
+  page,
+}) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const id = '34500000000000000000000000000009'
+  let added = false
+  let searches = 0
+  let posts = 0
+  const version = () => ({
+    ...source,
+    Id: id,
+    MediaStreams: [
+      source.MediaStreams[0],
+      { ...source.MediaStreams[1], Index: added ? 2 : 1, Title: 'Stereo' },
+      {
+        Index: added ? 3 : 2,
+        Type: 'Subtitle',
+        Codec: 'srt',
+        Language: 'eng',
+        IsExternal: true,
+        Title: 'English',
+      },
+      ...(added
+        ? [{ Index: 1, Type: 'Subtitle', Codec: 'srt', Language: 'deu', Title: 'German', IsExternal: true }]
+        : []),
+    ],
+  })
+  await page.route(origin + '/Users/Me*', (r) =>
+    r.request().method() === 'OPTIONS'
+      ? r.fallback()
+      : r.fulfill({
+          headers,
+          json: { Id: 'Alex', Policy: { EnableSubtitleManagement: true, EnableContentDownloading: true } },
+        }),
+  )
+  await page.route(origin + '/Items/m1*', (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS' || new URL(req.url()).pathname !== '/Items/m1') return route.fallback()
+    return route.fulfill({ headers, json: { ...movie, MediaSources: [version()] } })
+  })
+  await page.route(origin + '/Items/m1/PlaybackInfo*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({ headers, json: { MediaSources: [version()], PlaySessionId: 'ps' } }),
+  )
+  await page.route(origin + '/Videos/**/Subtitles/**', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({
+          contentType: 'text/vtt',
+          headers,
+          body: 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nGuten Morgen\n',
+        }),
+  )
+  await page.route(origin + '/Items/' + id + '/RemoteSearch/Subtitles/**', (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    if (req.method() === 'GET' && new URL(req.url()).pathname.endsWith('/ger')) {
+      searches++
+      return route.fulfill({
+        headers,
+        json: [
+          {
+            Id: 'id-de',
+            Name: 'German version',
+            ProviderName: 'Fixture',
+            ThreeLetterISOLanguageName: 'ger',
+            Format: 'srt',
+          },
+        ],
+      })
+    }
+    if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/id-de')) {
+      ++posts
+      added = true
+      return route.fulfill({ headers, status: 204 })
+    }
+    return route.fulfill({ headers, status: 400 })
+  })
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const player = page.locator('.player'),
+    media = player.locator('video')
+  await expect(media).toHaveJSProperty('paused', false)
+  await page.keyboard.press('k')
+  await expect(media).toHaveJSProperty('paused', true)
+  const position = await media.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const subtitleButton = player.getByRole('button', { name: /^Subtitles ·/ })
+  await subtitleButton.click()
+  await player.getByRole('button', { name: 'Find subtitles', exact: true }).click()
+  const code = player.getByLabel('Language code')
+  await expect(code).toBeVisible()
+  expect(searches).toBe(0)
+  await code.fill('deu')
+  await player.getByRole('button', { name: 'Search', exact: true }).click()
+  const result = player.getByRole('button', { name: /German version/ })
+  await expect(result).toBeVisible()
+  expect(searches).toBe(1)
+  const add = player.getByRole('button', { name: 'Add and switch on' })
+  await expect(add).toBeDisabled()
+  await result.click()
+  expect(posts).toBe(0)
+  await add.click()
+  await expect(player.getByText(/German.*is on\./)).toBeVisible()
+  expect(posts).toBe(1)
+  await expect(subtitleButton).toHaveAccessibleName(/German/)
+  await expect(player.getByRole('button', { name: /^Audio tracks ·/ })).toHaveAccessibleName(/English|Stereo/)
+  await expect
+    .poll(() => media.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.activeCues?.length))
+    .toBe(1)
+  await expect(media).toHaveJSProperty('paused', true)
+  expect(await media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(position, 0)
+})
+test('the player explains a missing subtitle permission without starting a search', async ({ page }) => {
+  await mock(page)
+  const searches: string[] = []
+  await page.route(origin + '/Items/*/RemoteSearch/Subtitles/**', (route) => {
+    searches.push(route.request().method())
+    return route.abort()
+  })
+  await login(page)
+  await page.locator('.feature .primary').click()
+  const player = page.locator('.player')
+  await player.getByRole('button', { name: /^Subtitles ·/ }).click()
+  await player.getByRole('button', { name: 'Find subtitles', exact: true }).click()
+  await expect(player.getByText(/This account may not add subtitles/)).toBeVisible()
+  await expect(player.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0)
+  expect(searches).toEqual([])
+})
+test('a converted download remembers burned captions on offline restart and removes them with the file', async ({
+  page,
+  context,
+}) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const version = {
+    ...source,
+    MediaStreams: [
+      ...source.MediaStreams,
+      { Index: 3, Type: 'Subtitle', Codec: 'srt', Language: 'ger', Title: 'German', IsExternal: true },
+    ],
+  }
+  await page.route(origin + '/Items/m1*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({ headers, json: { ...movie, MediaSources: [version] } }),
+  )
+  let conversion: string[] = []
+  await page.route(origin + '/Videos/m1/stream.mp4*', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    const params = new URL(route.request().url()).searchParams
+    conversion = ['mediaSourceId', 'subtitleStreamIndex', 'subtitleMethod'].map((k) => params.get(k) ?? '')
+    return route.fulfill({ contentType: 'video/mp4', headers, body: clip })
+  })
+  await login(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByLabel('Burn into MP4').selectOption('3')
+  await page.getByRole('button', { name: /Smaller · MP4/ }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  expect(conversion).toEqual(['v1', '3', 'Encode'])
+  await context.setOffline(true)
+  await page.reload()
+  const summary = page.getByText('MP4 720p · Subtitle burned in: German')
+  await expect(summary).toBeVisible()
+  await page.locator('main .primary').click()
+  const player = page.locator('.player')
+  const captions = player.getByRole('button', { name: /^Subtitles · German · burned in/ })
+  await expect(captions).toBeVisible()
+  expect(
+    await captions.evaluate((button) => {
+      const bounds = button.getBoundingClientRect()
+      return Array.from(button.querySelectorAll('span')).every((label) => {
+        const row = label.getBoundingClientRect()
+        return row.left >= bounds.left && row.right <= bounds.right
+      })
+    }),
+  ).toBe(true)
+  await captions.click()
+  await expect(player.getByText(/German is burned into this download/)).toBeVisible()
+  await expect(player.getByRole('button', { name: 'Off', exact: true })).toHaveCount(0)
+  await expect(player.getByRole('button', { name: 'Find subtitles' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => localStorage.setItem('chili.language', JSON.stringify('de')))
+  await page.reload()
+  await expect(page.getByText(/Untertitel eingebrannt: Deutsch/)).toBeVisible()
+  await page.locator('main .primary').click()
+  const german = player.getByRole('button', { name: /Untertitel · Deutsch · eingebrannt/ })
+  await expect(german).toBeVisible()
+  await german.click()
+  await expect(player.getByText(/Der Untertitel „Deutsch“ ist fest im Video/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => localStorage.setItem('chili.language', JSON.stringify('en')))
+  await page.reload()
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Remove download' }).click()
+  await expect(summary).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Downloads')
+  await expect(page.getByRole('button', { name: 'Remove download' })).toHaveCount(0)
+})
+
+test('repeated playlist entries keep separate queue positions and restart without leaving fullscreen', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Physical keyboard and fullscreen')
+  const history = await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const playlist = { ...movie, Id: 'm1', Type: 'Playlist', Name: 'Repeats', MediaType: undefined }
+  const entries = ['Stream', 'Stream', 'Lake'].map((Name, i) => ({
+    ...movie,
+    Id: i === 2 ? 'last' : 'twice',
+    Name,
+    PlaylistItemId: 'entry' + i,
+  }))
+  const playlistRoute = (json: unknown) => (route: import('@playwright/test').Route) =>
+    route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ headers, json })
+  await page.route(origin + '/Items/m1*', playlistRoute(playlist))
+  await page.route(origin + '/Playlists/m1/Items*', playlistRoute({ Items: entries, TotalRecordCount: 3 }))
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const play = page.getByRole('button', { name: 'Play Stream', exact: true })
+  await expect(play).toHaveCount(2)
+  await play.first().click()
+  const video = page.locator('.player video')
+  const playing = () => video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2)
+  const full = () => page.evaluate(() => !!document.fullscreenElement)
+  const starts = () => history.reports.filter((r) => r.path === '/Sessions/Playing').length
+  await expect.poll(playing).toBe(true)
+  await page.keyboard.press('f')
+  await expect.poll(full).toBe(true)
+  await page.keyboard.press('ArrowRight')
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(time).toBeGreaterThan(25)
+  await expect.poll(starts).toBe(1)
+  await page.keyboard.press('n')
+  await expect.poll(starts).toBe(2)
+  await expect.poll(playing).toBe(true)
+  await expect.poll(time).toBeLessThan(6)
+  await expect.poll(full).toBe(true)
+  await page.getByRole('button', { name: 'Queue', exact: true }).click()
+  const entriesInPlayer = page.locator('.player-panel').getByRole('button', { name: /Stream/ })
+  await expect(entriesInPlayer).toHaveCount(2)
+  await expect(entriesInPlayer.nth(1)).toContainText('Now playing')
+  await entriesInPlayer.first().click()
+  await expect.poll(starts).toBe(3)
+  await expect.poll(playing).toBe(true)
+  await expect.poll(full).toBe(true)
+  await page.keyboard.press('p')
+  await expect(page.getByRole('button', { name: 'Previous in queue', exact: true })).toHaveCount(0)
+  expect(starts()).toBe(3)
+})
+test('an original keeps the chosen version’s external captions offline and can switch or hide them', async ({
+  page,
+  context,
+}) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const main = '87e3873092a3409f9e340fe162033744'
+  const other = '661ecc35c81647d8832152e73ce23fa1'
+  const track = {
+    Type: 'Subtitle',
+    IsExternal: true,
+    Codec: 'srt',
+    Language: 'deu',
+    Index: 0,
+    Title: 'German',
+  }
+  const alternate = {
+    ...source,
+    Name: 'Theatrical',
+    Id: other,
+    DefaultAudioStreamIndex: 4,
+    DefaultSubtitleStreamIndex: 0,
+    MediaStreams: [
+      track,
+      { ...track, Index: 1, Language: 'fra', Title: 'French' },
+      { ...track, Index: 2, Language: 'spa', Title: 'Damaged' },
+      ...source.MediaStreams.map((s, i) => ({ ...s, Index: i + 3 })),
+    ],
+  }
+  await page.route(origin + '/Items/m1*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({
+          headers,
+          json: { ...movie, MediaSources: [{ ...source, Id: main, Name: 'Extended' }, alternate] },
+        }),
+  )
+  const requests: string[] = []
+  await page.route(origin + '/Videos/**/Subtitles/**', (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const path = new URL(route.request().url()).pathname
+    requests.push(path)
+    if (!path.includes(other) || path.includes('/Subtitles/2/'))
+      return route.fulfill({ status: 404, headers })
+    const caption = path.includes('/Subtitles/0/') ? 'Hallo' : 'Bonjour'
+    return route.fulfill({
+      headers,
+      contentType: 'text/vtt',
+      body: 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\n' + caption + '\n',
+    })
+  })
+  await login(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Version', exact: true }).selectOption(other)
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  expect(requests.map((p) => p.match(/Subtitles\/(\d+)/)?.[1]).sort()).toEqual(['0', '1', '2'])
+  expect(requests.every((p) => p.includes(other))).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Downloads')
+  await page.locator('main .primary').click()
+  const player = page.locator('.player')
+  const visible = () =>
+    player.locator('video').evaluate((v: HTMLVideoElement) =>
+      Array.from(v.textTracks)
+        .filter((t) => t.mode === 'showing')
+        .flatMap((t) => Array.from(t.activeCues ?? [], (c) => (c as VTTCue).text)),
+    )
+  await expect.poll(visible).toEqual(['Hallo'])
+  await player.getByRole('button', { name: /^Subtitles ·/ }).click()
+  await expect(player.getByRole('button', { name: /Damaged/ })).toHaveCount(0)
+  await player.getByRole('button', { name: /French/ }).click()
+  await expect.poll(visible).toEqual(['Bonjour'])
+  await player.getByRole('button', { name: /^Subtitles ·/ }).click()
+  await player.getByRole('button', { name: 'Off', exact: true }).click()
+  await expect.poll(visible).toEqual([])
+  await page.keyboard.press('Escape')
+  await page.locator('main .primary').click()
+  await expect.poll(visible).toEqual(['Hallo'])
+  expect(requests).toHaveLength(3)
 })

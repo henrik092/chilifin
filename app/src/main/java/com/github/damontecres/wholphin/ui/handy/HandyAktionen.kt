@@ -399,7 +399,8 @@ fun HandyAktionenBlatt(
     var loeschenFragen by remember { mutableStateOf(false) }
     // Target state of "watched" for a whole series or season, asked first as on the detail pages.
     var gesehenFrage by remember { mutableStateOf<Boolean?>(null) }
-    var download by remember { mutableStateOf(false) }
+    var download by remember(item.id) { mutableStateOf(false) }
+    var downloadVersion by remember(item.id) { mutableStateOf<String?>(null) }
 
     val quelle =
         zustand.gewaehlt?.source ?: item.data.mediaSources?.firstOrNull()
@@ -419,7 +420,7 @@ fun HandyAktionenBlatt(
             ausWeiterschauen = anfrage.zeile.weiterschauen,
             ausNaechste = anfrage.zeile.naechste,
             herunterladbar =
-                (item.type in handyEinzelnAbspielbar && downloads[item.id] == null) ||
+                (voll && item.type in handyEinzelnAbspielbar && downloads[item.id] == null) ||
                     (item.type == BaseItemKind.SEASON && item.data.seriesId != null),
         )
     // Already on this series' page (as the TV's showGoTo = false): no "Go to series/season".
@@ -447,7 +448,11 @@ fun HandyAktionenBlatt(
                             when (aktion) {
                                 HandyAktion.FORTSETZEN, HandyAktion.ABSPIELEN -> {
                                     onSchliessen()
-                                    if (item.type in handyEinzelnAbspielbar) navigator.abspielen(item) else navigator.listeAbspielen(item.id)
+                                    if (item.type in handyEinzelnAbspielbar) {
+                                        navigator.abspielen(item, zustand.gewaehlt)
+                                    } else {
+                                        navigator.listeAbspielen(item.id)
+                                    }
                                 }
 
                                 HandyAktion.VON_ANFANG -> {
@@ -465,6 +470,7 @@ fun HandyAktionenBlatt(
                                 }
 
                                 HandyAktion.DOWNLOAD -> {
+                                    downloadVersion = gewaehlteDownloadVersionId(item.data.mediaSources.orEmpty(), quelle)
                                     download = true
                                 }
 
@@ -650,10 +656,10 @@ fun HandyAktionenBlatt(
     if (download) {
         val staffel = item.type == BaseItemKind.SEASON
         HandyDownloadDialog(
-            schluessel = if (staffel) "staffel-${item.id}" else item.id.toString(),
+            schluessel = if (staffel) "staffel-${item.id}" else downloadDialogSchluessel(item.id, downloadVersion),
             laden = { wahl ->
                 val serie = item.data.seriesId
-                if (staffel && serie != null) wahl.staffel(serie, item.id) else wahl.einzeln(item.id)
+                if (staffel && serie != null) wahl.staffel(serie, item.id) else wahl.einzeln(item.id, downloadVersion)
             },
             titel = stringResource(if (staffel) R.string.handy_download_season_title else R.string.handy_download_title),
             onSchliessen = {

@@ -28,6 +28,11 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import app.chilifin.player.NextUpTiming
+import app.chilifin.player.QualityLimits
+import app.chilifin.player.SegmentTimeline
+import app.chilifin.player.SegmentWindow
+import app.chilifin.shared.quality.withMpvResolution
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
@@ -40,9 +45,9 @@ import com.github.damontecres.wholphin.data.model.SeriesTrackChoiceType
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AppPreference
+import com.github.damontecres.wholphin.preferences.updatePlaybackOverrides
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
-import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.preferences.manualSkip
@@ -60,6 +65,8 @@ import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
 import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.forPlayback
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.DetailItemFields
@@ -92,6 +99,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -118,7 +126,6 @@ import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
-import org.jellyfin.sdk.model.api.MediaSegmentType
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
@@ -194,9 +201,12 @@ class PlaybackViewModel
             )
 
         private val _state = MutableStateFlow(PlaybackState())
+        internal val streamChanges = PlayerStreamChanges(viewModelScope, _state)
         val state: StateFlow<PlaybackState> = _state
 
-        internal lateinit var preferences: UserPreferences
+        private val playbackPreferences = MutableStateFlow<UserPreferences?>(null)
+        internal val livePreferences: StateFlow<UserPreferences?> = playbackPreferences
+        internal val preferences: UserPreferences get() = checkNotNull(playbackPreferences.value)
         internal lateinit var itemId: UUID
         internal lateinit var currentItem: PlaylistItem
         internal var forceTranscoding: Boolean = false
@@ -210,6 +220,7 @@ class PlaybackViewModel
         private val isPlaylist = destination is Destination.PlaybackList
 
         val subtitleSearchState = MutableStateFlow(SubtitleSearchState())
+        internal val subtitleSearchSession = SubtitleSearchSession()
 
         val currentUserDto = serverRepository.currentUserDtoFlow
 
@@ -236,6 +247,7 @@ class PlaybackViewModel
 
         private fun disconnectPlayer() {
             if (this@PlaybackViewModel::player.isInitialized) {
+                ResumeSkipBack.detach(player)
                 player.removeListener(this@PlaybackViewModel)
                 (player as? ExoPlayer)?.removeAnalyticsListener(this@PlaybackViewModel)
 
@@ -290,7 +302,7 @@ class PlaybackViewModel
                         preferences.appPreferences,
                     )
                 this.player = playerCreation.player
-                configurePlayer()
+                withContext(WholphinDispatchers.Main) { configurePlayer() }
                 currentPlayer.update {
                     PlayerInstance(playerCreation.player, playerBackend, playerCreation.assHandler, mediaSession)
                 }
@@ -312,7 +324,7 @@ class PlaybackViewModel
             val sessionPlayer =
                 MediaSessionPlayer(
                     player,
-                    preferences.appPreferences.playbackPreferences,
+                    { preferences.appPreferences.playbackPreferences },
                     controllerViewState,
                 )
             mediaSession = playerFactory.createMediaSession(sessionPlayer)
@@ -323,7 +335,18 @@ class PlaybackViewModel
          */
         private suspend fun init() {
             musicService.stop()
-            this.preferences = userPreferencesService.getCurrent()
+            // ChiliFin: the account's explicit playback choices over the device settings
+            val updates = userPreferencesService.forCurrentSession()
+            playbackPreferences.value = userPreferencesService.getCurrent().forPlayback()
+            viewModelScope.launchIO {
+                updates.collect {
+                    val effective = it.forPlayback()
+                    playbackPreferences.value = effective
+                    currentPlayer.value?.player?.let { active ->
+                        ResumeSkipBack.updateMinimum(active, effective.appPreferences.playbackPreferences.skipBackOnResumeMinPauseMs.milliseconds)
+                    }
+                }
+            }
             val maxBitrate =
                 // chillfin: limit chosen by the phone UI for the current network (step 2.5, also for queues), TV unchanged
                 (destination as? Destination.Playback)?.maxBitrate?.takeIf { it > 0 }
@@ -333,7 +356,10 @@ class PlaybackViewModel
             _state.update {
                 it.copy(
                     nextUp = null,
+                    pausedDuringCredits = false,
+                    endCard = false,
                     maxBitrate = maxBitrate,
+                    maxHeight = QualityLimits.resolution(preferences.appPreferences.playbackPreferences.overrides.maxResolution),
                 )
             }
             if (preferences.appPreferences.playbackPreferences.refreshRateSwitching) {
@@ -515,8 +541,10 @@ class PlaybackViewModel
                 Timber.i("Playing ${item.id}")
 
                 // New item, so we can clear the media segment tracker & subtitle cues
+                onSubtitleSearchMediaChanged()
+                _state.update { it.copy(subtitleCues = emptyList(), currentPlayback = null) }
+                streamChanges.clear()
                 resetSegmentState()
-                _state.update { it.copy(subtitleCues = emptyList()) }
 
                 viewModelScope.launchIO {
                     // Starting playback, so want to invalidate the last played timestamp for this item
@@ -694,6 +722,7 @@ class PlaybackViewModel
             enableDirectPlay: Boolean = !this.forceTranscoding,
             enableDirectStream: Boolean = !this.forceTranscoding,
             maxBitrate: Long = this.state.value.maxBitrate,
+            maxHeight: Int = this.state.value.maxHeight,
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
@@ -705,7 +734,8 @@ class PlaybackViewModel
                     if (currentPlayback.item.id == item.id &&
                         currentPlayback.playMethod == PlayMethod.DIRECT_PLAY &&
                         enableDirectPlay &&
-                        state.value.maxBitrate == maxBitrate
+                        state.value.maxBitrate == maxBitrate &&
+                        state.value.maxHeight == maxHeight
                     ) {
                         val wasSuccessful =
                             changeStreamsDirectPlay(
@@ -727,8 +757,6 @@ class PlaybackViewModel
                     positionMs,
                     maxBitrate,
                 )
-                _state.update { it.copy(maxBitrate = maxBitrate) }
-
                 val response by
                     api.mediaInfoApi
                         .getPostedPlaybackInfo(
@@ -738,11 +766,11 @@ class PlaybackViewModel
                                 deviceProfile =
                                     if (currentPlayer.value!!.backend == PlayerBackend.EXO_PLAYER) {
                                         deviceProfileService.getOrCreateDeviceProfile(
-                                            preferences.appPreferences,
+                                            preferences.appPreferences.updatePlaybackOverrides { maxResolution = maxHeight },
                                             serverRepository.currentServer?.serverVersion,
                                         )
                                     } else {
-                                        mpvDeviceProfile
+                                        mpvDeviceProfile.withMpvResolution(maxHeight)
                                     },
                                 maxAudioChannels = null,
                                 audioStreamIndex = audioIndex,
@@ -759,12 +787,20 @@ class PlaybackViewModel
                             ),
                         )
                 if (response.errorCode != null) {
+                    coroutineContext.ensureActive()
                     Timber.e("Error in PostedPlaybackInfo: %s", response.errorCode)
                     _state.update { it.copy(loading = LoadingState.Error(response.errorCode?.serialName)) }
                     return@withContext
                 }
-                val source = response.mediaSources.firstOrNull()
-                source?.let { source ->
+                val source =
+                    if (sourceId == null || item.type == BaseItemKind.TV_CHANNEL) response.mediaSources.firstOrNull()
+                    else response.mediaSources.firstOrNull { it.isSameSource(sourceId) }
+                if (source == null) {
+                    coroutineContext.ensureActive()
+                    _state.update { it.copy(loading = LoadingState.Error(context.getString(R.string.handy_player_error))) }
+                    return@withContext
+                }
+                source.let { source ->
                     // PlaybackInfo can open a live stream before the main thread installs the
                     // listener. Reuse its pre-start cleanup on cancellation or setup failure.
                     val pending = if (istHandy(context) && !source.liveStreamId.isNullOrBlank()) {
@@ -779,6 +815,8 @@ class PlaybackViewModel
                     } else {
                         null
                     }
+                    // Even a late live response needs the pre-start cleanup installed above.
+                    coroutineContext.ensureActive()
                     val mediaUrl =
                         if (source.supportsDirectPlay) {
                             if (source.isRemote && source.path.isNotNullOrBlank()) {
@@ -927,6 +965,7 @@ class PlaybackViewModel
                                 getState = { playbackItemState },
                             )
                         activityListener.videoWatch = controllerViewState.videoWatch
+                        activityListener.pausedReload = state.value.currentPlayback?.itemId == itemId && !player.playWhenReady
                         player.addListener(activityListener)
                         this@PlaybackViewModel.activityListener = activityListener
                         pending?.dispose()
@@ -935,25 +974,18 @@ class PlaybackViewModel
                             it.copy(
                                 loading = LoadingState.Success,
                                 currentPlayback = playback,
+                                maxBitrate = maxBitrate,
+                                maxHeight = maxHeight,
                                 requestedPositionMs = startPosition.coerceAtLeast(0),
                             )
                         }
-                        val onFailure: () -> Unit = {
+                        val onFailure: () -> Unit = retry@{
+                            if (this@PlaybackViewModel.activityListener !== activityListener) return@retry
                             if (player is MpvPlayer && externalSubtitle != null) {
                                 // MpvPlayer may change tracks more than once to add external subtitles
                                 trackChangeListener?.let { player.addListener(it) }
                             } else {
-                                viewModelScope.launchIO {
-                                    changeStreams(
-                                        item = item,
-                                        sourceId = sourceId,
-                                        audioIndex = audioIndex,
-                                        subtitleIndex = subtitleIndex,
-                                        positionMs = positionMs,
-                                        enableDirectPlay = false,
-                                        enableDirectStream = true,
-                                    )
-                                }
+                                selectStream(retry = StreamRetry.ALLOW_REMUX)
                             }
                         }
                         val onTracksChangedListener =
@@ -1033,15 +1065,14 @@ class PlaybackViewModel
                         onMain {
                             player.trackSelectionParameters = result.trackSelectionParameters
                             activityListener?.streamsChanged(audioIndex, subtitleIndex)
-                        }
-                        Timber.d("Changes tracks audio=$audioIndex, subtitle=$subtitleIndex")
-                        _state.update {
-                            it.copy(
-                                currentPlayback =
-                                    (it.currentPlayback ?: currentPlayback).copy(
-                                        tracks = checkForSupport(onMain { player.currentTracks }),
-                                    ),
-                            )
+                            val tracks = checkForSupport(player.currentTracks)
+                            updateCurrentPlayback {
+                                it?.copy(
+                                    audioIndex = audioIndex ?: TrackIndex.DISABLED,
+                                    subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
+                                    tracks = tracks,
+                                )
+                            }
                         }
                         loadSubtitleDelay()
                         return@withContext true
@@ -1053,111 +1084,79 @@ class PlaybackViewModel
             }
 
         fun changeAudioStream(index: Int) {
-            viewModelScope.launchIO {
-                val currentPlayback = state.value.currentPlayback
-                if (currentPlayback != null) {
-                    Timber.d("Changing audio track to %s", index)
-                    saveTrackSelection(index, MediaStreamType.AUDIO)
-                    _state.update {
-                        it.copy(
-                            currentPlayback = it.currentPlayback?.copy(audioIndex = index),
-                        )
-                    }
-
-                    // Resolve ONLY_FORCED to actual track based on new audio language
-                    val resolvedSubtitleIndex =
-                        streamChoiceService.resolveSubtitleIndex(
-                            source = currentPlayback.mediaSourceInfo,
-                            audioStreamIndex = index,
-                            item = currentItem.item.data,
-                            subtitleIndex = currentPlayback.subtitleIndex,
-                            prefs = preferences,
-                        )
-
-                    changeStreams(
-                        item = currentItem.item,
-                        sourceId = currentPlayback.mediaSourceInfo.id,
-                        audioIndex = index,
-                        subtitleIndex = resolvedSubtitleIndex,
-                        positionMs = onMain { videoPosition() },
-                        enableDirectPlay = true,
-                    )
-                } else {
-                    Timber.w("Trying to change audio, but currentPlayback is null")
-                }
-            }
+            selectStream(audio = index)
         }
 
-        fun changeSubtitleStream(index: Int): Job =
-            viewModelScope.launchIO {
-                val currentPlayback = state.value.currentPlayback
-                if (currentPlayback != null) {
-                    Timber.d("Changing subtitle track to %s", index)
-                    saveTrackSelection(index, MediaStreamType.SUBTITLE)
-                    _state.update {
-                        it.copy(
-                            currentPlayback = it.currentPlayback?.copy(subtitleIndex = index),
-                        )
-                    }
-
-                    // Resolve ONLY_FORCED to actual track index for playback
-                    val resolvedIndex =
-                        streamChoiceService.resolveSubtitleIndex(
-                            source = currentPlayback.mediaSourceInfo,
-                            audioStreamIndex = currentPlayback.audioIndex,
-                            item = currentItem.item.data,
-                            subtitleIndex = index,
-                            prefs = preferences,
-                        )
-
-                    changeStreams(
-                        item = currentItem.item,
-                        sourceId = currentPlayback.mediaSourceInfo.id,
-                        audioIndex = currentPlayback.audioIndex,
-                        subtitleIndex = resolvedIndex,
-                        positionMs = onMain { videoPosition() },
-                        enableDirectPlay = true,
-                    )
-                } else {
-                    Timber.w("Trying to change subtitle, but currentPlayback is null")
-                }
-            }
+        fun changeSubtitleStream(index: Int): Job = selectStream(subtitle = index)
 
         fun changeMaxBitrate(newMaxBitrate: Long) {
-            viewModelScope.launchIO {
-                val currentPlayback = state.value.currentPlayback
-                if (currentPlayback != null) {
-                    Timber.d("Changing bitrate to %s", newMaxBitrate)
-                    changeStreams(
-                        item = currentItem.item,
-                        sourceId = currentPlayback.mediaSourceInfo.id,
-                        audioIndex = currentPlayback.audioIndex,
-                        subtitleIndex = currentPlayback.subtitleIndex,
-                        positionMs = onMain { videoPosition() },
-                        enableDirectPlay = true,
-                        maxBitrate = newMaxBitrate,
+            selectStream(bitrate = newMaxBitrate)
+        }
+
+        fun changeMaxHeight(newMaxHeight: Int) {
+            selectStream(height = QualityLimits.resolution(newMaxHeight))
+        }
+
+        /** Each action edits the last requested combination, even while the server is replying. */
+        internal fun selectStream(
+            audio: Int? = null,
+            subtitle: Int? = null,
+            bitrate: Long? = null,
+            height: Int? = null,
+            retry: StreamRetry? = null,
+        ): Job =
+            streamChanges.select(
+                audio = audio,
+                subtitle = subtitle,
+                bitrate = bitrate,
+                height = height,
+                retry = retry,
+                save = { item, index, type -> saveTrackSelection(index, type, item) },
+            ) { playback, choice ->
+                val resolved =
+                    streamChoiceService.resolveSubtitleIndex(
+                        source = playback.mediaSourceInfo,
+                        audioStreamIndex = choice.audio,
+                        item = playback.item.data,
+                        subtitleIndex = choice.subtitle,
+                        prefs = preferences,
                     )
-                } else {
-                    Timber.w("Trying to change bitrate, but currentPlayback is null")
+                changeStreams(
+                    item = playback.item,
+                    sourceId = playback.mediaSourceInfo.id,
+                    audioIndex = choice.audio,
+                    subtitleIndex = resolved,
+                    positionMs = onMain { videoPosition() },
+                    maxBitrate = choice.bitrate,
+                    maxHeight = choice.height,
+                    enableDirectPlay = !forceTranscoding && choice.retry == null,
+                    enableDirectStream = !forceTranscoding && choice.retry != StreamRetry.TRANSCODE,
+                )
+                if (choice.retry == StreamRetry.TRANSCODE) {
+                    onMain {
+                        // setMediaItem keeps playWhenReady, including a viewer pause.
+                        if (state.value.loading is LoadingState.Success && state.value.currentPlayback?.item === playback.item) {
+                            player.prepare()
+                        }
+                    }
                 }
             }
-        }
 
         internal suspend fun saveTrackSelection(
             trackIndex: Int,
             type: MediaStreamType,
+            item: BaseItem = currentItem.item,
         ) {
+            if (state.value.currentPlayback?.item !== item) return
             val itemPlayback =
                 itemPlaybackRepository.saveTrackSelection(
-                    item = currentItem.item,
+                    item = item,
                     itemPlayback = state.value.currentItemPlayback,
                     trackIndex = trackIndex,
                     type = type,
                 )
             _state.update {
-                it.copy(
-                    currentItemPlayback = itemPlayback,
-                )
+                if (it.currentPlayback?.item === item) it.copy(currentItemPlayback = itemPlayback) else it
             }
         }
 
@@ -1200,7 +1199,27 @@ class PlaybackViewModel
                 )
             }
 
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            if (!playWhenReady &&
+                reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                state.value.nextUp != null &&
+                player.playbackState != Player.STATE_ENDED
+            ) {
+                _state.update { if (it.nextUp == null) it else it.copy(pausedDuringCredits = true) }
+            }
+        }
+
+        private var playbackEvent = 0L
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val event = ++playbackEvent
+            // Seeking back after the end must also hide the end card for a title without segments.
+            if (playbackState != Player.STATE_ENDED && state.value.endCard) {
+                _state.update { it.copy(nextUp = null, endCard = false) }
+            }
             if (playbackState == Player.STATE_ENDED) {
                 if (controllerViewState.videoWatch?.confirmedEnd() == false) {
                     Timber.w("Video ended without corresponding frame progress")
@@ -1224,20 +1243,26 @@ class PlaybackViewModel
 
                         is PlaylistItem.Media -> {
                             val prefs = preferences.appPreferences.playbackPreferences
+                            // ChiliFin: the same end rule as the PC and the browser (NextUpTiming)
+                            val atEnd = NextUpTiming.atEnd(nextWhen(prefs.showNextUpWhen), prefs.autoPlayNext, hasNext = true)
                             when {
                                 currentItem is PlaylistItem.Intro -> {
                                     Timber.v("Current item is intro, so playing next up immediately")
                                     playNextUp()
                                 }
 
-                                prefs.showNextUpWhen == ShowNextUpWhen.NEXT_UP_NEVER && !prefs.autoPlayNext -> {
+                                atEnd == NextUpTiming.LEAVE -> {
                                     Timber.v("Never show or auto play next up, returning")
                                     navigationManager.goBack()
                                 }
 
-                                prefs.showNextUpWhen != ShowNextUpWhen.NEXT_UP_NEVER -> {
+                                atEnd == NextUpTiming.CARD -> {
                                     Timber.v("Setting next up to ${nextItem.id}")
-                                    _state.update { it.copy(nextUp = nextItem.item) }
+                                    onMain {
+                                        if (event == playbackEvent) {
+                                            _state.update { it.copy(nextUp = nextItem.item, endCard = true) }
+                                        }
+                                    }
                                 }
 
                                 else -> {
@@ -1258,102 +1283,108 @@ class PlaybackViewModel
         // Variables for tracking segment state
         @VisibleForTesting
         internal var segmentJob: Job? = null
-        private val autoSkippedSegments = mutableSetOf<UUID>()
-        private val outroShownSegments = mutableSetOf<UUID>()
+        private var dismissedSegments = mutableSetOf<UUID>()
+
+        // ChiliFin: next up during the credits, see updateCreditsCard
+        private var creditsCardShown = false
+        private var creditsCardDismissed = false
 
         /**
          * Cancels listening for segments and clears current segment state
          */
         private fun resetSegmentState() {
             segmentJob?.cancel()
-            autoSkippedSegments.clear()
-            outroShownSegments.clear()
+            dismissedSegments = mutableSetOf()
+            creditsCardShown = false
+            creditsCardDismissed = false
             _state.update { it.copy(currentSegment = null) }
         }
 
+        private fun nextWhen(value: ShowNextUpWhen): String = PlaybackProfileMapping.nextWhen(value) ?: NextUpTiming.END
+
         /**
-         * This sets up a coroutine to periodically check whether the current playback progress is within a media segment (intro, outro, etc)
+         * ChiliFin: shows the next up card from the start of the credits when "Show next up" is
+         * "During end credits", with the rule the PC and the browser share ([NextUpTiming]). Seeking
+         * back before the credits hides it again; a card dismissed with Back stays hidden until
+         * playback ends.
          */
+        private fun updateCreditsCard(
+            segmentsItemId: UUID,
+            creditsStart: Double?,
+            positionTicks: Long,
+            showNextUpWhen: ShowNextUpWhen,
+        ) {
+            if (segmentsItemId != itemId) return
+            val current = state.value
+            if (current.endCard) {
+                creditsCardShown = false
+                return
+            }
+            if (creditsCardShown && current.nextUp == null) {
+                // Back closed the card; this tick did not hide it.
+                creditsCardShown = false
+                creditsCardDismissed = true
+            }
+            val position = positionTicks.ticks.inWholeMilliseconds / 1000.0
+            val visible =
+                !creditsCardDismissed &&
+                    NextUpTiming.visible(nextWhen(showNextUpWhen), current.hasNext, ended = false, position = position, creditsStart = creditsStart)
+            if (visible && current.nextUp == null) {
+                val nextItem = current.nextItem() as? PlaylistItem.Media ?: return
+                Timber.v("Setting next up during credits to ${nextItem.id}")
+                val paused = !player.playWhenReady && player.playbackState != Player.STATE_ENDED
+                _state.update { it.copy(nextUp = nextItem.item, pausedDuringCredits = paused || it.pausedDuringCredits) }
+                creditsCardShown = true
+            }
+            if (!visible && creditsCardShown) {
+                Timber.v("Hiding next up before the credits")
+                _state.update { it.copy(nextUp = null) }
+                creditsCardShown = false
+            }
+        }
+
+        /** The common timeline decides overlaps, prompts and once-only automatic seeks. */
         private fun listenForSegments(itemId: UUID) {
             segmentJob?.cancel()
             segmentJob =
                 viewModelScope.launchIO {
-                    val prefs = preferences.appPreferences.playbackPreferences
-                    val segments by api.mediaSegmentsApi.getItemSegments(itemId)
-                    if (segments.items.isNotEmpty()) {
-                        while (isActive) {
-                            delay(500L)
-                            val currentTicks =
-                                onMain { videoPosition().milliseconds.inWholeTicks }
-                            val currentSegment =
-                                segments.items
-                                    .firstOrNull {
-                                        it.type != MediaSegmentType.UNKNOWN && currentTicks >= it.startTicks && currentTicks < it.endTicks
-                                    }
-                            if (currentSegment != null &&
-                                currentSegment.itemId == this@PlaybackViewModel.itemId
-                            ) {
-                                if (currentSegment.id !=
-                                    state.value.currentSegment
-                                        ?.segment
-                                        ?.id
-                                ) {
-                                    Timber.d(
-                                        "Found media segment for %s: %s, %s",
-                                        currentSegment.itemId,
-                                        currentSegment.id,
-                                        currentSegment.type,
-                                    )
-                                }
-                                val state = state.value
-
-                                if (currentSegment.type == MediaSegmentType.OUTRO &&
-                                    prefs.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS &&
-                                    state.hasNext &&
-                                    outroShownSegments.add(currentSegment.id)
-                                ) {
-                                    val nextItem = state.nextItem()
-                                    if (nextItem is PlaylistItem.Media) {
-                                        Timber.v("Setting next up during outro to ${nextItem?.id}")
-                                        _state.update { it.copy(nextUp = nextItem.item) }
-                                    }
-                                } else {
-                                    val behavior =
-                                        when (currentSegment.type) {
-                                            MediaSegmentType.COMMERCIAL -> prefs.skipCommercials
-                                            MediaSegmentType.PREVIEW -> prefs.skipPreviews
-                                            MediaSegmentType.RECAP -> prefs.skipRecaps
-                                            MediaSegmentType.OUTRO -> prefs.skipOutros
-                                            MediaSegmentType.INTRO -> prefs.skipIntros
-                                            MediaSegmentType.UNKNOWN -> SkipSegmentBehavior.IGNORE
-                                        }
-                                    withContext(WholphinDispatchers.Main) {
-                                        val newSegment =
-                                            when (behavior) {
-                                                SkipSegmentBehavior.AUTO_SKIP -> {
-                                                    if (autoSkippedSegments.add(currentSegment.id)) {
-                                                        onMain { player.seekTo(currentSegment.endTicks.ticks.inWholeMilliseconds + 1) }
-                                                    }
-                                                    MediaSegmentState(currentSegment, true)
-                                                }
-
-                                                SkipSegmentBehavior.ASK_TO_SKIP -> {
-                                                    MediaSegmentState(
-                                                        currentSegment,
-                                                        autoSkippedSegments.contains(currentSegment.id),
-                                                    )
-                                                }
-
-                                                else -> {
-                                                    null
-                                                }
-                                            }
-                                        _state.update { it.copy(currentSegment = newSegment) }
-                                    }
-                                }
-                            } else if (currentSegment == null) {
-                                _state.update { it.copy(currentSegment = null) }
+                    val response by api.mediaSegmentsApi.getItemSegments(itemId)
+                    val segments = response.items.filter { it.itemId == itemId }
+                    if (segments.isEmpty()) return@launchIO
+                    val windows =
+                        segments.map {
+                            SegmentWindow(
+                                it.type.serialName,
+                                it.startTicks.ticks.inWholeMilliseconds / 1000.0,
+                                it.endTicks.ticks.inWholeMilliseconds / 1000.0,
+                            )
+                        }
+                    val timeline = SegmentTimeline(windows)
+                    val creditsStart = NextUpTiming.creditsStart(windows.map { it.type }, windows.map { it.start })
+                    while (isActive) {
+                        delay(500L)
+                        withContext(WholphinDispatchers.Main) {
+                            if (itemId != this@PlaybackViewModel.itemId) return@withContext
+                            val prefs = preferences.appPreferences
+                            val position = videoPosition().milliseconds
+                            updateCreditsCard(itemId, creditsStart, position.inWholeTicks, prefs.playbackPreferences.showNextUpWhen)
+                            val decision = timeline.at(position.inWholeMilliseconds / 1000.0) { PlaybackProfileMapping.read(prefs, it) }
+                            val auto = segments.getOrNull(decision.auto)
+                            if (auto != null && timeline.claim(decision.auto)) {
+                                player.seekTo(auto.endTicks.ticks.inWholeMilliseconds + 1)
                             }
+                            val current =
+                                when {
+                                    auto != null -> MediaSegmentState(auto, interacted = true, automatic = true)
+                                    decision.offer >= 0 -> {
+                                        val segment = segments[decision.offer]
+                                        MediaSegmentState(segment, segment.id in dismissedSegments)
+                                    }
+
+                                    decision.handled >= 0 -> MediaSegmentState(segments[decision.handled], interacted = true, automatic = true)
+                                    else -> null
+                                }
+                            _state.update { it.copy(currentSegment = current) }
                         }
                     }
                 }
@@ -1363,15 +1394,15 @@ class PlaybackViewModel
             segmentId: UUID?,
             dismissed: Boolean,
         ) {
-            viewModelScope.launchDefault {
-                val segment = state.value.currentSegment?.segment
-                if (segment != null && segment.id == segmentId) {
-                    autoSkippedSegments.add(segment.id)
+            viewModelScope.launch(WholphinDispatchers.Main) {
+                val segment = state.value.offeredSegment?.segment
+                if (segment != null && segment.id == segmentId && segment.itemId == itemId) {
+                    dismissedSegments.add(segment.id)
                     if (dismissed) {
                         _state.update { it.copy(currentSegment = it.currentSegment?.copy(interacted = true)) }
                     } else {
                         _state.update { it.copy(currentSegment = null) }
-                        onMain { player.seekTo(segment.endTicks.ticks.inWholeMilliseconds + 1) }
+                        player.seekTo(segment.endTicks.ticks.inWholeMilliseconds + 1)
                     }
                 }
             }
@@ -1440,6 +1471,7 @@ class PlaybackViewModel
 
         /** ChiliFin: the next up countdown ran out, so the next episode starts on its own */
         fun playNextUpAutomatically() {
+            if (!shouldAutoPlayNextUp()) return
             autoStartedSinceInteraction++
             playNextUp()
         }
@@ -1453,7 +1485,7 @@ class PlaybackViewModel
                         val nextIndex = state.playlistIndex + 1
                         val item = state.playlist.items[nextIndex]
                         val position = if (item is PlaylistItem.Media && item.item.type == BaseItemKind.EPISODE) item.item.resumeMs else 0L
-                        _state.update { it.copy(playlistIndex = nextIndex, requestedPositionMs = position) }
+                        _state.update { it.forPlaylistEntry(nextIndex, position) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1478,7 +1510,7 @@ class PlaybackViewModel
                         cancelUpNextEpisode()
                         val previousIndex = state.playlistIndex - 1
                         val item = state.playlist.items[previousIndex]
-                        _state.update { it.copy(playlistIndex = previousIndex, requestedPositionMs = 0L) }
+                        _state.update { it.forPlaylistEntry(previousIndex, 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1506,7 +1538,7 @@ class PlaybackViewModel
                     val state = state.value
                     if (index in state.playlist.items.indices) {
                         val toPlay = state.playlist.items[index]
-                        _state.update { it.copy(playlistIndex = index, nextUp = null, requestedPositionMs = 0L) }
+                        _state.update { it.forPlaylistEntry(index, 0L) }
                         playlistJob?.cancel()
                         playlistJob =
                             viewModelScope.launchDefault {
@@ -1537,43 +1569,14 @@ class PlaybackViewModel
 
         override fun onPlayerError(error: PlaybackException) {
             Timber.e(error, "Playback error")
-            viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
-                state.value.currentPlayback?.let {
-                    when (it.playMethod) {
-                        PlayMethod.TRANSCODE -> {
-                            _state.update {
-                                it.copy(
-                                    loading =
-                                        LoadingState.Error(
-                                            "Error during playback",
-                                            error,
-                                        ),
-                                )
-                            }
-                        }
-
-                        PlayMethod.DIRECT_STREAM, PlayMethod.DIRECT_PLAY -> {
-                            Timber.w("Playback error during ${it.playMethod}, falling back to transcoding")
-                            val currentPlayback = state.value.currentPlayback
-                            if (currentPlayback == null) {
-                                Timber.w("Playback error, currentPlayback is null")
-                            }
-                            changeStreams(
-                                item = currentItem.item,
-                                sourceId = currentPlayback?.mediaSourceInfo?.id,
-                                audioIndex = currentPlayback?.audioIndex,
-                                subtitleIndex = currentPlayback?.subtitleIndex,
-                                positionMs = videoPosition(),
-                                enableDirectPlay = false,
-                                enableDirectStream = false,
-                            )
-                            withContext(WholphinDispatchers.Main) {
-                                player.prepare()
-                                player.play()
-                            }
-                        }
-                    }
+            val failed = state.value.currentPlayback ?: return
+            if (failed.playMethod == PlayMethod.TRANSCODE) {
+                _state.update {
+                    it.copy(loading = LoadingState.Error("Error during playback", error))
                 }
+            } else {
+                Timber.w("Playback error during ${failed.playMethod}, falling back to transcoding")
+                selectStream(retry = StreamRetry.TRANSCODE)
             }
         }
 

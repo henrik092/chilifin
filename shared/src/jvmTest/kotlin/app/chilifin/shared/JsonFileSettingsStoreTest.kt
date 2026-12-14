@@ -140,12 +140,14 @@ class JsonFileSettingsStoreTest {
         val first = store.loadOrCreateSettings()
         assertEquals(first.deviceId, JsonFileSettingsStore(dir).loadOrCreateSettings().deviceId, "device id stays")
         store.saveSettings(first.copy(server = StoredServer("s", "Server", "http://x:8096"), user = StoredUser("u", "Name")))
-        store.saveToken("abc")
+        // A marker that cannot appear by chance in the random device id (UUIDs are hex only).
+        val token = "token-marker-not-in-any-uuid"
+        store.saveToken(token)
 
         val again = JsonFileSettingsStore(dir)
         assertEquals("Name", again.loadSettings()?.user?.name)
-        assertEquals("abc", again.loadToken())
-        assertFalse(Files.readString(dir.resolve("settings.json")).contains("abc"), "token not in settings.json")
+        assertEquals(token, again.loadToken())
+        assertFalse(Files.readString(dir.resolve("settings.json")).contains(token), "token not in settings.json")
 
         if ("posix" in dir.fileSystem.supportedFileAttributeViews()) {
             assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve("session.json"))))

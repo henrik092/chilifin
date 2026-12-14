@@ -10,12 +10,17 @@ import android.widget.Toast
 import androidx.annotation.MainThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.shared.remote.RemoteTarget
+import app.chilifin.shared.remote.remoteSessionOf
+import app.chilifin.shared.remote.remoteTargets
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.FernStart
 import com.github.damontecres.wholphin.services.HandyFernStarts
 import com.github.damontecres.wholphin.services.TICKS_PRO_MS
+import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.ui.chili.forPlayback
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -31,12 +36,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.model.api.BaseItemDto
-import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayCommand
 import org.jellyfin.sdk.model.api.PlaystateCommand
 import org.jellyfin.sdk.model.api.SessionInfoDto
@@ -46,57 +52,6 @@ import javax.inject.Inject
 import kotlin.math.abs
 
 private const val ABFRAGE_MS = 2_000L
-
-/** A device the phone can control. Identified by its device ID, which stays the same when the
- * server creates a new session for it (the session ID does not). */
-data class HandyFernZiel(
-    val geraeteId: String,
-    val name: String,
-)
-
-/** Readable name of a target, e.g. "ChiliFin – Fire TV". */
-fun zielName(
-    client: String?,
-    geraet: String?,
-): String {
-    val c = client?.trim().orEmpty()
-    val g = geraet?.trim().orEmpty()
-    return when {
-        c.isNotEmpty() && g.isNotEmpty() -> "$c – $g"
-        g.isNotEmpty() -> g
-        c.isNotEmpty() -> c
-        else -> "?"
-    }
-}
-
-/**
- * The sessions the phone can send "Play" to: they accept remote control right now (the server
- * only reports that while the app there is connected), play video, and are not the phone itself.
- * One entry per device, the most recently active session wins; sorted by name.
- */
-fun steuerbareZiele(
-    sitzungen: List<SessionInfoDto>,
-    eigeneGeraeteId: String?,
-): List<HandyFernZiel> =
-    sitzungen
-        .asSequence()
-        .filter { it.supportsMediaControl && it.supportsRemoteControl }
-        .filter { MediaType.VIDEO in it.playableMediaTypes }
-        .filter { !it.deviceId.isNullOrBlank() && it.deviceId != eigeneGeraeteId && it.id != null }
-        .groupBy { it.deviceId!! }
-        .map { (_, liste) -> liste.maxBy { it.lastActivityDate } }
-        .map { HandyFernZiel(it.deviceId!!, zielName(it.client, it.deviceName)) }
-        .sortedBy { it.name.lowercase() }
-        .toList()
-
-/** The newest session of [geraeteId] that can still be controlled, or null. */
-fun sitzungVon(
-    sitzungen: List<SessionInfoDto>,
-    geraeteId: String,
-): SessionInfoDto? =
-    sitzungen
-        .filter { it.deviceId == geraeteId && it.id != null && it.supportsMediaControl && it.supportsRemoteControl }
-        .maxByOrNull { it.lastActivityDate }
 
 /** Start position in ticks for "Play"/"Resume" of [item] on the target: its resume position. */
 fun startTicks(item: BaseItem): Long = item.resumeMs.coerceAtLeast(0L) * TICKS_PRO_MS
@@ -233,26 +188,33 @@ class HandyFernsteuerungViewModel
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
         handyFernStarts: HandyFernStarts,
+        preferences: UserPreferencesService,
     ) : ViewModel() {
         /** "Play" commands other devices sent to this phone; [HandyApp] opens the player for them. */
         val eingehendeStarts: SharedFlow<FernStart> = handyFernStarts.starts
 
-        private val _ziel = MutableStateFlow<HandyFernZiel?>(null)
+        internal val steps =
+            preferences.flow.map { current ->
+                val playback = current.forPlayback().appPreferences.playbackPreferences
+                spielerSpruenge(playback.skipForwardMs, playback.skipBackMs, playback.skipBackOnResumeSeconds)
+            }.distinctUntilChanged()
+
+        private val _ziel = MutableStateFlow<RemoteTarget?>(null)
 
         /** Chosen target, null = this phone. */
-        val ziel: StateFlow<HandyFernZiel?> = _ziel
+        val ziel: StateFlow<RemoteTarget?> = _ziel
 
-        private val _ziele = MutableStateFlow<DataLoadingState<List<HandyFernZiel>>>(DataLoadingState.Pending)
-        val ziele: StateFlow<DataLoadingState<List<HandyFernZiel>>> = _ziele
+        private val _ziele = MutableStateFlow<DataLoadingState<List<RemoteTarget>>>(DataLoadingState.Pending)
+        val ziele: StateFlow<DataLoadingState<List<RemoteTarget>>> = _ziele
 
         private val _anzeige = MutableStateFlow<FernAnzeige?>(null)
         val anzeige: StateFlow<FernAnzeige?> = _anzeige
 
         // A new selection has its own identity, even when returning to the same device.
         // Selection changes, request bookkeeping and publication all run on Main.
-        private class Auswahl(val geraeteId: String) {
+        private class Auswahl(val target: RemoteTarget, val serverId: UUID, val userId: UUID) {
             val uhr = FernUhr()
-            var sitzungId: String? = null
+            var verifiedAt: Long? = null
             val abfrage = MutableStateFlow<Job?>(null)
             var offeneBefehle = 0
         }
@@ -262,11 +224,23 @@ class HandyFernsteuerungViewModel
 
         private fun jetzt() = SystemClock.elapsedRealtime()
 
-        private suspend fun sitzungen(): List<SessionInfoDto> =
+        private suspend fun sitzungen(userId: UUID): List<SessionInfoDto> =
             withContext(WholphinDispatchers.IO) {
-                val userId = serverRepository.currentUser?.id ?: error(context.getString(R.string.handy_no_user))
                 api.sessionApi.getSessions(controllableByUserId = userId).content
             }
+
+        private fun current(a: Auswahl): Boolean =
+            serverRepository.currentUser?.let { it.id == a.userId && it.serverId == a.serverId } == true
+
+        private suspend fun confirm(a: Auswahl): SessionInfoDto? {
+            if (!current(a)) return null
+            val sessions = sitzungen(a.userId)
+            currentCoroutineContext().ensureActive()
+            if (!current(a)) return null
+            val match = remoteSessionOf(sessions, a.target, a.userId, api.deviceInfo.id)
+            a.verifiedAt = match?.let { jetzt() }
+            return match
+        }
 
         private var suche: Job? = null
 
@@ -277,7 +251,12 @@ class HandyFernsteuerungViewModel
             suche = viewModelScope.launchIO {
                 _ziele.value =
                     try {
-                        DataLoadingState.Success(steuerbareZiele(sitzungen(), api.deviceInfo.id))
+                        val owner = serverRepository.currentUser ?: error(context.getString(R.string.handy_no_user))
+                        val targets = remoteTargets(sitzungen(owner.id), owner.id, api.deviceInfo.id)
+                        val current = serverRepository.currentUser
+                        DataLoadingState.Success(
+                            if (current?.id == owner.id && current.serverId == owner.serverId) targets else emptyList(),
+                        )
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
@@ -289,13 +268,14 @@ class HandyFernsteuerungViewModel
 
         /** Chooses a target; null switches back to this phone. */
         @MainThread
-        fun waehlen(neu: HandyFernZiel?) {
-            if (neu?.geraeteId != auswahl.value?.geraeteId) {
+        fun waehlen(neu: RemoteTarget?) {
+            val owner = serverRepository.currentUser
+            if (neu?.sessionId != auswahl.value?.target?.sessionId || auswahl.value?.let(::current) == false) {
                 auswahl.value?.abfrage?.value?.cancel()
                 _anzeige.value = null
-                auswahl.value = neu?.let { Auswahl(it.geraeteId) }
+                auswahl.value = if (neu != null && owner != null) Auswahl(neu, owner.serverId, owner.id) else null
             }
-            _ziel.value = neu
+            _ziel.value = if (owner == null) null else neu
         }
 
         /** Follows the current selection while the remote panel is visible. */
@@ -321,9 +301,7 @@ class HandyFernsteuerungViewModel
 
         private suspend fun aktualisieren(a: Auswahl) {
             try {
-                val sitzung = sitzungVon(sitzungen(), a.geraeteId)
-                currentCoroutineContext().ensureActive()
-                a.sitzungId = sitzung?.id
+                val sitzung = confirm(a)
                 if (sitzung == null) {
                     _anzeige.value = FernAnzeige(erreichbar = false, item = null, dauerMs = null, pausiert = true)
                     return
@@ -349,6 +327,7 @@ class HandyFernsteuerungViewModel
                 throw ex
             } catch (ex: Exception) {
                 currentCoroutineContext().ensureActive()
+                a.verifiedAt = null
                 Timber.w(ex, "chillfin: reading the target's state failed")
                 _anzeige.value = _anzeige.value?.copy(erreichbar = false)
                     ?: FernAnzeige(erreichbar = false, item = null, dauerMs = null, pausiert = true)
@@ -368,6 +347,7 @@ class HandyFernsteuerungViewModel
             val z = _ziel.value ?: return false
             befehlAusfuehren(
                 a,
+                start = true,
                 meldungBeiErfolg = { context.getString(R.string.handy_remote_starting, item.name ?: "", z.name) },
             ) { id ->
                 api.sessionApi.play(
@@ -426,21 +406,27 @@ class HandyFernsteuerungViewModel
 
         private fun befehlAusfuehren(
             a: Auswahl,
+            start: Boolean = false,
             meldungBeiErfolg: (() -> String)? = null,
             senden: suspend (String) -> Unit,
         ) {
             a.offeneBefehle++
             a.abfrage.value?.cancel()
-            // Commands to the same device stay in order across selection changes.
-            val vorheriger = letzteBefehle[a.geraeteId]
+            // Commands to the same session stay in order across selection changes.
+            val vorheriger = letzteBefehle[a.target.sessionId]
             val befehl =
                 viewModelScope.launch(start = CoroutineStart.LAZY) {
                     try {
                         vorheriger?.join()
-                        val id = a.sitzungId ?: sitzungVon(sitzungen(), a.geraeteId)?.id
-                        if (id != null) {
-                            a.sitzungId = id
-                            withContext(WholphinDispatchers.IO) { senden(id) }
+                        // Always confirm a start. Only reuse a recent check within a burst of controls.
+                        val fresh = !start && a.verifiedAt?.let { jetzt() - it in 0L..1_000L } == true
+                        if (current(a) && (fresh || confirm(a) != null)) {
+                            val sent = withContext(WholphinDispatchers.IO) {
+                                if (!current(a)) return@withContext false
+                                senden(a.target.sessionId)
+                                true
+                            }
+                            if (!sent) return@launch
                             if (meldungBeiErfolg != null) hinweis(a, meldungBeiErfolg)
                         } else {
                             nichtErreichbar(a)
@@ -448,18 +434,19 @@ class HandyFernsteuerungViewModel
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
+                        a.verifiedAt = null
                         Timber.w(ex, "chillfin: remote command failed")
                         nichtErreichbar(a)
                     } finally {
-                        if (letzteBefehle[a.geraeteId] === currentCoroutineContext()[Job]) {
-                            letzteBefehle.remove(a.geraeteId)
+                        if (letzteBefehle[a.target.sessionId] === currentCoroutineContext()[Job]) {
+                            letzteBefehle.remove(a.target.sessionId)
                         }
                         a.offeneBefehle--
                         // A burst of commands needs one status request, started after the last send.
                         abfrageStarten(a)
                     }
                 }
-            letzteBefehle[a.geraeteId] = befehl
+            letzteBefehle[a.target.sessionId] = befehl
             befehl.start()
         }
 

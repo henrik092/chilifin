@@ -11,6 +11,8 @@ import type {
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Item, Play, Session, Settings } from '../contracts'
 import { episodeAudio, selectAudio, selectSubtitle, tracksOf, type Track } from './model'
+import { resolutionConditions, withinResolution } from './quality'
+import { chainOf, followAudio, followSubtitle } from './carriedTracks'
 
 const textFormats = ['srt', 'subrip', 'vtt', 'webvtt']
 const encodeFormats = [
@@ -32,6 +34,8 @@ export type StreamConfig = {
   audio?: number
   subtitle?: number
   forceTranscode?: boolean
+  /** Maximum picture height on this device, 0 or missing = none (player-core QualityLimits). */
+  maxHeight?: number
 }
 
 export type Stream = {
@@ -43,9 +47,11 @@ export type Stream = {
   audio?: Track
   subtitle?: Track
   externalSubtitle?: boolean
+  conversion?: import('../offlineSubtitles').Conversion
 }
 
-export function deviceProfile(bitrate: number): DeviceProfile {
+export function deviceProfile(bitrate: number, maxHeight = 0): DeviceProfile {
+  const heightLimit = resolutionConditions(maxHeight)
   return {
     Name: 'ChiliFin Browser',
     ...(bitrate > 0 && { MaxStreamingBitrate: bitrate, MaxStaticBitrate: bitrate }),
@@ -64,6 +70,8 @@ export function deviceProfile(bitrate: number): DeviceProfile {
         AudioCodec: 'aac',
         MaxAudioChannels: '2',
         EnableSubtitlesInManifest: false,
+        // Scales a transcode down to the device's maximum resolution, as on Android.
+        ...(heightLimit.length > 0 && { Conditions: heightLimit }),
       },
       {
         Type: 'Audio',
@@ -81,6 +89,7 @@ export function deviceProfile(bitrate: number): DeviceProfile {
         Conditions: [
           { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
           { Condition: 'Equals', Property: 'IsInterlaced', Value: 'false', IsRequired: false },
+          ...heightLimit,
         ],
       },
     ],
@@ -155,6 +164,7 @@ function canUseOriginal(
 ): boolean {
   if (config.forceTranscode) return false
   if (config.bitrate > 0 && (source.Bitrate ?? 0) > config.bitrate) return false
+  if (!withinResolution(source, config.maxHeight)) return false
   if (subtitle && !externalSubtitle(subtitle)) return false
   const firstAudio = tracksOf(source.MediaStreams ?? [], 'Audio')[0]
   return !audio || audio.Index === firstAudio?.Index
@@ -180,7 +190,7 @@ export async function resolveStream(
   const itemId = request.item.Id
   if (!itemId) throw new Error('Missing media item')
   const mediaInfo = getMediaInfoApi(api)
-  const profile = deviceProfile(config.bitrate)
+  const profile = deviceProfile(config.bitrate, config.maxHeight)
   const sourceId = config.sourceId ?? request.sourceId
   const preferredRequest = async (id?: string, audio?: number, subtitle?: number, direct = true) => {
     const body: PlaybackInfoDto = {
@@ -210,31 +220,48 @@ export async function resolveStream(
     return { source, playSessionId: data.PlaySessionId ?? undefined }
   }
 
-  const initialSubtitle = config.subtitle ?? (settings.subtitles === 'off' ? -1 : undefined)
+  // Choices the viewer made in the player for the previous episode of this series.
+  const chain = chainOf(request, session.key)
+  const initialSubtitle =
+    config.subtitle ?? (chain.subtitle === null || settings.subtitles === 'off' ? -1 : undefined)
   let negotiation = await preferredRequest(sourceId, config.audio, initialSubtitle, !config.forceTranscode)
   let { source } = negotiation
   const streams = source.MediaStreams ?? []
   const audioTracks = tracksOf(streams, 'Audio')
   const subtitles = tracksOf(streams, 'Subtitle')
+  // A manual choice this source does not have (another version, a changed file) falls back to
+  // the automatic choice instead of playing without the track.
   const audio =
-    config.audio === undefined
-      ? selectAudio(
-          audioTracks,
-          settings.audio,
-          source.DefaultAudioStreamIndex,
-          episodeAudio(request, settings),
-        )
-      : audioTracks.find((track) => track.Index === config.audio)
+    (config.audio === undefined ? undefined : audioTracks.find((track) => track.Index === config.audio)) ??
+    followAudio(audioTracks, chain) ??
+    selectAudio(
+      audioTracks,
+      settings.audio,
+      source.DefaultAudioStreamIndex,
+      settings.profileLanguages?.audio,
+      episodeAudio(request, settings),
+    )
   const sourceHint = request.item.MediaSources?.find((candidate) => candidate.Id === source.Id)
+  const manualSubtitle =
+    config.subtitle === undefined || config.subtitle === -1
+      ? undefined
+      : subtitles.find((track) => track.Index === config.subtitle)
+  const carriedSubtitle = config.subtitle === undefined ? followSubtitle(subtitles, chain) : undefined
   const subtitle =
-    config.subtitle === undefined
-      ? selectSubtitle(
+    config.subtitle === -1 || carriedSubtitle === null
+      ? undefined
+      : (manualSubtitle ??
+        carriedSubtitle ??
+        selectSubtitle(
           subtitles,
           settings,
           audio,
           source.DefaultSubtitleStreamIndex ?? sourceHint?.DefaultSubtitleStreamIndex,
-        )
-      : subtitles.find((track) => track.Index === config.subtitle)
+          audioTracks.find(
+            (track) =>
+              track.Index === (source.DefaultAudioStreamIndex ?? sourceHint?.DefaultAudioStreamIndex),
+          ),
+        ))
   const allowDirect = canUseOriginal(source, config, audio, subtitle)
   const subtitleIndex = subtitle?.Index ?? -1
   const audioChanged =
@@ -274,6 +301,44 @@ export async function resolveStream(
   return { ...metadata, url: url.href, hls, method: remux ? 'DirectStream' : 'Transcode' }
 }
 
+/** One subtitle as WebVTT through the SDK (authorization header, no token in a URL). */
+export async function subtitleVtt(
+  session: Session,
+  itemId: string,
+  sourceId: string,
+  index: number,
+  signal: AbortSignal,
+  limits: { timeout?: number; maxBytes?: number } = {},
+): Promise<Blob> {
+  const { maxBytes } = limits
+  const local = new AbortController()
+  const forward = () => local.abort()
+  if (signal.aborted) forward()
+  signal.addEventListener('abort', forward)
+  const request = getSubtitleApi(session.api).getSubtitle(
+    {
+      routeItemId: itemId,
+      routeMediaSourceId: sourceId,
+      routeIndex: index,
+      routeFormat: 'vtt',
+    },
+    {
+      signal: local.signal,
+      timeout: limits.timeout ?? timeout,
+      responseType: 'blob',
+      ...(maxBytes && {
+        onDownloadProgress: ({ loaded }: { loaded: number }) => {
+          if (loaded > maxBytes) local.abort()
+        },
+      }),
+    },
+  )
+  const { data } = await request.finally(() => signal.removeEventListener('abort', forward))
+  const blob = new Blob([data], { type: 'text/vtt' })
+  if (maxBytes && blob.size > maxBytes) throw new Error('Subtitle too large')
+  return blob
+}
+
 export async function subtitleBlob(
   session: Session,
   itemId: string,
@@ -281,16 +346,7 @@ export async function subtitleBlob(
   index: number,
   signal: AbortSignal,
 ): Promise<string> {
-  const { data } = await getSubtitleApi(session.api).getSubtitle(
-    {
-      routeItemId: itemId,
-      routeMediaSourceId: sourceId,
-      routeIndex: index,
-      routeFormat: 'vtt',
-    },
-    { signal, timeout, responseType: 'blob' },
-  )
-  return URL.createObjectURL(new Blob([data], { type: 'text/vtt' }))
+  return URL.createObjectURL(await subtitleVtt(session, itemId, sourceId, index, signal))
 }
 
 export async function loadPlayerMetadata(

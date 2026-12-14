@@ -178,9 +178,7 @@ fun rememberHandyRaster(quelle: HandyRasterQuelle): HandyRasterModell {
     val ansichtZustand =
         rememberSaveable(schluessel, quelle.name, saver = ansichtSaver) {
             val gespeichert = schluessel?.let { speicher.lesen(it) }
-            // A stored sort this grid does not offer (anymore) falls back to the default.
-            val ok = gespeichert?.takeIf { it.sort in quelle.sortOptionen || quelle.sortOptionen.isEmpty() }
-            mutableStateOf(ok ?: quelle.standard)
+            mutableStateOf(bereinigteAnsicht(gespeichert, quelle.sortOptionen, quelle.standard))
         }
     var versuch by rememberSaveable(quelle.name) { mutableIntStateOf(0) }
     val ansicht = ansichtZustand.value

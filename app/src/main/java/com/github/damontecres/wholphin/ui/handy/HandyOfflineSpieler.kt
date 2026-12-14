@@ -48,10 +48,18 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
+import app.chilifin.player.TrackWishes
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.model.JellyfinUserPreferences
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
+import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.PlayerFactory
+import com.github.damontecres.wholphin.services.TrackPolicyAdapter
+import com.github.damontecres.wholphin.ui.playback.ResumeSkipBack
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileService
 import com.github.damontecres.wholphin.ui.playback.PlayerInstance
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import dagger.assisted.Assisted
@@ -59,6 +67,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,8 +75,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Loading state of the offline player. */
@@ -80,6 +91,7 @@ sealed interface OfflineLaden {
         val instanz: PlayerInstance,
         val prefs: AppPreferences,
         val eintrag: HandyDownload,
+        val profile: Map<String, String> = emptyMap(),
     ) : OfflineLaden
 }
 
@@ -99,6 +111,9 @@ class HandyOfflineSpielerViewModel
         private val downloads: HandyDownloads,
         private val playerFactory: PlayerFactory,
         private val prefsStore: DataStore<AppPreferences>,
+        private val playbackProfile: PlaybackProfileService,
+        private val serverRepository: ServerRepository,
+        private val savedStart: SavedStartReader,
     ) : ViewModel(),
         Player.Listener {
         @AssistedFactory
@@ -126,6 +141,16 @@ class HandyOfflineSpielerViewModel
         private var fortschritt: OfflinePlaybackProgress? = null
         private var resources: Resources? = null
         private var fehlgeschlagen = false
+
+        /** Account wishes for the automatic track choice, read before the player is prepared. */
+        private var wuensche: TrackWishes? = null
+        private var startTracks = ziel.startTracks
+
+        /** Ids of the sidecar subtitles handed to Media3; the choice waits until they are listed. */
+        private var sidecars: List<String> = emptyList()
+
+        /** true after the automatic choice or a manual one; later track updates change nothing. */
+        private var spurenGewaehlt = false
 
         init {
             viewModelScope.launch {
@@ -156,7 +181,13 @@ class HandyOfflineSpielerViewModel
                 _laden.value = OfflineLaden.Fehler
                 return
             }
-            val prefs = prefsStore.data.first()
+            val profile = playbackProfile.cachedValues(d.serverId, d.userId)
+            val prefs = PlaybackProfileMapping.apply(prefsStore.data.first(), profile)
+            wuensche = offlineWuensche(d, prefs, profile)
+            if (startTracks == null && ziel.serverPositionMs == null) {
+                // Downloads always plays the file, even if the preferred cut is a different one.
+                startTracks = savedStart.read(d).tracks
+            }
             // Same player and decoders as streaming on the phone (ExoPlayer with Wholphin's settings)
             val erzeugt = playerFactory.createVideoPlayer(PlayerBackend.EXO_PLAYER, prefs)
             val p = erzeugt.player
@@ -183,16 +214,18 @@ class HandyOfflineSpielerViewModel
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(d.titel).build())
                     .setSubtitleConfigurations(untertitel)
                     .build()
+            sidecars = untertitel.mapNotNull { it.id }
             val start = ziel.resumeMs ?: startPosition(d.positionMs, d.gesehen, d.fortschrittAm, ziel.serverPositionMs, ziel.serverAm)
             Timber.i("chillfin: offline playback of %s (%s) from %d ms", d.itemId, d.art, start)
             geoeffnet = d
             fortschritt = OfflinePlaybackProgress(start)
             p.addListener(this)
+            ResumeSkipBack.attach(p, prefs.playbackPreferences.skipBackOnResumeMinPauseMs.milliseconds)
             p.setMediaItem(mediaItem, start)
             p.prepare()
             mediaSession = playerFactory.createOfflineSession(p)
             p.playWhenReady = visible
-            _laden.value = OfflineLaden.Bereit(PlayerInstance(p, PlayerBackend.EXO_PLAYER, erzeugt.assHandler, mediaSession), prefs, d)
+            _laden.value = OfflineLaden.Bereit(PlayerInstance(p, PlayerBackend.EXO_PLAYER, erzeugt.assHandler, mediaSession), prefs, d, profile)
             // Keep the position every 10 s while playing, in case the app is killed.
             viewModelScope.launch {
                 while (isActive) {
@@ -231,7 +264,77 @@ class HandyOfflineSpielerViewModel
             if (reason == Player.DISCONTINUITY_REASON_SEEK) fortschritt?.playbackStartedOrSeeked()
         }
 
+        /**
+         * The account's wishes for the download's own account, also offline: the Room row of that
+         * account with its cached ChiliFin profile on top, and the Jellyfin profile only while
+         * that account is the active session (the app keeps it in memory, not on disk).
+         */
+        private suspend fun offlineWuensche(
+            d: HandyDownload,
+            prefs: AppPreferences,
+            profile: Map<String, String>,
+        ): TrackWishes? =
+            try {
+                val konto = withContext(Dispatchers.IO) { serverRepository.serverDao.getUser(d.serverId, d.userId) }
+                val kontoPrefs =
+                    konto?.appPreferences?.let { PlaybackProfileMapping.apply(it, profile) }
+                        ?: profile.takeIf { it.isNotEmpty() }?.let {
+                            PlaybackProfileMapping.apply(JellyfinUserPreferences(), it)
+                        }
+                val aktiv =
+                    serverRepository.currentUser?.id == d.userId && serverRepository.currentServer?.id == d.serverId
+                val config = serverRepository.currentUserDto?.takeIf { aktiv && it.id == d.userId }?.configuration
+                TrackPolicyAdapter.wishes(UserPreferences(prefs, kontoPrefs, profile), config)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                // Without wishes Media3's own choice stays, as before.
+                Timber.w(ex, "chillfin: track wishes for offline playback of %s not read", d.itemId)
+                null
+            }
+
+        /**
+         * Applies the shared track rules once, when Media3 lists the file's tracks and all sidecar
+         * subtitles ([erzwingen] once the player is ready, in case a sidecar never appears).
+         * Runs on the player's thread (listener callbacks); a manual choice before stops it.
+         */
+        private fun spurenAutomatisch(
+            tracks: Tracks,
+            erzwingen: Boolean,
+        ) {
+            if (spurenGewaehlt) return
+            val p = player ?: return
+            val d = geoeffnet ?: return
+            val w = wuensche ?: return
+            val gruppen = offlineGruppen(tracks)
+            if (!erzwingen && !OfflineSpurWahl.vollstaendig(gruppen, d, sidecars)) return
+            if (gruppen.isEmpty()) return
+            spurenGewaehlt = true
+            val wahl = OfflineSpurWahl.waehlen(gruppen, d, w, startTracks)
+            Timber.i(
+                "chillfin: offline tracks of %s: audio group %s (%s), subtitle group %s",
+                d.itemId,
+                wahl.tonGruppe,
+                wahl.tonGrund,
+                wahl.untertitelGruppe,
+            )
+            val builder = p.trackSelectionParameters.buildUpon()
+            wahl.tonGruppe?.let { tracks.groups.getOrNull(it) }?.let {
+                builder.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0))
+            }
+            val ut = wahl.untertitelGruppe?.let { tracks.groups.getOrNull(it) }
+            if (ut == null) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            } else {
+                builder
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(ut.mediaTrackGroup, 0))
+            }
+            p.trackSelectionParameters = builder.build()
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) player?.let { spurenAutomatisch(it.currentTracks, erzwingen = true) }
             if (playbackState == Player.STATE_ENDED) {
                 sichern(senden = true, amEnde = true)
                 _ende.value = true
@@ -251,6 +354,7 @@ class HandyOfflineSpielerViewModel
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            spurenAutomatisch(tracks, erzwingen = false)
             _spuren.value = spurenAus(tracks)
         }
 
@@ -351,6 +455,7 @@ class HandyOfflineSpielerViewModel
         fun tonWaehlen(index: Int) {
             val p = player ?: return
             val gruppe = p.currentTracks.groups.getOrNull(index) ?: return
+            spurenGewaehlt = true
             p.trackSelectionParameters =
                 p.trackSelectionParameters
                     .buildUpon()
@@ -362,6 +467,7 @@ class HandyOfflineSpielerViewModel
         fun untertitelWaehlen(index: Int) {
             val p = player ?: return
             val gruppe = p.currentTracks.groups.getOrNull(index)
+            spurenGewaehlt = true
             p.trackSelectionParameters =
                 if (index < 0 || gruppe == null) {
                     p.trackSelectionParameters
@@ -402,6 +508,7 @@ class HandyOfflineSpielerViewModel
                 if (p.playbackState != Player.STATE_ENDED) sichern(senden = true)
                 mediaSession?.release()
                 mediaSession = null
+                ResumeSkipBack.detach(p)
                 p.removeListener(this)
                 p.release()
             }
@@ -500,6 +607,7 @@ private fun OfflineInhalt(
     var mehrOffen by remember { mutableStateOf(false) }
     SpielerFlaeche(
         instanz = bereit.instanz,
+        shortcuts = bereit.profile["shortcuts"] ?: app.chilifin.player.PlayerPolicy.DEFAULT_SHORTCUTS,
         anzeige = anzeige,
         tempo = tempo,
         onTon = { viewModel.tonWaehlen(it) },

@@ -18,6 +18,12 @@ object UserProfileSettings {
      */
     const val PREFER_ANY_LANGUAGE = "_any-language"
 
+    /**
+     * ChiliFin: the item's original audio language. Jellyfin has no original language field, so
+     * the player keeps the track marked as default, which is the original in almost every file.
+     */
+    const val PREFER_ORIGINAL_LANGUAGE = "_original-language"
+
     val PreferredAudioLang =
         AppClickablePreference<JellyfinUserPreferences>(
             title = R.string.preferred_audio_language,

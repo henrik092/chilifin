@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import app.chilifin.player.PlayerPolicy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppChoicePreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
@@ -16,23 +17,26 @@ import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
  * `StillWatchingBehavior` and `InteractionTrackerViewModel`); no code was taken over.
  */
 object StillWatching {
-    /** Choices of [Preference] in the order of its display values; 0 = off */
-    val EPISODE_OPTIONS: List<Int> = listOf(0, 2, 3, 5)
-    const val DEFAULT_EPISODES = 3
+    /** Choices of [Preference] in the order of its display values; 0 = off. Shared with all players. */
+    val EPISODE_OPTIONS: List<Int> = PlayerPolicy.choices("still")
+    val DEFAULT_EPISODES = PlayerPolicy.defaults.getValue("still").toInt()
 
     /** Stored for "off", because 0 means "not set yet" (= [DEFAULT_EPISODES]) */
     private const val STORED_OFF = -1
 
+    /** The stored proto value for a limit of [episodes], 0 = off */
+    fun stored(episodes: Int): Int = if (episodes > 0) episodes else STORED_OFF
+
     /** What to do when the next episode is up */
-    enum class NextUpStart {
+    enum class NextUpStart(val wire: String) {
         /** Count down and start it */
-        AUTO_PLAY,
+        AUTO_PLAY("auto"),
 
         /** A limit was reached: ask "Still watching?" and start nothing on its own */
-        ASK,
+        ASK("ask"),
 
         /** Auto play is turned off: show the next episode, start nothing (Wholphin's behavior) */
-        MANUAL,
+        MANUAL("manual"),
     }
 
     /** Episodes in a row without a key press before asking, 0 = off */
@@ -55,10 +59,20 @@ object StillWatching {
         episodeLimit: Int,
         autoStartedSinceInteraction: Int,
     ): NextUpStart {
-        if (!autoPlayNext) return NextUpStart.MANUAL
+        // The episode rule is shared with the other players; pass out protection is Android's own.
         val tooLong = passOutProtectionMs > 0 && sinceInteractionMs >= passOutProtectionMs
-        val tooMany = episodeLimit > 0 && autoStartedSinceInteraction + 1 >= episodeLimit
-        return if (tooLong || tooMany) NextUpStart.ASK else NextUpStart.AUTO_PLAY
+        return when (
+            PlayerPolicy.nextMode(
+                autoplay = autoPlayNext,
+                still = episodeLimit,
+                unattended = autoStartedSinceInteraction + 1,
+                timedOut = tooLong,
+            )
+        ) {
+            "manual" -> NextUpStart.MANUAL
+            "ask" -> NextUpStart.ASK
+            else -> NextUpStart.AUTO_PLAY
+        }
     }
 
     val Preference =
@@ -68,7 +82,7 @@ object StillWatching {
             getter = { episodes(it.playbackPreferences) },
             setter = { prefs, value ->
                 prefs.updatePlaybackPreferences {
-                    stillWatchingEpisodes = if (value > 0) value else STORED_OFF
+                    stillWatchingEpisodes = stored(value)
                 }
             },
             displayValues = R.array.still_watching_options,

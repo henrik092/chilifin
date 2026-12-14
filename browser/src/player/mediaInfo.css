@@ -1,0 +1,44 @@
+/* Media info panel of the player: label and value side by side, stacked on narrow screens. */
+.player .player-media-info {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 9px 2px;
+  font-size: 0.82rem;
+}
+
+.player .player-media-info > div {
+  display: grid;
+  grid-template-columns: minmax(78px, 30%) 1fr;
+  gap: 10px;
+  padding: 5px 0;
+  border-block-end: 1px solid #ffffff14;
+}
+
+.player .player-media-info > div:last-child {
+  border-block-end: 0;
+}
+
+.player .player-media-info dt {
+  color: var(--muted, #c0c2c8);
+}
+
+.player .player-media-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 360px) {
+  .player .player-media-info > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* Summary next to an entry that opens a page, with its arrow. */
+.player .player-option-meta:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

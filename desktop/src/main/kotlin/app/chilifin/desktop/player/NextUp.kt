@@ -1,15 +1,25 @@
 package app.chilifin.desktop.player
 
-import app.chilifin.shared.store.PlaybackSettings
+import app.chilifin.player.NextUpCard
+import app.chilifin.player.NextUpTiming
+import app.chilifin.player.PlayerPolicy
+import app.chilifin.shared.playback.PlayerPrefs
 
-/** Counts consecutive episodes without keyboard or button input, including the first one.
- * The question stays put until the viewer explicitly chooses the next episode. */
-internal class NextUp(private val settings: PlaybackSettings) {
+/**
+ * Counts consecutive episodes without keyboard or button input, including the current one, and
+ * decides with [PlayerPolicy.nextMode] what happens at the end: nothing ("manual"), the
+ * "Still watching?" question ("ask") or a countdown of the account's delay ("auto"). The question
+ * stays until the viewer explicitly chooses the next episode; a cancelled countdown stays
+ * cancelled for this episode. Settings are read on each call, so a synced change applies at once.
+ * When the card appears follows the account's "nextWhen" ([NextUpTiming], the same as Android).
+ */
+internal class NextUp(private val prefs: () -> PlayerPrefs) {
     private var automaticStarts = 0
-    private var cancelled = false
-    private var countdownStart: Long? = null
-    var asking = false
-        private set
+    private var card = NextUpCard()
+    val asking get() = card.asking
+
+    /** Whether the next episode card is shown, as of the last [update] or [countdown]. */
+    val visible get() = card.visible
 
     fun interaction() {
         automaticStarts = 0
@@ -17,30 +27,30 @@ internal class NextUp(private val settings: PlaybackSettings) {
 
     fun startingEpisode(automatic: Boolean) {
         if (automatic) automaticStarts++ else interaction()
-        cancelled = false
-        asking = false
-        countdownStart = null
+        card = NextUpCard()
     }
 
-    fun cancel() {
-        cancelled = true
-        countdownStart = null
+    fun cancel() = card.cancel()
+
+    /** Hides the card during the credits; it returns at the end of the episode. */
+    fun dismiss() = card.dismiss()
+
+    /** What happens when the episode has ended: [NextUpTiming.CARD], [NextUpTiming.STAY] or [NextUpTiming.LEAVE]. */
+    fun endAction(hasNext: Boolean): String = prefs().let { NextUpTiming.atEnd(it.nextWhen, it.autoplay, hasNext) }
+
+    /**
+     * Returns the visible countdown, zero to start now, or null when hidden or waiting for input.
+     * [position] and [creditsStart] are seconds ([NextUpTiming.creditsStart] of the plan's segments).
+     */
+    fun update(
+        ended: Boolean, position: Double, creditsStart: Double?, hasNext: Boolean,
+        nowMs: Long, paused: Boolean = false, episodeChain: Boolean = true,
+    ): Int? {
+        val p = prefs()
+        val mode = PlayerPolicy.nextMode(p.autoplay, if (episodeChain) p.still else 0, automaticStarts + 1)
+        return card.update(p.nextWhen, hasNext, ended, position, creditsStart, mode, p.delay, nowMs, paused)
     }
 
-    /** Returns the visible countdown, zero to start now, or null when waiting for input. */
-    fun countdown(ended: Boolean, nowMs: Long): Int? {
-        if (!ended) {
-            countdownStart = null
-            asking = false
-            return null
-        }
-        if (cancelled || !settings.autoPlayNext) return null
-        val limit = settings.stillWatchingEpisodes
-        if (asking || (limit > 0 && automaticStarts + 1 >= limit)) {
-            asking = true
-            return null
-        }
-        val start = countdownStart ?: nowMs.also { countdownStart = it }
-        return (PlayerController.AUTO_NEXT_SECONDS - (nowMs - start) / 1000).coerceAtLeast(0).toInt()
-    }
+    /** [update] for a title without known credits. */
+    fun countdown(ended: Boolean, nowMs: Long): Int? = update(ended, 0.0, null, hasNext = true, nowMs = nowMs)
 }

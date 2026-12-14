@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chili_shortcuts">Tastenkürzel</string>
+    <string name="chili_shortcuts_hint">Buchstabentasten für alle deine ChiliFin-Player ändern</string>
+    <string name="chili_shortcut_toggle">Abspielen oder pausieren</string>
+    <string name="chili_shortcut_back">Zurückspringen</string>
+    <string name="chili_shortcut_forward">Vorspringen</string>
+    <string name="chili_shortcut_mute">Ton aus oder an</string>
+    <string name="chili_shortcut_fullscreen">Vollbild</string>
+    <string name="chili_shortcut_skip">Abschnitt überspringen</string>
+    <string name="chili_shortcut_next">Nächste Folge</string>
+    <string name="chili_shortcut_previous">Vorherige Folge</string>
+    <string name="chili_shortcut_reset">Standardbelegung wiederherstellen</string>
+    <string name="chili_shortcut_swap">%1$s · Mit „%2$s“ tauschen</string>
     <string name="skip_back_on_resume_min_pause">Mindestdauer der Pause fürs Zurückspringen</string>
     <string-array name="skip_back_on_resume_min_pause_options">
         <item>Keine (immer)</item>
@@ -25,4 +37,12 @@
     <string name="chili_reopening">Öffne Video erneut …</string>
     <string name="chili_retry_wait">Warte weiter auf das Video. Mit Zurück beenden.</string>
     <string name="chili_early_end">Die Wiedergabe endete vor dem letzten Videobild.</string>
+    <!-- Account-wide playback settings (shared with the other ChiliFin players) -->
+    <string name="chili_profile_title">Wiedergabeeinstellungen dieses Kontos</string>
+    <string name="chili_profile_status_synced">Auf allen Geräten dieses Kontos abgeglichen</string>
+    <string name="chili_profile_status_pending">Wird für dieses Konto gespeichert …</string>
+    <string name="chili_profile_status_failed">Gerade nicht abgeglichen. Wird automatisch wiederholt, auswählen für einen sofortigen Versuch.</string>
+    <string name="chili_profile_status_offline_pending">Auf diesem Gerät gespeichert, wird übertragen, sobald der Server erreichbar ist. Auswählen, um es jetzt zu versuchen.</string>
+    <string name="chili_profile_status_device">Anmelden, um diese Einstellungen geräteübergreifend zu nutzen</string>
+    <string name="chili_original_language">Originalsprache oder Dateistandard</string>
 </resources>
