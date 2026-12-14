@@ -1,9 +1,10 @@
 package app.chilifin.shared
 
+import app.chilifin.player.browse.LibraryFilter
+import app.chilifin.player.browse.LibraryRules
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.CollectionPlayback
 import app.chilifin.shared.browse.LibraryQuery
-import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.browse.PlaylistAccess
 import app.chilifin.shared.browse.PlaylistFailure
 import app.chilifin.shared.browse.PlaylistOrder
@@ -198,7 +199,7 @@ class PlaylistServiceTest {
         val q = api.callsTo("/Items").single().query
         assertEquals("77777777-7777-7777-7777-777777777701", q["parentId"].toString())
         assertTrue(writes(api).isEmpty())
-        val query = LibraryQuery().copy(WatchedFilter.UNWATCHED)
+        val query = LibraryQuery(LibraryFilter(watched = LibraryRules.UNWATCHED))
         val parent = q.getValue("parentId").toString()
         playback.videos(parent, query = query)
         val filtered = api.callsTo("/Items").last().query

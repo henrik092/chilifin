@@ -1,10 +1,10 @@
 package app.chilifin.shared
 
+import app.chilifin.player.browse.LibraryFilter
+import app.chilifin.player.browse.LibraryRules
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.HomeRow
 import app.chilifin.shared.browse.LibraryQuery
-import app.chilifin.shared.browse.LibrarySort
-import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.browse.firstRegularSeason
 import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
@@ -13,14 +13,14 @@ import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import org.jellyfin.sdk.api.client.HttpMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.jellyfin.sdk.api.client.HttpMethod
 
 class BrowseServiceTest {
     private fun api() = FakeApiClient().apply {
@@ -97,7 +97,9 @@ class BrowseServiceTest {
         val favoriteMovie = Fixtures.movie.replace("\"IsFavorite\":false", "\"IsFavorite\":true")
         val a = api().apply { routes["GET /Items"] = Fixtures.result(favoriteMovie, total = 130, start = 60) }
         val s = BrowseService(testSession(a))
-        val query = LibraryQuery(LibrarySort.RATING, watched = WatchedFilter.UNWATCHED, favoritesOnly = true)
+        val query = LibraryQuery(
+            LibraryFilter(sort = LibraryRules.RATING, descending = true, watched = LibraryRules.UNWATCHED, favorite = true),
+        )
         val page = s.folderPage(Ids.MOVIES, LibraryType.MOVIES, startIndex = 60, limit = 10, query = query)
         assertTrue(page.items.single().isFavorite)
         assertEquals(130, page.totalCount)
@@ -111,7 +113,9 @@ class BrowseServiceTest {
 
         s.folderPage(
             Ids.SHOWS, LibraryType.SHOWS, startIndex = 0,
-            query = LibraryQuery(LibrarySort.DATE_ADDED, ascending = true, watched = WatchedFilter.WATCHED),
+            query = LibraryQuery(
+                LibraryFilter(sort = LibraryRules.DATE_ADDED, descending = false, watched = LibraryRules.WATCHED),
+            ),
         )
         val reverse = a.callsTo("/Items").last().query
         assertEquals(true, reverse["isPlayed"])

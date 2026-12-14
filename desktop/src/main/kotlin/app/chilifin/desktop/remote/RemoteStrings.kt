@@ -2,56 +2,47 @@ package app.chilifin.desktop.remote
 
 import app.chilifin.desktop.ui.GermanStrings
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.remote.ReceiverState
 import app.chilifin.shared.remote.RemoteCommand
 import app.chilifin.shared.remote.RemoteError
 import app.chilifin.shared.remote.RemoteRejection
 
 /** Texts of the remote control; kept apart from Strings.kt like the account texts. */
-interface RemoteStrings {
-    val title: String
-    val close: String
-    val sendSection: String
-    val thisPc: String
-    val refresh: String
-    val searching: String
-    val noTargets: String
-    fun playOn(target: String): String
-    val nothingPlaying: String
-    fun unreachable(target: String): String
-    val play: String
-    val pause: String
-    val stop: String
-    val next: String
-    val previous: String
-    fun back(seconds: Int): String
-    fun forward(seconds: Int): String
-    fun error(error: RemoteError, target: String): String
+sealed class RemoteStrings(lang: UiLanguage) {
+    val title = lang.text("Remote control", "Fernsteuerung")
+    val close = lang.text("Close", "Schließen")
+    val sendSection = lang.text("Play on another device", "Auf anderem Gerät abspielen")
+    val thisPc = lang.text("This PC", "Dieser PC")
+    val refresh = lang.text("Refresh", "Aktualisieren")
+    val searching = lang.text("Looking for devices…", "Suche Geräte …")
+    val noTargets = lang.text(
+        "No device of this account can be controlled right now. Open Jellyfin or ChiliFin there.",
+        "Gerade lässt sich kein Gerät dieses Kontos steuern. Öffne dort Jellyfin oder ChiliFin.",
+    )
+    abstract fun playOn(target: String): String
+    val nothingPlaying = lang.text("Nothing is playing", "Gerade läuft nichts")
+    abstract fun unreachable(target: String): String
+    val play = lang.text("Play", "Abspielen")
+    val pause = lang.text("Pause", "Pause")
+    val stop = lang.text("Stop", "Stopp")
+    val next = lang.text("Next episode", "Nächste Folge")
+    val previous = lang.text("Previous episode", "Vorherige Folge")
+    abstract fun back(seconds: Int): String
+    abstract fun forward(seconds: Int): String
+    abstract fun error(error: RemoteError, target: String): String
 
-    val receiveSection: String
-    val receiveSwitch: String
-    fun receiveHint(user: String): String
-    fun receiverState(state: ReceiverState): String
-    fun incoming(result: IncomingResult): String
-    fun command(command: RemoteCommand): String
+    val receiveSection = lang.text("This PC", "Dieser PC")
+    val receiveSwitch = lang.text("Allow control from other devices", "Steuerung durch andere Geräte erlauben")
+    abstract fun receiveHint(user: String): String
+    abstract fun receiverState(state: ReceiverState): String
+    abstract fun incoming(result: IncomingResult): String
+    abstract fun command(command: RemoteCommand): String
 }
 
-object EnglishRemoteStrings : RemoteStrings {
-    override val title = "Remote control"
-    override val close = "Close"
-    override val sendSection = "Play on another device"
-    override val thisPc = "This PC"
-    override val refresh = "Refresh"
-    override val searching = "Looking for devices…"
-    override val noTargets = "No device of this account can be controlled right now. Open Jellyfin or ChiliFin there."
+object EnglishRemoteStrings : RemoteStrings(UiLanguage.ENGLISH) {
     override fun playOn(target: String) = "Play on $target"
-    override val nothingPlaying = "Nothing is playing"
     override fun unreachable(target: String) = "$target cannot be reached"
-    override val play = "Play"
-    override val pause = "Pause"
-    override val stop = "Stop"
-    override val next = "Next episode"
-    override val previous = "Previous episode"
     override fun back(seconds: Int) = "Back $seconds s"
     override fun forward(seconds: Int) = "Forward $seconds s"
     override fun error(error: RemoteError, target: String) = when (error) {
@@ -61,8 +52,6 @@ object EnglishRemoteStrings : RemoteStrings {
         RemoteError.FAILED -> "The server rejected the command"
     }
 
-    override val receiveSection = "This PC"
-    override val receiveSwitch = "Allow control from other devices"
     override fun receiveHint(user: String) =
         "Off by default. While on, devices signed in as $user (web, phone, TV) can start and control playback " +
             "on this PC. Turns off when ChiliFin closes or the account changes."
@@ -104,22 +93,9 @@ object EnglishRemoteStrings : RemoteStrings {
     }
 }
 
-object GermanRemoteStrings : RemoteStrings {
-    override val title = "Fernsteuerung"
-    override val close = "Schließen"
-    override val sendSection = "Auf anderem Gerät abspielen"
-    override val thisPc = "Dieser PC"
-    override val refresh = "Aktualisieren"
-    override val searching = "Suche Geräte …"
-    override val noTargets = "Gerade lässt sich kein Gerät dieses Kontos steuern. Öffne dort Jellyfin oder ChiliFin."
+object GermanRemoteStrings : RemoteStrings(UiLanguage.GERMAN) {
     override fun playOn(target: String) = "Auf $target abspielen"
-    override val nothingPlaying = "Gerade läuft nichts"
     override fun unreachable(target: String) = "$target ist nicht erreichbar"
-    override val play = "Abspielen"
-    override val pause = "Pause"
-    override val stop = "Stopp"
-    override val next = "Nächste Folge"
-    override val previous = "Vorherige Folge"
     override fun back(seconds: Int) = "$seconds s zurück"
     override fun forward(seconds: Int) = "$seconds s vor"
     override fun error(error: RemoteError, target: String) = when (error) {
@@ -129,8 +105,6 @@ object GermanRemoteStrings : RemoteStrings {
         RemoteError.FAILED -> "Der Server hat den Befehl abgelehnt"
     }
 
-    override val receiveSection = "Dieser PC"
-    override val receiveSwitch = "Steuerung durch andere Geräte erlauben"
     override fun receiveHint(user: String) =
         "Standardmäßig aus. Solange an, können mit $user angemeldete Geräte (Web, Handy, TV) auf diesem PC " +
             "Wiedergaben starten und steuern. Schaltet sich aus, wenn ChiliFin schließt oder das Konto wechselt."

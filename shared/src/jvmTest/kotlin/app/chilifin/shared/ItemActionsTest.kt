@@ -1,11 +1,11 @@
 package app.chilifin.shared
 
+import app.chilifin.player.browse.LibraryFilter
+import app.chilifin.player.browse.LibraryRules
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.DetailExtras
 import app.chilifin.shared.browse.LibraryQuery
-import app.chilifin.shared.browse.LibrarySort
 import app.chilifin.shared.browse.PlayedState
-import app.chilifin.shared.browse.WatchedFilter
 import app.chilifin.shared.browse.canMarkPlayed
 import app.chilifin.shared.browse.withPlayed
 import app.chilifin.shared.model.ItemKind
@@ -86,7 +86,9 @@ class ItemActionsTest {
         val s = BrowseService(testSession(api))
         val page = s.favoritesPage(
             startIndex = 60, limit = 30,
-            query = LibraryQuery(LibrarySort.DATE_ADDED, watched = WatchedFilter.UNWATCHED, favoritesOnly = false),
+            query = LibraryQuery(
+                LibraryFilter(sort = LibraryRules.DATE_ADDED, descending = true, watched = LibraryRules.UNWATCHED),
+            ),
         )
         assertTrue(page.items.single().isFavorite)
         assertEquals(61, page.totalCount)

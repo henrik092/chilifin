@@ -7,23 +7,23 @@ import app.chilifin.player.browse.LibraryRules
  * the language follows [Strings] (German for [GermanStrings], English otherwise). The wording
  * follows the web client's filter bar.
  */
-interface LibraryFilterLabels {
-    val filters: String
-    fun filtersActive(count: Int): String
-    val reset: String
+sealed class LibraryFilterLabels(lang: UiLanguage) {
+    val filters = lang.text("Filters", "Filter")
+    abstract fun filtersActive(count: Int): String
+    val reset = lang.text("Reset", "Zurücksetzen")
     /** The entry that clears one filter. */
-    val any: String
-    val type: String
-    val initial: String
-    val genre: String
-    val tag: String
-    val audio: String
-    val subtitles: String
-    val resolution: String
-    val minimumRating: String
-    val year: String
-    fun sort(key: String): String
-    fun kind(key: String): String
+    val any = lang.text("Any", "Alle")
+    val type = lang.text("Type", "Typ")
+    val initial = lang.text("Initial", "Anfangsbuchstabe")
+    val genre = lang.text("Genre", "Genre")
+    val tag = lang.text("Tag", "Tag")
+    val audio = lang.text("Audio", "Audio")
+    val subtitles = lang.text("Subtitles", "Untertitel")
+    val resolution = lang.text("Resolution", "Auflösung")
+    val minimumRating = lang.text("Minimum rating", "Mindestwertung")
+    val year = lang.text("Year", "Jahr")
+    abstract fun sort(key: String): String
+    abstract fun kind(key: String): String
     fun quality(key: String): String = when (key) {
         "4k" -> "4K"
         "hd" -> "HD"
@@ -33,20 +33,8 @@ interface LibraryFilterLabels {
     fun menu(name: String, value: String): String = "$name · $value"
 }
 
-object EnglishLibraryFilterLabels : LibraryFilterLabels {
-    override val filters = "Filters"
+object EnglishLibraryFilterLabels : LibraryFilterLabels(UiLanguage.ENGLISH) {
     override fun filtersActive(count: Int) = "Filters ($count)"
-    override val reset = "Reset"
-    override val any = "Any"
-    override val type = "Type"
-    override val initial = "Initial"
-    override val genre = "Genre"
-    override val tag = "Tag"
-    override val audio = "Audio"
-    override val subtitles = "Subtitles"
-    override val resolution = "Resolution"
-    override val minimumRating = "Minimum rating"
-    override val year = "Year"
     override fun sort(key: String) = when (key) {
         LibraryRules.NAME -> "Name"
         LibraryRules.DATE_ADDED -> "Date added"
@@ -73,20 +61,8 @@ object EnglishLibraryFilterLabels : LibraryFilterLabels {
     }
 }
 
-object GermanLibraryFilterLabels : LibraryFilterLabels {
-    override val filters = "Filter"
+object GermanLibraryFilterLabels : LibraryFilterLabels(UiLanguage.GERMAN) {
     override fun filtersActive(count: Int) = "Filter ($count)"
-    override val reset = "Zurücksetzen"
-    override val any = "Alle"
-    override val type = "Typ"
-    override val initial = "Anfangsbuchstabe"
-    override val genre = "Genre"
-    override val tag = "Tag"
-    override val audio = "Audio"
-    override val subtitles = "Untertitel"
-    override val resolution = "Auflösung"
-    override val minimumRating = "Mindestwertung"
-    override val year = "Jahr"
     override fun sort(key: String) = when (key) {
         LibraryRules.NAME -> "Name"
         LibraryRules.DATE_ADDED -> "Hinzugefügt"
