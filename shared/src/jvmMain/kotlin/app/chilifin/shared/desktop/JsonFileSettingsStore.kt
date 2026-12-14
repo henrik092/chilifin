@@ -34,7 +34,9 @@ import java.util.UUID
  * `accounts.json` is read entry by entry: a damaged or unusable entry never takes the others with
  * it and is never used to sign in. Before such data would be written over, it is kept as
  * `accounts.damaged-<hash>.json` (owner-only); a file that cannot be read at all is not written
- * over ([accountsProblem]).
+ * over ([accountsProblem]). Such copies never keep the plain token of an account that is saved
+ * with a PIN ([AccountCopies]): a new copy is written without it, and copies kept earlier (also by
+ * older versions) are cleaned once per start and whenever an account gets a PIN.
  */
 class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
@@ -132,12 +134,50 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
         return AccountsFile(usable, damaged, bytes)
     }
 
-    /** Keeps [bytes] next to the accounts, named by their hash, so the same data is kept once. */
-    private fun keepDamagedCopy(bytes: ByteArray): Path {
+    /**
+     * Keeps [bytes] next to the accounts, named by their hash, so the same data is kept once. The
+     * copy is written without plain tokens of [locked] accounts and without the [known] ones.
+     */
+    private fun keepDamagedCopy(bytes: ByteArray, locked: Set<AccountIdentity>, known: Set<String>): Path {
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }.take(16)
         val copy = dir.resolve("accounts.damaged-$hash.json")
-        if (!Files.isRegularFile(copy)) write(copy, bytes, private = true)
+        if (!Files.isRegularFile(copy)) write(copy, AccountCopies.scrub(bytes, locked, known), private = true)
         return copy
+    }
+
+    /** The PIN-protected accounts for which all kept copies were last found clean; null before the first check. */
+    private var copiesCleanFor: Set<AccountIdentity>? = null
+    private var copiesCheckedAtStart = false
+
+    private fun damagedCopies(): List<Path> {
+        if (!Files.isDirectory(dir)) return emptyList()
+        return Files.newDirectoryStream(dir, "accounts.damaged-*.json").use { copies -> copies.filter { Files.isRegularFile(it) } }
+    }
+
+    /**
+     * Removes plain tokens of [locked] accounts (and of accounts a copy itself shows with a PIN)
+     * from every kept copy; [known] are plain tokens those accounts had. Only copies that change
+     * are written. With [strict], a copy that cannot be read or cleaned throws; otherwise it is
+     * tried again with the next save.
+     */
+    private fun cleanCopies(locked: Set<AccountIdentity>, known: Set<String>, strict: Boolean) {
+        var complete = true
+        fun failed(e: Throwable) {
+            if (strict) throw e
+            complete = false
+        }
+        val copies = ArrayList<Pair<Path, ByteArray>>()
+        val paths = runCatchingCancellable { damagedCopies() }.getOrElse { failed(it); emptyList() }
+        for (path in paths) {
+            runCatchingCancellable { Files.readAllBytes(path) }.onSuccess { copies += path to it }.onFailure(::failed)
+        }
+        // A copy may hold an older token of a locked account; other copies lose that one too.
+        val tokens = known + copies.flatMap { (_, bytes) -> AccountCopies.tokensOf(bytes, locked) }
+        for ((path, bytes) in copies) {
+            val clean = AccountCopies.scrub(bytes, locked, tokens)
+            if (!clean.contentEquals(bytes)) runCatchingCancellable { write(path, clean, private = true) }.onFailure(::failed)
+        }
+        if (complete) copiesCleanFor = locked
     }
 
     // An unreadable or damaged file counts as no saved accounts (only its usable entries count);
@@ -146,13 +186,21 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     override fun loadAccounts(): StoredAccounts {
         val file = runCatchingCancellable { readAccountsFile() }.getOrElse {
             accountsProblem = accountsFile.toString()
-            return StoredAccounts()
+            null
         }
-        val bytes = file.bytes
-        if (file.damaged && bytes != null) {
-            accountsProblem = (runCatchingCancellable { keepDamagedCopy(bytes) }.getOrNull() ?: accountsFile).toString()
+        val accounts = file?.accounts ?: StoredAccounts()
+        val bytes = file?.bytes
+        val locked = AccountIdentity.lockedIn(accounts)
+        val known by lazy { bytes?.let { AccountCopies.tokensOf(it, locked) }.orEmpty() }
+        if (file != null && file.damaged && bytes != null) {
+            accountsProblem = (runCatchingCancellable { keepDamagedCopy(bytes, locked, known) }.getOrNull() ?: accountsFile).toString()
         }
-        return file.accounts
+        // Copies kept earlier, also by versions that did not clean them, are checked once per start.
+        if (!copiesCheckedAtStart) {
+            copiesCheckedAtStart = true
+            runCatchingCancellable { cleanCopies(locked, known, strict = false) }
+        }
+        return accounts
     }
 
     @Synchronized
@@ -161,7 +209,16 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
         // content cannot be kept first.
         val current = readAccountsFile()
         val bytes = current.bytes
-        if (current.damaged && bytes != null) accountsProblem = keepDamagedCopy(bytes).toString()
+        val locked = AccountIdentity.lockedIn(accounts)
+        // The plain token an account had before it gets its PIN now, from the file it is saved in.
+        val known = bytes?.let { AccountCopies.tokensOf(it, locked) }.orEmpty()
+        if (current.damaged && bytes != null) accountsProblem = keepDamagedCopy(bytes, locked, known).toString()
+        if (known.isNotEmpty() || copiesCleanFor?.containsAll(locked) != true) {
+            // An account that gets its PIN with this save keeps its plain token rather than
+            // leaving a plain copy behind: then a copy that cannot be cleaned stops the save.
+            val newlyLocked = !AccountIdentity.lockedIn(current.accounts).containsAll(locked)
+            cleanCopies(locked, known, strict = newlyLocked)
+        }
         write(accountsFile, json.encodeToString(StoredAccounts.serializer(), accounts), private = true)
     }
 

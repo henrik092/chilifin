@@ -2,6 +2,26 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – Keep account choices when removing credentials
+
+Android backs up a cleaned copy of the account database so a restore can
+keep the server list and playback choices. A plain database copy would
+include Jellyfin and Seerr credentials. If cleaning fails, omit the copy.
+The device must sign in again after a restore.
+
+Desktop and browser clean saved recovery copies before committing a PIN.
+An unreadable or unwritable copy can prevent setting the PIN. This avoids
+reporting success while a readable sign-in survives elsewhere. Preserve
+identifiable unrelated accounts. In damaged data a token with no reliable
+owner may also have to be cleared. The browser protects existing sign-ins
+through other addresses of the same server and user. A subsequent change
+or removal of the PIN retires those alternate saved sign-ins because the
+old PIN is unavailable to re-encrypt them.
+
+Keep the commit in a separate resource because installed desktop updaters
+read the existing two-line version file. The release tool can verify GitHub
+and sync F-Droid independently of any hosted browser or APK pages.
+
 ## 2026-12-14 – Show artwork while phone downloads wait
 
 The download worker saves images one video at a time. Waiting for that step
@@ -28,7 +48,7 @@ clean checkout works and local tests cannot silently reuse an old build.
 
 ## 2026-12-14 – Security for home networks
 
-Henrik chose the [next regular update after 1.1.0](plan.md#next-regular-update-after-110)
+Henrik chose the [next regular update after 1.1.0](plan.md#security-in-111)
 for the security work. No separate security release is planned. Backups can
 leave the home network, recovery copies can outlive a PIN change, and every
 release package should identify the approved source revision.

@@ -12,6 +12,8 @@ plugins {
     id("com.android.kotlin.multiplatform.library") version "9.5.0" apply false
 }
 
+apply(from = "../gradle/chilifin-revision.gradle.kts")
+
 group = "app.chilifin"
 version = file("../gradle/chilifin-version.txt").readText().trim()
 
@@ -25,6 +27,7 @@ tasks.jar {
 }
 
 tasks.processResources {
+    from(tasks.named("writeChiliFinRevision"))
     val metadata = mapOf("version" to project.version.toString(), "buildNumber" to buildNumber)
     inputs.properties(metadata)
     filesMatching("chilifin-version.properties") { expand(metadata) }

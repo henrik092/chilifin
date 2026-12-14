@@ -208,6 +208,91 @@ describe('damaged storage', () => {
   })
 })
 
+describe('recovery copies and PINs', () => {
+  const everything = () => [...store.values()].join('\n')
+  const copy = () => store.get(tabA.damagedKey) ?? ''
+  it('setting a PIN removes the account tokens from an existing copy and keeps other accounts', async () => {
+    const ada = await signIn('Ada', 'synthetic-ada')
+    const bo = await signIn('Bo', 'synthetic-bo')
+    // A copy from before this rule: an older sign-in of Ada, Bo and an unusable entry.
+    const older = { ...ada, device: 'old-device', token: 'synthetic-ada-older' }
+    store.set(tabA.damagedKey, JSON.stringify([older, bo, { broken: true }]))
+    const session = tabA.connect(ada, () => {})
+    await tabA.protect(session, '2468')
+    expect(everything()).not.toContain('synthetic-ada')
+    expect(JSON.parse(copy())).toEqual([{ ...older, token: '' }, bo, { broken: true }])
+    // Changing the PIN again keeps it so.
+    await tabA.protect(session, '1357')
+    expect(everything()).not.toContain('synthetic-ada')
+    expect((await tabA.unlock(ada, '1357')).token).toBe('synthetic-ada')
+  })
+  it('protects existing sign-ins to the same account through another address', async () => {
+    const ada = await signIn('Ada', 'synthetic-1')
+    const alias = await signIn('Ada', 'synthetic-2', tabA, other)
+    const bo = await signIn('Bo', 'synthetic-10')
+    store.set(tabA.damagedKey, JSON.stringify([ada, alias, bo]))
+    await tabA.protect(
+      tabA.connect(ada, () => {}),
+      '2468',
+    )
+    expect(saved().map((a) => a.token)).toEqual(['', '', bo.token])
+    expect(JSON.parse(copy())[2]).toEqual(bo)
+    expect((await tabA.unlock(alias, '2468')).token).toBe('synthetic-2')
+    expect((await tabA.unlock(ada, '2468')).token).toBe('synthetic-1')
+  })
+  it.each(['', '1357'])('retires old alias locks when setting the PIN to "%s"', async (pin) => {
+    const ada = await signIn('Ada', 'synthetic-1')
+    const alias = await signIn('Ada', 'synthetic-2', tabA, other)
+    const bo = await signIn('Bo', 'synthetic-10')
+    const session = tabA.connect(ada, () => {})
+    await tabA.protect(session, '2468')
+    await tabA.protect(session, pin)
+    await expect(tabA.unlock(alias, '2468')).rejects.toMatchObject({ problem: 'changed' })
+    expect(saved().map((a) => a.token)).toEqual([pin ? '' : ada.token, bo.token])
+    expect((await tabA.unlock(ada, pin)).token).toBe(ada.token)
+  })
+  it('also cleans a copy that is not readable JSON', async () => {
+    const ada = await signIn('Ada', 'synthetic-ada')
+    const cut = `[${JSON.stringify({ ...ada, token: 'synthetic-bo' }).replace(/user-Ada/g, 'user-Bo')},{"userId":"user-Ada","token":"synthetic-ada-older","name":"Ad`
+    store.set(tabA.damagedKey, cut + ' synthetic-ada')
+    await tabA.protect(
+      tabA.connect(ada, () => {}),
+      '2468',
+    )
+    expect(everything()).not.toContain('synthetic-ada')
+    expect(copy()).toContain('"token":"synthetic-bo"')
+    expect(copy()).toContain('"name":"Ad')
+  })
+  it('a copy made after the PIN was set keeps no plain token of the account', async () => {
+    const { a } = await protectedAccount('Ada', 'synthetic-ada', '2468')
+    const bo = await signIn('Bo', 'synthetic-bo')
+    // Damaged data written later (e.g. by another version): a plain duplicate of Ada.
+    const [locked] = saved()
+    store.set('chili.accounts', JSON.stringify([locked, bo, { ...a, token: 'synthetic-ada', device: 'd2' }]))
+    expect(tabA.accounts().map((x) => x.name)).toEqual(['Ada', 'Bo'])
+    expect(tabA.accountsProblem()).toBe(true)
+    expect(everything()).not.toContain('synthetic-ada')
+    expect(copy()).toContain('synthetic-bo')
+    expect((await tabA.unlock(a, '2468')).token).toBe('synthetic-ada')
+  })
+  it('cleans an existing copy for an account that is already protected', async () => {
+    const { a } = await protectedAccount('Ada', 'synthetic-ada', '2468')
+    store.set(tabA.damagedKey, JSON.stringify([{ ...a, token: 'synthetic-ada-older' }]))
+    tabA.accounts()
+    expect(everything()).not.toContain('synthetic-ada')
+  })
+  it('does not set the PIN when the copy cannot be cleaned', async () => {
+    const ada = await signIn('Ada', 'synthetic-ada')
+    store.set(tabA.damagedKey, JSON.stringify([{ ...ada, token: 'synthetic-ada-older' }]))
+    const before = new Map(store)
+    failWrites = (k) => k === tabA.damagedKey
+    const session = tabA.connect(ada, () => {})
+    await expect(tabA.protect(session, '2468')).rejects.toMatchObject({ problem: 'storage' })
+    expect(store).toEqual(before)
+    expect(tabA.isProtected(session)).toBe(false)
+  })
+})
+
 describe('failed storage', () => {
   it('changes nothing and ends the new server session when a sign-in cannot be saved', async () => {
     await signIn('Ada', 'synthetic-1')

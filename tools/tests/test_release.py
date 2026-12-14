@@ -1,7 +1,9 @@
 """Run deployment and recovery checks against disposable files only."""
 
 import io
+import json
 import runpy
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -15,7 +17,108 @@ backup = runpy.run_path(str(TOOLS / "signing-backup.py"))
 
 
 class PackageTest(unittest.TestCase):
-    def test_browser_must_load_the_approved_commit_even_when_the_version_was_not_bumped(self):
+    def test_fdroid_only_verifies_public_files_without_deploying_sites(self):
+        main = release["main"]
+        commit = "b" * 40
+        files = {
+            name: release["checksum"](name.encode())
+            for name in ("entry.jar", "index-v2.json", "app.chilifin_42.apk")
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            receipt = Path(temp) / "published-files.json"
+            receipt.write_text(json.dumps({"code": 42, "files": files}))
+            deploy = Mock(side_effect=AssertionError("unexpected site deployment"))
+            service = Mock()
+            fetch = Mock(side_effect=lambda url: url.split("/")[-1].encode())
+            with (
+                patch.object(sys, "argv", ["release.py", "fdroid", "--commit", commit]),
+                patch.dict(
+                    main.__globals__,
+                    command=Mock(side_effect=[commit, "", "42"]),
+                    FDROID={"ROOT": Path(temp), "ADDRESS": "https://repo.test"},
+                    released=Mock(
+                        return_value=({}, "phone.apk", files["app.chilifin_42.apk"])
+                    ),
+                    subprocess=service,
+                    deliver=deploy,
+                    fetch=fetch,
+                ),
+            ):
+                main()
+            service.run.assert_called_once_with(
+                ["systemctl", "--user", "start", "chilifin-fdroid.service"], check=True
+            )
+            self.assertEqual(
+                [call.args[0] for call in fetch.call_args_list],
+                ["https://repo.test/" + name for name in files],
+            )
+            deploy.assert_not_called()
+
+    def test_signed_apk_requires_the_approved_commit_even_with_matching_version(self):
+        commit = "b" * 40
+        cert = release["FDROID"]["SIGNER"]
+        info = "package: name='app.chilifin' versionCode='42' versionName='1.1.1'"
+        verify = release["verify_apk"]
+        with tempfile.TemporaryDirectory() as temp:
+            apk = Path(temp) / "app.apk"
+            for value in (None, "local", "a" * 40, commit):
+                with zipfile.ZipFile(apk, "w") as archive:
+                    for lib in ("mpv", "ffmpegJNI", "dav1dJNI"):
+                        archive.writestr(f"lib/arm64-v8a/lib{lib}.so", b"")
+                    if value is not None:
+                        archive.writestr("assets/chilifin-commit.txt", value)
+                commands = Mock(
+                    side_effect=[f"Signer #1 certificate SHA-256 digest: {cert}", info]
+                )
+                with (
+                    self.subTest(value=value),
+                    patch.dict(verify.__globals__, command=commands),
+                ):
+                    if value == commit:
+                        verify(apk, 42, "1.1.1", "arm64-v8a", commit)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "revision"):
+                            verify(apk, 42, "1.1.1", "arm64-v8a", commit)
+
+    def test_both_desktop_archives_require_the_approved_app_and_shared_jars(self):
+        commit = "b" * 40
+        stale = "a" * 40
+
+        def jar(revision):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as app:
+                app.writestr(
+                    "chilifin-version.properties", "version=1.1.1\nbuildNumber=42\n"
+                )
+                app.writestr("chilifin-commit.txt", revision)
+            return data.getvalue()
+
+        check = release["check_desktop_build"]
+        main = "chilifin-desktop.jar"
+        shared = "app.chilifin-shared-jvm-0.2.0.jar"
+        with tempfile.TemporaryDirectory() as temp:
+            lib = Path(temp)
+            for changed in (None, main, shared):
+                with (
+                    self.subTest(changed=changed),
+                    zipfile.ZipFile(io.BytesIO(), "w") as windows,
+                ):
+                    for name in (main, shared):
+                        data = jar(stale if name == changed else commit)
+                        (lib / name).write_bytes(data)
+                        windows.writestr("chilifin-desktop/lib/" + name, data)
+                    if changed is None:
+                        check(lib, windows, 42, "1.1.1", commit)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "revision"):
+                            check(lib, windows, 42, "1.1.1", commit)
+                        (lib / changed).write_bytes(jar(commit))
+                        with self.assertRaisesRegex(ValueError, "Windows JAR differs"):
+                            check(lib, windows, 42, "1.1.1", commit)
+
+    def test_browser_must_load_the_approved_commit_even_when_the_version_was_not_bumped(
+        self,
+    ):
         commit = "b" * 40
         entry = "assets/index-X_2.js"
         files = {
