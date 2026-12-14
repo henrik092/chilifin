@@ -30,7 +30,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,12 +115,12 @@ internal object OptionEntryKeys {
 internal fun PlayerOptionsMenu(
     controller: PlayerController,
     ui: PlayerUi,
-    state: PlaybackState,
+    playback: State<PlaybackState>,
     s: Strings,
     onOpen: (Boolean) -> Unit,
 ) {
     val o = playerOptionStrings(s.code)
-    val available = optionsAvailability(ui, state)
+    val available by remember(ui, playback) { derivedStateOf { optionsAvailability(ui, playback.value) } }
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(OptionsPage.MAIN) }
     val fill by controller.fill.collectAsState()
@@ -170,6 +172,7 @@ internal fun PlayerOptionsMenu(
                 }
             },
         ) {
+            val state = playback.value
             OptionsPanel(
                 page = page,
                 available = available,

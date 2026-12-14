@@ -5,6 +5,7 @@ import app.chilifin.desktop.mpv.GlContextKind
 import app.chilifin.desktop.mpv.MpvCaptionStyler
 import app.chilifin.desktop.mpv.MpvPlayer
 import app.chilifin.desktop.mpv.PlaybackState
+import app.chilifin.desktop.mpv.NativeMemory
 import app.chilifin.desktop.mpv.OpenGlRenderer
 import app.chilifin.desktop.mpv.SoftwareRenderer
 import app.chilifin.desktop.mpv.VideoRenderer
@@ -881,6 +882,9 @@ class PlayerController(
         renderer.close()
         mpv.close()
         withTimeoutOrNull(reportTimeoutMs) { r?.stop(position, failed = !s.loaded) }
+        // glibc keeps what mpv freed; give it back (see NativeMemory). After the stop report, so
+        // the server hears about the stop without waiting for the trim.
+        NativeMemory.trim()
     }
 
     companion object {

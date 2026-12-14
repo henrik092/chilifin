@@ -36,7 +36,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -229,13 +231,20 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
         }
     }
     val ui by controller.ui.collectAsState()
-    val state by controller.mpv.state.collectAsState()
+    // mpv reports a new position with every video frame (30 or 60 times a second). Only the
+    // bottom bar shows it, so this page reads the few fields it needs through derived states and
+    // is not recomposed for every frame; the bar reads [playback] itself.
+    val playback = controller.mpv.state.collectAsState()
+    val paused by remember(playback) { derivedStateOf { playback.value.paused } }
+    val ended by remember(playback) { derivedStateOf { playback.value.ended } }
+    val loaded by remember(playback) { derivedStateOf { playback.value.loaded } }
+    val buffering by remember(playback) { derivedStateOf { playback.value.buffering } }
     val frame by controller.frames.collectAsState()
     // Recompose when synced settings arrive (seek seconds, shortcuts in labels).
     app.playbackSettings?.values?.collectAsState()?.value
     val prefs: PlayerPrefs = controller.prefs()
     // A very short episode can end before the server answers the next-episode request.
-    val leaveAtEnd = state.ended && state.loaded && !ui.loading && ui.error == null && ui.nextResolved &&
+    val leaveAtEnd = ended && loaded && !ui.loading && ui.error == null && ui.nextResolved &&
         NextUpTiming.atEnd(prefs.nextWhen, prefs.autoplay, ui.nextEpisode != null) == NextUpTiming.LEAVE
     LaunchedEffect(leaveAtEnd) {
         if (leaveAtEnd && app.playRequest === request) app.closePlayer()
@@ -263,8 +272,12 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             now = System.currentTimeMillis()
         }
     }
-    val busy = ui.loading || state.buffering
-    val controlsVisible = state.paused || state.ended || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS
+    val busy = ui.loading || buffering
+    // Derived: the clock above ticks four times a second, but the page only changes when the
+    // controls appear or hide.
+    val controlsVisible by remember(playback, menuOpen) {
+        derivedStateOf { paused || ended || menuOpen || dragging || ui.error != null || now - lastActivity < HIDE_AFTER_MS }
+    }
     fun activity() { lastActivity = System.currentTimeMillis(); now = lastActivity }
     // Compose also sends move events when the layout under a resting pointer changes (the time
     // text every second); only a real change of position counts as activity.
@@ -306,7 +319,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             PlayerAction.PREVIOUS -> controller.playPrevious()
             PlayerAction.LOUDER -> controller.mpv.setVolume(controller.mpv.state.value.volume + 5.0)
             PlayerAction.QUIETER -> controller.mpv.setVolume(controller.mpv.state.value.volume - 5.0)
-            PlayerAction.EXIT -> when (PlayerPolicy.exitTarget(menuOpen || (ui.showNext && !state.ended), app.isFullscreen)) {
+            PlayerAction.EXIT -> when (PlayerPolicy.exitTarget(menuOpen || (ui.showNext && !ended), app.isFullscreen)) {
                 "panel" -> if (!menuOpen) controller.dismissCredits() // menus handle Esc themselves
                 "fullscreen" -> app.isFullscreen = false
                 else -> app.closePlayer()
@@ -435,7 +448,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                         )
                     }
                     if (plan != null) {
-                        PlayerOptionsMenu(controller, ui, state, s, onOpen = { menuChanged(it); activity() })
+                        PlayerOptionsMenu(controller, ui, playback, s, onOpen = { menuChanged(it); activity() })
                     }
                     if (app.isFullscreen) {
                         BarButton(ChillIcons.Minimize, s.minimize) { app.windowState.isMinimized = true }
@@ -447,7 +460,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                 BottomBar(
                     app = app,
                     controller = controller,
-                    state = state,
+                    playback = playback,
                     prefs = prefs,
                     hasNext = ui.nextEpisode != null,
                     hasPrevious = ui.previousEpisode != null,
@@ -460,11 +473,11 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
                     ui = ui,
                 )
                 if (app.playerOptions.showStats) {
-                    Text(
-                        "renderer=${controller.renderer.name} hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} " +
-                            "method=${ui.plan?.playMethod?.serialName ?: "local"}",
-                        color = Color.White, fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color(0x99000000)).padding(6.dp),
+                    StatsLine(
+                        controller.renderer.name,
+                        playback,
+                        ui.plan?.playMethod?.serialName ?: "local",
+                        Modifier.align(Alignment.TopCenter).padding(top = 80.dp).background(Color(0x99000000)).padding(6.dp),
                     )
                 }
             }
@@ -550,11 +563,23 @@ internal fun skipLabel(segment: Segment, s: Strings): String = when (segment.typ
     else -> s.skipIntro
 }
 
+/** The `--stats` line; reads [playback] in its own scope, like [BottomBar]. */
+@Composable
+private fun StatsLine(renderer: String, playback: State<PlaybackState>, method: String, modifier: Modifier) {
+    val state = playback.value
+    Text(
+        "renderer=$renderer hwdec=${state.hwdec.ifEmpty { "no" }} video=${state.videoWidth}x${state.videoHeight} method=$method",
+        color = Color.White, fontSize = 12.sp,
+        modifier = modifier,
+    )
+}
+
+/** Reads [playback] here, so a new position recomposes only the bar, not the whole page. */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     app: AppState,
     controller: PlayerController,
-    state: PlaybackState,
+    playback: State<PlaybackState>,
     prefs: PlayerPrefs,
     hasNext: Boolean,
     hasPrevious: Boolean,
@@ -566,6 +591,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     onMenuOpen: (Boolean) -> Unit,
     ui: PlayerUi,
 ) {
+    val state = playback.value
     PlayerBottomBar(
         state = state,
         isFullscreen = app.isFullscreen,

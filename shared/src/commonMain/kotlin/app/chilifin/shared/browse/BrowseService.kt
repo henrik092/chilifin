@@ -87,12 +87,14 @@ class BrowseService(private val session: Session) {
 
     /**
      * Home page: "Continue watching", "Next up" and "Latest" per library, loaded in parallel.
-     * A failing row does not fail the page; only a failing library list does.
+     * A failing row does not fail the page; only a failing library list does. The first two rows
+     * do not depend on the libraries, so they are requested together with the library list
+     * instead of after it (one round trip less until the page shows).
      */
     suspend fun home(): List<HomeRow> = coroutineScope {
-        val libraries = libraries()
         val resume = async { runCatchingCancellable { resume() } }
         val nextUp = async { runCatchingCancellable { nextUp() } }
+        val libraries = libraries()
         val latest = libraries.map { lib -> async { lib to runCatchingCancellable { latest(lib) } } }
         val rows = mutableListOf<HomeRow>()
         resume.await().let { r -> rows += HomeRow(HomeRow.Kind.RESUME, r.getOrDefault(emptyList()), error = r.exceptionOrNull()) }
@@ -240,9 +242,14 @@ class BrowseService(private val session: Session) {
 
     /**
      * The episode the series page offers to play: the started or next episode from "next up",
-     * else episode 1 of the first regular season (not the specials).
+     * else episode 1 of the first regular season (not the specials). [seasons] and [episodes]
+     * let the series page hand in the lists it loads anyway ([SeriesRequests]).
      */
-    suspend fun episodeToPlay(seriesId: String): MediaItem? {
+    suspend fun episodeToPlay(
+        seriesId: String,
+        seasons: suspend () -> List<MediaItem> = { this.seasons(seriesId) },
+        episodes: suspend (seasonId: String) -> List<MediaItem> = { this.episodes(seriesId, it) },
+    ): MediaItem? {
         val next = api.tvShowsApi.getNextUp(
             userId = userId,
             seriesId = seriesId.toUUID(),
@@ -252,9 +259,8 @@ class BrowseService(private val session: Session) {
             enableResumable = true,
         ).content.items.firstOrNull()?.toMediaItem()
         if (next != null) return next
-        val seasons = seasons(seriesId)
-        val first = firstRegularSeason(seasons) ?: return null
-        return episodes(seriesId, first.id).firstOrNull()
+        val first = firstRegularSeason(seasons()) ?: return null
+        return episodes(first.id).firstOrNull()
     }
 
     /** The episode after [episode] in the series, across seasons; null at the end. */
@@ -273,14 +279,21 @@ class BrowseService(private val session: Session) {
 
     /**
      * The history: movies, episodes and videos the user has played, also finished ones, the
-     * last played first. Jellyfin sorts items that were never played behind all others, so the
-     * pages are read until one has no played item, at most [max] items. A single item without a
-     * date in between (Jellyfin can sort a movie by an alternate version's date) is skipped, not
-     * taken as the end.
+     * last played first, at most [max] items. Jellyfin sorts items that were never played behind
+     * all others, so reading stops at a short page or at a page that ends with [HISTORY_END]
+     * items without a date. A few items without a date in between (Jellyfin can sort a movie by
+     * an alternate version's date) are skipped, not taken as the end.
+     *
+     * The first request asks for [pageSize] items, enough for a short history. Every request
+     * sorts the whole library on the server and takes about as long for 50 items as for 200
+     * (measured 2026-12-13 on Jellyfin 12.4.0: 170 ms each), so a longer history gets the rest
+     * in one more request instead of one per page. The Android app reads it the same way
+     * (`VerlaufService`).
      */
     suspend fun history(max: Int = 200, pageSize: Int = 50): List<MediaItem> {
         val result = mutableListOf<MediaItem>()
         var start = 0
+        var limit = pageSize
         while (result.size < max) {
             val page = api.itemsApi.getItems(
                 userId = userId,
@@ -289,15 +302,15 @@ class BrowseService(private val session: Session) {
                 sortBy = listOf(ItemSortBy.DATE_PLAYED),
                 sortOrder = listOf(SortOrder.DESCENDING),
                 startIndex = start,
-                limit = pageSize,
+                limit = limit,
                 fields = LIST_FIELDS,
                 enableUserData = true,
                 enableTotalRecordCount = false,
             ).content.items.map { it.toMediaItem() }
-            val played = page.filter { it.lastPlayed != null }
-            result += played
-            if (played.isEmpty() || page.size < pageSize) break
-            start += pageSize
+            result += page.filter { it.lastPlayed != null }
+            if (page.size < limit || page.takeLast(HISTORY_END).none { it.lastPlayed != null }) break
+            start += limit
+            limit = maxOf(max - start, pageSize)
         }
         return result.take(max)
     }
@@ -325,6 +338,9 @@ class BrowseService(private val session: Session) {
         val LIST_FIELDS = listOf(ItemFields.PRIMARY_IMAGE_ASPECT_RATIO, ItemFields.CHILD_COUNT, ItemFields.OVERVIEW)
         val EPISODE_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO)
         val HISTORY_TYPES = listOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO)
+
+        /** This many items without a date at the end of a page mean the played items are over. */
+        const val HISTORY_END = 10
         val SEARCH_TYPES = listOf(
             BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE,
             BaseItemKind.BOX_SET, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO, BaseItemKind.PLAYLIST,
