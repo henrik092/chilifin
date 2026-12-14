@@ -54,7 +54,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
-import io.mockk.verifyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -91,6 +90,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -347,74 +347,41 @@ class PlaybackViewModelTests {
             }
         }
 
+    private suspend fun TestScope.startMovie(movie: BaseItemDto, vararg intros: BaseItemDto): PlaybackViewModel {
+        setupPreferences { cinemaMode = intros.isNotEmpty() }
+        coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
+        if (intros.isNotEmpty()) {
+            coEvery { mockUserLibraryApi.getIntros(movie.id, any()) } returns successQueryResult(intros.toList())
+        }
+        val model = createViewModel(Destination.Playback(movie.id, 0L))
+        val mediaItem = slot<MediaItem>()
+        verify(exactly = 1) { mockPlayer.setMediaItem(capture(mediaItem), any<Long>()) }
+        Assert.assertEquals((intros.firstOrNull() ?: movie).id.toString(), mediaItem.captured.mediaId)
+        Assert.assertEquals(LoadingState.Success, model.state.value.loading)
+        Assert.assertEquals(mediaSource.id, model.state.value.currentMediaInfo.sourceId)
+        return model
+    }
+
     @Test
     fun `Play intro first`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                cinemaMode = true
-            }
-            coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
-            coEvery { mockUserLibraryApi.getIntros(movie.id, any()) } returns
-                successQueryResult(listOf(intro))
-
-            val viewModel = createViewModel(Destination.Playback(movie.id, 0L))
-
-            val mediaItem = slot<MediaItem>()
-            verify(exactly = 1) { mockPlayer.setMediaItem(capture(mediaItem), any<Long>()) }
-            // Should be playing the intro
-            Assert.assertEquals(intro.id.toString(), mediaItem.captured.mediaId)
-            val state = viewModel.state.value
-            Assert.assertEquals(LoadingState.Success, state.loading)
-            Assert.assertEquals(mediaSource.id, state.currentMediaInfo.sourceId)
+            startMovie(movie, intro)
         }
 
     @Test
     fun `Play two intros first`() =
         runTest(testDispatcher) {
-            val movie = movie()
-            val intro = movie()
-            val intro2 = movie()
-            setupPreferences {
-                cinemaMode = true
-            }
-            coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
-            coEvery { mockUserLibraryApi.getIntros(movie.id, any()) } returns
-                successQueryResult(listOf(intro, intro2))
-
-            val viewModel = createViewModel(Destination.Playback(movie.id, 0L))
-
-            val mediaItem = slot<MediaItem>()
-            verify(exactly = 1) { mockPlayer.setMediaItem(capture(mediaItem), any<Long>()) }
-            // Should be playing the first intro
-            Assert.assertEquals(intro.id.toString(), mediaItem.captured.mediaId)
-            val state = viewModel.state.value
-            Assert.assertEquals(LoadingState.Success, state.loading)
-            Assert.assertEquals(mediaSource.id, state.currentMediaInfo.sourceId)
-            val playlist = state.playlist.items
-            Assert.assertEquals(2, playlist.size)
-            Assert.assertEquals(intro.id, playlist[0].id)
-            Assert.assertEquals(intro2.id, playlist[1].id)
+            val first = movie()
+            val second = movie()
+            val model = startMovie(movie(), first, second)
+            Assert.assertEquals(listOf(first.id, second.id), model.state.value.playlist.items.map { it.id })
         }
 
     @Test
     fun `Don't play intro`() =
         runTest(testDispatcher) {
-            val movie = movie()
-            setupPreferences {
-                cinemaMode = false
-            }
-            coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
-
-            val viewModel = createViewModel(Destination.Playback(movie.id, 0L))
-
+            startMovie(movie())
             coVerify(exactly = 0) { mockUserLibraryApi.getIntros(any(), any()) }
-            val mediaItem = slot<MediaItem>()
-            verify(exactly = 1) { mockPlayer.setMediaItem(capture(mediaItem), any<Long>()) }
-            Assert.assertEquals(movie.id.toString(), mediaItem.captured.mediaId)
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(LoadingState.Success, state.loading)
-                Assert.assertEquals(mediaSource.id, state.currentMediaInfo.sourceId)
-            }
         }
 
     private fun setupForPlaylist(items: Playlist = playlistItems) {
@@ -583,17 +550,29 @@ class PlaybackViewModelTests {
             verify(exactly = 1) { mockPlayer.play() }
         }
 
+    private suspend fun TestScope.startPlaylist(
+        preferences: (PlaybackPreferences.Builder.() -> Unit)? = null,
+    ): PlaybackViewModel {
+        setupForPlaylist()
+        if (preferences != null) setupPreferences(preferences)
+        val model = createViewModel(Destination.PlaybackList(playlist.id))
+        val state = model.state.value
+        Assert.assertEquals(playlistItems.items, state.playlist.items)
+        Assert.assertEquals(0, state.playlistIndex)
+        Assert.assertNull(state.nextUp)
+        return model
+    }
+
+    private fun assertPlayed(vararg expected: BaseItemDto) {
+        val played = mutableListOf<MediaItem>()
+        verify(exactly = expected.size) { mockPlayer.setMediaItem(capture(played), any<Long>()) }
+        Assert.assertEquals(expected.map { it.id.toString() }, played.map { it.mediaId })
+    }
+
     @Test
     fun `Play next up`() =
         runTest(testDispatcher) {
-            setupForPlaylist()
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-            }
+            val viewModel = startPlaylist()
 
             viewModel.playNextUp()
             testScheduler.advanceUntilIdle()
@@ -602,27 +581,13 @@ class PlaybackViewModelTests {
                 Assert.assertEquals(1, state.playlistIndex)
             }
 
-            val mediaItem = slot<MediaItem>()
-            val mediaItem2 = slot<MediaItem>()
-            verifyOrder {
-                mockPlayer.setMediaItem(capture(mediaItem), any<Long>())
-                mockPlayer.setMediaItem(capture(mediaItem2), any<Long>())
-            }
-            Assert.assertEquals(movie.id.toString(), mediaItem.captured.mediaId)
-            Assert.assertEquals(movie2.id.toString(), mediaItem2.captured.mediaId)
+            assertPlayed(movie, movie2)
         }
 
     @Test
     fun `Play previous`() =
         runTest(testDispatcher) {
-            setupForPlaylist()
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-            }
+            val viewModel = startPlaylist()
 
             viewModel.playNextUp()
             testScheduler.advanceUntilIdle()
@@ -640,33 +605,14 @@ class PlaybackViewModelTests {
                 Assert.assertEquals(1, state.playlistIndex)
             }
 
-            val mediaItems = mutableListOf<MediaItem>()
-            verify(exactly = 4) {
-                mockPlayer.setMediaItem(withArg { mediaItems.add(it) }, any<Long>())
-            }
-            Assert.assertEquals(4, mediaItems.size)
-            Assert.assertEquals(movie.id.toString(), mediaItems[0].mediaId)
-            Assert.assertEquals(movie2.id.toString(), mediaItems[1].mediaId)
-            Assert.assertEquals(movie3.id.toString(), mediaItems[2].mediaId)
-            Assert.assertEquals(movie2.id.toString(), mediaItems[3].mediaId)
+            assertPlayed(movie, movie2, movie3, movie2)
         }
 
     @OptIn(InternalCoroutinesApi::class)
     @Test
     fun `Show next up at end of playback`() =
         runTest(testDispatcher) {
-            setupForPlaylist()
-            setupPreferences {
-                showNextUpWhen = ShowNextUpWhen.END_OF_PLAYBACK
-            }
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-                Assert.assertNull(state.nextUp)
-            }
+            val viewModel = startPlaylist { showNextUpWhen = ShowNextUpWhen.END_OF_PLAYBACK }
 
             viewModel.onPlaybackStateChanged(Player.STATE_ENDED)
             testScheduler.advanceUntilIdle()
@@ -687,75 +633,31 @@ class PlaybackViewModelTests {
             Assert.assertNull(viewModel.state.value.nextUp)
         }
 
-    @Test
-    fun `Show next up never with automatic play`() =
+    private fun nextUpDisabled(autoplay: Boolean, expectedBackCalls: Int) =
         runTest(testDispatcher) {
-            setupForPlaylist()
-            setupPreferences {
+            val viewModel = startPlaylist {
                 showNextUpWhen = ShowNextUpWhen.NEXT_UP_NEVER
-                autoPlayNext = true
+                autoPlayNext = autoplay
             }
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-                Assert.assertNull(state.nextUp)
-            }
-
             viewModel.onPlaybackStateChanged(Player.STATE_ENDED)
             testScheduler.advanceUntilIdle()
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.nextUp)
-                Assert.assertTrue(state.hasNext)
-            }
-            verify(exactly = 0) { mockNavigationManager.goBack() }
+            Assert.assertNull(viewModel.state.value.nextUp)
+            Assert.assertTrue(viewModel.state.value.hasNext)
+            verify(exactly = expectedBackCalls) { mockNavigationManager.goBack() }
         }
 
     @Test
-    fun `Show next up never without automatic play`() =
-        runTest(testDispatcher) {
-            setupForPlaylist()
-            setupPreferences {
-                showNextUpWhen = ShowNextUpWhen.NEXT_UP_NEVER
-                autoPlayNext = false
-            }
+    fun `Show next up never with automatic play`() = nextUpDisabled(autoplay = true, expectedBackCalls = 0)
 
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-                Assert.assertNull(state.nextUp)
-            }
-
-            viewModel.onPlaybackStateChanged(Player.STATE_ENDED)
-            testScheduler.advanceUntilIdle()
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.nextUp)
-                Assert.assertTrue(state.hasNext)
-            }
-            verify(exactly = 1) { mockNavigationManager.goBack() }
-        }
+    @Test
+    fun `Show next up never without automatic play`() = nextUpDisabled(autoplay = false, expectedBackCalls = 1)
 
     @Test
     fun `Playback ends with no next up`() =
         runTest(testDispatcher) {
-            setupForPlaylist()
-            setupPreferences {
+            val viewModel = startPlaylist {
                 showNextUpWhen = ShowNextUpWhen.END_OF_PLAYBACK
                 autoPlayNext = false
-            }
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-                Assert.assertNull(state.nextUp)
             }
             viewModel.playNextUp()
             viewModel.playNextUp()
@@ -804,13 +706,7 @@ class PlaybackViewModelTests {
             }
             verify(exactly = 0) { mockNavigationManager.goBack() }
 
-            val mediaItems = mutableListOf<MediaItem>()
-            verify(exactly = 2) {
-                mockPlayer.setMediaItem(withArg { mediaItems.add(it) }, any<Long>())
-            }
-            Assert.assertEquals(2, mediaItems.size)
-            Assert.assertEquals(intro.id.toString(), mediaItems[0].mediaId)
-            Assert.assertEquals(movie.id.toString(), mediaItems[1].mediaId)
+            assertPlayed(intro, movie)
         }
 
     @Test
@@ -914,17 +810,7 @@ class PlaybackViewModelTests {
     @Test
     fun playItemInPlaylist() =
         runTest(testDispatcher) {
-            setupForPlaylist()
-            setupPreferences {
-            }
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertEquals(playlistItems.items, state.playlist.items)
-                Assert.assertEquals(0, state.playlistIndex)
-                Assert.assertNull(state.nextUp)
-            }
+            val viewModel = startPlaylist {}
 
             viewModel.playItemInPlaylist(2)
             testScheduler.advanceUntilIdle()
@@ -933,14 +819,7 @@ class PlaybackViewModelTests {
                 Assert.assertEquals(2, state.playlistIndex)
                 Assert.assertNull(state.nextUp)
             }
-            val mediaItem = slot<MediaItem>()
-            val mediaItem2 = slot<MediaItem>()
-            verifyOrder {
-                mockPlayer.setMediaItem(capture(mediaItem), any<Long>())
-                mockPlayer.setMediaItem(capture(mediaItem2), any<Long>())
-            }
-            Assert.assertEquals(movie.id.toString(), mediaItem.captured.mediaId)
-            Assert.assertEquals(movie3.id.toString(), mediaItem2.captured.mediaId)
+            assertPlayed(movie, movie3)
         }
 
     @Test
@@ -958,47 +837,38 @@ class PlaybackViewModelTests {
             Assert.assertEquals(listOf(movie3.id), state.upcomingItems.map { it.id })
         }
 
+    private fun withIntroSegment(
+        behavior: SkipSegmentBehavior,
+        position: Duration,
+        check: TestScope.(PlaybackViewModel) -> Unit,
+    ) = runTest(testDispatcher, timeout = 8.seconds) {
+        setupForPlaylist()
+        setupPreferences { skipIntros = behavior }
+        coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
+            successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
+        coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns successResponse(segments)
+        val model = createViewModel(Destination.PlaybackList(playlist.id))
+        Assert.assertNull(model.state.value.currentSegment)
+        every { mockPlayer.currentPosition } returns position.inWholeMilliseconds
+        try {
+            model.playNextUp()
+            check(model)
+        } finally {
+            model.segmentJob?.cancel()
+        }
+    }
+
     @Test
     fun `Media segments auto skip`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.AUTO_SKIP
-            }
-
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1500.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
-                    Assert.assertTrue(state.currentSegment?.interacted == true)
-                    Assert.assertNull(state.offeredSegment)
-                }
-                viewModel.updateSegment(introSegmentMovie2.id, false)
-                testScheduler.advanceTimeBy(600.milliseconds)
-                verify(exactly = 1) {
-                    // Verify only skipping a single time
-                    mockPlayer.seekTo(introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1)
-                }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
+        withIntroSegment(SkipSegmentBehavior.AUTO_SKIP, 5.5.seconds) { model ->
+            testScheduler.advanceTimeBy(1500.milliseconds)
+            val state = model.state.value
+            Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
+            Assert.assertTrue(state.currentSegment?.interacted == true)
+            Assert.assertNull(state.offeredSegment)
+            model.updateSegment(introSegmentMovie2.id, false)
+            testScheduler.advanceTimeBy(600.milliseconds)
+            verify(exactly = 1) { mockPlayer.seekTo(introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1) }
         }
 
     @Test
@@ -1028,206 +898,51 @@ class PlaybackViewModelTests {
             }
         }
 
-    @Test
-    fun `Media segment ask to skip`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.ASK_TO_SKIP
-            }
-
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1000.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
-                    Assert.assertTrue(state.currentSegment?.interacted == false)
-                }
-                verify(exactly = 0) { mockPlayer.seekTo(any()) }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
+    private fun withSkipPrompt(action: TestScope.(PlaybackViewModel) -> Unit = {}) =
+        withIntroSegment(SkipSegmentBehavior.ASK_TO_SKIP, 5.5.seconds) { model ->
+            testScheduler.advanceTimeBy(1000.milliseconds)
+            val prompt = model.state.value.currentSegment
+            Assert.assertEquals(introSegmentMovie2, prompt?.segment)
+            Assert.assertTrue(prompt?.interacted == false)
+            verify(exactly = 0) { mockPlayer.seekTo(any()) }
+            action(model)
         }
 
     @Test
+    fun `Media segment ask to skip`() = withSkipPrompt()
+
+    @Test
     fun `Media segment ask to skip and clicked`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.ASK_TO_SKIP
-            }
-
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1000.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
-                    Assert.assertTrue(state.currentSegment?.interacted == false)
-                }
-                verify(exactly = 0) { mockPlayer.seekTo(any()) }
-
-                viewModel.updateSegment(introSegmentMovie2.id, false)
-                every { mockPlayer.currentPosition } returns introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1
-                testScheduler.advanceTimeBy(10.milliseconds)
-                viewModel.state.value.also { state ->
-                    Assert.assertNull(state.currentSegment)
-                }
-                verify(exactly = 1) {
-                    // Verify only skipping a single time
-                    mockPlayer.seekTo(introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1)
-                }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
+        withSkipPrompt { viewModel ->
+            val end = introSegmentMovie2.endTicks.ticks.inWholeMilliseconds + 1
+            viewModel.updateSegment(introSegmentMovie2.id, false)
+            every { mockPlayer.currentPosition } returns end
+            testScheduler.advanceTimeBy(10.milliseconds)
+            Assert.assertNull(viewModel.state.value.currentSegment)
+            verify(exactly = 1) { mockPlayer.seekTo(end) }
         }
 
     @Test
     fun `Media segment ask to skip and dismissed`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.ASK_TO_SKIP
-            }
+        withSkipPrompt { viewModel ->
+            viewModel.updateSegment(introSegmentMovie2.id, true)
+            testScheduler.advanceTimeBy(10.milliseconds)
+            val prompt = viewModel.state.value.currentSegment
+            Assert.assertEquals(introSegmentMovie2, prompt?.segment)
+            Assert.assertTrue(prompt?.interacted == true)
+            verify(exactly = 0) { mockPlayer.seekTo(any()) }
+        }
 
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1000.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
-                    Assert.assertTrue(state.currentSegment?.interacted == false)
-                }
-
-                viewModel.updateSegment(introSegmentMovie2.id, true)
-                testScheduler.advanceTimeBy(10.milliseconds)
-                viewModel.state.value.also { state ->
-                    Assert.assertEquals(introSegmentMovie2, state.currentSegment?.segment)
-                    Assert.assertTrue(state.currentSegment?.interacted == true)
-                }
-
-                // Never skipped
-                verify(exactly = 0) { mockPlayer.seekTo(any()) }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
+    private fun noSkip(behavior: SkipSegmentBehavior, position: Duration) =
+        withIntroSegment(behavior, position) { model ->
+            testScheduler.advanceTimeBy(1000.milliseconds)
+            Assert.assertNull(model.state.value.currentSegment)
+            verify(exactly = 0) { mockPlayer.seekTo(any()) }
         }
 
     @Test
-    fun `Media segment ignore`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.IGNORE
-            }
-
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 5.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1000.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertNull(state.currentSegment)
-                }
-                verify(exactly = 0) { mockPlayer.seekTo(any()) }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
-        }
+    fun `Media segment ignore`() = noSkip(SkipSegmentBehavior.IGNORE, 5.5.seconds)
 
     @Test
-    fun `Media segment not at current position`() =
-        runTest(testDispatcher, timeout = 8.seconds) {
-            setupForPlaylist()
-            setupPreferences {
-                skipIntros = SkipSegmentBehavior.AUTO_SKIP
-            }
-
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie.id) } returns
-                successResponse(MediaSegmentDtoQueryResult(emptyList(), 0, 0))
-            coEvery { mockMediaSegmentsApi.getItemSegments(movie2.id) } returns
-                successResponse(segments)
-
-            val viewModel = createViewModel(Destination.PlaybackList(playlist.id))
-
-            viewModel.state.value.also { state ->
-                Assert.assertNull(state.currentSegment)
-            }
-
-            every { mockPlayer.currentPosition } returns 2.5.seconds.inWholeMilliseconds
-
-            try {
-                // TODO better testability
-                // This will start an infinite loop
-                viewModel.playNextUp()
-                testScheduler.advanceTimeBy(1000.milliseconds)
-
-                viewModel.state.value.also { state ->
-                    Assert.assertNull(state.currentSegment)
-                }
-                verify(exactly = 0) { mockPlayer.seekTo(any()) }
-            } finally {
-                viewModel.segmentJob?.cancel()
-            }
-        }
+    fun `Media segment not at current position`() = noSkip(SkipSegmentBehavior.AUTO_SKIP, 2.5.seconds)
 }
