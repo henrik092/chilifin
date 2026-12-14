@@ -109,7 +109,7 @@ jobs:
             filters=()
             if [[ "$DOCS" == true ]]; then filters+=(--tests '*DocsMarkdownTest'); fi
             if [[ "$CANCELLATION" == true ]]; then filters+=(--tests '*CancellationRuleTest'); fi
-            ./gradlew test "${filters[@]}"
+            ./gradlew testRepositoryRules "${filters[@]}"
           fi
 
   android:

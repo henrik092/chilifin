@@ -2,6 +2,41 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – Make a Seerr change apply to the selected request
+
+Seerr can return several requests for one title in any order. Keep the title,
+account and server with the list. Before cancelling or editing a request,
+read the title again and compare the request ID, author, quality, status and
+seasons. A missing, changed or ambiguous target requires a fresh selection.
+The server can still change between that read and the write.
+
+On the phone, cancellation stays limited to personal pending requests. On TV,
+managers retain the ability to select another person's request. Show the
+specific ID and quality, and put Back first. A failed TV profile lookup must
+stop the form because an empty form can submit a movie immediately.
+
+## 2026-12-14 – Keep refreshes local to the data that changed
+
+An Android season selection owns its episode list and extras, including
+failures. A cancelled call can still return, so check the selection again
+when applying its answer. The phone reuses the series already fetched for
+the episode list and observes download changes for each visible title.
+
+Desktop keeps cast and playback choices with each page and its login. A
+favorite or watched change refreshes the title. Reuse complete extra rows
+and versions until playback or a relevant change, and retry incomplete rows.
+One queue determines both adjacent titles, including repeated playlist items.
+Local playback reads device defaults once and still follows live account settings.
+
+Each desktop download session owns its progress sync. Combine pending wakeups
+while retaining every affected title and the completion point for each caller.
+In the browser, each player menu renders its options while the player keeps
+one place for focus, Escape and changes to playback.
+
+The documentation and cancellation checks inspect files. A separate Gradle
+task runs those same tests in isolation when CI can skip the desktop build.
+The regular suite still runs them, and both tasks read the current files.
+
 ## 2026-12-14 – Keep account choices when removing credentials
 
 Android backs up a cleaned copy of the account database so a restore can
