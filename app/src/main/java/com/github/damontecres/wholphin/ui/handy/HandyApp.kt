@@ -332,7 +332,7 @@ private fun Seite(
 
         HandyZiel.Downloads -> {
             val navigator = handyNavigator()
-            HandyDownloadsSeite(onAbspielen = { navigator.offlineAbspielen(it) })
+            HandyDownloadsSeite(onAbspielen = { navigator.offlineAbspielen(it) }, current = current)
         }
 
         is HandyZiel.OfflineAbspielen -> {

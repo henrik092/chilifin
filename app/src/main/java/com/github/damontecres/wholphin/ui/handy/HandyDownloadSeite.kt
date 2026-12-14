@@ -3,7 +3,7 @@ package com.github.damontecres.wholphin.ui.handy
 // chillfin: own file for the phone UI (phase 2), not from Wholphin.
 // Download for offline (step 2.7): the Downloads tab (series and movies, progress, size, play,
 // delete, total space used) and the offline area that the app shows when the server cannot be
-// reached at start. Everything here comes from the phone's own files, no server needed.
+// reached at start. Only the signed-in tab can fetch missing artwork.
 
 import android.net.ConnectivityManager
 import android.net.Network
@@ -68,6 +68,9 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.CurrentUser
+import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import org.jellyfin.sdk.model.api.ImageType
 import timber.log.Timber
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -80,6 +83,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun HandyDownloadsSeite(
     onAbspielen: (UUID) -> Unit,
+    current: CurrentUser? = null,
     titel: String = stringResource(R.string.handy_tab_downloads),
     kopfAktion: @Composable () -> Unit = {},
     viewModel: HandyDownloadsViewModel = hiltViewModel(),
@@ -130,6 +134,7 @@ fun HandyDownloadsSeite(
         onDispose { if (angemeldet) cm?.unregisterNetworkCallback(rueckruf) }
     }
     val warteGrund = remember(netzPruefung, mobil, alle.size) { viewModel.warteGrund() }
+    val artworkAccount = current.takeIf { warteGrund == null }
     var zuLoeschen by remember { mutableStateOf<HandyDownload?>(null) }
     val (serien, filme) = remember(alle) { fuerListe(alle.values) }
 
@@ -175,10 +180,10 @@ fun HandyDownloadsSeite(
                 item(key = "serien", contentType = "abschnitt") { DownloadAbschnitt(stringResource(R.string.handy_downloads_series)) }
                 serien.forEach { folgen ->
                     val erste = folgen.first()
-                    item(key = "serie-${erste.serienId}", contentType = "serie") { SerienKopfZeile(erste, viewModel) }
+                    item(key = "serie-${erste.serienId}", contentType = "serie") { SerienKopfZeile(erste, viewModel, artworkAccount) }
                     folgen.forEach { d ->
                         item(key = "dl-${d.itemId}", contentType = "dl") {
-                            DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
+                            DownloadZeile(d, viewModel, artworkAccount, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                         }
                     }
                 }
@@ -187,7 +192,7 @@ fun HandyDownloadsSeite(
                 item(key = "filme", contentType = "abschnitt") { DownloadAbschnitt(stringResource(R.string.handy_downloads_movies)) }
                 filme.forEach { d ->
                     item(key = "dl-${d.itemId}", contentType = "dl") {
-                        DownloadZeile(d, viewModel, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
+                        DownloadZeile(d, viewModel, artworkAccount, warteGrund, onAbspielen, onLoeschen = { zuLoeschen = it })
                     }
                 }
             }
@@ -210,10 +215,32 @@ private fun DownloadAbschnitt(text: String) {
     )
 }
 
+// The worker saves artwork only when it reaches this entry. Until then let Coil load
+// visible previews, keeping progress updates out of both the file and URL lookup.
+@Composable
+private fun downloadArtwork(
+    d: HandyDownload,
+    viewModel: HandyDownloadsViewModel,
+    account: CurrentUser?,
+    seriesPoster: Boolean = false,
+): Any? {
+    val name = if (seriesPoster) d.poster else d.bild
+    val local = remember(d.storageId, name) { viewModel.dateiVon(d, name) }
+    if (local != null) return local
+    if (account == null || d.serverId != account.server.id || d.userId != account.user.id) return null
+
+    val urls = LocalImageUrlService.current
+    val id = if (seriesPoster) d.serienId ?: return null else d.itemId
+    return remember(urls, account, id, seriesPoster) {
+        urls.getItemImageUrl(id, ImageType.PRIMARY, fillWidth = if (seriesPoster) 300 else 640)
+    }
+}
+
 @Composable
 private fun SerienKopfZeile(
     erste: HandyDownload,
     viewModel: HandyDownloadsViewModel,
+    artworkAccount: CurrentUser?,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +248,7 @@ private fun SerienKopfZeile(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         AsyncImage(
-            model = remember(erste.itemId, erste.poster) { viewModel.dateiVon(erste, erste.poster) },
+            model = downloadArtwork(erste, viewModel, artworkAccount, seriesPoster = true),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier =
@@ -245,6 +272,7 @@ private fun SerienKopfZeile(
 private fun DownloadZeile(
     d: HandyDownload,
     viewModel: HandyDownloadsViewModel,
+    artworkAccount: CurrentUser?,
     warteGrund: Int?,
     onAbspielen: (UUID) -> Unit,
     onLoeschen: (HandyDownload) -> Unit,
@@ -270,7 +298,7 @@ private fun DownloadZeile(
                     .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 AsyncImage(
-                    model = remember(d.itemId, d.bild) { viewModel.dateiVon(d, d.bild) },
+                    model = downloadArtwork(d, viewModel, artworkAccount),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
