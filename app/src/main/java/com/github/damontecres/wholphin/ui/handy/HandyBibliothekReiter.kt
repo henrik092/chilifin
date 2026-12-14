@@ -45,25 +45,16 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
-import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.components.GenreViewModel
-import com.github.damontecres.wholphin.ui.components.RecommendedRow
 import com.github.damontecres.wholphin.ui.components.RecommendedViewModel
 import com.github.damontecres.wholphin.ui.components.StudioViewModel
+import com.github.damontecres.wholphin.ui.components.recommendedMovieRows
+import com.github.damontecres.wholphin.ui.components.recommendedShowRows
 import com.github.damontecres.wholphin.util.DataLoadingState
-import com.github.damontecres.wholphin.util.GetItemsRequestHandler
-import com.github.damontecres.wholphin.util.GetNextUpRequestHandler
-import com.github.damontecres.wholphin.util.GetResumeItemsRequestHandler
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
-import org.jellyfin.sdk.model.api.ItemSortBy
-import org.jellyfin.sdk.model.api.SortOrder
-import org.jellyfin.sdk.model.api.request.GetItemsRequest
-import org.jellyfin.sdk.model.api.request.GetNextUpRequest
-import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
-import java.time.LocalDateTime
 import java.util.UUID
 
 /** One genre or studio card. */
@@ -201,151 +192,6 @@ fun NamensKarte(
     }
 }
 
-/** Rows of the TV's "Recommended" tab for a movie library (from Wholphin's RecommendedMovie.kt). */
-private fun filmEmpfehlungen(parentId: UUID): List<RecommendedRow<*>> =
-    listOf(
-        RecommendedRow(
-            title = R.string.continue_watching,
-            handler = GetResumeItemsRequestHandler,
-            request =
-                GetResumeItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.MOVIE),
-                    enableUserData = true,
-                    enableTotalRecordCount = false,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.recently_released,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.MOVIE),
-                    recursive = true,
-                    enableUserData = true,
-                    sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
-                    sortOrder = listOf(SortOrder.DESCENDING, SortOrder.ASCENDING),
-                    enableTotalRecordCount = false,
-                    maxPremiereDate = LocalDateTime.now(),
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.recently_added,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.MOVIE),
-                    recursive = true,
-                    enableUserData = true,
-                    sortBy = listOf(ItemSortBy.DATE_CREATED),
-                    sortOrder = listOf(SortOrder.DESCENDING),
-                    enableTotalRecordCount = false,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.top_unwatched,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.MOVIE),
-                    recursive = true,
-                    enableUserData = true,
-                    isPlayed = false,
-                    sortBy = listOf(ItemSortBy.COMMUNITY_RATING),
-                    sortOrder = listOf(SortOrder.DESCENDING),
-                    enableTotalRecordCount = false,
-                ),
-        ),
-    )
-
-/** Rows of the TV's "Recommended" tab for a show library (from Wholphin's RecommendedTvShow.kt). */
-private fun serienEmpfehlungen(
-    parentId: UUID,
-    nochmalSchauen: Boolean,
-): List<RecommendedRow<*>> =
-    listOf(
-        RecommendedRow(
-            title = R.string.continue_watching,
-            handler = GetResumeItemsRequestHandler,
-            request =
-                GetResumeItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                    enableUserData = true,
-                    enableTotalRecordCount = false,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.next_up,
-            handler = GetNextUpRequestHandler,
-            request =
-                GetNextUpRequest(
-                    fields = SlimItemFields,
-                    imageTypeLimit = 1,
-                    parentId = parentId,
-                    enableResumable = false,
-                    enableUserData = true,
-                    enableRewatching = nochmalSchauen,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.recently_released,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                    recursive = true,
-                    enableUserData = true,
-                    sortBy = listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SERIES_SORT_NAME, ItemSortBy.AIRED_EPISODE_ORDER),
-                    sortOrder = listOf(SortOrder.DESCENDING, SortOrder.ASCENDING, SortOrder.DESCENDING),
-                    enableTotalRecordCount = false,
-                    maxPremiereDate = LocalDateTime.now(),
-                    isUnaired = false,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.recently_added,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                    recursive = true,
-                    enableUserData = true,
-                    sortBy = listOf(ItemSortBy.DATE_CREATED),
-                    sortOrder = listOf(SortOrder.DESCENDING),
-                    enableTotalRecordCount = false,
-                ),
-        ),
-        RecommendedRow(
-            title = R.string.top_unwatched,
-            handler = GetItemsRequestHandler,
-            request =
-                GetItemsRequest(
-                    parentId = parentId,
-                    fields = SlimItemFields,
-                    includeItemTypes = listOf(BaseItemKind.SERIES),
-                    recursive = true,
-                    enableUserData = true,
-                    isPlayed = false,
-                    sortBy = listOf(ItemSortBy.COMMUNITY_RATING),
-                    sortOrder = listOf(SortOrder.DESCENDING),
-                    enableTotalRecordCount = false,
-                ),
-        ),
-    )
-
 /** "Recommended" tab: the TV's rows plus suggestions, as horizontal rows. */
 @Composable
 fun HandyEmpfohlen(
@@ -369,7 +215,7 @@ fun HandyEmpfohlen(
             it.create(
                 parentId = elternId,
                 suggestionsType = if (serien) BaseItemKind.SERIES else BaseItemKind.MOVIE,
-                recommendedRows = if (serien) serienEmpfehlungen(elternId, n) else filmEmpfehlungen(elternId),
+                recommendedRows = if (serien) recommendedShowRows(elternId, n) else recommendedMovieRows(elternId),
                 viewOptions = HomeRowViewOptions(),
             )
         }

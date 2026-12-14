@@ -11,9 +11,6 @@ import com.github.damontecres.wholphin.data.model.TrackIndex
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ExtraType
-import org.jellyfin.sdk.model.api.MediaProtocol
-import org.jellyfin.sdk.model.api.MediaSourceInfo
-import org.jellyfin.sdk.model.api.MediaSourceType
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.PersonKind
@@ -178,55 +175,16 @@ class HandyDetailsTest {
         assertFalse(HandyAktion.MEDIENINFO in ohne)
     }
 
-    private fun stream(
-        index: Int,
-        typ: MediaStreamType,
-        sprache: String? = null,
-        codec: String? = null,
-        standard: Boolean = false,
-        erzwungen: Boolean = false,
-    ) = MediaStream(
-        index = index,
-        type = typ,
-        language = sprache,
-        codec = codec,
-        isDefault = standard,
-        isForced = erzwungen,
-        isExternal = false,
-        isInterlaced = false,
-        isTextSubtitleStream = typ == MediaStreamType.SUBTITLE,
-        supportsExternalStream = false,
-        isHearingImpaired = false,
-    )
-
     private fun quelle(
         id: String?,
         streams: List<MediaStream>,
         name: String? = null,
-    ) = MediaSourceInfo(
-        protocol = MediaProtocol.FILE,
+    ) = localMovieSource.copy(
         id = id,
-        type = MediaSourceType.DEFAULT,
         name = name,
-        container = "mkv",
         size = 1_073_741_824L,
         bitrate = 8_000_000,
-        isRemote = false,
-        readAtNativeFramerate = false,
-        ignoreDts = false,
-        ignoreIndex = false,
-        genPtsInput = false,
-        supportsTranscoding = true,
-        supportsDirectStream = true,
-        supportsDirectPlay = true,
-        isInfiniteStream = false,
-        requiresOpening = false,
-        requiresClosing = false,
-        requiresLooping = false,
-        supportsProbing = true,
         mediaStreams = streams,
-        transcodingSubProtocol = org.jellyfin.sdk.model.api.MediaStreamProtocol.HLS,
-        hasSegments = false,
     )
 
     @Test
@@ -235,10 +193,10 @@ class HandyDetailsTest {
             quelle(
                 "a",
                 listOf(
-                    stream(0, MediaStreamType.VIDEO),
-                    stream(1, MediaStreamType.AUDIO, "eng"),
-                    stream(2, MediaStreamType.SUBTITLE, "ger"),
-                    stream(3, MediaStreamType.SUBTITLE, "eng"),
+                    testMediaStream(0, MediaStreamType.VIDEO),
+                    testMediaStream(1, MediaStreamType.AUDIO, "eng"),
+                    testMediaStream(2, MediaStreamType.SUBTITLE, "ger"),
+                    testMediaStream(3, MediaStreamType.SUBTITLE, "eng"),
                 ),
             )
         val optionen = spurOptionen(q, MediaStreamType.SUBTITLE, 3)
@@ -269,10 +227,12 @@ class HandyDetailsTest {
             quelle(
                 "a",
                 listOf(
-                    stream(0, MediaStreamType.VIDEO, codec = "hevc").copy(width = 3840, height = 2160, videoRangeType = VideoRangeType.HDR10),
-                    stream(1, MediaStreamType.AUDIO, "eng", "eac3", standard = true).copy(channels = 6),
-                    stream(2, MediaStreamType.AUDIO, "ger", "aac"),
-                    stream(3, MediaStreamType.SUBTITLE, "ger", "srt", erzwungen = true),
+                    testMediaStream(0, MediaStreamType.VIDEO, codec = "hevc").copy(
+                        width = 3840, height = 2160, videoRangeType = VideoRangeType.HDR10,
+                    ),
+                    testMediaStream(1, MediaStreamType.AUDIO, "eng", "eac3", default = true).copy(channels = 6),
+                    testMediaStream(2, MediaStreamType.AUDIO, "ger", "aac"),
+                    testMediaStream(3, MediaStreamType.SUBTITLE, "ger", "srt", forced = true),
                 ),
             )
         val info = medienInfo(q, "yes", "no")

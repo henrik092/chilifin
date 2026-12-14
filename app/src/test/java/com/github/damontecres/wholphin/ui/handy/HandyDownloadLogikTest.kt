@@ -41,11 +41,8 @@ import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
-import org.jellyfin.sdk.model.api.MediaProtocol
 import org.jellyfin.sdk.model.api.MediaSourceInfo
-import org.jellyfin.sdk.model.api.MediaSourceType
 import org.jellyfin.sdk.model.api.MediaStream
-import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.jellyfin.sdk.model.api.UtcTimeResponse
@@ -737,27 +734,6 @@ class HandyDownloadLogikTest {
 
     // --- Multi-version movies and version-aware downloads ---
 
-    private fun stream(
-        index: Int,
-        typ: MediaStreamType,
-        sprache: String? = null,
-        codec: String? = null,
-        extern: Boolean = false,
-        text: Boolean = typ == MediaStreamType.SUBTITLE,
-    ) = MediaStream(
-        index = index,
-        type = typ,
-        language = sprache,
-        codec = codec,
-        isDefault = false,
-        isForced = false,
-        isExternal = extern,
-        isInterlaced = false,
-        isTextSubtitleStream = text,
-        supportsExternalStream = extern,
-        isHearingImpaired = false,
-    )
-
     private fun mediaSource(
         id: String?,
         container: String = "mkv",
@@ -766,31 +742,14 @@ class HandyDownloadLogikTest {
         runTimeTicks: Long? = null,
         defaultAudioIndex: Int? = null,
         streams: List<MediaStream> = emptyList(),
-    ) = MediaSourceInfo(
-        protocol = MediaProtocol.FILE,
+    ) = localMovieSource.copy(
         id = id,
-        type = MediaSourceType.DEFAULT,
         container = container,
         size = size,
         bitrate = bitrate,
         runTimeTicks = runTimeTicks,
         defaultAudioStreamIndex = defaultAudioIndex,
-        isRemote = false,
-        readAtNativeFramerate = false,
-        ignoreDts = false,
-        ignoreIndex = false,
-        genPtsInput = false,
-        supportsTranscoding = true,
-        supportsDirectStream = true,
-        supportsDirectPlay = true,
-        isInfiniteStream = false,
-        requiresOpening = false,
-        requiresClosing = false,
-        requiresLooping = false,
-        supportsProbing = true,
         mediaStreams = streams,
-        transcodingSubProtocol = MediaStreamProtocol.HLS,
-        hasSegments = false,
     )
 
     private fun movieDto(
@@ -834,10 +793,10 @@ class HandyDownloadLogikTest {
                 defaultAudioIndex = 1,
                 streams =
                     listOf(
-                        stream(0, MediaStreamType.VIDEO),
-                        stream(1, MediaStreamType.AUDIO, "eng"),
-                        stream(2, MediaStreamType.AUDIO, "ger"),
-                        stream(3, MediaStreamType.SUBTITLE, "ger", codec = "srt", text = true),
+                        testMediaStream(0, MediaStreamType.VIDEO),
+                        testMediaStream(1, MediaStreamType.AUDIO, "eng"),
+                        testMediaStream(2, MediaStreamType.AUDIO, "ger"),
+                        testMediaStream(3, MediaStreamType.SUBTITLE, "ger", codec = "srt"),
                     ),
             )
         val altSource =
@@ -850,10 +809,10 @@ class HandyDownloadLogikTest {
                 defaultAudioIndex = 5,
                 streams =
                     listOf(
-                        stream(0, MediaStreamType.VIDEO),
-                        stream(4, MediaStreamType.AUDIO, "eng"),
-                        stream(5, MediaStreamType.AUDIO, "ger"),
-                        stream(6, MediaStreamType.SUBTITLE, "ger", codec = "pgssub", text = false),
+                        testMediaStream(0, MediaStreamType.VIDEO),
+                        testMediaStream(4, MediaStreamType.AUDIO, "eng"),
+                        testMediaStream(5, MediaStreamType.AUDIO, "ger"),
+                        testMediaStream(6, MediaStreamType.SUBTITLE, "ger", codec = "pgssub", text = false),
                     ),
             )
         val movie = movieDto(movieId, listOf(mainSource, altSource), runTimeTicks = 72_000_000_000L)
@@ -1101,14 +1060,14 @@ class HandyDownloadLogikTest {
                 id = mainId,
                 container = "mkv",
                 size = 100L,
-                streams = listOf(stream(2, MediaStreamType.SUBTITLE, "eng", codec = "srt", extern = true, text = true)),
+                streams = listOf(testMediaStream(2, MediaStreamType.SUBTITLE, "eng", codec = "srt", external = true)),
             )
         val altSource =
             mediaSource(
                 id = altId,
                 container = "mp4",
                 size = 200L,
-                streams = listOf(stream(7, MediaStreamType.SUBTITLE, "ger", codec = "srt", extern = true, text = true)),
+                streams = listOf(testMediaStream(7, MediaStreamType.SUBTITLE, "ger", codec = "srt", external = true)),
             )
         val movie = movieDto(movieId, listOf(mainSource, altSource))
         val queued = download(DownloadZustand.WARTET, DownloadArt.ORIGINAL).copy(itemId = movieId, mediaSourceId = altId)
@@ -1176,13 +1135,13 @@ class HandyDownloadLogikTest {
         val mainSource =
             mediaSource(
                 id = movieId.toString().replace("-", ""),
-                streams = listOf(stream(1, MediaStreamType.AUDIO, "eng")),
+                streams = listOf(testMediaStream(1, MediaStreamType.AUDIO, "eng")),
             )
         val altSource =
             mediaSource(
                 id = altId,
                 runTimeTicks = 100_000L * 10_000L, // 100 s
-                streams = listOf(stream(4, MediaStreamType.AUDIO, "ger")),
+                streams = listOf(testMediaStream(4, MediaStreamType.AUDIO, "ger")),
             )
         val movie = movieDto(movieId, listOf(mainSource, altSource), runTimeTicks = 60_000L * 10_000L)
         val streamUrl = "http://jellyfin.test/Videos/$movieId/stream.ts"

@@ -4,8 +4,10 @@ package com.github.damontecres.wholphin.services
 // not from Wholphin. Runs the SDK's real DefaultSocketApi against a fake connection.
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -208,12 +210,7 @@ class FernsteuerungsVerbindungTest {
             anker.starten() // a second call must not subscribe twice
             warten({ verbindung.verbunden }, "connection of the anchor")
             val item = UUID.fromString("00000000-0000-0000-0000-00000000000a")
-            val empfangen =
-                scope.launch {
-                    val anfrage = anker.anfragen.first()
-                    assertEquals(listOf(item), anfrage.itemIds)
-                }
-            delay(100)
+            val empfangen = async(start = CoroutineStart.UNDISPATCHED) { anker.anfragen.first() }
             verbindung.zustand.value =
                 SocketConnectionState.Message(
                     nachricht(
@@ -222,7 +219,8 @@ class FernsteuerungsVerbindungTest {
                             "\"ControllingUserId\":\"00000000-0000-0000-0000-0000000000ff\"}",
                     ),
                 )
-            withTimeout(3.seconds) { empfangen.join() }
+            val anfrage = withTimeout(3.seconds) { empfangen.await() }
+            assertEquals(listOf(item), anfrage.itemIds)
         }
 
     @Test
