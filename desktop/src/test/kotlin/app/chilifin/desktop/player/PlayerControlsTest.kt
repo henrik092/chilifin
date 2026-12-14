@@ -10,6 +10,7 @@ import app.chilifin.desktop.ui.ChillTheme
 import app.chilifin.desktop.ui.EnglishStrings
 import app.chilifin.desktop.ui.GermanStrings
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.shared.playback.PlayerPrefs
 import app.chilifin.shared.theme.PlayerTheme
 import kotlin.math.abs
 import kotlin.test.Test
@@ -192,8 +193,7 @@ class PlayerControlsTest {
                 PlayerBottomBar(
                     state = PlaybackState(timePos = 3723.0, duration = 7384.0, paused = false, volume = 80.0, speed = 1.25),
                     isFullscreen = false,
-                    skipBackSeconds = 60,
-                    skipForwardSeconds = 60,
+                    prefs = PlayerPrefs.effective(mapOf("back" to "60", "forward" to "60")),
                     hasNext = hasNext,
                     s = strings,
                     onSeekTo = {},

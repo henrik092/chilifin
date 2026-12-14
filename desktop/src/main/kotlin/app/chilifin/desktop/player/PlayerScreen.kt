@@ -595,8 +595,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
     PlayerBottomBar(
         state = state,
         isFullscreen = app.isFullscreen,
-        skipBackSeconds = prefs.back,
-        skipForwardSeconds = prefs.forward,
+        prefs = prefs,
         hasNext = hasNext,
         s = s,
         onSeekTo = controller.mpv::seekTo,
@@ -606,7 +605,6 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
         onNext = onNext,
         hasPrevious = hasPrevious,
         onPrevious = onPrevious,
-        shortcuts = prefs.shortcuts,
         onSpeedSelected = { controller.mpv.setProperty("speed", it.toString()) },
         onToggleMute = { controller.mpv.setMuted(!state.muted) },
         onVolumeChange = { volume ->
@@ -626,8 +624,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BottomBar(
 internal fun PlayerBottomBar(
     state: PlaybackState,
     isFullscreen: Boolean,
-    skipBackSeconds: Int,
-    skipForwardSeconds: Int,
+    prefs: PlayerPrefs,
     hasNext: Boolean,
     s: Strings,
     onSeekTo: (Double) -> Unit,
@@ -645,13 +642,11 @@ internal fun PlayerBottomBar(
     onControlBounds: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     hasPrevious: Boolean = false,
     onPrevious: () -> Unit = {},
-    shortcuts: String = PlayerPrefs.default("shortcuts"),
     /** Chapter starts as fractions of the duration (see [chapterMarks]). */
     chapterMarks: List<Float> = emptyList(),
     /** Bubble over the time bar for a position in seconds while hovering or dragging; null = none. */
     seekPreview: (@Composable (Double) -> Unit)? = null,
 ) {
-    fun key(action: String): Char? = PlayerPrefs.effective(mapOf("shortcuts" to shortcuts)).letterFor(action)
     var dragValue by remember { mutableStateOf<Float?>(null) }
     var hoverX by remember { mutableStateOf<Float?>(null) }
     var barWidth by remember { mutableStateOf(0) }
@@ -682,7 +677,7 @@ internal fun PlayerBottomBar(
                     dragValue = null
                     onDrag(false)
                 },
-                label = relabel(relabel(s.position, 'J', key(PlayerAction.BACK)), 'L', key(PlayerAction.FORWARD)),
+                label = relabel(relabel(s.position, 'J', prefs.letterFor(PlayerAction.BACK)), 'L', prefs.letterFor(PlayerAction.FORWARD)),
                 modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
             )
             ChapterMarks(chapterMarks, Modifier.matchParentSize())
@@ -706,22 +701,22 @@ internal fun PlayerBottomBar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             BarButton(
                 ChillIcons.Replay,
-                relabel(s.rewind(skipBackSeconds), 'J', key(PlayerAction.BACK)),
-                overlay = skipBackSeconds.toString(),
+                relabel(s.rewind(prefs.back), 'J', prefs.letterFor(PlayerAction.BACK)),
+                overlay = prefs.back.toString(),
                 modifier = Modifier.track(PlayerControlKeys.REWIND),
                 onClick = onSeekBack,
             )
             BarButton(
                 if (state.paused) ChillIcons.Play else ChillIcons.Pause,
-                relabel(if (state.paused) s.play else s.pause, 'K', key(PlayerAction.TOGGLE)),
+                relabel(if (state.paused) s.play else s.pause, 'K', prefs.letterFor(PlayerAction.TOGGLE)),
                 size = 44.dp,
                 modifier = Modifier.track(PlayerControlKeys.PLAY_PAUSE),
                 onClick = onPlayPause,
             )
             BarButton(
                 ChillIcons.Forward,
-                relabel(s.forward(skipForwardSeconds), 'L', key(PlayerAction.FORWARD)),
-                overlay = skipForwardSeconds.toString(),
+                relabel(s.forward(prefs.forward), 'L', prefs.letterFor(PlayerAction.FORWARD)),
+                overlay = prefs.forward.toString(),
                 modifier = Modifier.track(PlayerControlKeys.FORWARD),
                 onClick = onSeekForward,
             )
@@ -730,7 +725,7 @@ internal fun PlayerBottomBar(
             if (hasPrevious) {
                 BarButton(
                     ChillIcons.SkipPrevious,
-                    relabel(s.previousVideo, 'P', key(PlayerAction.PREVIOUS)),
+                    relabel(s.previousVideo, 'P', prefs.letterFor(PlayerAction.PREVIOUS)),
                     modifier = Modifier.track(PlayerControlKeys.PREVIOUS),
                     onClick = onPrevious,
                 )
@@ -738,7 +733,7 @@ internal fun PlayerBottomBar(
             if (hasNext) {
                 BarButton(
                     ChillIcons.SkipNext,
-                    relabel(s.nextVideo, 'N', key(PlayerAction.NEXT)),
+                    relabel(s.nextVideo, 'N', prefs.letterFor(PlayerAction.NEXT)),
                     modifier = Modifier.track(PlayerControlKeys.NEXT),
                     onClick = onNext,
                 )
@@ -763,7 +758,7 @@ internal fun PlayerBottomBar(
             )
             BarButton(
                 if (state.muted || state.volume <= 0.5) ChillIcons.VolumeOff else ChillIcons.VolumeUp,
-                relabel(if (state.muted) s.unmute else s.mute, 'M', key(PlayerAction.MUTE)),
+                relabel(if (state.muted) s.unmute else s.mute, 'M', prefs.letterFor(PlayerAction.MUTE)),
                 modifier = Modifier.track(PlayerControlKeys.MUTE),
                 onClick = onToggleMute,
             )
@@ -776,7 +771,7 @@ internal fun PlayerBottomBar(
             Spacer(Modifier.width(8.dp))
             BarButton(
                 if (isFullscreen) ChillIcons.FullscreenExit else ChillIcons.Fullscreen,
-                if (isFullscreen) s.exitFullscreen else relabel(s.fullscreen, 'F', key(PlayerAction.FULLSCREEN)),
+                if (isFullscreen) s.exitFullscreen else relabel(s.fullscreen, 'F', prefs.letterFor(PlayerAction.FULLSCREEN)),
                 modifier = Modifier.track(PlayerControlKeys.FULLSCREEN),
                 onClick = onToggleFullscreen,
             )

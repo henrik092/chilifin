@@ -9,6 +9,7 @@ import app.chilifin.shared.theme.PlayerTheme
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,6 +20,11 @@ import kotlin.test.assertTrue
 class JsonFileSettingsStoreTest {
     private val root: Path = Files.createTempDirectory("chilifin-store-test")
     private val dir = root.resolve("config/chilifin")
+
+    @AfterTest
+    fun cleanUp() {
+        check(root.toFile().deleteRecursively()) { "Could not delete test directory: $root" }
+    }
 
     @Test
     fun `changing playback preferences preserves a pending theme and vice versa across restarts`() {

@@ -32,6 +32,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -70,6 +71,11 @@ class AccountSafetyTest {
     private val dir = root.resolve("chilifin")
     private val fastPins = DesktopPinCipher(iterations = 1_000)
     private var nextDevice = 0
+
+    @AfterTest
+    fun cleanUp() {
+        check(root.toFile().deleteRecursively()) { "Could not delete test directory: $root" }
+    }
 
     private fun manager(store: SettingsStore, pins: PinCipher? = fastPins) =
         SessionManager(jellyfin, store, pins) { "device-${++nextDevice}" }

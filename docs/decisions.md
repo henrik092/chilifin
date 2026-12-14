@@ -2,6 +2,21 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-14 – Share definitions across clients and tests
+
+Keep fixed desktop labels in English and German side by side in each
+feature's Kotlin class. This lets a new label declare both translations once.
+Keep formatting and plural rules in the language objects. Two languages do
+not yet justify a separate resource generator.
+
+Use Wholphin's movie and series recommendation rows on both Android layouts.
+The phone had copied the same queries and could miss future fixes to the TV
+rows. Check both callers when merging changes to these two factories.
+
+The browser CI job runs the unit suite against the Kotlin/JS module generated
+by the preceding build. Standalone `npm test` still generates the module so a
+clean checkout works and local tests cannot silently reuse an old build.
+
 ## 2026-12-14 – Security for home networks
 
 Henrik chose the [next regular update after 1.1.0](plan.md#next-regular-update-after-110)

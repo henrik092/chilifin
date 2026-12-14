@@ -204,6 +204,12 @@ class OfflineDownloads(
     /** The active account if [session] belongs to it; a late action of another account gets null. */
     private fun current(session: Session): Active? = active?.takeIf { it.key == session.key }
 
+    /** Lifecycle tests can join this activation after switching accounts without getting a cancellable job. */
+    internal fun activationCompletion(session: Session): (suspend () -> Unit)? {
+        val a = current(session) ?: return null
+        return a.job::join
+    }
+
     private fun publish(a: Active) {
         if (active !== a) return
         _entries.value = runCatchingCancellable { a.store.entries().sortedWith(OfflineRules.queueOrder) }.getOrDefault(emptyList())
@@ -485,6 +491,12 @@ class OfflineDownloads(
         val a = current(session) ?: return
         val request = requestSync(a, emptyList(), refreshFinished = true)
         a.syncDone.first { it >= request }
+    }
+
+    /** For lifecycle tests, include requests queued during a run without triggering another sync. */
+    internal suspend fun awaitRequestedSync(session: Session) {
+        val a = current(session) ?: return
+        a.syncDone.first { done -> synchronized(a.syncLock) { done >= a.syncRequested } }
     }
 
     /**

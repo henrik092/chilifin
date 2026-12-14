@@ -17,6 +17,8 @@ import app.chilifin.shared.store.StoredAccounts
 import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
 import app.chilifin.shared.store.accountKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.ApiClientFactory
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
@@ -27,6 +29,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -59,6 +62,11 @@ class AccountsTest {
     private val dir = root.resolve("chilifin")
     private val fastPins = DesktopPinCipher(iterations = 1_000)
     private var nextDevice = 0
+
+    @AfterTest
+    fun cleanUp() {
+        check(root.toFile().deleteRecursively()) { "Could not delete test directory: $root" }
+    }
 
     private fun manager(store: SettingsStore, pins: PinCipher? = fastPins) =
         SessionManager(jellyfin, store, pins) { "device-${++nextDevice}" }
@@ -194,6 +202,30 @@ class AccountsTest {
         assertEquals(deviceOfLast("/Sessions/Logout"), created.first { it.second.accessToken == "token-b" }.first)
         assertNull(manager(store).restore(), "the next start shows the account picker")
         assertEquals(listOf(keyA), manager(store).also { it.restore() }.accounts.value.map { it.key })
+    }
+
+    @Test
+    fun `a delayed logout leaves a newly opened account active`() = runTest {
+        val store = MemorySettingsStore(AppSettings("install-1"))
+        val m = manager(store)
+        signInAs(m, "tester", Ids.USER, "token-a")
+        val sent = CompletableDeferred<Unit>()
+        val reply = CompletableDeferred<Unit>()
+        routes["POST /Sessions/Logout"] = 204
+        created.last().second.beforeResponse = { call ->
+            if (call.path == "/Sessions/Logout") {
+                sent.complete(Unit)
+                reply.await()
+            }
+        }
+        val logout = launch { m.signOut() }
+        sent.await()
+        assertNull(m.session.value)
+        val next = signInAs(m, "other", otherUser, "token-b")
+        reply.complete(Unit)
+        logout.join()
+        assertSame(next, m.session.value)
+        assertEquals(keyB, store.loadAccounts().active)
     }
 
     @Test
