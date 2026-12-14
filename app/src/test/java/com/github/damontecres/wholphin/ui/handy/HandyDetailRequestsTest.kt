@@ -3,7 +3,10 @@ package com.github.damontecres.wholphin.ui.handy
 // ChiliFin: phone detail requests, including overlapping refreshes after playback.
 
 import androidx.lifecycle.ViewModelStore
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.MediaManagementService
+import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.ui.successQueryResult
 import com.github.damontecres.wholphin.ui.successResponse
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -103,6 +106,52 @@ class HandyDetailRequestsTest {
             coVerify(exactly = 2) { library.getItem(id) }
             verify { items wasNot Called }
             coVerify(exactly = 0) { management.canDelete(any()) }
+        }
+
+    @Test
+    fun `series rows start from the series already fetched and only a refresh fetches it again`() =
+        runTest(dispatcher) {
+            val series = BaseItemDto(id = id, type = BaseItemKind.SERIES, name = "Show")
+            val library = mockk<UserLibraryApi>()
+            val management = mockk<MediaManagementService>()
+            val extras = mockk<ExtrasService>()
+            val trailers = mockk<TrailerService>()
+            every { api.userLibraryApi } returns library
+            every { management.deletedItemFlow } returns MutableSharedFlow()
+            every { trailers.getRemoteTrailers(any()) } returns emptyList()
+            coEvery { trailers.getLocalTrailers(any()) } returns emptyList()
+            coEvery { extras.getExtras(id) } returns emptyList()
+            coEvery { library.getItem(id) } returns successResponse(series.copy(name = "Show (fresh)"))
+            val model =
+                HandyDetailViewModel(
+                    context = mockk(),
+                    api = api,
+                    serverRepository = mockk(relaxed = true),
+                    itemPlaybackRepository = mockk(),
+                    userPreferencesService = mockk(),
+                    favoriteWatchManager = mockk(),
+                    trailerService = trailers,
+                    extrasService = extras,
+                    mediaManagementService = management,
+                    id = id,
+                    umfang = HandyDetailUmfang.SERIE,
+                )
+            store.put("series", model)
+            runCurrent()
+            assertEquals(null, model.zustand.value.item)
+
+            model.serieUebernehmen(BaseItem(series))
+            runCurrent()
+            model.serieUebernehmen(BaseItem(series))
+            advanceUntilIdle()
+            assertEquals("Show", model.zustand.value.item?.name)
+            coVerify(exactly = 0) { library.getItem(any(), any()) }
+            coVerify(exactly = 1) { extras.getExtras(id) }
+
+            // After an edit the page refreshes quietly; that still asks the server.
+            model.laden(still = true).join()
+            assertEquals("Show (fresh)", model.zustand.value.item?.name)
+            coVerify(exactly = 1) { library.getItem(id) }
         }
 
     @Test

@@ -89,9 +89,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -343,20 +341,24 @@ fun HandySerienSeite(
     val seasons = state.seasons
     val serienLaden = state.series
 
+    // The detail rows (trailers, cast, extras, similar) start from the series SeriesViewModel
+    // fetched, instead of a second request for the same item; also after "Try again".
+    val geholteSerie by viewModel.fetchedSeries.collectAsState()
+    LaunchedEffect(geholteSerie) { geholteSerie?.let(detailViewModel::serieUebernehmen) }
+
     // Without a given season show the season of the next episode, not simply the first one
     // (that is often "Specials"). Only once; after that the user decides.
     var staffelGewaehlt by rememberSaveable { mutableStateOf(ziel.staffelId != null) }
-    // Season the user (or the effect below) asked for last. A slower answer for a season tapped
-    // earlier can overwrite the episode list; then this season is loaded again.
-    var angefordert by rememberSaveable { mutableStateOf<UUID?>(null) }
 
+    // SeriesViewModel publishes only answers for the season asked for last (review 1.3), so a
+    // slower answer for a season tapped earlier no longer needs to be caught here. Load first,
+    // then move the tab: the ViewModel then keeps this tab against its late initial tab index.
     fun staffelLaden(
         index: Int,
         staffel: BaseItem,
     ) {
-        angefordert = staffel.id
-        viewModel.position.update { it.copy(seasonTabIndex = index, episodeRowIndex = 0) }
         viewModel.loadEpisodes(staffel.id, staffel.indexNumber)
+        viewModel.position.update { it.copy(seasonTabIndex = index, episodeRowIndex = 0) }
     }
 
     LaunchedEffect(naechste, seasons.size, serienLaden is DataLoadingState.Success) {
@@ -395,14 +397,6 @@ fun HandySerienSeite(
         staffelGewaehlt = true
     }
 
-    val episodenJetzt = state.episodes
-    LaunchedEffect(episodenJetzt, angefordert) {
-        val soll = angefordert ?: return@LaunchedEffect
-        if (episodenJetzt is EpisodeList.Success && episodenJetzt.seasonId != soll) {
-            viewModel.loadEpisodes(soll, seasons.firstOrNull { it?.id == soll }?.indexNumber)
-        }
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -429,9 +423,6 @@ fun HandySerienSeite(
                 val serie = serienLaden.data
                 val liste = rememberHandyListState()
                 val episoden = state.episodes
-                // Show a list only if it belongs to the season tapped last; otherwise it is still loading.
-                // Before any tap the ViewModel's own choice counts.
-                val passend = episoden !is EpisodeList.Success || angefordert == null || episoden.seasonId == angefordert
                 val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
                 // Opened from an episode: scroll to it once.
@@ -483,7 +474,7 @@ fun HandySerienSeite(
                         )
                     }
                     when {
-                        episoden == EpisodeList.Loading || !passend -> {
+                        episoden == EpisodeList.Loading -> {
                             item(key = "laden", contentType = "laden") { HandyLadenKlein() }
                         }
 
@@ -605,9 +596,7 @@ fun HandySerienSeite(
     }
 
     blatt?.let { folge ->
-        val blattEintrag by remember(folge.id, downloadsViewModel) {
-            downloadsViewModel.alle.map { it[folge.id] }.distinctUntilChanged()
-        }.collectAsState(initial = downloadsViewModel.alle.value[folge.id])
+        val blattEintrag by downloadsViewModel.alle.collectDownloadAsState(folge.id)
         ModalBottomSheet(
             onDismissRequest = { blatt = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -749,9 +738,7 @@ private fun FolgenZeile(
     downloadsViewModel: HandyDownloadsViewModel,
     onClick: (BaseItem) -> Unit,
 ) {
-    val eintrag by remember(folge?.id, downloadsViewModel) {
-        downloadsViewModel.alle.map { m -> folge?.let { m[it.id] } }.distinctUntilChanged()
-    }.collectAsState(initial = folge?.let { downloadsViewModel.alle.value[it.id] })
+    val eintrag by downloadsViewModel.alle.collectDownloadAsState(folge?.id)
     val bildAnfrage = handyBildAnfrage(folge?.let { breitesBild(it, 400) }, 400, 225)
     Column {
         Row(

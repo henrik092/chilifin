@@ -389,11 +389,11 @@ fun HandyAktionenBlatt(
 ) {
     LaunchedEffect(anfrage) { viewModel.fuer(anfrage.item) }
     val zustand by viewModel.zustand.collectAsState()
-    val downloads by downloadsViewModel.alle.collectAsState()
     val navigator = handyNavigator()
     val aktionen = handyAktionen()
     // Until the ViewModel has switched, show the item from the request.
     val item = zustand.item?.takeIf { it.id == anfrage.item.id } ?: anfrage.item
+    val savedFile by downloadsViewModel.alle.collectDownloadAsState(item.id)
     val voll = zustand.voll && zustand.item?.id == anfrage.item.id
     var ansicht by rememberSaveable(anfrage.item.id) { mutableStateOf(Ansicht.HAUPT) }
     var loeschenFragen by remember { mutableStateOf(false) }
@@ -420,7 +420,7 @@ fun HandyAktionenBlatt(
             ausWeiterschauen = anfrage.zeile.weiterschauen,
             ausNaechste = anfrage.zeile.naechste,
             herunterladbar =
-                (voll && item.type in handyEinzelnAbspielbar && downloads[item.id] == null) ||
+                (voll && item.type in handyEinzelnAbspielbar && savedFile == null) ||
                     (item.type == BaseItemKind.SEASON && item.data.seriesId != null),
         )
     // Already on this series' page (as the TV's showGoTo = false): no "Go to series/season".
