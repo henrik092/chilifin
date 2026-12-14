@@ -186,10 +186,15 @@ no date cannot always be ordered against a disconnected device's changes.
 
 ## 2026-12-14 – Remote targets and requests from desktop
 
-Choose a concrete Jellyfin session. Verify the account on every play and reuse
-confirmation for up to one second during a burst of other commands. Never
-redirect a failed command to a newer session on the same device. Keep inbound
-control opt-in and session-local. Stop, disabling reception and a newer play
+Choose a concrete Jellyfin session. The desktop and phone share the
+[target checks](../shared/src/commonMain/kotlin/app/chilifin/shared/remote/targets/RemoteTargets.kt).
+Verify the account on every play and reuse confirmation for up to one second
+during a burst of other commands. Never redirect a failed command to a newer
+session on the same device. The viewer can select the new session explicitly.
+Use the same forward and back intervals in the remote panel and local player.
+
+On desktop, keep inbound control opt-in and session-local.
+Stop, disabling reception and a newer play
 invalidate a pending title lookup. Only process playback commands.
 
 Open Seerr on demand. A manual connection stays in memory per account.

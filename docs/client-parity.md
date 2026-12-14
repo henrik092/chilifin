@@ -270,8 +270,9 @@ Sources: Web [remote.tsx](../browser/src/remote.tsx), [player/usePlayerCommands.
 
 | Action or setting | Web | Desktop | Phone | TV | Notes |
 |---|---|---|---|---|---|
-| "Play on" another session of same account | ✅ | ✅ | ✅ | – | Desktop adds `RemoteButton` in the nav bar/rail and `PlayOnTargetButton` on Movie and Series pages. |
-| Control remote session (pause, seek, stop, next/prev) | ✅ | ✅ | ✅ | – | Web also sends navigation keys. Desktop sends play, pause/resume, seek, stop, next and previous while the remote dialog is open. |
+| "Play on" another session of same account | ✅ | ✅ | ✅ | – | Desktop and Phone [check the selected session](../shared/src/commonMain/kotlin/app/chilifin/shared/remote/targets/RemoteTargets.kt) before each new play. Another app on that device cannot take its place. |
+| Control remote session (pause, seek, stop) | ✅ | ✅ | ✅ | – | Phone and Desktop use account skip intervals. Web also sends navigation keys. |
+| Next and previous from the sender | ✅ | ✅ | – | – | The compact phone panel offers skip steps and a time bar. |
 | Be a remote target: receive Play | ✅ | ◐ | ✅ | ✅ | Desktop receiving is opt-in per session (off at every app start, switched on in `RemoteDialog`). Accepts `PLAY_NOW` from the same account only and rejects foreign or unknown controllers. |
 | Be a remote target: receive pause, seek, stop, next/prev | ✅ | ◐ | ✅ | ✅ | Desktop accepts pause, resume, toggle, seek, rewind, fast-forward, stop, next and previous while receiving is turned on. |
 

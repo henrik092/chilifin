@@ -2,6 +2,10 @@ package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: own test for the phone UI (phase 2), not from Wholphin.
 
+import app.chilifin.shared.remote.RemoteTarget
+import app.chilifin.shared.remote.remoteSessionOf
+import app.chilifin.shared.remote.remoteTargetName
+import app.chilifin.shared.remote.remoteTargets
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.SessionInfoDto
 import org.junit.Assert.assertEquals
@@ -42,40 +46,46 @@ class HandyFernsteuerungTest {
 
     @Test
     fun `name joins client and device`() {
-        assertEquals("chillfin – Fire TV", zielName("chillfin", "Fire TV"))
-        assertEquals("Fire TV", zielName(null, " Fire TV "))
-        assertEquals("Jellyfin Web", zielName("Jellyfin Web", ""))
-        assertEquals("?", zielName(null, null))
+        assertEquals("chillfin – Fire TV", remoteTargetName("chillfin", "Fire TV"))
+        assertEquals("Fire TV", remoteTargetName(null, " Fire TV "))
+        assertEquals("Jellyfin Web", remoteTargetName("Jellyfin Web", ""))
+        assertEquals("?", remoteTargetName(null, null))
     }
 
     @Test
     fun `own device and devices without remote control are left out`() {
         val ziele =
-            steuerbareZiele(
+            remoteTargets(
                 listOf(
                     sitzung("1", "tv"),
                     sitzung("2", "handy", name = "Pixel"),
                     sitzung("3", "alt", steuerbar = false),
                     sitzung("4", "musik", medien = listOf(MediaType.AUDIO)),
                     sitzung("5", null),
+                    sitzung("6", "same-server").copy(userId = UUID.randomUUID()),
+                    sitzung("7", "signed-out").copy(userId = UUID(0, 0)),
+                    sitzung("8", "asleep").copy(isActive = false),
                 ),
-                eigeneGeraeteId = "handy",
+                userId = benutzer,
+                ownDeviceId = "handy",
             )
-        assertEquals(listOf(HandyFernZiel("tv", "chillfin – Fire TV")), ziele)
+        assertEquals(listOf(RemoteTarget("1", "tv", "chillfin – Fire TV")), ziele)
     }
 
     @Test
-    fun `one entry per device, sorted by name`() {
+    fun `one entry per app and device name, sorted by name`() {
         val ziele =
-            steuerbareZiele(
+            remoteTargets(
                 listOf(
-                    sitzung("1", "tv", name = "Wohnzimmer", aktiv = zeit.minusHours(1)),
+                    sitzung("1", "tv", name = "Wohnzimmer neu", aktiv = zeit.minusHours(1)),
                     sitzung("2", "tv", name = "Wohnzimmer neu", aktiv = zeit),
                     sitzung("3", "web", client = "Jellyfin Web", name = "Firefox"),
                 ),
-                eigeneGeraeteId = "handy",
+                userId = benutzer,
+                ownDeviceId = "handy",
             )
         assertEquals(listOf("chillfin – Wohnzimmer neu", "Jellyfin Web – Firefox"), ziele.map { it.name })
+        assertEquals(listOf("2", "3"), ziele.map { it.sessionId })
     }
 
     @Test
@@ -86,8 +96,14 @@ class HandyFernsteuerungTest {
                 sitzung("neu", "tv", aktiv = zeit),
                 sitzung("tot", "tv", steuerbar = false, aktiv = zeit.plusMinutes(1)),
             )
-        assertEquals("neu", sitzungVon(liste, "tv")?.id)
-        assertNull(sitzungVon(liste, "anderes"))
+        val selected = remoteTargets(liste, benutzer, "handy").single()
+        assertEquals("neu", remoteSessionOf(liste, selected, benutzer, "handy")?.id)
+        assertNull(remoteSessionOf(liste, selected.copy(deviceId = "anderes"), benutzer, "handy"))
+        val other = sitzung("other", "tv", client = "Other app", aktiv = zeit.plusMinutes(2))
+        assertEquals(2, remoteTargets(liste + other, benutzer, "handy").size)
+        assertEquals("neu", remoteSessionOf(liste + other, selected, benutzer, "handy")?.id)
+        assertNull(remoteSessionOf(listOf(other), selected, benutzer, "handy"))
+        assertNull(remoteSessionOf(liste, selected, UUID.randomUUID(), "handy"))
     }
 
     @Test

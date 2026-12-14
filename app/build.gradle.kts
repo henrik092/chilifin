@@ -237,6 +237,7 @@ configure<ApplicationExtension> {
             kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/theme"
             kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/subtitle"
             kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/quality"
+            kotlin.directories += "../shared/src/commonMain/kotlin/app/chilifin/shared/remote/targets"
         }
         getByName("test") {
             kotlin.directories += "../player-core/src/jvmTest/kotlin"

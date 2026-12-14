@@ -54,7 +54,9 @@ Open Account → Playback on desktop or Settings in the browser. On Android,
 open playback settings on the phone or the basic playback settings on TV.
 For example, set **Back** to 15 seconds. After the other client refreshes this
 account, its rewind button and J also go back 15 seconds. A second account on the
-same device retains its own settings.
+same device retains its own settings. The phone and desktop remote panels
+also use these intervals. When a remote player signs in with a new session,
+select it again before sending another command.
 
 A new installation uses the defaults below. Existing installations keep their local
 preferences where the account has no explicit choice. Signing in alone never copies

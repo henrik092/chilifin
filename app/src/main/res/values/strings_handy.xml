@@ -114,8 +114,6 @@
     <!-- Player (step 2.4) -->
     <string name="handy_player_error">Couldn\'t play this title</string>
     <string name="handy_play_pause">Play or pause</string>
-    <string name="handy_seek_back_10">Back 10 seconds</string>
-    <string name="handy_seek_forward_10">Forward 10 seconds</string>
     <string name="handy_seek_bar">Playback position</string>
     <string name="handy_audio_track">Audio track</string>
     <string name="handy_subtitles">Subtitles</string>
