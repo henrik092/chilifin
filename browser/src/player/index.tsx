@@ -11,7 +11,6 @@ import {
 } from 'react'
 import {
   ArrowLeft,
-  ChevronRight,
   Ellipsis,
   ListVideo,
   LoaderCircle,
@@ -37,7 +36,6 @@ import type {
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Context, Item, Play } from '../contracts'
 import {
-  bitrateChoicesMbps,
   queueAudioLanguage,
   seriesLanguage,
   chapterTarget,
@@ -62,13 +60,23 @@ import {
   segmentMode,
   trackName,
   tracksOf,
+  type Track,
 } from './model'
 import { loadEpisodes, loadPlayerMetadata, loadSegments, type Stream } from './stream'
 import { usePlayback } from './usePlayback'
 import { usePlayerCommands } from './usePlayerCommands'
 import { carry, chainOf, withAudio, withSubtitle, type TrackChain } from './carriedTracks'
 import { Preview } from './Preview'
-import { MediaInfo, ResolutionChoice } from './MediaInfo'
+import { MediaInfo } from './MediaInfo'
+import {
+  AudioPanel,
+  ChaptersPanel,
+  PlaybackAdjustments,
+  PanelLink,
+  QualityPanel,
+  QueuePanel,
+  SubtitlesPanel,
+} from './PlayerPanels'
 import { qualitySummary } from './quality'
 import './player.css'
 import { captionStage } from '../captionStyle'
@@ -78,7 +86,7 @@ import {
   type DownloadedSubtitle,
   type SearchTarget,
 } from '../subtitleSearch'
-import { burnedName, burnedNote } from '../offlineSubtitles'
+import { burnedName } from '../offlineSubtitles'
 import { SubtitleSearchPanel } from './SubtitleSearchPanel'
 import { useSubtitleSearch } from './useSubtitleSearch'
 
@@ -1036,8 +1044,35 @@ export function Player({ ctx, request, close }: Props) {
     )
   }
 
+  function selectAudio(track: Track | number) {
+    if (typeof track === 'number') {
+      playback.changeLocalTrack('audio', track)
+      return
+    }
+    const language = seriesLanguage(track.Language ?? null)
+    if (seriesId && language) {
+      ctx.update({ seriesAudio: { ...settings.seriesAudio, [seriesId]: language } })
+    }
+    trackChain.current = withAudio(trackChain.current, track)
+    if (playback.selectedAudio !== track.Index) playback.changeStream({ audio: track.Index })
+  }
+
+  function selectSubtitle(track?: Track | number) {
+    if (typeof track === 'number') {
+      playback.changeLocalTrack('subtitles', track)
+      return
+    }
+    if (offline) {
+      playback.changeLocalTrack('subtitles', -1)
+      return
+    }
+    trackChain.current = withSubtitle(trackChain.current, track)
+    const subtitle = track?.Index ?? -1
+    if (playback.selectedSubtitle !== subtitle) playback.changeStream({ subtitle })
+  }
+
   function changeQuality(bitrate: number) {
-    playback.changeStream({ bitrate })
+    if (bitrate !== playback.bitrate) playback.changeStream({ bitrate })
   }
 
   function changeResolution(maxHeight: number) {
@@ -1046,97 +1081,32 @@ export function Player({ ctx, request, close }: Props) {
   }
 
   function panelContent() {
+    const choices = { t, language: settings.language, option }
     switch (panel) {
       case 'audio':
-        return offline ? (
-          playback.localTracks.audio.length ? (
-            playback.localTracks.audio.map((track, i) =>
-              option(
-                track.label || track.language || `${t('Track', 'Spur')} ${i + 1}`,
-                () => playback.changeLocalTrack('audio', i),
-                track.enabled,
-                i,
-              ),
-            )
-          ) : (
-            <p>
-              {t('The browser plays the default audio track.', 'Der Browser spielt die Standardtonspur.')}
-            </p>
-          )
-        ) : audioTracks.length ? (
-          audioTracks.map((track) =>
-            option(
-              track.DisplayTitle || track.Title || trackName(track, settings.language, String(track.Index)),
-              () => {
-                const language = seriesLanguage(track.Language ?? null)
-                if (seriesId && language) {
-                  ctx.update({ seriesAudio: { ...settings.seriesAudio, [seriesId]: language } })
-                }
-                trackChain.current = withAudio(trackChain.current, track)
-                if (playback.selectedAudio !== track.Index) playback.changeStream({ audio: track.Index })
-              },
-              playback.selectedAudio === track.Index,
-              track.Index,
-            ),
-          )
-        ) : (
-          <p>{t('No audio tracks available', 'Keine Tonspuren verfügbar')}</p>
+        return (
+          <AudioPanel
+            {...choices}
+            tracks={audioTracks}
+            localTracks={offline ? playback.localTracks.audio : undefined}
+            selected={playback.selectedAudio}
+            onSelect={selectAudio}
+          />
         )
       case 'subtitles':
         return (
-          <>
-            {burned && (
-              <p className="player-burned-note" role="note">
-                {burnedNote(burned, settings.language, t)}
-              </p>
-            )}
-            {!(burned && !playback.localTracks.subtitles.length) &&
-              option(
-                t('Off', 'Aus'),
-                () => {
-                  if (offline) playback.changeLocalTrack('subtitles', -1)
-                  else {
-                    trackChain.current = withSubtitle(trackChain.current, undefined)
-                    if (playback.selectedSubtitle !== -1) playback.changeStream({ subtitle: -1 })
-                  }
-                },
-                offline ? !localSubtitle : playback.selectedSubtitle === -1,
-              )}
-            {offline
-              ? playback.localTracks.subtitles.map((track, i) =>
-                  option(
-                    track.label || track.language || `${t('Track', 'Spur')} ${i + 1}`,
-                    () => playback.changeLocalTrack('subtitles', i),
-                    track.mode === 'showing',
-                    i,
-                  ),
-                )
-              : subtitleTracks.map((track) =>
-                  option(
-                    track.DisplayTitle ||
-                      track.Title ||
-                      trackName(track, settings.language, String(track.Index)),
-                    () => {
-                      trackChain.current = withSubtitle(trackChain.current, track)
-                      if (playback.selectedSubtitle !== track.Index)
-                        playback.changeStream({ subtitle: track.Index })
-                    },
-                    playback.selectedSubtitle === track.Index,
-                    track.Index,
-                  ),
-                )}
-            {playback.subtitleFailed && (
-              <p role="status">
-                {t('Subtitle track could not be loaded.', 'Die Untertitelspur konnte nicht geladen werden.')}
-              </p>
-            )}
-            {searchTarget && (
-              <button className="player-option" type="button" onClick={() => openPanel('subtitleSearch')}>
-                {labelByPanel.subtitleSearch}
-                <ChevronRight aria-hidden="true" size={16} />
-              </button>
-            )}
-          </>
+          <SubtitlesPanel
+            {...choices}
+            tracks={subtitleTracks}
+            localTracks={offline ? playback.localTracks.subtitles : undefined}
+            selected={playback.selectedSubtitle}
+            off={offline ? !localSubtitle : playback.selectedSubtitle === -1}
+            burned={burned}
+            failed={playback.subtitleFailed}
+            searchLabel={searchTarget ? labelByPanel.subtitleSearch : undefined}
+            onSelect={selectSubtitle}
+            onSearch={() => openPanel('subtitleSearch')}
+          />
         )
       case 'subtitleSearch':
         return searchTarget ? (
@@ -1150,34 +1120,16 @@ export function Player({ ctx, request, close }: Props) {
         ) : (
           <p role="status">{t('Waiting for the stream…', 'Warte auf den Stream …')}</p>
         )
-      case 'quality': {
-        const rates = Array.from(
-          new Set([
-            0,
-            ...bitrateChoicesMbps().map((mbps) => mbps * 1_000_000),
-            ...(playback.bitrate > 0 ? [playback.bitrate] : []),
-          ]),
-        ).sort((a, b) => a - b)
+      case 'quality':
         return (
-          <>
-            <ResolutionChoice ctx={ctx} value={playback.maxHeight} onChange={changeResolution} />
-            {rates.map((rate) =>
-              option(
-                rate
-                  ? `${new Intl.NumberFormat(settings.language, { maximumFractionDigits: 2 }).format(
-                      rate / 1_000_000,
-                    )} Mbit/s`
-                  : t('Automatic', 'Automatisch'),
-                () => {
-                  if (rate !== playback.bitrate) changeQuality(rate)
-                },
-                rate === playback.bitrate,
-                rate,
-              ),
-            )}
-          </>
+          <QualityPanel
+            {...choices}
+            bitrate={playback.bitrate}
+            maxHeight={playback.maxHeight}
+            onBitrate={changeQuality}
+            onResolution={changeResolution}
+          />
         )
-      }
       case 'info':
         return (
           <MediaInfo
@@ -1200,125 +1152,57 @@ export function Player({ ctx, request, close }: Props) {
           />
         )
       case 'chapters':
-        return chapterRows.map((chapter, i) =>
-          option(
-            <>
-              <span>{chapter.Name || `${t('Chapter', 'Kapitel')} ${i + 1}`}</span>
-              <span className="player-option-meta">{formatTime(seconds(chapter.StartPositionTicks))}</span>
-            </>,
-            () => playback.seek(seconds(chapter.StartPositionTicks)),
-            undefined,
-            i,
-          ),
-        )
+        return <ChaptersPanel t={t} chapters={chapterRows} option={option} onSeek={playback.seek} />
       case 'queue':
-        return queue.map((entry, i) =>
-          option(
-            <>
-              <span>{entry.Name || t('Untitled', 'Ohne Titel')}</span>
-              {i === index && <span className="player-option-meta">{t('Now playing', 'Läuft gerade')}</span>}
-            </>,
-            () => {
+        return (
+          <QueuePanel
+            t={t}
+            queue={queue}
+            index={index}
+            option={option}
+            onSelect={(i) => {
               if (i !== index) jumpTo(i)
-            },
-            i === index,
-            i,
-          ),
+            }}
+          />
         )
       case 'more':
         return (
           <>
             {!offline && !ended && (
-              <button className="player-option" type="button" onClick={() => openPanel('quality')}>
-                {labelByPanel.quality}
-                <span className="player-option-meta">
-                  {qualitySummary(playback.bitrate, playback.maxHeight, t, settings.language)}
-                  <ChevronRight aria-hidden="true" size={16} />
-                </span>
-              </button>
+              <PanelLink
+                label={labelByPanel.quality}
+                detail={qualitySummary(playback.bitrate, playback.maxHeight, t, settings.language)}
+                onOpen={() => openPanel('quality')}
+              />
             )}
             {chapterRows.length > 0 && (
-              <button className="player-option" type="button" onClick={() => openPanel('chapters')}>
-                {labelByPanel.chapters}
-                <ChevronRight aria-hidden="true" size={16} />
-              </button>
+              <PanelLink label={labelByPanel.chapters} onOpen={() => openPanel('chapters')} />
             )}
             {(offline || playback.stream) && (
-              <button className="player-option" type="button" onClick={() => openPanel('info')}>
-                {labelByPanel.info}
-                <ChevronRight aria-hidden="true" size={16} />
-              </button>
+              <PanelLink label={labelByPanel.info} onOpen={() => openPanel('info')} />
             )}
-            {!isAudio && (
-              <button
-                type="button"
-                className="player-option"
-                aria-pressed={zoom}
-                onClick={() => setZoom(!zoom)}
-              >
-                {t('Fill screen', 'Bildschirm ausfüllen')}
-              </button>
-            )}
-            {playback.stream?.externalSubtitle && (
-              <label className="player-speed">
-                {t('Subtitle delay (s)', 'Untertitelversatz (s)')}
-                <input
-                  type="number"
-                  step={0.1}
-                  min={-60}
-                  max={60}
-                  value={playback.delay}
-                  onChange={(event) => playback.setDelay(Number(event.target.value))}
-                />
-              </label>
-            )}
-            <label className="player-speed">
-              {t('Playback speed', 'Wiedergabetempo')}
-              <select
-                value={settings.speed}
-                onChange={(event) => {
-                  interact()
-                  ctx.update({ speed: Number(event.target.value) })
-                }}
-              >
-                {Array.from(new Set([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, settings.speed]))
-                  .sort((a, b) => a - b)
-                  .map((rate) => (
-                    <option value={rate} key={rate}>
-                      {rate}×
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="player-speed player-compact-volume">
-              {t('Volume', 'Lautstärke')}
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={muted ? 0 : settings.volume}
-                onChange={(event) => {
-                  interact()
-                  adjustVolume(Number(event.target.value))
-                }}
-              />
-            </label>
-            {canPiP && (
-              <button
-                className="player-option player-compact-pip"
-                type="button"
-                onClick={() => {
-                  closePanel()
-                  void togglePictureInPicture()
-                }}
-              >
-                {pictureInPicture
-                  ? t('Exit picture in picture', 'Bild-im-Bild beenden')
-                  : t('Picture in picture', 'Bild-im-Bild')}
-                <PictureInPicture aria-hidden="true" size={18} />
-              </button>
-            )}
+            <PlaybackAdjustments
+              t={t}
+              zoom={isAudio ? undefined : zoom}
+              delay={playback.stream?.externalSubtitle ? playback.delay : undefined}
+              speed={settings.speed}
+              volume={muted ? 0 : settings.volume}
+              pictureInPicture={canPiP ? pictureInPicture : undefined}
+              onToggleZoom={() => setZoom(!zoom)}
+              onChangeDelay={playback.setDelay}
+              onChangeSpeed={(speed) => {
+                interact()
+                ctx.update({ speed })
+              }}
+              onChangeVolume={(volume) => {
+                interact()
+                adjustVolume(volume)
+              }}
+              onTogglePictureInPicture={() => {
+                closePanel()
+                void togglePictureInPicture()
+              }}
+            />
           </>
         )
     }

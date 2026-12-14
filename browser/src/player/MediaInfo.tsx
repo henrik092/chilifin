@@ -1,7 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Context } from '../contracts'
 import { mediaInfoLines, type MediaInfoInput } from './mediaInfo'
-import { resolutionOptions } from './quality'
 import './mediaInfo.css'
 
 type Decoded = MediaInfoInput['decoded']
@@ -63,30 +62,5 @@ export function MediaInfo({
         </div>
       ))}
     </dl>
-  )
-}
-
-/** One compact row for the maximum resolution, for the quality panel (little room on touch). */
-export function ResolutionChoice({
-  ctx,
-  value,
-  onChange,
-}: {
-  ctx: Context
-  value: number
-  onChange: (maxHeight: number) => void
-}) {
-  const { t } = ctx
-  return (
-    <label className="player-speed">
-      {t('Maximum resolution', 'Maximale Auflösung')}
-      <select value={String(value)} onChange={(event) => onChange(Number(event.target.value))}>
-        {Object.entries(resolutionOptions(t)).map(([limit, label]) => (
-          <option key={limit} value={limit}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
   )
 }
