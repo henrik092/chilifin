@@ -223,8 +223,10 @@ the next episode's saved position.
 
 Jellyfin can offer a different default for each episode. Resolve the language
 against each source because stream indices can change. Save manual choices by
-series in the existing browser account settings. Changing the account's audio
-language resets those choices so the new setting takes effect. With server
+series in the existing browser account settings. Changing the audio language
+in this browser resets those choices. A change synced from another device
+leaves the local series overrides in place, just as a general preference
+does not replace an explicit track choice during playback. With server
 defaults, carry the language of the first multilingual episode within the same
 series in the queue. An episode with only one language offers no choice.
 An episode missing the preferred dub can use the configured language or the

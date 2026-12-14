@@ -34,10 +34,10 @@ accounts and viewing history. ChiliFin provides the interface and player.
   [client comparison](docs/client-parity.md) lists which features each interface exposes.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
-Version 1.0.6 keeps remote playback controls on the phone in sync with the selected
-device. On desktop, slow progress reports no longer delay the intro prompt or next
-episode countdown. In the browser, checking saved downloads no longer holds up
-playback start and stop messages.
+Version 1.1.0 shares player preferences across TV, phone, desktop and browser.
+Desktop adds offline downloads, account switching, playlists and Seerr requests.
+The browser remembers the audio language you select for a series and can save
+external text subtitles with original downloads.
 
 On Linux and Windows, set each skip to 5–60 seconds in Account → Playback.
 A single click toggles playback. A double-click toggles fullscreen.

@@ -110,7 +110,9 @@ the media library or downloaded files.
   page apply to that title. Choices inside the player, including subtitles off,
   can follow consecutive episodes of the same series. A track missing in one
   episode falls back to the account and server. Android also remembers series
-  preferences beyond the current session.
+  preferences beyond the current session. In the browser, selecting an audio
+  track while watching saves its language for this series and account on this
+  device. Changing the audio preference in this browser clears these overrides.
 - **Smart subtitles.** Match the audio that actually plays. Prefer a full dialogue
   track in the desired subtitle language for unfamiliar audio and forced lines
   or signs for familiar audio. A default or external signs track must not replace

@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 // chillfin: own test for the phone UI (phase 2), not from Wholphin.
 
+import android.os.SystemClock
 import androidx.media3.common.MimeTypes
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
@@ -10,6 +11,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
@@ -1079,7 +1081,12 @@ class HandyDownloadLogikTest {
                 clientInfo = ClientInfo("ChiliFin", "test"),
                 deviceInfo = DeviceInfo("phone-1", "Test Phone"),
             )
-        val result = kotlinx.coroutines.runBlocking { worker.doWork() }
+        // The JVM Android stub has no elapsedRealtime. The copy tests exercise timer boundaries.
+        lateinit var result: ListenableWorker.Result
+        mockkStatic(SystemClock::class) {
+            every { SystemClock.elapsedRealtime() } returns 1_000L
+            result = kotlinx.coroutines.runBlocking { worker.doWork() }
+        }
         return WorkerRun(result, current, tempDir, httpUrls)
     }
 

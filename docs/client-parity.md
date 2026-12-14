@@ -229,7 +229,7 @@ Sources: Shared [MediaVersions.kt](../player-core/src/commonMain/kotlin/app/chil
 | Dismiss credits card with Back | ✅ | ✅ | ✅ | ✅ | Dismiss hides the card until playback ends. Cancel stops the countdown for this title. The TV remote uses the first Back on a running countdown to cancel it. A browser can reserve Escape to leave fullscreen. |
 | Cancel countdown | ✅ | ✅ | ✅ | ✅ | |
 | "Still watching?" (0/2/3/5 episodes) | ✅ | ✅ | ✅ | ✅ | Shared `PlayerPolicy.nextMode` on same-series episode chains. Android also keeps time-based `PassOutProtection`. |
-| Carry over manual audio/subtitle choice to next episode | ✅ | ✅ | ✅ | ✅ | Web (`carriedTracks.ts`, online same-series chain) and Desktop (`TrackDefaults.resolve`, online and offline same-series chain) share `TrackPolicy.follow` including explicit "subtitles off". Android persists per series and account in Room (`SeriesTrackChoice`). |
+| Carry over manual audio/subtitle choice to next episode | ✅ | ✅ | ✅ | ✅ | Web (`carriedTracks.ts`, online same-series chain) and Desktop (`TrackDefaults.resolve`, online and offline same-series chain) share `TrackPolicy.follow` including explicit "subtitles off". Android persists per series and account in Room (`SeriesTrackChoice`). Web also remembers the selected dub locally per series and account across sessions. A missing dub does not erase the preference. |
 | Skip segments (intro, outro, recap, preview, commercial) | ✅ | ✅ | ✅ | ✅ | All five types supported on all four clients. Skip buttons hide while the next-up card is visible (`NextUpTiming.skipButton`). |
 | Per-type behavior (ask, auto, off) | ✅ | ✅ | ✅ | ✅ | Synced per type across all four. |
 | Skip button display time (3–15 s) | ✅ | ✅ | ✅ | ✅ | Synced across all four. |
@@ -390,13 +390,28 @@ information. The clips have no dialogue to judge by ear.
 | Desktop Discover | On a simulated Seerr server, cancelling at confirmation sent no request. Confirming sent exactly one. |
 | Remote control | Started and paused a desktop video from the browser. From the desktop, started, paused, sought and stopped a phone video. Stopping returned to the previous phone screen. |
 
+### Hardware checks for 1.1.0
+
+We used isolated installations, synthetic media and automated input on both
+devices. The Galaxy S23 Ultra played a new original download with English audio
+and German text while disconnected from the test server. Double taps skipped
+30 seconds forward and 10 back. Playback continued through a short screen-off
+interval. On reconnection the position reached Jellyfin.
+
+The Fire TV Stick resumed the same title at 64.4 seconds in Direct Play.
+Pause, resume and stop reached the server. Initially even an independent
+Android AudioTrack stayed at zero played frames. Restarting the idle stick
+restored both the system audio clock and video playback with audio.
+
+For 20 key presses on the same row, SurfaceFlinger reported a median and
+90th percentile of 16.7 ms with the Image only backdrop, with 2% over 25 ms.
+Dynamic colors took 33.4 ms and 50.1 ms respectively. Use Image only for
+smooth scrolling on this stick.
+
 ### What still needs a device or external service
 
-- The isolated Android package installed on a Fire TV Stick. Playback, physical
-  remote behavior and frame timing on the stick still need a session when the TV
-  can be used. The Android emulator cannot establish the scrolling frame rate.
-- Physical phone gestures, Bluetooth keyboards, hardware media buttons, audio
-  quality, HDR, display mode switching and background behavior under screen lock.
+- Hands-on gestures and remote control, Bluetooth keyboards, hardware media
+  buttons, audio quality, HDR, display mode switching and prolonged screen lock.
 - The Windows package was built on Linux. Native Windows playback, macOS,
   mobile Safari and picture-in-picture on other TVs were outside these runs.
 - The Seerr and external subtitle-provider flows were exercised with test doubles.

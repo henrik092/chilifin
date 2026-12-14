@@ -823,7 +823,7 @@ internal fun SpielerFlaeche(
         )
     val skalierungAendern by rememberUpdatedState(onSkalierung)
     val focus = remember { FocusRequester() }
-    val inputEnabled = !popOut && !festhalten && !verbergen && menue == null && ziehen == null && swipe == null
+    val inputEnabled = !popOut && !festhalten && !verbergen && menue == null && !ziehenAktiv && !swipeAktiv
     // A focused transport button can disappear while the keyboard is still in use.
     LaunchedEffect(player, popOut, inputEnabled, sichtbar) {
         if (inputEnabled) focus.tryRequestFocus()
