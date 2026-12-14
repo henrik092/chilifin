@@ -1,4 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
@@ -19,15 +30,18 @@ import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { type account, activeAccount, connect, forget, read, remember } from './session'
 import { Login } from './Login'
 import { Home, ShelfPage } from './Home'
-import { Discover } from './Discover'
-import { Settings } from './Settings'
 import { useTheme } from './theme'
-import { abortDownloads, Downloads } from './downloads'
 import { pending, reconcile, resumeSeconds, sampleClock } from './progress'
-import { Catalog } from './catalog'
-import { Receiver, Remote } from './remote'
+import { Receiver } from './receiver'
+const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })))
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
+const Downloads = lazy(() => import('./downloads').then((m) => ({ default: m.Downloads })))
+const Catalog = lazy(() => import('./catalog').then((m) => ({ default: m.Catalog })))
+const Remote = lazy(() => import('./remote').then((m) => ({ default: m.Remote })))
 const Player = lazy(() => import('./player').then((m) => ({ default: m.Player })))
 import type { Context, Play, Route, Session, Settings as Preferences } from './contracts'
+// Remote, Settings, Downloads and Discover use these styles too, in this order.
+import './catalog/catalog.css'
 import './style.css'
 
 type Account = ReturnType<typeof account>
@@ -49,6 +63,17 @@ const defaults: Preferences = {
   hidden: [],
 }
 const home: Route = { page: 'home' }
+// A page or the player is loaded on first use. Without this, a failed load (old tab after an
+// update, no network) would remove the whole app.
+class LoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
 function App() {
   const [active, set] = useState<Account | undefined>(activeAccount)
   const [expired, expire] = useState(false)
@@ -189,7 +214,7 @@ function Shell({
     window.addEventListener('popstate', pop)
     return () => {
       window.removeEventListener('popstate', pop)
-      abortDownloads(session.key)
+      window.dispatchEvent(new CustomEvent('chili-abort-downloads', { detail: session.key }))
     }
   }, [session, refresh])
   useEffect(() => {
@@ -256,7 +281,10 @@ function Shell({
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
   }, [menu, player, go])
-  const ctx: Context = { session, t, settings, route, revision, refresh, go, play, notify, update }
+  const ctx = useMemo<Context>(
+    () => ({ session, t, settings, route, revision, refresh, go, play, notify, update }),
+    [session, t, settings, route, revision, refresh, go, play, update],
+  )
   const links = [
     ['home', House, t('Home', 'Start')],
     ['search', Search, t('Search', 'Suche')],
@@ -318,36 +346,48 @@ function Shell({
             </button>
           </header>
           <main>
-            {route.page === 'shelf' ? (
-              <ShelfPage ctx={ctx} />
-            ) : route.page === 'home' ? (
-              <Home ctx={ctx} />
-            ) : route.page === 'settings' ? (
-              <Settings
-                ctx={ctx}
-                theme={theme}
-                switchUser={() => exit(false)}
-                logout={() => {
-                  if (
-                    confirm(
-                      t(
-                        'Sign out? Downloads remain on this device for your next sign-in.',
-                        'Abmelden? Downloads bleiben bis zur nächsten Anmeldung auf dem Gerät.',
-                      ),
-                    )
-                  )
-                    exit(true)
-                }}
-              />
-            ) : route.page === 'downloads' ? (
-              <Downloads ctx={ctx} />
-            ) : route.page === 'remote' ? (
-              <Remote ctx={ctx} />
-            ) : route.page === 'discover' ? (
-              <Discover ctx={ctx} />
-            ) : (
-              <Catalog key={JSON.stringify(route)} ctx={ctx} />
-            )}
+            <LoadBoundary
+              key={route.page}
+              fallback={
+                <div role="alert">
+                  <p>{t('This page could not be loaded.', 'Diese Seite konnte nicht geladen werden.')}</p>
+                  <button onClick={() => location.reload()}>{t('Reload', 'Neu laden')}</button>
+                </div>
+              }
+            >
+              <Suspense fallback={<p role="status">{t('Loading…', 'Laden…')}</p>}>
+                {route.page === 'shelf' ? (
+                  <ShelfPage ctx={ctx} />
+                ) : route.page === 'home' ? (
+                  <Home ctx={ctx} />
+                ) : route.page === 'settings' ? (
+                  <Settings
+                    ctx={ctx}
+                    theme={theme}
+                    switchUser={() => exit(false)}
+                    logout={() => {
+                      if (
+                        confirm(
+                          t(
+                            'Sign out? Downloads remain on this device for your next sign-in.',
+                            'Abmelden? Downloads bleiben bis zur nächsten Anmeldung auf dem Gerät.',
+                          ),
+                        )
+                      )
+                        exit(true)
+                    }}
+                  />
+                ) : route.page === 'downloads' ? (
+                  <Downloads ctx={ctx} />
+                ) : route.page === 'remote' ? (
+                  <Remote ctx={ctx} />
+                ) : route.page === 'discover' ? (
+                  <Discover ctx={ctx} />
+                ) : (
+                  <Catalog key={JSON.stringify(route)} ctx={ctx} />
+                )}
+              </Suspense>
+            </LoadBoundary>
           </main>
         </div>
         <nav className="dock">
@@ -364,9 +404,19 @@ function Shell({
         )}
       </div>
       {player && (
-        <Suspense fallback={<div className="toast">{t('Loading…', 'Laden…')}</div>}>
-          <Player ctx={ctx} request={player} close={close} />
-        </Suspense>
+        <LoadBoundary
+          fallback={
+            <div className="toast" role="alert">
+              {t('The player could not be loaded.', 'Der Player konnte nicht geladen werden.')}{' '}
+              <button onClick={() => location.reload()}>{t('Reload', 'Neu laden')}</button>{' '}
+              <button onClick={close}>{t('Close', 'Schließen')}</button>
+            </div>
+          }
+        >
+          <Suspense fallback={<div className="toast">{t('Loading…', 'Laden…')}</div>}>
+            <Player ctx={ctx} request={player} close={close} />
+          </Suspense>
+        </LoadBoundary>
       )}
       {notice && (
         <div className="toast" role="status">

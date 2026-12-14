@@ -1,33 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getTrickPlayApi } from '@jellyfin/sdk/lib/utils/api/trick-play-api'
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import type { Item, Session } from '../contracts'
 import { formatTime } from './model'
+
+const MAX_CACHED_TILES = 8
 
 export function Preview({
   session,
   item,
+  manifest,
   source,
   position,
 }: {
   session: Session
   item: Item
+  manifest?: Item['Trickplay']
   source?: string | null
   position?: number
 }) {
-  const [manifest, set] = useState(item.Trickplay)
   const [tile, display] = useState<{ url: string; key: string }>()
+  const cache = useRef(new Map<string, string>())
   const itemId = item.Id!
   useEffect(() => {
-    if (item.Trickplay) return
-    const abort = new AbortController()
-    void getLibraryApi(session.api)
-      .getItems({ userId: session.userId, ids: [itemId], fields: ['Trickplay'] }, { signal: abort.signal })
-      .then((r) => set(r.data.Items?.[0]?.Trickplay))
-      .catch(() => {})
-    return () => abort.abort()
-  }, [itemId, item, session])
-  const variants = manifest?.[source ?? itemId]
+    const tiles = cache.current
+    return () => {
+      for (const url of tiles.values()) URL.revokeObjectURL(url)
+      tiles.clear()
+    }
+  }, [])
+  const variants = (manifest ?? item.Trickplay)?.[source ?? itemId]
   const info = Object.values(variants ?? {}).find(
     (x) => x.Width && x.Height && x.TileWidth && x.TileHeight && x.Interval,
   )
@@ -43,8 +44,12 @@ export function Preview({
   const key = JSON.stringify([source, width, index])
   useEffect(() => {
     if (!visible || !width || index < 0) return
+    const cached = cache.current.get(key)
+    if (cached) {
+      display({ url: cached, key })
+      return
+    }
     const abort = new AbortController()
-    let url: string | undefined
     const timer = setTimeout(
       () =>
         void getTrickPlayApi(session.api)
@@ -54,7 +59,16 @@ export function Preview({
           )
           .then((r) => {
             if (!abort.signal.aborted) {
-              url = URL.createObjectURL(r.data)
+              const url = URL.createObjectURL(r.data)
+              const tiles = cache.current
+              if (tiles.size >= MAX_CACHED_TILES) {
+                const oldest = tiles.keys().next().value
+                if (oldest !== undefined) {
+                  URL.revokeObjectURL(tiles.get(oldest)!)
+                  tiles.delete(oldest)
+                }
+              }
+              tiles.set(key, url)
               display({ url, key })
             }
           })
@@ -64,8 +78,6 @@ export function Preview({
     return () => {
       clearTimeout(timer)
       abort.abort()
-      if (url) URL.revokeObjectURL(url)
-      display(undefined)
     }
   }, [session, source, itemId, index, width, key, visible])
   if (position === undefined) return null

@@ -11,6 +11,7 @@ Henrik's yes; for visible changes he sees drafts first.
 | Date | Device | Wish | Status |
 |---|---|---|---|
 | 2026-12-13 | Browser | "It randomly switches to Japanese instead of staying in English when I watch a new episode." | [Keep the audio language across episodes](browser.md#controls). |
+| 2026-12-13 | Browser | Clicking into the video to pause should be fixed, but it still does not work. | The fix was live, but an open tab kept the previous build even after a reload. A reload now shows the current release. |
 | 2026-12-13 | Releases | Check all pull requests and ship 1.0.5 after the browser progress fix merges. | The [release workflow](development.md#releases) covers Android, both desktop packages and the browser from the same commit. |
 | 2026-12-13 | Development | Check the affected components and avoid repeating routine delivery tests. | [CI selection](development.md#continuous-integration) and [F-Droid verification](development.md#f-droid) distinguish publication from installation. |
 | 2026-12-13 | TV and phone | Finish the server-switch checks left open after 1.0.4. | Start at Home after a successful server switch and keep the server list usable after removing the active server. |

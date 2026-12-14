@@ -68,7 +68,7 @@ No branch was merged.
 | Remote control | Play on another session, pause, resume, stop, seek and supported navigation commands. Browser receives Play and Playstate over Jellyfin WebSocket | Same-account sessions only. Run one active player tab per saved sign-in. A suspended tab may disconnect. |
 | Downloads | Original or converted video up to 720p, audio selection and optional burned-in subtitles for MP4. Offline restart, series queue, progress reconciliation and removal | Keep the tab open. Original plays only with browser-compatible tracks. No background transfer service or partial download recovery. |
 | Seerr | Account-specific URL, separate sign-in, trending, search, details, season and 4K requests, availability and link to request management | Requires an existing Seerr browser session, credentialed CORS and cookies for in-app requests. Otherwise use the Seerr links. No in-app administration or editing existing requests. |
-| Support | Text feedback to Jellyfin's client log endpoint on explicit submit. Worker updates the shell on subsequent loads | No automatic crash uploads, screenshots, native update installer, TV launcher integration or display refresh switching. Live TV, books and photos are outside the phone baseline. |
+| Support | Text feedback to Jellyfin's client log endpoint on explicit submit. A reload shows the current release when online. The worker keeps the latest shell for offline starts | No automatic crash uploads, screenshots, native update installer, TV launcher integration or display refresh switching. Live TV, books and photos are outside the phone baseline. |
 
 ## Storage and progress
 

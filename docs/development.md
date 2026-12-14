@@ -602,7 +602,8 @@ on the signed release. Fix the site problem and repeat deployment from the same 
 If the private download is added later for the same build, that second snapshot
 already contains the new browser version. Follow the saved README in that snapshot
 to find the backup from before the browser update.
-Close all tabs and reopen the web app to pick up a waiting service worker.
+Reload the web app to show the update. A tab that stays open keeps its loaded code until then.
+Browsers still running a worker from 1.0.6 or earlier show the update on the second reload.
 
 ### F-Droid
 

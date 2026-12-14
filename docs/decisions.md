@@ -13,6 +13,28 @@ series in the queue. An episode with only one language offers no choice.
 An episode missing the preferred dub can use the configured language or the
 server default without replacing the choice for later episodes.
 
+## 2026-12-13 – Browser images at quality 96
+
+The browser app requested card and backdrop images without a quality, and the
+server then encodes at 100: a 360 px poster is about 340 kB instead of about
+110 kB. Request quality 96, the value the Android app uses. Size and format stay
+the same, a side-by-side check showed no difference. Build every image URL with
+the parameters in one fixed order, so one image has one URL and one cache entry.
+Rejected: a lower quality such as 90 (saves a little more, but differs from the
+other clients), and loading images only when they enter the viewport (they would
+appear later while scrolling).
+
+## 2026-12-13 – Show browser updates on reload
+
+Henrik still missed click-to-pause after 1.0.5 was live. The hosted build passed
+the mouse tests. The worker served the cached entry page first and a new worker
+waited until every tab was closed, so reloading kept the previous build. Fetch the
+entry page from the network first and fall back to the cache after four seconds or
+when offline. Let a new worker take over at once, so the offline shell follows the
+release. Open tabs keep their loaded code. Their cached assets stay available,
+also offline, until the app starts with no tab open. Rejected: reloading open
+tabs automatically, which could interrupt playback or a download.
+
 ## 2026-12-13 – Let local progress continue during slow server requests
 
 On desktop the player sends periodic samples through a single conflated channel.
