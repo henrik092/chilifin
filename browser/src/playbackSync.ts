@@ -44,7 +44,15 @@ export function playbackStore(session: Session) {
   let otherTabRevision = 0
 
   function snapshot() {
-    state = { values: record(engine.values()), failed, pending: engine.pending }
+    const pending = engine.pending
+    const values = record(engine.values())
+    const keys = Object.keys(values)
+    const unchanged =
+      state &&
+      keys.length === Object.keys(state.values).length &&
+      keys.every((k) => values[k] === state.values[k])
+    if (unchanged && state.failed === failed && state.pending === pending) return
+    state = { values: unchanged ? state.values : values, failed, pending }
     listeners.forEach((l) => l())
   }
   /** Takes over edits and confirmations another tab stored since our last write. */

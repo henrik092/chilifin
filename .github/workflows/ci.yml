@@ -71,7 +71,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: npm ci --no-fund --no-audit
       - run: npm run build
-      - run: npm test
+      # The build above already generated the Kotlin/JS module used by the tests.
+      - run: npm run test:unit
       - name: Install playback dependencies
         run: |
           sudo apt-get update

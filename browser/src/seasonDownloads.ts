@@ -17,6 +17,19 @@ export type SeasonResult = {
 const source = (item: Item) => item.MediaSources?.[0]
 const streams = (item: Item) => source(item)?.MediaStreams ?? item.MediaStreams ?? []
 
+/** Build a queue only when a saved episode starts, in season and episode order. */
+export function downloadedQueue(rows: { item: Item }[], item: Item) {
+  if (!item.SeriesId) return undefined
+  return rows
+    .map((row) => row.item)
+    .filter((episode) => episode.SeriesId === item.SeriesId)
+    .sort(
+      (a, b) =>
+        (a.ParentIndexNumber ?? 0) - (b.ParentIndexNumber ?? 0) ||
+        (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0),
+    )
+}
+
 /** Episodes worth asking for: real files with a media source, not saved and not running yet. */
 export function missingEpisodes(episodes: Item[], stored: Set<string>, running: (id: string) => boolean) {
   return episodes.filter(

@@ -10,7 +10,8 @@
     "build": "node tools/player-core.mjs && tsc --noEmit && vite build",
     "start": "vite preview",
     "pretest": "node tools/player-core.mjs",
-    "test": "vitest run src",
+    "test": "npm run test:unit --",
+    "test:unit": "vitest run src",
     "e2e": "playwright test",
     "engines": "playwright test -c playwright.engines.ts"
   },

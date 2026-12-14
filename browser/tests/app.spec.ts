@@ -282,6 +282,7 @@ test('home, playback, progress and keyboard navigation', async ({ page }) => {
 })
 test('a mouse click on the video pauses with hidden controls and resumes', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Mouse playback controls')
+  await page.clock.install()
   await mock(page)
   await login(page)
   await page.locator('.feature .primary').click()
@@ -290,6 +291,8 @@ test('a mouse click on the video pauses with hidden controls and resumes', async
   const { x, y } = desktopSurface
   await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(7.2)
   await page.mouse.move(x, y)
+  await expect(player).toHaveAttribute('data-controls', 'true')
+  await page.clock.fastForward(4100)
   await expect(player).toHaveAttribute('data-controls', 'false')
   await page.mouse.click(x, y)
   await expect(media).toHaveJSProperty('paused', true)
@@ -1292,6 +1295,7 @@ test('a reload after an update shows the new release and open tabs keep their co
   await expect.poll(() => shells(fresh)).toEqual([next])
 })
 test('unattended episode chain stops after two episodes', async ({ page }) => {
+  await page.clock.install()
   const app = await mock(page, true, undefined, [['eng', 'jpn'], ['jpn', 'eng'], ['eng']])
   await login(page, 'Alex', 'Rivers')
   await page.getByRole('button', { name: 'Account', exact: true }).click()
@@ -1307,6 +1311,10 @@ test('unattended episode chain stops after two episodes', async ({ page }) => {
       .toBe(n)
     expect(app.reports.filter((r) => r.path === '/Sessions/Playing').at(-1)?.audio).toBe(n === 1 ? 1 : 2)
     await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = v.duration - 0.25))
+    if (n === 1) {
+      await expect(page.getByText(/^Starts in \d+ s$/)).toBeVisible()
+      await page.clock.fastForward(10_000)
+    }
   }
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true)
   await expect(page.getByText('Still watching?', { exact: true })).toBeVisible()
