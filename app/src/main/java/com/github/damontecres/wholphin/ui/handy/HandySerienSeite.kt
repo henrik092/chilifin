@@ -77,26 +77,30 @@ import com.github.damontecres.wholphin.ui.detail.series.EpisodeList
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisodeIds
 import com.github.damontecres.wholphin.ui.detail.series.SeriesPageType
 import com.github.damontecres.wholphin.ui.detail.series.SeriesViewModel
-import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.seriesProductionYears
 import com.github.damontecres.wholphin.util.BlockingList
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.successValue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
-import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.PersonKind
@@ -122,57 +126,17 @@ class HandyNaechsteFolgeViewModel
         private val _folge = MutableStateFlow<BaseItem?>(null)
         val folge: StateFlow<BaseItem?> = _folge
 
+        private var laufend: Job? = null
+
         fun laden(serienId: UUID) {
-            viewModelScope.launchIO {
+            // Resume and the server's stop report can overlap. Only the latest lookup should
+            // continue through the fallbacks or replace the button's episode.
+            laufend?.cancel()
+            laufend = viewModelScope.launch {
                 try {
-                    val felder = listOf(ItemFields.OVERVIEW, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO)
-                    // Started and not finished: resume that one (the most recently played).
-                    val angefangen =
-                        api.itemsApi
-                            .getItems(
-                                GetItemsRequest(
-                                    parentId = serienId,
-                                    recursive = true,
-                                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                                    filters = listOf(ItemFilter.IS_RESUMABLE),
-                                    sortBy = listOf(ItemSortBy.DATE_PLAYED),
-                                    sortOrder = listOf(SortOrder.DESCENDING),
-                                    fields = felder,
-                                    enableUserData = true,
-                                    limit = 1,
-                                ),
-                            ).content.items
-                            .firstOrNull()
-                    if (angefangen != null) {
-                        _folge.value = BaseItem(angefangen)
-                        return@launchIO
-                    }
-                    // Nothing watched yet: always the first episode. Otherwise Jellyfin's "next up"
-                    // sometimes returns an episode from a later season for episodes without a number.
-                    val schonGesehen =
-                        api.itemsApi
-                            .getItems(
-                                GetItemsRequest(
-                                    parentId = serienId,
-                                    recursive = true,
-                                    includeItemTypes = listOf(BaseItemKind.EPISODE),
-                                    isPlayed = true,
-                                    limit = 0,
-                                    enableTotalRecordCount = true,
-                                ),
-                            ).content.totalRecordCount > 0
-                    val naechste =
-                        (
-                            if (schonGesehen) {
-                                api.tvShowsApi
-                                    .getNextUp(seriesId = serienId, fields = felder, limit = 1)
-                                    .content.items
-                                    .firstOrNull()
-                            } else {
-                                null
-                            }
-                        ) ?: ersteFolge(serienId, felder)
-                    _folge.value = naechste?.let { BaseItem(it) }
+                    val folge = withContext(WholphinDispatchers.IO) { naechsteFolge(serienId)?.let { BaseItem(it) } }
+                    ensureActive()
+                    _folge.value = folge
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
@@ -181,31 +145,78 @@ class HandyNaechsteFolgeViewModel
             }
         }
 
+        // The button uses episode numbers, runtime and progress, not images or descriptions.
+        private suspend fun naechsteFolge(serienId: UUID): BaseItemDto? {
+            // Started and not finished: resume that one (the most recently played).
+            val angefangen =
+                api.itemsApi
+                    .getItems(
+                        GetItemsRequest(
+                            parentId = serienId,
+                            recursive = true,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            filters = listOf(ItemFilter.IS_RESUMABLE),
+                            sortBy = listOf(ItemSortBy.DATE_PLAYED),
+                            sortOrder = listOf(SortOrder.DESCENDING),
+                            enableImages = false,
+                            enableTotalRecordCount = false,
+                            enableUserData = true,
+                            limit = 1,
+                        ),
+                    ).content.items
+                    .firstOrNull()
+            if (angefangen != null) return angefangen
+            // Nothing watched yet: always the first episode. Otherwise Jellyfin's "next up"
+            // sometimes returns an episode from a later season for episodes without a number.
+            currentCoroutineContext().ensureActive()
+            val schonGesehen =
+                api.itemsApi
+                    .getItems(
+                        GetItemsRequest(
+                            parentId = serienId,
+                            recursive = true,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE),
+                            isPlayed = true,
+                            limit = 0,
+                            enableTotalRecordCount = true,
+                        ),
+                    ).content.totalRecordCount > 0
+            if (schonGesehen) {
+                currentCoroutineContext().ensureActive()
+                api.tvShowsApi
+                    .getNextUp(seriesId = serienId, limit = 1, enableImages = false, enableTotalRecordCount = false)
+                    .content.items
+                    .firstOrNull()
+                    ?.let { return it }
+            }
+            return ersteFolge(serienId)
+        }
+
         /** First episode of the lowest season with a number above 0; without one, the first episode at all. */
-        private suspend fun ersteFolge(
-            serienId: UUID,
-            felder: List<ItemFields>,
-        ): BaseItemDto? {
+        private suspend fun ersteFolge(serienId: UUID): BaseItemDto? {
+            currentCoroutineContext().ensureActive()
             val ersteStaffel =
                 api.tvShowsApi
-                    .getSeasons(seriesId = serienId)
+                    .getSeasons(seriesId = serienId, enableImages = false, enableUserData = false)
                     .content.items
                     .filter { (it.indexNumber ?: 0) > 0 }
                     .minByOrNull { it.indexNumber ?: 0 }
             if (ersteStaffel != null) {
+                currentCoroutineContext().ensureActive()
                 api.tvShowsApi
                     .getEpisodes(
                         serienId,
                         seasonId = ersteStaffel.id,
                         limit = 1,
-                        fields = felder,
+                        enableImages = false,
                         sortBy = ItemSortBy.INDEX_NUMBER,
                     ).content.items
                     .firstOrNull()
                     ?.let { return it }
             }
+            currentCoroutineContext().ensureActive()
             return api.tvShowsApi
-                .getEpisodes(serienId, limit = 1, fields = felder)
+                .getEpisodes(serienId, limit = 1, enableImages = false)
                 .content.items
                 .firstOrNull()
         }

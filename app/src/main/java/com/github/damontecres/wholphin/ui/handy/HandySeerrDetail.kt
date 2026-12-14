@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -345,11 +346,18 @@ class HandySeerrDetailViewModel
             cast: List<CreditCast>?,
             crew: List<CreditCrew>?,
         ): List<DiscoverItem> =
-            (
-                cast.orEmpty().filter { it.id != null }.map { seerrService.createDiscoverItem(it) } +
-                    crew.orEmpty().filter { it.id != null }.map { seerrService.createDiscoverItem(it) }
-            ).distinctBy { it.id }
-                .take(40)
+            buildList {
+                // Mapping builds image URLs and reads the Seerr connection for each portrait.
+                val seen = mutableSetOf<Int>()
+                for (credit in cast.orEmpty()) {
+                    if (seen.add(credit.id ?: continue)) add(seerrService.createDiscoverItem(credit))
+                    if (size == 40) return@buildList
+                }
+                for (credit in crew.orEmpty()) {
+                    if (seen.add(credit.id ?: continue)) add(seerrService.createDiscoverItem(credit))
+                    if (size == 40) return@buildList
+                }
+            }
 
         private fun trailer(videos: List<RelatedVideo>?): RemoteTrailer? =
             videos
@@ -598,7 +606,10 @@ private fun DetailInhalt(
     onItem: (DiscoverItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val quer = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val configuration = LocalConfiguration.current
+    val quer = configuration.screenWidthDp > configuration.screenHeightDp
+    val posterWidth = if (quer) 140.dp else 110.dp
+    val density = LocalDensity.current
     val knoepfe = seerrKnoepfe(detail.verfuegbarkeit, detail.istSerie, rechte.irgendwas, detail.abbrechbar != null)
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -608,7 +619,7 @@ private fun DetailInhalt(
         if (detail.backdropUrl != null && !quer) {
             item(key = "backdrop") {
                 AsyncImage(
-                    model = detail.backdropUrl,
+                    model = mitBildBreite(detail.backdropUrl, with(density) { configuration.screenWidthDp.dp.roundToPx() }),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
@@ -625,12 +636,12 @@ private fun DetailInhalt(
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
                 AsyncImage(
-                    model = detail.posterUrl,
+                    model = mitBildBreite(detail.posterUrl, with(density) { posterWidth.roundToPx() }),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
-                            .width(if (quer) 140.dp else 110.dp)
+                            .width(posterWidth)
                             .aspectRatio(2f / 3f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer),

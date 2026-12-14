@@ -44,7 +44,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,6 +130,7 @@ internal fun spurAufschrift(
     return spur.displayTitle.substringBefore(" · ").trim().takeIf { it.isNotEmpty() }
 }
 
+/** [Steuerung] with a fixed position and drag state. */
 @Composable
 internal fun Steuerung(
     player: Player,
@@ -139,6 +144,71 @@ internal fun Steuerung(
     bild: BildLage,
     spruenge: SpielerSpruenge,
     ziehenAnteil: Float?,
+    kapitel: List<Long>,
+    vorschau: @Composable (positionMs: Long) -> Unit,
+    menue: Menue?,
+    onMenue: (Menue?) -> Unit,
+    onMehr: (() -> Unit)?,
+    onPlayPause: () -> Unit,
+    onSprung: (Boolean) -> Unit,
+    onZiehen: (Float) -> Unit,
+    onZiehenFertig: () -> Unit,
+    onTon: (Int) -> Unit,
+    onUntertitel: (Int) -> Unit,
+    onNaechste: () -> Unit,
+    onVorherige: () -> Unit,
+    onWarteschlange: (() -> Unit)?,
+    onZurueck: () -> Unit,
+    onVollbild: (Boolean) -> Unit,
+) {
+    Steuerung(
+        player = player,
+        anzeige = anzeige,
+        tempo = tempo,
+        zeigePlay = zeigePlay,
+        puffert = puffert,
+        position = { position },
+        dauer = dauer,
+        quer = quer,
+        bild = bild,
+        spruenge = spruenge,
+        ziehenAnteil = { ziehenAnteil },
+        kapitel = kapitel,
+        vorschau = vorschau,
+        menue = menue,
+        onMenue = onMenue,
+        onMehr = onMehr,
+        onPlayPause = onPlayPause,
+        onSprung = onSprung,
+        onZiehen = onZiehen,
+        onZiehenFertig = onZiehenFertig,
+        onTon = onTon,
+        onUntertitel = onUntertitel,
+        onNaechste = onNaechste,
+        onVorherige = onVorherige,
+        onWarteschlange = onWarteschlange,
+        onZurueck = onZurueck,
+        onVollbild = onVollbild,
+    )
+}
+
+/**
+ * Controls of the phone player. [position] and [ziehenAnteil] change with every position tick and
+ * drag event; they are read only in the time line, so the rest of the controls do not recompose.
+ */
+@Composable
+internal fun Steuerung(
+    player: Player,
+    anzeige: SpielerAnzeige,
+    tempo: SpielerTempo,
+    zeigePlay: Boolean,
+    puffert: Boolean,
+    position: () -> Long,
+    dauer: Long,
+    quer: Boolean,
+    bild: BildLage,
+    spruenge: SpielerSpruenge,
+    ziehenAnteil: () -> Float?,
     kapitel: List<Long>,
     vorschau: @Composable (positionMs: Long) -> Unit,
     menue: Menue?,
@@ -202,13 +272,27 @@ internal fun Steuerung(
             }
         }
     }
+    // The controls no longer recompose with every position tick. Media3 can change the available
+    // commands while the duration stays the same, so the time bar follows the player's listener.
+    var befehlsStand by remember(player) { mutableIntStateOf(0) }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                    befehlsStand++
+                }
+            }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     val zeitleiste: @Composable (Modifier) -> Unit = { modifier ->
+        val spulbar = befehlsStand.let { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }
         ZeitZeile(
-            position = position,
+            liesPosition = position,
             dauer = dauer,
-            ziehenAnteil = ziehenAnteil,
+            liesZiehenAnteil = ziehenAnteil,
             kapitel = kapitel,
-            aktiv = dauer > 0 && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
+            aktiv = dauer > 0 && spulbar,
             vorschau = vorschau,
             onZiehen = onZiehen,
             onZiehenFertig = onZiehenFertig,
@@ -439,9 +523,9 @@ private fun TitelBlock(
  */
 @Composable
 private fun ZeitZeile(
-    position: Long,
+    liesPosition: () -> Long,
     dauer: Long,
-    ziehenAnteil: Float?,
+    liesZiehenAnteil: () -> Float?,
     kapitel: List<Long>,
     aktiv: Boolean,
     vorschau: @Composable (positionMs: Long) -> Unit,
@@ -449,6 +533,9 @@ private fun ZeitZeile(
     onZiehenFertig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The only place that reads the ticking values: each tick recomposes this line alone.
+    val position = liesPosition()
+    val ziehenAnteil = liesZiehenAnteil()
     val links = zeitText(if (dauer > 0) position.coerceAtMost(dauer) else position)
     val rechts = "-" + zeitText((dauer - position).coerceAtLeast(0))
     val zeitStil = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
@@ -457,8 +544,15 @@ private fun ZeitZeile(
     val hoechstwert = if (dauer > 0) dauer else position
     val muster = remember(hoechstwert) { zeitText(hoechstwert) }
     val dichte = LocalDensity.current
-    val linksBreite = with(dichte) { textMesser.measure(muster, style = zeitStil, maxLines = 1).size.width.toDp() }
-    val rechtsBreite = with(dichte) { textMesser.measure("-$muster", style = zeitStil, maxLines = 1).size.width.toDp() }
+    // The widths change only with the longest time format, not with every tick.
+    val linksBreite =
+        remember(muster, zeitStil, dichte, textMesser) {
+            with(dichte) { textMesser.measure(muster, style = zeitStil, maxLines = 1).size.width.toDp() }
+        }
+    val rechtsBreite =
+        remember(muster, zeitStil, dichte, textMesser) {
+            with(dichte) { textMesser.measure("-$muster", style = zeitStil, maxLines = 1).size.width.toDp() }
+        }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val linksModifier = Modifier.width(linksBreite.coerceAtMost(maxWidth / 3))
         val rechtsModifier = Modifier.width(rechtsBreite.coerceAtMost(maxWidth / 3))

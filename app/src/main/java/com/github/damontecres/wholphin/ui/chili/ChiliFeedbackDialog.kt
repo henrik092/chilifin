@@ -8,6 +8,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -293,6 +296,11 @@ private fun TvDialog(
 /**
  * Phone: shaking the device firmly (three strong jolts within a second) calls [onSchuetteln].
  * Listens only while the app is in the foreground.
+ *
+ * The readings arrive on their own thread, in batches where the sensor allows it: measured on a
+ * Galaxy S23 Ultra, the accelerometer otherwise woke the main thread 15 times a second for as
+ * long as the app was open, also during playback. The detector works on the readings' own
+ * timestamps, so a batch gives the same result; only the shake itself goes to the main thread.
  */
 @Composable
 private fun SchuettelnErkennen(onSchuetteln: () -> Unit) {
@@ -301,7 +309,10 @@ private fun SchuettelnErkennen(onSchuetteln: () -> Unit) {
     LifecycleResumeEffect(Unit) {
         val sensoren = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val sensor = sensoren?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val erkenner = SchuettelErkenner { aktuell() }
+        val haupt = Handler(Looper.getMainLooper())
+        // Written and read on the main thread only: a shake reported just before the pause is dropped.
+        var aktiv = true
+        val erkenner = SchuettelErkenner { haupt.post { if (aktiv) aktuell() } }
         val zuhoerer =
             object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
@@ -316,10 +327,26 @@ private fun SchuettelnErkennen(onSchuetteln: () -> Unit) {
                     accuracy: Int,
                 ) = Unit
             }
-        if (sensor != null) sensoren.registerListener(zuhoerer, sensor, SensorManager.SENSOR_DELAY_UI)
-        onPauseOrDispose { sensoren?.unregisterListener(zuhoerer) }
+        val faden = if (sensor != null) HandlerThread("chili-shake").apply { start() } else null
+        if (sensor != null && faden != null) {
+            sensoren.registerListener(
+                zuhoerer,
+                sensor,
+                SensorManager.SENSOR_DELAY_UI,
+                MELDE_VERZUG_US,
+                Handler(faden.looper),
+            )
+        }
+        onPauseOrDispose {
+            aktiv = false
+            sensoren?.unregisterListener(zuhoerer)
+            faden?.quitSafely()
+        }
     }
 }
+
+/** Readings may wait this long in the sensor before they are delivered together. */
+private const val MELDE_VERZUG_US = 300_000
 
 /**
  * Counts jolts above [SCHWELLE_G]; three within [FENSTER_MS] (at least [ABSTAND_MS] apart) are a

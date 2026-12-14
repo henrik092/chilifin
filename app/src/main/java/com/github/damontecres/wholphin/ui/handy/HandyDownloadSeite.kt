@@ -43,7 +43,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,10 +90,12 @@ fun HandyDownloadsSeite(
     val context = LocalContext.current
     // Count the space again when a download finishes or is deleted, and on every return.
     val fertige = alle.values.count { it.zustand == DownloadZustand.FERTIG }
-    LaunchedEffect(alle.size, fertige) { viewModel.platzZaehlen() }
+    LifecycleResumeEffect(alle.size, fertige) {
+        val scan = viewModel.platzZaehlen()
+        onPauseOrDispose { scan.cancel() }
+    }
     var netzPruefung by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
-        viewModel.platzZaehlen()
         netzPruefung++
         onPauseOrDispose { }
     }

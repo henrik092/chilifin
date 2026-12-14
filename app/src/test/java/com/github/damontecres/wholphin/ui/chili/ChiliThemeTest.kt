@@ -283,6 +283,8 @@ class ChiliThemeTest {
         val theme = mutableStateOf(PlayerTheme.ORANGE)
         val player = mockk<Player>()
         every { player.isCommandAvailable(any()) } returns true
+        every { player.addListener(any()) } returns Unit
+        every { player.removeListener(any()) } returns Unit
         val display = SpielerAnzeige("Test", null, emptyList(), null, emptyList(), null, false)
         compose.setContent {
             CompositionLocalProvider(LocalChiliTheme provides ChiliTheme(theme.value, false) {}) {

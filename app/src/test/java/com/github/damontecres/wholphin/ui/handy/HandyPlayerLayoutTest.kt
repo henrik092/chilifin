@@ -356,6 +356,8 @@ class HandyPlayerLayoutTest {
     ) {
         val player = mockk<Player>()
         every { player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) } returns true
+        every { player.addListener(any()) } returns Unit
+        every { player.removeListener(any()) } returns Unit
         every { player.setPlaybackSpeed(any()) } returns Unit
         val menu = mutableStateOf<Menue?>(null)
         val canChangeSpeed = mutableStateOf(true)

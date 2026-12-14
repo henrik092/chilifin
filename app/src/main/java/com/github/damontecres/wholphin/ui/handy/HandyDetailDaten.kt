@@ -2,7 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 // ChiliFin: own file for the phone UI (feature parity with the TV), not from Wholphin.
 // Data behind the detail pages (movie, episode, series extras): the item plus trailers, cast,
-// chapters, extras, similar items, the chosen version/tracks and whether it may be deleted. Uses
+// chapters, extras, similar items and the chosen version/tracks. Uses
 // the same Wholphin services as MovieViewModel/SeriesViewModel/EpisodeViewModel, but without their
 // TV navigation (NavigationManager), theme song and backdrop side effects.
 
@@ -22,10 +22,8 @@ import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.MediaManagementService
-import com.github.damontecres.wholphin.services.PeopleFavorites
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
-import com.github.damontecres.wholphin.ui.ItemRowFields
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import dagger.assisted.Assisted
@@ -36,6 +34,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -44,6 +43,7 @@ import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import timber.log.Timber
@@ -76,7 +76,6 @@ data class HandyDetailZustand(
     val extras: List<HandyExtra> = emptyList(),
     val aehnliche: List<BaseItem> = emptyList(),
     val gewaehlt: ChosenStreams? = null,
-    val loeschbar: Boolean = false,
 ) {
     val item: BaseItem? get() = (laden as? DataLoadingState.Success)?.data
 }
@@ -100,7 +99,6 @@ class HandyDetailViewModel
         private val itemPlaybackRepository: ItemPlaybackRepository,
         private val userPreferencesService: UserPreferencesService,
         private val favoriteWatchManager: FavoriteWatchManager,
-        private val peopleFavorites: PeopleFavorites,
         private val trailerService: TrailerService,
         private val extrasService: ExtrasService,
         private val mediaManagementService: MediaManagementService,
@@ -132,7 +130,7 @@ class HandyDetailViewModel
 
         /**
          * Loads the item and everything around it. With [still] the page keeps the old data until the
-         * answer is there, and only what can change (user data, tracks, cast favorites) is fetched again;
+         * answer is there, and only what can change (user data, tracks) is fetched again;
          * side rows that no load has fetched yet (e.g. a first load cancelled by this one) come along.
          */
         fun laden(still: Boolean = false): Job {
@@ -155,20 +153,26 @@ class HandyDetailViewModel
                             }
                             return@launchIO
                         }
+                    ensureActive()
                     itemGeladen = true
-                    val loeschbar = sicher(false) { mediaManagementService.canDelete(item) }
+                    // The item menu checks delete permission itself when opened.
                     _zustand.update {
                         it.copy(
                             laden = DataLoadingState.Success(item),
                             kapitel = Chapter.fromDto(item.data),
-                            loeschbar = loeschbar,
                         )
                     }
                     if (umfang != HandyDetailUmfang.SERIE) {
                         launch { gewaehltLaden(item) }
                     }
                     launch {
-                        val personen = sicher(emptyList()) { peopleFavorites.getPeopleFor(item) }
+                        // Only the person page shows favorite status. Keep every credit in server
+                        // order, including multiple roles, without looking up users' favorites.
+                        val personen =
+                            sicher(emptyList()) {
+                                item.data.people.orEmpty().map { Person.fromDto(context, it, api) }
+                            }
+                        ensureActive()
                         _zustand.update { it.copy(personen = personen) }
                     }
                     if (!mitSeiten) return@launchIO
@@ -187,7 +191,9 @@ class HandyDetailViewModel
                                             GetSimilarItemsRequest(
                                                 userId = serverRepository.currentUser?.id,
                                                 itemId = id,
-                                                fields = ItemRowFields,
+                                                // Tiles need the aspect ratio and the menu can fall
+                                                // back to this item if loading full details fails.
+                                                fields = listOf(ItemFields.PRIMARY_IMAGE_ASPECT_RATIO, ItemFields.CAN_DELETE),
                                                 limit = 25,
                                             ),
                                         ).content.items

@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,13 +33,17 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.VerlaufService
 import com.github.damontecres.wholphin.services.nachTagGruppieren
 import com.github.damontecres.wholphin.services.zuletztGespielt
-import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.verlaufTagText
 import com.github.damontecres.wholphin.ui.verlaufZeitText
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -75,22 +78,30 @@ class HandyVerlaufViewModel
     ) : ViewModel() {
         private val _zustand = MutableStateFlow<VerlaufZustand>(VerlaufZustand.Laedt)
         val zustand: StateFlow<VerlaufZustand> = _zustand
+        private var laufend: Job? = null
 
         /** Loads the history; with [still] the old list stays on screen while loading and on errors. */
         fun laden(still: Boolean = false) {
+            laufend?.cancel()
             val alt = _zustand.value as? VerlaufZustand.Fertig
             if (!still || alt == null) _zustand.value = VerlaufZustand.Laedt
-            viewModelScope.launchIO {
-                try {
-                    val nutzer = serverRepository.currentUser?.id ?: error("no user")
-                    _zustand.value = VerlaufZustand.Fertig(verlaufService.laden(nutzer))
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.e(ex, "chilifin: history not loaded")
-                    if (!still || alt == null) _zustand.value = VerlaufZustand.Fehler(ex.localizedMessage)
+            laufend =
+                viewModelScope.launch {
+                    try {
+                        val eintraege =
+                            withContext(WholphinDispatchers.IO) {
+                                val nutzer = serverRepository.currentUser?.id ?: error("no user")
+                                verlaufService.laden(nutzer)
+                            }
+                        _zustand.value = VerlaufZustand.Fertig(eintraege)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        ensureActive()
+                        Timber.e(ex, "chilifin: history not loaded")
+                        if (!still || alt == null) _zustand.value = VerlaufZustand.Fehler(ex.localizedMessage)
+                    }
                 }
-            }
         }
     }
 
@@ -99,8 +110,7 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
     val navigator = handyNavigator()
     val zustand by viewModel.zustand.collectAsState()
     // Loads on every visit (e.g. back from the player) and keeps the list meanwhile.
-    LaunchedEffect(Unit) { viewModel.laden(still = true) }
-    BeiAenderung { viewModel.laden(still = true) }
+    OnPageVisitOrItemChange { viewModel.laden(still = true) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { HandyKopf(stringResource(R.string.chilifin_history), onZurueck = { navigator.zurueck() }) },

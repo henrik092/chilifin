@@ -377,6 +377,28 @@ presses "Left" equally often. Before every single key press it checks again and 
 renders in software) and on 2026-12-06 on the stick: for Wholphin the same values come out as on
 2026-12-05. Measuring only works with the stick awake, so it is coordinated with Henrik.
 
+### Measuring on the phone
+
+Measured on 2026-12-13 on the Galaxy S23 Ultra test phone (120 Hz, test account, real server).
+Frame numbers come from `dumpsys gfxinfo <package>` after `reset` and a fixed number of scroll
+gestures, CPU from the `utime + stime` ticks in `/proc/<pid>/task/*/stat` over 20 or 30 seconds
+(100 ticks are one core-second).
+
+| Release 1.0.5 (`89309063`) | Value |
+|---|---|
+| Home scroll, frames over the 8.3 ms budget | 0.6 to 1.5 %, median frame 5 ms |
+| Series grid (138 series), frames over budget | 0 to 0.7 % |
+| Playback, controls hidden | 711 ticks in 20 s, almost all in decoder, playback and binder threads |
+
+Judge frame times only on a release build: the debug build of the same commit showed 11 to 13 %
+(home) and 44 to 48 % (grid) of frames over budget on the same phone. CPU ticks of debug builds
+are usable for a before/after comparison of the same scenario; the spread between two runs was
+up to 10 %.
+
+A main thread that uses CPU while no frame is drawn points to work outside the UI. On this phone
+it was the accelerometer listener of shake-to-feedback (15 readings a second); it now runs on
+its own thread.
+
 ## Jellyfin in tests
 
 - Server and API key: see `AGENTS.md` → "Environment".

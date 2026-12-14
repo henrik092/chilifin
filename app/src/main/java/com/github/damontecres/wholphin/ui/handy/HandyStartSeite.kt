@@ -106,9 +106,7 @@ fun HandyStartSeite(
     onServerWechseln: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(Unit) { viewModel.init() }
-    // Reload after the item menu changed something (watched, favorite, removed ...).
-    BeiAenderung { viewModel.init() }
+    OnPageVisitOrItemChange { viewModel.init() }
     val state by viewModel.state.collectAsState()
     val navigator = handyNavigator()
     val onItem: (BaseItem) -> Unit = remember(navigator) { { navigator.startOeffnen(it) } }

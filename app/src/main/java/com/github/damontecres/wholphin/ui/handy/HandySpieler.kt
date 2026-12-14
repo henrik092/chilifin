@@ -8,6 +8,7 @@ package com.github.damontecres.wholphin.ui.handy
 import com.github.damontecres.wholphin.ui.playback.EpisodeNextUp
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -162,6 +163,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
@@ -789,10 +791,18 @@ internal fun SpielerFlaeche(
     LaunchedEffect(tempo.erlaubt) {
         if (!tempo.erlaubt && menue == Menue.TEMPO) menue = null
     }
-    LaunchedEffect(sichtbar, beruehrt, playPause.showPlay, menue, ziehen, festhalten, swipe != null) {
-        if (sichtbar && !playPause.showPlay && menue == null && ziehen == null && swipe == null && !festhalten) {
-            delay(AUSBLENDEN_NACH)
-            sichtbar = false
+    // Drags and swipes write these on every pointer event. The body only reads whether one is
+    // active, so a gesture does not recompose the whole player surface each frame.
+    val ziehenAktiv by remember { derivedStateOf { ziehen != null } }
+    val swipeAktiv by remember(player) { derivedStateOf { swipe != null } }
+    LaunchedEffect(sichtbar, playPause.showPlay, menue, ziehenAktiv, festhalten, swipeAktiv) {
+        if (sichtbar && !playPause.showPlay && menue == null && !ziehenAktiv && !swipeAktiv && !festhalten) {
+            // Every interaction restarts the countdown. Read here instead of as an effect key, so a
+            // touch does not recompose the player surface.
+            snapshotFlow { beruehrt }.collectLatest {
+                delay(AUSBLENDEN_NACH)
+                sichtbar = false
+            }
         }
     }
 
@@ -953,12 +963,13 @@ internal fun SpielerFlaeche(
                 tempo = tempo,
                 zeigePlay = playPause.showPlay,
                 puffert = puffert,
-                position = swipe?.targetMs ?: ziehen?.let { (it * dauer).toLong() } ?: position,
+                // Read in the time line only: the 500 ms tick and gestures do not recompose the rest.
+                position = { swipe?.targetMs ?: ziehen?.let { (it * dauer).toLong() } ?: position },
                 dauer = dauer,
                 quer = quer,
                 bild = bildLage,
                 spruenge = spruenge,
-                ziehenAnteil = ziehen,
+                ziehenAnteil = { ziehen },
                 kapitel = kapitel,
                 vorschau = vorschau,
                 onVollbild = vollbild,
@@ -1010,14 +1021,26 @@ internal fun SpielerFlaeche(
             )
         }
 
-        if (!popOut) swipe?.let { SwipeSeekPreview(it, Modifier.align(Alignment.Center)) }
-        if (!popOut) level?.let { PlayerLevelPreview(it, Modifier.align(Alignment.Center)) }
+        if (!popOut) GestenVorschau(swipe = { swipe }, level = { level })
 
         // Hide overlays in picture-in-picture. The player session owns the countdown.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (popOut) 0f else 1f }) {
             ueberlagerung()
         }
     }
+}
+
+/**
+ * Swipe-seek and level previews. [swipe] and [level] change on every pointer event; they are read
+ * in this scope, so a gesture recomposes only the preview and not the player surface.
+ */
+@Composable
+private fun BoxScope.GestenVorschau(
+    swipe: () -> SwipeSeek?,
+    level: () -> PlayerLevel?,
+) {
+    swipe()?.let { SwipeSeekPreview(it, Modifier.align(Alignment.Center)) }
+    level()?.let { PlayerLevelPreview(it, Modifier.align(Alignment.Center)) }
 }
 
 @Composable

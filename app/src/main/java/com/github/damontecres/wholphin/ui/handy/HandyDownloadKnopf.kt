@@ -69,6 +69,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -78,6 +79,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
@@ -105,9 +107,12 @@ class HandyDownloadsViewModel
         private val _platz = MutableStateFlow<Pair<Long, Long>?>(null)
         val platz: StateFlow<Pair<Long, Long>?> = _platz
 
-        fun platzZaehlen() {
-            viewModelScope.launchIO { _platz.value = downloads.belegtBytes() to downloads.freiBytes() }
-        }
+        fun platzZaehlen() =
+            viewModelScope.launchIO {
+                val bytes = downloads.belegtBytes() to downloads.freiBytes()
+                // A scan superseded while walking the directory must not overwrite newer totals.
+                withContext(WholphinDispatchers.Main) { _platz.value = bytes }
+            }
 
         /**
          * Why queued downloads cannot run right now, as a string resource, or null if they can: no
