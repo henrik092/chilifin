@@ -69,6 +69,12 @@ export async function saveOffline(session: Session, item: Item, compact: boolean
 export function abortDownloads(owner: string) {
   for (const job of jobs.values()) if (job.owner === owner) job.controller.abort()
 }
+if (typeof window !== 'undefined') {
+  window.addEventListener('chili-abort-downloads', (e) => {
+    const owner = (e as CustomEvent<string>).detail
+    if (owner) abortDownloads(owner)
+  })
+}
 export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: Item; sourceId?: string }) {
   const { t, session } = ctx
   const [choose, set] = useState(false)

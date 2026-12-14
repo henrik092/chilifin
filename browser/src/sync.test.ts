@@ -4,6 +4,8 @@ import axios from 'axios'
 import type { Session } from './contracts'
 import { address } from './session'
 import { themeStore } from './theme'
+import { getImageApi } from '@jellyfin/sdk/lib/utils/api/image-api'
+import { backdropImageUrl, itemImageUrl } from './ui'
 import { localPoint, pending, reconcile, reporter, resumeSeconds } from './progress'
 const requests: { url: string; body: Record<string, unknown> }[] = []
 let data: Record<string, unknown>
@@ -293,4 +295,61 @@ it('retires offline edits superseded by an unknown future theme', async () => {
   await store.select('BLUE')
   expect(store.cached()).toEqual({ name: 'BLUE' })
   expect(requests).toHaveLength(1)
+})
+it('skips state updates and storage writes when periodic theme sync is unchanged', async () => {
+  const updates = vi.fn()
+  const store = themeStore(session, updates)
+  data = { CustomPrefs: { theme: 'GREEN' } }
+  await store.sync()
+  expect(updates).toHaveBeenCalledTimes(1)
+  await store.sync()
+  await store.sync()
+  expect(updates).toHaveBeenCalledTimes(1)
+})
+it('applies a server theme that another tab stored first', async () => {
+  const updates = vi.fn()
+  const store = themeStore(session, updates)
+  data = { CustomPrefs: { theme: 'GREEN' } }
+  await store.sync()
+  // A second tab synced the new color before this one did.
+  data = { CustomPrefs: { theme: 'RED' } }
+  localStorage.setItem('chili.theme.a', JSON.stringify({ name: 'RED' }))
+  await store.sync()
+  expect(updates).toHaveBeenLastCalledWith({ name: 'RED' })
+  expect(updates).toHaveBeenCalledTimes(2)
+})
+it('builds item and backdrop image URLs identically to the SDK ImageUrlsApi', () => {
+  const sdkImages = getImageApi(session.api)
+  const item = {
+    Id: 'm1',
+    ImageTags: { Primary: 'p1', Thumb: 't1' },
+    BackdropImageTags: ['b1', 'b2'],
+  }
+  const child = {
+    Id: 'ep1',
+    ParentBackdropItemId: 'show1',
+    ParentBackdropImageTags: ['pb1'],
+  }
+  expect(itemImageUrl(session.api, 'm1', 'Primary', { maxWidth: 360, tag: item.ImageTags.Primary })).toBe(
+    sdkImages.getItemImageUrl(item, 'Primary', { maxWidth: 360 }),
+  )
+  expect(itemImageUrl(session.api, 'lib', 'Primary', { maxWidth: 720, tag: undefined })).toBe(
+    sdkImages.getItemImageUrl({ Id: 'lib' }, 'Primary', { maxWidth: 720 }),
+  )
+  expect(itemImageUrl(session.api, 'm1', 'Thumb', { maxWidth: 640, tag: item.ImageTags.Thumb })).toBe(
+    sdkImages.getItemImageUrl(item, 'Thumb', { maxWidth: 640 }),
+  )
+  expect(backdropImageUrl(session.api, item, 1600)).toBe(
+    sdkImages.getItemBackdropImageUrls(item, { maxWidth: 1600 })[0],
+  )
+  expect(backdropImageUrl(session.api, child, 560)).toBe(
+    sdkImages.getItemBackdropImageUrls(child, { maxWidth: 560 })[0],
+  )
+  expect(backdropImageUrl(session.api, { Id: 'none' }, 560)).toBeUndefined()
+})
+it('gives one image the same URL whatever order the caller names the parameters in', () => {
+  const a = itemImageUrl(session.api, 'show1', 'Primary', { tag: 'p1', maxWidth: 360, quality: 96 })
+  const b = itemImageUrl(session.api, 'show1', 'Primary', { maxWidth: 360, quality: 96, tag: 'p1' })
+  expect(a).toBe(b)
+  expect(a).toContain('quality=96')
 })
