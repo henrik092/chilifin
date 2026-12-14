@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ActivityContext
 import dagger.hilt.android.scopes.ActivityScoped
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
@@ -41,7 +42,16 @@ class UserSwitchListener
                 serverRepository.currentUserFlow
                     .distinctUntilChanged { old, new ->
                         old?.rowId == new?.rowId && old?.uiLanguage == new?.uiLanguage
-                    }.collectLatest { user ->
+                    }.onEach { user ->
+                        // A local language edit keeps the current account and its in-flight loads.
+                        if (user != null) {
+                            val locales = user.uiLanguage?.let(LocaleListCompat::forLanguageTags) ?: LocaleListCompat.getEmptyLocaleList()
+                            withContext(WholphinDispatchers.Main) {
+                                AppCompatDelegate.setApplicationLocales(locales)
+                            }
+                        }
+                    }.distinctUntilChanged { old, new -> old?.rowId == new?.rowId }
+                    .collectLatest { user ->
                         Timber.d("UserSwitch: %s", user?.id)
                         seerrServerRepository.clearForAccount(user?.rowId)
                         homeSettingsService.currentSettings.update { HomePageResolvedSettings.EMPTY }
@@ -54,15 +64,6 @@ class UserSwitchListener
 
         private suspend fun switchUser(user: JellyfinUser) =
             supervisorScope {
-                // Switch the locale to either the user's choice or the system default (empty)
-                val localeList =
-                    user.uiLanguage?.let { LocaleListCompat.forLanguageTags(it) }
-                        ?: LocaleListCompat.getEmptyLocaleList()
-                Timber.i("Switching locale to %s", localeList)
-                withContext(WholphinDispatchers.Main) {
-                    AppCompatDelegate.setApplicationLocales(localeList)
-                }
-
                 // Check if plugin is installed, then for home settings & seerr settings
                 launchIO {
                     val serverPluginInstalled =

@@ -36,7 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -83,7 +85,8 @@ class HandyEinstellungenViewModel
 private data class Bereich(
     val titel: Int,
     val text: Int,
-    val symbol: ImageVector,
+    val symbol: ImageVector? = null,
+    @param:DrawableRes val drawable: Int? = null,
     val ziel: HandyZiel,
 )
 
@@ -93,18 +96,19 @@ fun HandyEinstellungenSeite() {
     val navigator = handyNavigator()
     val bereiche =
         buildList {
-            add(Bereich(R.string.handy_settings_playback, R.string.handy_settings_playback_text, Icons.Default.PlayArrow, HandyWiedergabeEinstellungenZiel))
-            add(Bereich(R.string.handy_settings_quality, R.string.handy_settings_quality_text, Icons.Default.Settings, HandyQualitaetEinstellungenZiel))
-            add(Bereich(R.string.handy_settings_subtitles_audio, R.string.handy_settings_subtitles_audio_text, Icons.Default.Create, HandyUntertitelEinstellungenZiel))
-            add(Bereich(R.string.handy_settings_player, R.string.handy_settings_player_text, Icons.Default.Build, HandySpielerEinstellungenZiel))
-            add(Bereich(R.string.handy_theme_title, R.string.handy_theme_description, Icons.Default.Star, HandyDesignZiel))
-            add(Bereich(R.string.handy_settings_home, R.string.handy_settings_home_text, Icons.Default.Home, HandyStartseiteAnpassenZiel))
-            add(Bereich(R.string.handy_settings_account, R.string.handy_settings_account_text, Icons.Default.Lock, HandyKontoEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_playback, R.string.handy_settings_playback_text, Icons.Default.PlayArrow, ziel = HandyWiedergabeEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_quality, R.string.handy_settings_quality_text, Icons.Default.Settings, ziel = HandyQualitaetEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_subtitles_audio, R.string.handy_settings_subtitles_audio_text, Icons.Default.Create, ziel = HandyUntertitelEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_player, R.string.handy_settings_player_text, Icons.Default.Build, ziel = HandySpielerEinstellungenZiel))
+            add(Bereich(R.string.handy_theme_title, R.string.handy_theme_description, Icons.Default.Star, ziel = HandyDesignZiel))
+            add(Bereich(R.string.user_interface_language, R.string.handy_settings_ui_language_text, drawable = R.drawable.handy_language, ziel = HandySpracheZiel))
+            add(Bereich(R.string.handy_settings_home, R.string.handy_settings_home_text, Icons.Default.Home, ziel = HandyStartseiteAnpassenZiel))
+            add(Bereich(R.string.handy_settings_account, R.string.handy_settings_account_text, Icons.Default.Lock, ziel = HandyKontoEinstellungenZiel))
             if (BuildConfig.DISCOVER_ENABLED) {
-                add(Bereich(R.string.handy_settings_seerr, R.string.handy_settings_seerr_text, Icons.Default.Search, HandySeerrEinrichtenZiel))
+                add(Bereich(R.string.handy_settings_seerr, R.string.handy_settings_seerr_text, Icons.Default.Search, ziel = HandySeerrEinrichtenZiel))
             }
-            add(Bereich(R.string.handy_settings_storage, R.string.handy_settings_storage_text, Icons.Default.Delete, HandySpeicherEinstellungenZiel))
-            add(Bereich(R.string.handy_settings_about, R.string.handy_settings_about_text, Icons.Default.Info, HandyUeberEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_storage, R.string.handy_settings_storage_text, Icons.Default.Delete, ziel = HandySpeicherEinstellungenZiel))
+            add(Bereich(R.string.handy_settings_about, R.string.handy_settings_about_text, Icons.Default.Info, ziel = HandyUeberEinstellungenZiel))
         }
     HandyEinstellungenRahmen(stringResource(R.string.handy_settings)) {
         bereiche.forEach { bereich ->
@@ -130,7 +134,11 @@ private fun BereichZeile(
                 .heightIn(min = 72.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Icon(bereich.symbol, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        if (bereich.symbol != null) {
+            Icon(bereich.symbol, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        } else if (bereich.drawable != null) {
+            Icon(painterResource(bereich.drawable), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
         Column(Modifier.weight(1f)) {
             Text(stringResource(bereich.titel), style = MaterialTheme.typography.bodyLarge)
             Text(

@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -152,16 +153,20 @@ fun HandyApp(
         store
     }
     val aktuellerBenutzer by rememberUpdatedState(current)
+    val playScope = rememberCoroutineScope()
     val navigator =
         remember(stapel, context, fernViewModel, videoReturn) {
-            HandyNavigator(stapel, context, fernViewModel::abspielen) { id ->
+            HandyNavigator(stapel, context, fernViewModel::abspielen, playScope, downloadsViewModel.savedStart::read) { id ->
                 // Only own downloads whose file is there play from the phone (step 2.7)
-                downloadsViewModel.lokalAbspielbar(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
+                downloadsViewModel.playableDownload(id, aktuellerBenutzer.server.id, aktuellerBenutzer.user.id)
             }.also { it.videoReturn = videoReturn }
         }
     DisposableEffect(navigator) {
         ChiliFeedback.aktuelleSeite = navigator::aktuelleSeite
-        onDispose { ChiliFeedback.aktuelleSeite = { null } }
+        onDispose {
+            navigator.cancelPendingPlay()
+            ChiliFeedback.aktuelleSeite = { null }
+        }
     }
     // Remote control (step 2.6): sheet to choose the device, and starts sent from other devices.
     var fernAuswahlOffen by rememberSaveable { mutableStateOf(false) }

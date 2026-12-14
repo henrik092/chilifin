@@ -10,23 +10,53 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.subtitleApi
 import org.jellyfin.sdk.api.client.extensions.timeSyncApi
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import org.jellyfin.sdk.api.client.extensions.videosApi
+import org.jellyfin.sdk.api.operations.ImageApi
 import org.jellyfin.sdk.api.operations.ItemsApi
+import org.jellyfin.sdk.api.operations.LibraryApi
+import org.jellyfin.sdk.api.operations.SubtitleApi
 import org.jellyfin.sdk.api.operations.TimeSyncApi
+import org.jellyfin.sdk.api.operations.UserLibraryApi
+import org.jellyfin.sdk.api.operations.VideosApi
 import kotlinx.serialization.json.Json
+import org.jellyfin.sdk.model.ClientInfo
+import org.jellyfin.sdk.model.DeviceInfo
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.MediaProtocol
+import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.MediaSourceType
+import org.jellyfin.sdk.model.api.MediaStream
+import org.jellyfin.sdk.model.api.MediaStreamProtocol
+import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.jellyfin.sdk.model.api.UtcTimeResponse
 import org.jellyfin.sdk.model.serializer.DateTimeSerializer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.UUID
@@ -701,5 +731,560 @@ class HandyDownloadLogikTest {
         // and back: what the SDK reads from the server's UTC text
         val gelesen = Json.decodeFromString(DateTimeSerializer(berlin), "\"2026-12-06T18:25:01.012Z\"")
         assertEquals(ms, sdkZeitInMs(gelesen, berlin))
+    }
+
+    // --- Multi-version movies and version-aware downloads ---
+
+    private fun stream(
+        index: Int,
+        typ: MediaStreamType,
+        sprache: String? = null,
+        codec: String? = null,
+        extern: Boolean = false,
+        text: Boolean = typ == MediaStreamType.SUBTITLE,
+    ) = MediaStream(
+        index = index,
+        type = typ,
+        language = sprache,
+        codec = codec,
+        isDefault = false,
+        isForced = false,
+        isExternal = extern,
+        isInterlaced = false,
+        isTextSubtitleStream = text,
+        supportsExternalStream = extern,
+        isHearingImpaired = false,
+    )
+
+    private fun mediaSource(
+        id: String?,
+        container: String = "mkv",
+        size: Long? = 1_000_000_000L,
+        bitrate: Int? = 8_000_000,
+        runTimeTicks: Long? = null,
+        defaultAudioIndex: Int? = null,
+        streams: List<MediaStream> = emptyList(),
+    ) = MediaSourceInfo(
+        protocol = MediaProtocol.FILE,
+        id = id,
+        type = MediaSourceType.DEFAULT,
+        container = container,
+        size = size,
+        bitrate = bitrate,
+        runTimeTicks = runTimeTicks,
+        defaultAudioStreamIndex = defaultAudioIndex,
+        isRemote = false,
+        readAtNativeFramerate = false,
+        ignoreDts = false,
+        ignoreIndex = false,
+        genPtsInput = false,
+        supportsTranscoding = true,
+        supportsDirectStream = true,
+        supportsDirectPlay = true,
+        isInfiniteStream = false,
+        requiresOpening = false,
+        requiresClosing = false,
+        requiresLooping = false,
+        supportsProbing = true,
+        mediaStreams = streams,
+        transcodingSubProtocol = MediaStreamProtocol.HLS,
+        hasSegments = false,
+    )
+
+    private fun movieDto(
+        id: UUID,
+        sources: List<MediaSourceInfo>,
+        runTimeTicks: Long? = 72_000_000_000L,
+        canDownload: Boolean? = true,
+    ) = BaseItemDto(
+        id = id,
+        type = BaseItemKind.MOVIE,
+        name = "Test Movie",
+        runTimeTicks = runTimeTicks,
+        canDownload = canDownload,
+        mediaSources = sources,
+    )
+
+    @Test
+    fun `detail page version id is null for single sources and tracks the chosen cut for multi-version items`() {
+        val main = mediaSource("non-uuid-single")
+        assertNull(gewaehlteDownloadVersionId(listOf(main), main))
+        assertNull(gewaehlteDownloadVersionId(emptyList(), null))
+
+        val alt = mediaSource(UUID.randomUUID().toString().replace("-", ""))
+        assertEquals(alt.id, gewaehlteDownloadVersionId(listOf(main, alt), alt))
+        assertEquals(main.id, gewaehlteDownloadVersionId(listOf(main, alt), null))
+    }
+
+    @Test
+    fun `multi-version offer and queued entries use the selected cut for sizes, runtime, tracks and subtitle warning`() {
+        val movieId = UUID.randomUUID()
+        val altUuid = UUID.randomUUID()
+        val mainId = movieId.toString().replace("-", "")
+        val altCompact = altUuid.toString().replace("-", "")
+        val mainSource =
+            mediaSource(
+                id = mainId,
+                container = "mkv",
+                size = 2_000_000_000L,
+                bitrate = 6_000_000,
+                runTimeTicks = 72_000_000_000L, // 120 min
+                defaultAudioIndex = 1,
+                streams =
+                    listOf(
+                        stream(0, MediaStreamType.VIDEO),
+                        stream(1, MediaStreamType.AUDIO, "eng"),
+                        stream(2, MediaStreamType.AUDIO, "ger"),
+                        stream(3, MediaStreamType.SUBTITLE, "ger", codec = "srt", text = true),
+                    ),
+            )
+        val altSource =
+            mediaSource(
+                id = altCompact,
+                container = "mp4",
+                size = 5_000_000_000L,
+                bitrate = 12_000_000,
+                runTimeTicks = 90_000_000_000L, // 150 min (Director's Cut)
+                defaultAudioIndex = 5,
+                streams =
+                    listOf(
+                        stream(0, MediaStreamType.VIDEO),
+                        stream(4, MediaStreamType.AUDIO, "eng"),
+                        stream(5, MediaStreamType.AUDIO, "ger"),
+                        stream(6, MediaStreamType.SUBTITLE, "ger", codec = "pgssub", text = false),
+                    ),
+            )
+        val movie = movieDto(movieId, listOf(mainSource, altSource), runTimeTicks = 72_000_000_000L)
+
+        // Hyphenated UUID matches compact MediaSource id
+        val offer = requireNotNull(downloadAngebotFuer(listOf(movie), altUuid.toString()))
+        assertEquals(altCompact, offer.mediaSourceId)
+        assertEquals(5_000_000_000L, offer.original)
+        assertEquals(groesseKleiner(9_000_000L, 12_000_000L), offer.kleiner)
+        assertTrue(offer.darfOriginal)
+        assertEquals(listOf(4, 5), offer.tonStreams.map { it.index })
+        assertEquals(5, offer.tonStandard)
+        assertTrue(offer.bildUntertitel)
+        assertEquals(altUuid, originalDownloadId(movie, altSource, altUuid.toString()))
+
+        val serverId = UUID.randomUUID()
+        val userId = UUID.randomUUID()
+        val originalEntry =
+            downloadEintraegeFuer(listOf(movie), offer.mediaSourceId, DownloadArt.ORIGINAL, tonSpur = 5, serverId, userId, erstelltAm = 100L)
+                .single()
+        assertEquals(movieId, originalEntry.itemId)
+        assertEquals(altCompact, originalEntry.mediaSourceId)
+        assertEquals(5_000_000_000L, originalEntry.erwartetBytes)
+        assertEquals(9_000_000L, originalEntry.laufzeitMs)
+        assertNull(originalEntry.tonSpur)
+
+        // Stale audio index from the first cut (index 2) is dropped instead of applied to the second cut
+        val staleAudioEntry =
+            downloadEintraegeFuer(listOf(movie), offer.mediaSourceId, DownloadArt.KLEINER, tonSpur = 2, serverId, userId, erstelltAm = 200L)
+                .single()
+        assertEquals(movieId, staleAudioEntry.itemId)
+        assertEquals(altCompact, staleAudioEntry.mediaSourceId)
+        assertEquals(offer.kleiner, staleAudioEntry.erwartetBytes)
+        assertNull(staleAudioEntry.tonSpur)
+
+        // Valid audio index of the selected cut is kept
+        val validAudioEntry =
+            downloadEintraegeFuer(listOf(movie), offer.mediaSourceId, DownloadArt.KLEINER, tonSpur = 4, serverId, userId, erstelltAm = 300L)
+                .single()
+        assertEquals(4, validAudioEntry.tonSpur)
+
+        // Dialog key changes when switching versions so dialog state resets
+        assertNotEquals(
+            downloadDialogSchluessel(movieId, mainId),
+            downloadDialogSchluessel(movieId, altCompact),
+        )
+        assertEquals(
+            downloadDialogSchluessel(movieId, altUuid.toString()),
+            downloadDialogSchluessel(movieId, altCompact),
+        )
+    }
+
+    @Test
+    fun `vanished selected version fails clearly instead of falling back to another cut`() {
+        val movieId = UUID.randomUUID()
+        val missingAlt = UUID.randomUUID().toString()
+        val remaining = mediaSource(id = movieId.toString().replace("-", ""), size = 1_000_000_000L)
+        val movie = movieDto(movieId, listOf(remaining))
+
+        assertNull(downloadQuelle(movie, missingAlt))
+        assertNull(originalDownloadId(movie, null, missingAlt))
+        assertNull(downloadAngebotFuer(listOf(movie), missingAlt))
+        assertTrue(
+            downloadEintraegeFuer(
+                items = listOf(movie),
+                mediaSourceId = missingAlt,
+                art = DownloadArt.ORIGINAL,
+                tonSpur = null,
+                serverId = UUID.randomUUID(),
+                userId = UUID.randomUUID(),
+                erstelltAm = 1L,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `single-source items have no extra UUID or source-id requirements`() {
+        val movieId = UUID.randomUUID()
+        val nonUuid = mediaSource(id = "custom-source-1", size = 800_000_000L)
+        val single = movieDto(movieId, listOf(nonUuid))
+        assertEquals(nonUuid, downloadQuelle(single, null))
+        assertEquals(movieId, originalDownloadId(single, nonUuid, null))
+        assertEquals(movieId, originalDownloadId(single, nonUuid, "custom-source-1"))
+        val offer = requireNotNull(downloadAngebotFuer(listOf(single), null))
+        assertTrue(offer.darfOriginal)
+
+        val nullIdSource = mediaSource(id = null, size = 500_000_000L)
+        val withNullId = movieDto(movieId, listOf(nullIdSource))
+        assertEquals(nullIdSource, downloadQuelle(withNullId, null))
+        assertEquals(movieId, originalDownloadId(withNullId, nullIdSource, null))
+        assertTrue(requireNotNull(downloadAngebotFuer(listOf(withNullId), null)).darfOriginal)
+
+        // Multi-version cut without a UUID cannot safely use getDownloadUrl
+        val badMulti = movieDto(movieId, listOf(mediaSource("not-a-uuid-1"), mediaSource("not-a-uuid-2")))
+        assertNull(originalDownloadId(badMulti, badMulti.mediaSources!![1], "not-a-uuid-2"))
+        assertFalse(requireNotNull(downloadAngebotFuer(listOf(badMulti), "not-a-uuid-2")).darfOriginal)
+    }
+
+    @Test
+    fun `season offer keeps episode order and single-source behavior`() {
+        val seriesId = UUID.randomUUID()
+        val seasonId = UUID.randomUUID()
+        val ep1 =
+            BaseItemDto(
+                id = UUID.randomUUID(),
+                type = BaseItemKind.EPISODE,
+                name = "Ep 1",
+                seriesId = seriesId,
+                seriesName = "Show",
+                seasonId = seasonId,
+                parentIndexNumber = 1,
+                indexNumber = 1,
+                runTimeTicks = 24_000_000_000L,
+                canDownload = true,
+                mediaSources = listOf(mediaSource(id = "ep-1-src", size = 300_000_000L, bitrate = 5_000_000)),
+            )
+        val ep2 =
+            BaseItemDto(
+                id = UUID.randomUUID(),
+                type = BaseItemKind.EPISODE,
+                name = "Ep 2",
+                seriesId = seriesId,
+                seriesName = "Show",
+                seasonId = seasonId,
+                parentIndexNumber = 1,
+                indexNumber = 2,
+                runTimeTicks = 24_000_000_000L,
+                canDownload = true,
+                mediaSources = listOf(mediaSource(id = "ep-2-src", size = 400_000_000L, bitrate = 5_000_000)),
+            )
+        val offer = requireNotNull(downloadAngebotFuer(listOf(ep1, ep2), null))
+        assertEquals(700_000_000L, offer.original)
+        assertTrue(offer.darfOriginal)
+        assertTrue(offer.tonStreams.isEmpty())
+        assertNull(offer.mediaSourceId)
+        val entries =
+            downloadEintraegeFuer(listOf(ep1, ep2), null, DownloadArt.ORIGINAL, tonSpur = null, UUID.randomUUID(), UUID.randomUUID(), erstelltAm = 500L)
+        assertEquals(listOf(ep1.id, ep2.id), entries.map { it.itemId })
+        assertEquals(listOf("ep-1-src", "ep-2-src"), entries.map { it.mediaSourceId })
+        assertEquals(listOf(500L, 501L), entries.map { it.erstelltAm })
+    }
+
+    private data class WorkerRun(
+        val result: ListenableWorker.Result,
+        val download: HandyDownload,
+        val dir: File,
+        val httpUrls: List<String>,
+    )
+
+    private fun runDownloadWorker(
+        initial: HandyDownload,
+        itemDto: BaseItemDto,
+        httpBodies: Map<String, ByteArray> = emptyMap(),
+        configureApi: (LibraryApi, VideosApi, SubtitleApi, ImageApi) -> Unit = { _, _, _, _ -> },
+    ): WorkerRun {
+        val tempDir = Files.createTempDirectory("chilifin-dl-test").toFile()
+        var current = initial
+        val downloads = mockk<HandyDownloads>()
+        val api = mockk<ApiClient>()
+        val userLibrary = mockk<UserLibraryApi>()
+        val library = mockk<LibraryApi>()
+        val videos = mockk<VideosApi>()
+        val subtitle = mockk<SubtitleApi>()
+        val image = mockk<ImageApi>()
+        every { api.userLibraryApi } returns userLibrary
+        every { api.libraryApi } returns library
+        every { api.videosApi } returns videos
+        every { api.subtitleApi } returns subtitle
+        every { api.imageApi } returns image
+        coEvery { userLibrary.getItem(itemId = initial.itemId, userId = initial.userId) } returns successResponse(itemDto)
+        configureApi(library, videos, subtitle, image)
+
+        every { downloads.arbeitsSperre } returns Mutex()
+        every { downloads.alle } returns MutableStateFlow(emptyMap())
+        coEvery { downloads.laufendeZuruecksetzen() } returns Unit
+        every { downloads.naechster() } answers { current.takeIf { it.zustand == DownloadZustand.WARTET } }
+        every { downloads.eintrag(initial.itemId) } answers { current }
+        every { downloads.apiFuer(initial.serverId, initial.userId) } returns (api to "test-token")
+        every { downloads.freiBytes() } returns 10_000_000_000L
+        every { downloads.ordner(any()) } answers { File(tempDir, firstArg<HandyDownload>().storageId.toString()) }
+        every { downloads.datei(any(), any()) } answers {
+            File(File(tempDir, firstArg<HandyDownload>().storageId.toString()), secondArg())
+        }
+        every { downloads.syncAnstossen() } returns Unit
+        coEvery { downloads.aendern(any(), any(), any()) } coAnswers {
+            current = thirdArg<(HandyDownload) -> HandyDownload>()(current)
+            current
+        }
+
+        val httpUrls = mutableListOf<String>()
+        val httpClient =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    val url = chain.request().url.toString()
+                    httpUrls += url
+                    val body = httpBodies[url]
+                    if (body != null) {
+                        Response
+                            .Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(body.toResponseBody())
+                            .build()
+                    } else {
+                        Response
+                            .Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(404)
+                            .message("Not Found")
+                            .body(ByteArray(0).toResponseBody())
+                            .build()
+                    }
+                }.build()
+
+        val worker =
+            HandyDownloadWorker(
+                context = mockk(relaxed = true),
+                params = mockk(relaxed = true),
+                downloads = downloads,
+                okHttpClient = httpClient,
+                clientInfo = ClientInfo("ChiliFin", "test"),
+                deviceInfo = DeviceInfo("phone-1", "Test Phone"),
+            )
+        val result = kotlinx.coroutines.runBlocking { worker.doWork() }
+        return WorkerRun(result, current, tempDir, httpUrls)
+    }
+
+    @Test
+    fun `worker downloads alternate original via its mediaSource UUID and fetches its subtitles while keeping parent itemId`() {
+        val movieId = UUID.randomUUID()
+        val altUuid = UUID.randomUUID()
+        val mainId = movieId.toString().replace("-", "")
+        val altId = altUuid.toString().replace("-", "")
+        val mainSource =
+            mediaSource(
+                id = mainId,
+                container = "mkv",
+                size = 100L,
+                streams = listOf(stream(2, MediaStreamType.SUBTITLE, "eng", codec = "srt", extern = true, text = true)),
+            )
+        val altSource =
+            mediaSource(
+                id = altId,
+                container = "mp4",
+                size = 200L,
+                streams = listOf(stream(7, MediaStreamType.SUBTITLE, "ger", codec = "srt", extern = true, text = true)),
+            )
+        val movie = movieDto(movieId, listOf(mainSource, altSource))
+        val queued = download(DownloadZustand.WARTET, DownloadArt.ORIGINAL).copy(itemId = movieId, mediaSourceId = altId)
+        val altBytes = "alternate-original-cut".toByteArray()
+        val subBytes = "1\n00:00:01,000 --> 00:00:02,000\nHallo\n".toByteArray()
+        val downloadUrl = "http://jellyfin.test/Items/$altUuid/Download"
+        val subUrl = "http://jellyfin.test/Videos/$movieId/$altId/Subtitles/7/Stream.srt"
+        val imgUrl = "http://jellyfin.test/Items/$movieId/Images/Primary"
+
+        val run =
+            runDownloadWorker(
+                initial = queued,
+                itemDto = movie,
+                httpBodies = mapOf(downloadUrl to altBytes, subUrl to subBytes, imgUrl to byteArrayOf(1, 2, 3)),
+            ) { library, _, subtitle, image ->
+                every { library.getDownloadUrl(altUuid) } returns downloadUrl
+                every {
+                    subtitle.getSubtitleUrl(
+                        routeItemId = movieId,
+                        routeMediaSourceId = altId,
+                        routeIndex = 7,
+                        routeFormat = "srt",
+                    )
+                } returns subUrl
+                every { image.getItemImageUrl(itemId = movieId, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90) } returns imgUrl
+            }
+        try {
+            assertEquals(ListenableWorker.Result.success(), run.result)
+            assertEquals(DownloadZustand.FERTIG, run.download.zustand)
+            assertEquals(movieId, run.download.itemId)
+            assertEquals(listOf(imgUrl, subUrl, downloadUrl), run.httpUrls)
+            assertEquals("video.mp4", run.download.datei)
+            assertEquals(listOf("untertitel-7.srt"), run.download.untertitel.map { it.datei })
+            assertArrayEquals(altBytes, File(File(run.dir, run.download.storageId.toString()), "video.mp4").readBytes())
+        } finally {
+            run.dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `worker fails clearly when selected version vanished without downloading another cut`() {
+        val movieId = UUID.randomUUID()
+        val vanishedAlt = UUID.randomUUID().toString().replace("-", "")
+        val remaining = mediaSource(id = movieId.toString().replace("-", ""), container = "mkv", size = 100L)
+        val movie = movieDto(movieId, listOf(remaining))
+        val queued = download(DownloadZustand.WARTET, DownloadArt.ORIGINAL).copy(itemId = movieId, mediaSourceId = vanishedAlt)
+
+        // Strict mocks: any call to library/videos/subtitle/image fails immediately.
+        val run = runDownloadWorker(initial = queued, itemDto = movie)
+        try {
+            assertEquals(ListenableWorker.Result.success(), run.result)
+            assertEquals(DownloadZustand.FEHLER, run.download.zustand)
+            assertEquals(DownloadFehler.VERSION_NICHT_VERFUEGBAR, run.download.fehler)
+            assertTrue(run.httpUrls.isEmpty())
+        } finally {
+            run.dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `worker converts alternate cut with its mediaSourceId and ignores stale audio stream index`() {
+        val movieId = UUID.randomUUID()
+        val altUuid = UUID.randomUUID()
+        val altId = altUuid.toString().replace("-", "")
+        val mainSource =
+            mediaSource(
+                id = movieId.toString().replace("-", ""),
+                streams = listOf(stream(1, MediaStreamType.AUDIO, "eng")),
+            )
+        val altSource =
+            mediaSource(
+                id = altId,
+                runTimeTicks = 100_000L * 10_000L, // 100 s
+                streams = listOf(stream(4, MediaStreamType.AUDIO, "ger")),
+            )
+        val movie = movieDto(movieId, listOf(mainSource, altSource), runTimeTicks = 60_000L * 10_000L)
+        val streamUrl = "http://jellyfin.test/Videos/$movieId/stream.ts"
+        val imgUrl = "http://jellyfin.test/Items/$movieId/Images/Primary"
+        val tsBytes = tsDatei(1, 101)
+
+        // Stale audio index 1 from mainSource must be dropped (audioStreamIndex = null) for altSource
+        val staleQueued =
+            download(DownloadZustand.WARTET, DownloadArt.KLEINER).copy(
+                itemId = movieId,
+                mediaSourceId = altId,
+                tonSpur = 1,
+                laufzeitMs = 100_000L,
+            )
+        val staleRun =
+            runDownloadWorker(
+                initial = staleQueued,
+                itemDto = movie,
+                httpBodies = mapOf(streamUrl to tsBytes, imgUrl to byteArrayOf(1, 2, 3)),
+            ) { _, videos, _, image ->
+                every {
+                    videos.getVideoStreamByContainerUrl(
+                        itemId = movieId,
+                        container = KLEINER_CONTAINER,
+                        static = false,
+                        mediaSourceId = altId,
+                        deviceId = "phone-1-download",
+                        playSessionId = any(),
+                        videoCodec = "h264",
+                        audioCodec = "aac",
+                        videoBitRate = KLEINER_VIDEO_BITRATE,
+                        audioBitRate = KLEINER_AUDIO_BITRATE,
+                        audioChannels = 2,
+                        maxWidth = KLEINER_MAX_BREITE,
+                        maxHeight = KLEINER_MAX_HOEHE,
+                        audioStreamIndex = null,
+                    )
+                } returns streamUrl
+                every { image.getItemImageUrl(itemId = movieId, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90) } returns imgUrl
+            }
+        try {
+            assertEquals(ListenableWorker.Result.success(), staleRun.result)
+            assertEquals(DownloadZustand.FERTIG, staleRun.download.zustand)
+            assertEquals(listOf(imgUrl, streamUrl), staleRun.httpUrls)
+        } finally {
+            staleRun.dir.deleteRecursively()
+        }
+
+        // Valid audio index 4 of altSource is forwarded as audioStreamIndex = 4
+        val validQueued = staleQueued.copy(tonSpur = 4)
+        val validRun =
+            runDownloadWorker(
+                initial = validQueued,
+                itemDto = movie,
+                httpBodies = mapOf(streamUrl to tsBytes, imgUrl to byteArrayOf(1, 2, 3)),
+            ) { _, videos, _, image ->
+                every {
+                    videos.getVideoStreamByContainerUrl(
+                        itemId = movieId,
+                        container = KLEINER_CONTAINER,
+                        static = false,
+                        mediaSourceId = altId,
+                        deviceId = "phone-1-download",
+                        playSessionId = any(),
+                        videoCodec = "h264",
+                        audioCodec = "aac",
+                        videoBitRate = KLEINER_VIDEO_BITRATE,
+                        audioBitRate = KLEINER_AUDIO_BITRATE,
+                        audioChannels = 2,
+                        maxWidth = KLEINER_MAX_BREITE,
+                        maxHeight = KLEINER_MAX_HOEHE,
+                        audioStreamIndex = 4,
+                    )
+                } returns streamUrl
+                every { image.getItemImageUrl(itemId = movieId, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90) } returns imgUrl
+            }
+        try {
+            assertEquals(ListenableWorker.Result.success(), validRun.result)
+            assertEquals(DownloadZustand.FERTIG, validRun.download.zustand)
+            assertEquals(listOf(imgUrl, streamUrl), validRun.httpUrls)
+        } finally {
+            validRun.dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `worker keeps single-source original download on parent itemId even with non-UUID source id`() {
+        val movieId = UUID.randomUUID()
+        val single = mediaSource(id = "non-uuid-source", container = "mkv", size = 12L)
+        val movie = movieDto(movieId, listOf(single))
+        val queued = download(DownloadZustand.WARTET, DownloadArt.ORIGINAL).copy(itemId = movieId, mediaSourceId = "non-uuid-source")
+        val downloadUrl = "http://jellyfin.test/Items/$movieId/Download"
+        val imgUrl = "http://jellyfin.test/Items/$movieId/Images/Primary"
+
+        val run =
+            runDownloadWorker(
+                initial = queued,
+                itemDto = movie,
+                httpBodies = mapOf(downloadUrl to "single-bytes".toByteArray(), imgUrl to byteArrayOf(1)),
+            ) { library, _, _, image ->
+                every { library.getDownloadUrl(movieId) } returns downloadUrl
+                every { image.getItemImageUrl(itemId = movieId, imageType = ImageType.PRIMARY, fillWidth = 640, quality = 90) } returns imgUrl
+            }
+        try {
+            assertEquals(ListenableWorker.Result.success(), run.result)
+            assertEquals(DownloadZustand.FERTIG, run.download.zustand)
+            assertEquals(listOf(imgUrl, downloadUrl), run.httpUrls)
+        } finally {
+            run.dir.deleteRecursively()
+        }
     }
 }

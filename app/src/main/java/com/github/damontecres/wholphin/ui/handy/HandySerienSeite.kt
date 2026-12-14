@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.detail.series.EpisodeList
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisodeIds
@@ -603,9 +604,9 @@ fun HandySerienSeite(
         ) {
             FolgenBlatt(
                 folge,
-                onAbspielen = {
+                onAbspielen = { episode, choice ->
                     blatt = null
-                    navigator.abspielen(it)
+                    navigator.abspielen(episode, choice)
                 },
                 downloadsViewModel = downloadsViewModel,
                 eintrag = blattEintrag,
@@ -822,7 +823,7 @@ private fun FolgenZeile(
 @Composable
 private fun FolgenBlatt(
     folge: BaseItem,
-    onAbspielen: (BaseItem) -> Unit,
+    onAbspielen: (BaseItem, ChosenStreams?) -> Unit,
     downloadsViewModel: HandyDownloadsViewModel,
     eintrag: HandyDownload?,
     viewModel: HandyDetailViewModel =
@@ -863,7 +864,7 @@ private fun FolgenBlatt(
                 if (details.isNotBlank()) {
                     Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                AbspielenKnopf(aktuell, text = null, onAbspielen = onAbspielen)
+                AbspielenKnopf(aktuell, text = null, onAbspielen = { onAbspielen(it, zustand.gewaehlt) })
             }
         }
         val bild: @Composable (Modifier) -> Unit = { modifier ->
@@ -900,7 +901,13 @@ private fun FolgenBlatt(
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
             VonAnfangKnopf(aktuell)
-            HandyDownloadKnopf(aktuell, eintrag, downloadsViewModel, rund = true)
+            HandyDownloadKnopf(
+                aktuell,
+                eintrag,
+                downloadsViewModel,
+                rund = true,
+                mediaSourceId = gewaehlteDownloadVersionId(aktuell.data.mediaSources.orEmpty(), zustand.gewaehlt?.source),
+            )
         }
         SpurWahlKnoepfe(
             aktuell,
@@ -909,6 +916,7 @@ private fun FolgenBlatt(
             onSpur = viewModel::spurWaehlen,
             onZuruecksetzen = viewModel::wahlLoeschen,
             modifier = Modifier.padding(horizontal = 20.dp),
+            download = eintrag,
         )
         Text(
             aktuell.data.overview?.takeIf { it.isNotBlank() } ?: stringResource(R.string.handy_no_description),

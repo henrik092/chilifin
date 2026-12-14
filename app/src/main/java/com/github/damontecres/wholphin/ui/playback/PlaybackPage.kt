@@ -70,6 +70,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
+import app.chilifin.player.ChapterPolicy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
@@ -262,7 +263,7 @@ fun PlaybackPageContent(
         seekBarState.onValueChange(skipPosition)
     }
     val keyHandler =
-        remember(preferences) {
+        remember(player, preferences, state.nextUp == null) {
             PlaybackKeyHandler(
                 player = player,
                 controlsEnabled = state.nextUp == null,
@@ -343,18 +344,69 @@ fun PlaybackPageContent(
             is PlaybackAction.ChangeBitrate -> {
                 viewModel.changeMaxBitrate(it.maxBitrate)
             }
+
+            is PlaybackAction.ChangeResolution -> {
+                viewModel.changeMaxHeight(it.maxHeight)
+            }
         }
     }
 
     val showSegment =
-        state.currentSegment?.interacted == false &&
+        state.offeredSegment?.interacted == false &&
             state.nextUp == null && !controllerViewState.controlsVisible && skipIndicatorDuration == 0L
     BackHandler(showSegment) {
-        viewModel.updateSegment(state.currentSegment?.segment?.id, true)
+        viewModel.updateSegment(state.offeredSegment?.segment?.id, true)
+    }
+
+    // The D-pad and media keys keep the remote-specific paths in PlaybackKeyHandler.
+    // The next-episode card can own focus and still allow a keyboard seek back into this title.
+    val acceptsInput =
+        !popOut && playbackDialog == null && subtitleSearchState.status == SubtitleSearchStatus.Inactive
+    fun togglePlayback() {
+        if (playPauseState.showPlay) {
+            ResumeSkipBack.resume(player, prefs.skipBackOnResume, controllerViewState.position(player)) {
+                playPauseState.onClick()
+            }
+        } else {
+            playPauseState.onClick()
+        }
     }
 
     Box(
         modifier
+            .playerKeyboard(acceptsInput, television = true) { action ->
+                viewModel.reportInteraction()
+                controllerViewState.pulseControls()
+                when (action) {
+                    "toggle" -> togglePlayback()
+                    "back", "forward" -> {
+                        val amount = if (action == "forward") {
+                            prefs.skipForwardMs.milliseconds.manualSkip()
+                        } else {
+                            -prefs.skipBackMs.milliseconds.manualSkip()
+                        }
+                        player.quickSkip(amount, controllerViewState.position(player))
+                        updateSkipIndicator(amount.inWholeMilliseconds)
+                    }
+                    "nextChapter", "previousChapter" -> {
+                        ChapterPolicy.target(
+                            state.currentMediaInfo.chapters.map { it.position.inWholeMilliseconds / 1000.0 },
+                            player.currentPosition / 1000.0,
+                            next = action == "nextChapter",
+                        )?.let { player.seekTo((it * 1000).toLong()) }
+                    }
+                    "next" -> if (state.hasNext) viewModel.playNextUp()
+                    "previous" -> if (state.hasPrevious) viewModel.playPrevious()
+                    "skip" -> state.offeredSegment?.let { viewModel.updateSegment(it.segment.id, false) }
+                    "exit" -> when {
+                        state.nextUp != null && !state.endCard -> scope.launch(ExceptionHandler()) { viewModel.cancelUpNextEpisode() }
+                        state.endCard -> viewModel.navigationManager.goBack()
+                        controllerViewState.controlsVisible -> controllerViewState.hideControls()
+                        showSegment -> viewModel.updateSegment(state.offeredSegment?.segment?.id, true)
+                        else -> viewModel.navigationManager.goBack()
+                    }
+                }
+            }
             .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
     ) {
         val playerSize by animateFloatAsState(if (state.nextUp == null || popOut) 1f else .6f)
@@ -363,6 +415,15 @@ fun PlaybackPageContent(
                 Modifier
                     .fillMaxSize(playerSize)
                     .align(Alignment.TopCenter)
+                    .playerTaps(
+                        source = player to state.currentPlayback?.itemId,
+                        enabled = acceptsInput && state.nextUp == null,
+                        onClick = {
+                            viewModel.reportInteraction()
+                            togglePlayback()
+                        },
+                        onTap = { controllerViewState.showControls() },
+                    )
                     .onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
                     .focusable(),
@@ -517,7 +578,7 @@ fun PlaybackPageContent(
                 queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
                 // ChiliFin: the TV row starts after the current item, the phone shows all items.
                 onClickPlaylist = { viewModel.playItemInPlaylist(state.playlistIndex + 1 + it) },
-                currentSegment = state.currentSegment?.segment,
+                currentSegment = state.offeredSegment?.segment,
                 showClock = preferences.appPreferences.interfacePreferences.showClock,
                 analyticsState = state.analyticsState,
             )
@@ -632,7 +693,7 @@ fun PlaybackPageContent(
                     .align(Alignment.BottomEnd)
                     .graphicsLayer { alpha = if (popOut) 0f else 1f },
         ) {
-            state.currentSegment?.let { segment ->
+            state.offeredSegment?.let { segment ->
                 val focusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) {
                     focusRequester.tryRequestFocus()
@@ -650,9 +711,12 @@ fun PlaybackPageContent(
             }
         }
 
-        // Next up episode
+        // The TV and phone use the same per-episode timer and cancellation rules.
+        val nextUp = remember(viewModel) { EpisodeNextUp() }
+        LaunchedEffect(viewModel) { nextUp.observe(viewModel) }
+        val nextCard by nextUp.card.collectAsState()
         BackHandler(state.nextUp != null) {
-            if (player.isPlaying) {
+            if (!state.endCard) {
                 scope.launch(ExceptionHandler()) {
                     viewModel.cancelUpNextEpisode()
                 }
@@ -668,33 +732,11 @@ fun PlaybackPageContent(
                     .graphicsLayer { alpha = if (popOut) 0f else 1f },
         ) {
             state.nextUp?.let {
-                // ChiliFin: "Still watching?" instead of the countdown when a limit is reached
-                val nextUpStart = remember { viewModel.nextUpStart() }
-                var autoPlayEnabled by remember { mutableStateOf(nextUpStart == StillWatching.NextUpStart.AUTO_PLAY) }
-                var timeLeft by remember {
-                    mutableLongStateOf(
-                        preferences.appPreferences.playbackPreferences.autoPlayNextDelaySeconds,
-                    )
-                }
-                BackHandler(timeLeft > 0 && autoPlayEnabled) {
-                    timeLeft = -1
-                    autoPlayEnabled = false
-                }
-                if (autoPlayEnabled) {
-                    LaunchedEffect(Unit) {
-                        if (timeLeft == 0L) {
-                            viewModel.playNextUpAutomatically()
-                        } else {
-                            while (timeLeft > 0) {
-                                delay(1.seconds)
-                                timeLeft--
-                            }
-                            if (timeLeft == 0L && autoPlayEnabled) {
-                                viewModel.playNextUpAutomatically()
-                            }
-                        }
-                    }
-                }
+                val card = nextCard?.takeIf { card -> card.item == it }
+                val nextUpStart = card?.mode
+                val autoPlayEnabled = nextUpStart == StillWatching.NextUpStart.AUTO_PLAY
+                val timeLeft = card?.secondsLeft ?: 0
+                BackHandler(timeLeft > 0 && autoPlayEnabled) { nextUp.cancelCountdown() }
                 NextUpEpisode(
                     heading =
                         if (nextUpStart == StillWatching.NextUpStart.ASK) {
@@ -776,9 +818,9 @@ fun PlaybackPageContent(
             settings =
                 PlaybackSettings(
                     showDebugInfo = showDebugInfo,
-                    audioIndex = state.currentPlayback?.audioIndex,
+                    audioIndex = state.selectedAudio,
                     audioStreams = state.currentMediaInfo.audioStreams,
-                    subtitleIndex = state.currentPlayback?.subtitleIndex,
+                    subtitleIndex = state.selectedSubtitle,
                     subtitleStreams = state.currentMediaInfo.subtitleStreams,
                     playbackSpeed = playbackSpeed,
                     contentScale = contentScale,
@@ -788,7 +830,8 @@ fun PlaybackPageContent(
                     // TODO Passing through audio prevents changing playback speed
                     // See https://github.com/damontecres/Wholphin/issues/164
                     playbackSpeedEnabled = playerBackend == PlayerBackend.MPV || state.currentPlayback?.audioDecoder != null,
-                    maxBitrate = state.maxBitrate,
+                    maxBitrate = state.selectedBitrate,
+                    maxHeight = state.selectedHeight,
                 ),
             onDismissRequest = {
                 playbackDialog =

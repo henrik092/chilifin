@@ -101,6 +101,7 @@ class ItemPlaybackRepository
                         itemPlayback = itemPlayback,
                         stc = audioStc,
                         prefs = prefs,
+                        serverIndex = source.defaultAudioStreamIndex,
                     )
                 val subtitleStream =
                     streamChoiceService.chooseSubtitleStream(
@@ -112,6 +113,8 @@ class ItemPlaybackRepository
                         itemPlayback = itemPlayback,
                         stc = subtitleStc,
                         prefs = prefs,
+                        serverIndex = source.defaultSubtitleStreamIndex,
+                        serverAudioLanguage = source.mediaStreams?.firstOrNull { it.index == source.defaultAudioStreamIndex }?.language,
                     )
                 return ChosenStreams(
                     itemPlayback = itemPlayback,

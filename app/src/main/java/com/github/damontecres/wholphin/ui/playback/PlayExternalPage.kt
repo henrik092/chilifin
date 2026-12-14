@@ -266,6 +266,7 @@ class PlayExternalViewModel
                         PlaybackStartInfo(
                             canSeek = false,
                             itemId = itemId,
+                            mediaSourceId = mediaSource.id,
                             isPaused = false,
                             playMethod = PlayMethod.DIRECT_PLAY,
                             repeatMode = RepeatMode.REPEAT_NONE,

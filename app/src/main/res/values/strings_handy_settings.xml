@@ -19,6 +19,8 @@
     <string name="handy_settings_storage_text">Image cache</string>
     <string name="handy_settings_about">About</string>
     <string name="handy_settings_about_text">Version, licenses, app logs</string>
+    <string name="handy_settings_ui_language_text">System default or app language on this device</string>
+    <string name="handy_settings_ui_language_hint">Applies only to the app interface for this profile on this device. Audio and subtitle languages stay unchanged.</string>
 
     <!-- Rows and dialogs -->
     <string name="handy_settings_experimental_tag">Experimental</string>
@@ -39,7 +41,7 @@
 
     <!-- Subtitles & audio -->
     <string name="handy_settings_languages">Languages</string>
-    <string name="handy_settings_languages_hint">\"Use your profile setting\" takes the setting from your Jellyfin profile. Choices here apply only on this device.</string>
+    <string name="handy_settings_languages_hint">\"Use your profile setting\" uses your Jellyfin profile. Your choices here sync to the other ChiliFin players on this account.</string>
     <string name="handy_settings_subtitles_sample">Subtitles will look like this</string>
     <string name="handy_settings_subtitles_reset">Reset subtitle style</string>
 

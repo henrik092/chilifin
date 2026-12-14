@@ -467,16 +467,20 @@ private fun pruefenUndSetzen(
     }
 }
 
-/** Rows for a list of app preferences, keyed by their title. */
+/**
+ * Rows for a list of app preferences, keyed by their title. [aendernFuer] can route single rows
+ * elsewhere (account-wide playback settings), the others use [aendern].
+ */
 fun LazyListScope.handyAppEinstellungen(
     prefs: AppPreferences,
     liste: List<AppPreference<AppPreferences, *>>,
     aendern: ((AppPreferences) -> AppPreferences) -> Unit,
     experimentell: Boolean = false,
+    aendernFuer: ((AppPreference<AppPreferences, *>) -> ((AppPreferences) -> AppPreferences) -> Unit)? = null,
 ) {
     liste.forEach { pref ->
         item(key = "pref-${pref.title}") {
-            HandyEinstellung(pref, prefs, aendern, experimentell = experimentell)
+            HandyEinstellung(pref, prefs, aendernFuer?.invoke(pref) ?: aendern, experimentell = experimentell)
         }
     }
 }

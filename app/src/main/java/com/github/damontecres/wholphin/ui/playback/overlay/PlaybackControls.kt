@@ -129,6 +129,10 @@ sealed interface PlaybackAction {
     data class ChangeBitrate(
         val maxBitrate: Long,
     ) : PlaybackAction
+
+    data class ChangeResolution(
+        val maxHeight: Int,
+    ) : PlaybackAction
 }
 
 /**

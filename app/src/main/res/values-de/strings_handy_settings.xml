@@ -18,6 +18,8 @@
     <string name="handy_settings_storage_text">Bild-Cache</string>
     <string name="handy_settings_about">Über</string>
     <string name="handy_settings_about_text">Version, Lizenzen, App-Protokoll</string>
+    <string name="handy_settings_ui_language_text">Systemstandard oder App-Sprache auf diesem Gerät</string>
+    <string name="handy_settings_ui_language_hint">Gilt nur für die App-Oberfläche dieses Profils auf diesem Gerät. Audio- und Untertitelsprachen bleiben unverändert.</string>
 
     <string name="handy_settings_experimental_tag">Experimentell</string>
     <string name="handy_settings_filter">Filtern</string>
@@ -34,7 +36,7 @@
     <string name="handy_settings_experimental_hint">Optionen, die noch erprobt werden und die Wiedergabe stören können</string>
 
     <string name="handy_settings_languages">Sprachen</string>
-    <string name="handy_settings_languages_hint">„Nutze deine Profileinstellungen“ übernimmt die Einstellung aus deinem Jellyfin-Profil. Was du hier wählst, gilt nur auf diesem Gerät.</string>
+    <string name="handy_settings_languages_hint">„Nutze deine Profileinstellungen“ übernimmt die Einstellung aus deinem Jellyfin-Profil. Deine Auswahl hier gilt für alle ChiliFin-Player mit diesem Konto.</string>
     <string name="handy_settings_subtitles_sample">So sehen Untertitel aus</string>
     <string name="handy_settings_subtitles_reset">Untertitelstil zurücksetzen</string>
 

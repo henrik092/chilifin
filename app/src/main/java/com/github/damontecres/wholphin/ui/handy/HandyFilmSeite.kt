@@ -116,9 +116,18 @@ fun HandyFilmSeite(
                 FilmInhalt(
                     film = film,
                     zustand = zustand,
+                    savedFile = downloads[film.id],
                     viewModel = viewModel,
                     modifier = Modifier.padding(innen),
-                    download = { HandyDownloadKnopf(film, downloads[film.id], downloadsViewModel, rund = true) },
+                    download = {
+                        HandyDownloadKnopf(
+                            film,
+                            downloads[film.id],
+                            downloadsViewModel,
+                            rund = true,
+                            mediaSourceId = gewaehlteDownloadVersionId(film.data.mediaSources.orEmpty(), zustand.gewaehlt?.source),
+                        )
+                    },
                     onMehr = { aktionen.oeffnen(film) },
                     onGeaendert = { aktionen.geaendert() },
                 )
@@ -144,6 +153,7 @@ fun filmDetails(film: BaseItem): String =
 private fun FilmInhalt(
     film: BaseItem,
     zustand: HandyDetailZustand,
+    savedFile: HandyDownload?,
     viewModel: HandyDetailViewModel,
     modifier: Modifier,
     download: @Composable () -> Unit,
@@ -182,7 +192,7 @@ private fun FilmInhalt(
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(2.dp))
-                    AbspielenKnopf(film, text = null, onAbspielen = { navigator.abspielen(it) })
+                    AbspielenKnopf(film, text = null, onAbspielen = { navigator.abspielen(it, zustand.gewaehlt) })
                     if (quer) film.data.overview?.let { AufklappText(it) }
                 }
             }
@@ -208,6 +218,7 @@ private fun FilmInhalt(
                 onSpur = viewModel::spurWaehlen,
                 onZuruecksetzen = viewModel::wahlLoeschen,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                download = savedFile,
             )
         }
         if (!quer) {

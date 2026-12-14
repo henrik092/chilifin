@@ -17,11 +17,17 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
+import app.chilifin.player.MediaVersions
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -145,6 +151,7 @@ sealed interface HandyZiel : NavKey {
         val nr: Long,
         val resumeMs: Long? = null,
         val fileIdentity: String? = null,
+        val startTracks: OfflineStartTracks? = null,
     ) : SpielerZiel
 
     /**
@@ -178,6 +185,14 @@ enum class HandyReiter(
 
 fun neueNr() = Random.nextLong()
 
+// Legacy downloads can lack the version ID. They are safe for an unambiguous single file.
+internal fun HandyDownload.matchesSource(selectedSource: String?, sourceCount: Int): Boolean =
+    when {
+        selectedSource.isNullOrBlank() -> sourceCount <= 1
+        mediaSourceId.isNullOrBlank() -> sourceCount <= 1
+        else -> MediaVersions.same(mediaSourceId, selectedSource)
+    }
+
 /** The same page without its random number [HandyZiel.Raster.nr] etc., for comparing destinations. */
 private fun NavKey.ohneNr(): NavKey =
     when (this) {
@@ -200,10 +215,18 @@ class HandyNavigator(
     private val context: Context,
     /** Remote control (step 2.6): starts the item on the chosen device; false = play here. */
     private val fernAbspielen: (BaseItem) -> Boolean = { false },
-    /** true if the item is downloaded completely (step 2.7): then it plays from the phone. */
-    private val heruntergeladen: (UUID) -> Boolean = { false },
+    private val playScope: CoroutineScope? = null,
+    private val savedStart: suspend (HandyDownload) -> SavedStart = { SavedStart() },
+    /** The current account's complete, playable copy, if any. */
+    private val downloaded: (UUID) -> HandyDownload? = { null },
 ) {
     internal var videoReturn: PhoneVideoReturn? = null
+    private var reading: Job? = null
+
+    internal fun cancelPendingPlay() {
+        reading?.cancel()
+        reading = null
+    }
 
     internal fun parkVideo(
         source: HandyZiel.SpielerZiel,
@@ -222,7 +245,9 @@ class HandyNavigator(
 
     internal fun resumeVideo(video: PausedVideo) {
         if (stapel.lastOrNull() != video) return
-        if (videoReturn?.read() != video || video.download?.let { !heruntergeladen(it.id) } == true) {
+        if (videoReturn?.read() != video ||
+            video.download?.let { it.fileIdentity == null || downloaded(it.id)?.returnIdentity() != it.fileIdentity } == true
+        ) {
             zurueck()
             return
         }
@@ -249,6 +274,7 @@ class HandyNavigator(
     /** Pushes [ziel], unless the same page is already on top (e.g. after a fast double tap). */
     fun hinzufuegen(ziel: HandyZiel) {
         if (stapel.lastOrNull()?.ohneNr() == ziel.ohneNr()) return
+        cancelPendingPlay()
         stapel.add(ziel)
     }
 
@@ -259,6 +285,7 @@ class HandyNavigator(
     val nurStart: Boolean get() = stapel.size == 1
 
     fun zurueck() {
+        cancelPendingPlay()
         if (stapel.lastOrNull() is PausedVideo) videoReturn?.clear()
         if (stapel.size > 1) stapel.removeAt(stapel.lastIndex)
     }
@@ -284,6 +311,7 @@ class HandyNavigator(
     }
 
     private fun selectTab(reiter: HandyReiter) {
+        cancelPendingPlay()
         val index = stapel.lastIndexOf(reiter.wurzel)
         if (index >= 0) {
             while (stapel.size > index + 1) stapel.removeAt(stapel.lastIndex)
@@ -391,12 +419,43 @@ class HandyNavigator(
      * position if it was started. While a device is chosen for remote control, the item starts
      * there instead.
      */
-    fun abspielen(item: BaseItem) {
+    fun abspielen(
+        item: BaseItem,
+        choice: ChosenStreams? = null,
+    ) {
+        cancelPendingPlay()
         if (fernAbspielen(item)) return
-        if (heruntergeladen(item.id)) {
-            // Downloaded items play from the phone, also when online (no streaming needed).
+        val file = downloaded(item.id)
+        val current = choice?.takeIf { it.itemId == item.id }
+        if (file != null && current == null && playScope != null) {
+            // Home rows do not carry the full stream list. Read the local choice on tap.
+            val page = stapel.lastOrNull()
+            reading = playScope.launch {
+                val saved = savedStart(file)
+                ensureActive()
+                reading = null
+                if (stapel.lastOrNull() != page || downloaded(item.id)?.returnIdentity() != file.returnIdentity()) return@launch
+                playHere(item, file, saved)
+            }
+        } else {
+            playHere(item, file, SavedStart(current?.source?.id, current?.let(OfflineSpurWahl::startTracks)))
+        }
+    }
+
+    private fun playHere(item: BaseItem, file: HandyDownload?, selected: SavedStart) {
+        val tracks = selected.tracks
+        if (file != null && !selected.missing &&
+            file.matchesSource(selected.sourceId, maxOf(item.data.mediaSources.orEmpty().size, item.data.mediaSourceCount ?: 0)) &&
+            OfflineSpurWahl.supports(file, tracks)
+        ) {
             val serverAm = item.data.userData?.lastPlayedMs()
-            hinzufuegen(HandyZiel.OfflineAbspielen(item.id, item.resumeMs, serverAm, neueNr()))
+            hinzufuegen(
+                HandyZiel.OfflineAbspielen(
+                    item.id, item.resumeMs, serverAm, neueNr(),
+                    fileIdentity = file.returnIdentity(),
+                    startTracks = tracks,
+                ),
+            )
         } else {
             hinzufuegen(HandyZiel.Abspielen(item.id, item.resumeMs, neueNr(), fortsetzen = true))
         }
@@ -428,8 +487,9 @@ class HandyNavigator(
      * or one whose file is missing streams instead.
      */
     fun offlineAbspielen(id: UUID) {
-        if (heruntergeladen(id)) {
-            hinzufuegen(HandyZiel.OfflineAbspielen(id, null, null, neueNr()))
+        val file = downloaded(id)
+        if (file != null) {
+            hinzufuegen(HandyZiel.OfflineAbspielen(id, null, null, neueNr(), fileIdentity = file.returnIdentity()))
         } else {
             hinzufuegen(HandyZiel.Abspielen(id, 0L, neueNr()))
         }
@@ -444,6 +504,7 @@ class HandyNavigator(
         positionMs: Long,
         zufall: Boolean = false,
     ) {
+        cancelPendingPlay()
         videoReturn?.clear()
         stapel.removeAll { it is HandyZiel.SpielerZiel }
         stapel.add(HandyZiel.Abspielen(id, positionMs, neueNr(), zufall = zufall))

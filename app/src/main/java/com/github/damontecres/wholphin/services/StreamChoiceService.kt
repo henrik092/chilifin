@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.services
 
+import app.chilifin.player.TrackPolicy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.SeriesTrackChoiceDao
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -13,7 +14,6 @@ import com.github.damontecres.wholphin.data.model.TrackFlag
 import com.github.damontecres.wholphin.data.model.TrackFlag.Companion.has
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.data.model.asRelative
-import com.github.damontecres.wholphin.preferences.SubtitleModePreference
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
 import com.github.damontecres.wholphin.ui.gt
@@ -26,7 +26,6 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
-import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import org.jellyfin.sdk.model.api.UserConfiguration
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
@@ -143,7 +142,7 @@ class StreamChoiceService
             val stc = stc ?: getSeriesTrackChoices(item, SeriesTrackChoiceType.AUDIO)
             return source.mediaStreams?.letNotEmpty { streams ->
                 val candidates = streams.filter { it.type == MediaStreamType.AUDIO }
-                chooseAudioStream(candidates, itemPlayback, stc, prefs)
+                chooseAudioStream(candidates, itemPlayback, stc, prefs, source.defaultAudioStreamIndex)
             }
         }
 
@@ -155,6 +154,7 @@ class StreamChoiceService
             itemPlayback: ItemPlayback?,
             stc: List<SeriesTrackChoice>,
             prefs: UserPreferences,
+            serverIndex: Int? = null,
         ): StreamChoiceResult =
             if (itemPlayback?.audioIndexEnabled == true) {
                 candidates.firstOrNull { it.index == itemPlayback.audioIndex } with
@@ -168,31 +168,26 @@ class StreamChoiceService
                     null with StreamChoiceReason.from(first)
                 } else if (result.isEmpty() && stc.size > 1) {
                     // SeriesTrackChoice did not apply to any streams, but there are more options
-                    chooseAudioStream(candidates, itemPlayback, stc.subList(1, stc.size), prefs)
+                    chooseAudioStream(candidates, itemPlayback, stc.subList(1, stc.size), prefs, serverIndex)
                 } else if (result.isEmpty()) {
                     // SeriesTrackChoice did not apply to any streams, so use regular selection logic
                     Timber.v("No audio STC applied")
-                    chooseAudioStream(candidates, itemPlayback, emptyList(), prefs)
+                    chooseAudioStream(candidates, itemPlayback, emptyList(), prefs, serverIndex)
                 } else {
                     // Otherwise, use the best scored stream
                     Timber.v("Using audio STC from %s", first.parentId)
                     result.first().stream with StreamChoiceReason.from(first, result)
                 }
             } else {
-                val audioLanguage = getPreferredLanguage(MediaStreamType.AUDIO, prefs, userConfig)
-                val stream =
-                    if (audioLanguage.isNotNullOrBlank()) {
-                        val sorted =
-                            candidates.sortedWith(compareBy<MediaStream> { it.language }.thenByDescending { it.channels })
-                        sorted.firstOrNull { it.language == audioLanguage && it.isDefault }
-                            ?: sorted.firstOrNull { it.language == audioLanguage }
-                            ?: sorted.firstOrNull { it.isDefault }
-                            ?: sorted.firstOrNull()
-                    } else {
-                        candidates.firstOrNull { it.isDefault }
-                            ?: candidates.firstOrNull()
-                    }
-                stream with StreamChoiceReason.UserPreferences
+                // ChiliFin: the account and server profile fallback follows the shared rules
+                // (ISO 639-1/-2 aliases, "original" only where flagged, else the file's default).
+                val pick =
+                    TrackPolicy.audio(
+                        candidates.map(TrackPolicyAdapter::facts),
+                        TrackPolicyAdapter.wishes(prefs, userConfig),
+                        serverIndex = serverIndex,
+                    )
+                candidates.firstOrNull { it.index == pick.index } with StreamChoiceReason.UserPreferences
             }
 
         /**
@@ -215,6 +210,8 @@ class StreamChoiceService
                     itemPlayback,
                     stc,
                     prefs,
+                    source.defaultSubtitleStreamIndex,
+                    streams.firstOrNull { it.index == source.defaultAudioStreamIndex }?.language,
                 )
             }
 
@@ -261,6 +258,8 @@ class StreamChoiceService
             itemPlayback: ItemPlayback?,
             stc: List<SeriesTrackChoice>,
             prefs: UserPreferences,
+            serverIndex: Int? = null,
+            serverAudioLanguage: String? = null,
         ): StreamChoiceResult {
             if (itemPlayback != null && itemPlayback.subtitleIndex != TrackIndex.UNSPECIFIED) {
                 if (itemPlayback.subtitleIndex == TrackIndex.DISABLED) {
@@ -304,6 +303,8 @@ class StreamChoiceService
                                 itemPlayback = itemPlayback,
                                 stc = stc,
                                 prefs = prefs,
+                                serverIndex = serverIndex,
+                                serverAudioLanguage = serverAudioLanguage,
                             )
                         }
                     }
@@ -319,93 +320,28 @@ class StreamChoiceService
                             itemPlayback = itemPlayback,
                             stc = stc,
                             prefs = prefs,
+                            serverIndex = serverIndex,
+                            serverAudioLanguage = serverAudioLanguage,
                         )
                     }
                 }
             } else {
-                val subtitleLanguage =
-                    getPreferredLanguage(MediaStreamType.SUBTITLE, prefs, userConfig)
-                val subtitleMode =
-                    when (prefs.userPreferences?.subtitleMode) {
-                        SubtitleModePreference.USE_USER_PROFILE -> userConfig?.subtitleMode
-                        SubtitleModePreference.DEFAULT -> SubtitlePlaybackMode.DEFAULT
-                        SubtitleModePreference.SMART -> SubtitlePlaybackMode.SMART
-                        SubtitleModePreference.ONLY_FORCED -> SubtitlePlaybackMode.ONLY_FORCED
-                        SubtitleModePreference.ALWAYS -> SubtitlePlaybackMode.ALWAYS
-                        SubtitleModePreference.NONE -> SubtitlePlaybackMode.NONE
-                        null -> SubtitlePlaybackMode.DEFAULT
-                    } ?: SubtitlePlaybackMode.DEFAULT
-                val candidates =
-                    candidates
-                        .sortedWith(
-                            compareByDescending<MediaStream> { it.isExternal }
-                                .thenByDescending { it.isDefault }
-                                .thenByDescending {
-                                    !it.isForced && it.language.equals(subtitleLanguage, true)
-                                }.thenByDescending {
-                                    it.isForced && it.language.equals(subtitleLanguage, true)
-                                }.thenByDescending { it.isForced && it.language.isUnknown }
-                                .thenByDescending { it.isForced },
-                        )
-                val stream =
-                    when (subtitleMode) {
-                        SubtitlePlaybackMode.ALWAYS -> {
-                            if (subtitleLanguage.isNotNullOrBlank()) {
-                                candidates.firstOrNull {
-                                    // Prefer non-forced first
-                                    !it.isForced && it.language.equalsLangOrUnknown(subtitleLanguage)
-                                } ?: candidates.firstOrNull {
-                                    it.language.equalsLangOrUnknown(subtitleLanguage)
-                                }
-                            } else {
-                                candidates.firstOrNull { !it.isForced } ?: candidates.firstOrNull()
-                            }
-                        }
-
-                        SubtitlePlaybackMode.ONLY_FORCED -> {
-                            if (subtitleLanguage.isNotNullOrBlank()) {
-                                candidates.firstOrNull { it.language == subtitleLanguage && it.isForced }
-                                    ?: candidates.firstOrNull { it.language.isUnknown && it.isForced }
-                            } else {
-                                candidates.firstOrNull { it.isForced }
-                            }
-                        }
-
-                        SubtitlePlaybackMode.SMART -> {
-                            if (subtitleLanguage.isNotNullOrBlank()) {
-                                val audioLanguage = userConfig?.audioLanguagePreference
-                                if (
-                                    // Has preferred subtitle lang & preferred audio, so only show subtitles if actual audio is different
-                                    (audioLanguage.isNotNullOrBlank() && audioLanguage != audioStreamLang) ||
-                                    // Has preferred subtitle lang, but no preferred audio lang, so show subtitle if subtitle lang is different from actual audio
-                                    (audioLanguage.isNullOrBlank() && subtitleLanguage != audioStreamLang)
-                                ) {
-                                    candidates.firstOrNull { it.language == subtitleLanguage }
-                                        ?: candidates.firstOrNull { it.language.isUnknown }
-                                } else {
-                                    // Otherwise, show forced subtitles in preferred lang
-                                    candidates.firstOrNull { it.isForced && it.language == subtitleLanguage }
-                                        ?: candidates.firstOrNull { it.isForced && it.language.isUnknown }
-                                }
-                            } else {
-                                candidates.firstOrNull { it.isDefault }
-                            }
-                        }
-
-                        SubtitlePlaybackMode.DEFAULT -> {
-                            if (subtitleLanguage.isNotNullOrBlank()) {
-                                candidates.firstOrNull { it.language == subtitleLanguage && (it.isDefault || it.isForced) }
-                                    ?: candidates.firstOrNull { it.isDefault || it.isForced }
-                            } else {
-                                candidates.firstOrNull { it.isDefault || it.isForced }
-                            }
-                        }
-
-                        SubtitlePlaybackMode.NONE -> {
-                            null
-                        }
-                    }
-                return stream with StreamChoiceReason.UserPreferences
+                // ChiliFin: the account and server profile fallback follows the shared rules,
+                // which keep Wholphin's order (external, default, wished language, forced) and
+                // modes. Smart also counts the local account's subtitle language and uses the
+                // profile's audio language only while the account audio follows the profile.
+                val index =
+                    TrackPolicy.subtitle(
+                        candidates.map(TrackPolicyAdapter::facts),
+                        TrackPolicyAdapter.wishes(prefs, userConfig),
+                        audioStreamLang,
+                        // Jellyfin can remember a selection even when the file has no flags.
+                        // Zero is a valid stream number. Minus one is an explicit "off".
+                        serverIndex = serverIndex,
+                        serverAudioLanguage = serverAudioLanguage,
+                        serverKnown = serverIndex != null,
+                    )
+                return candidates.firstOrNull { it.index == index } with StreamChoiceReason.UserPreferences
             }
         }
 
@@ -419,6 +355,8 @@ class StreamChoiceService
             itemPlayback: ItemPlayback?,
             stc: List<SeriesTrackChoice>,
             prefs: UserPreferences,
+            serverIndex: Int?,
+            serverAudioLanguage: String?,
         ): StreamChoiceResult {
             val first = stc.first()
             return if (result.isEmpty() && stc.size > 1) {
@@ -429,6 +367,8 @@ class StreamChoiceService
                     itemPlayback,
                     stc.subList(1, stc.size),
                     prefs,
+                    serverIndex,
+                    serverAudioLanguage,
                 )
             } else if (result.isEmpty()) {
                 // SeriesTrackChoice did not apply to any streams, so use regular selection logic
@@ -439,6 +379,8 @@ class StreamChoiceService
                     itemPlayback,
                     emptyList(),
                     prefs,
+                    serverIndex,
+                    serverAudioLanguage,
                 )
             } else {
                 // Otherwise, use the best scored stream
@@ -447,26 +389,23 @@ class StreamChoiceService
             }
         }
 
-        /** Finds a forced/signs track: subtitle pref -> audio -> unknown -> null. */
+        /**
+         * Finds a forced/signs track: subtitle pref -> audio -> unknown -> null.
+         * ChiliFin: shared rules, which also match ger/deu/de as one language.
+         */
         private fun findForcedTrack(
             candidates: List<MediaStream>,
             subtitleLanguage: String?,
             audioLanguage: String?,
         ): MediaStream? {
-            // 1. User's preferred subtitle language
-            if (subtitleLanguage != null) {
-                candidates
-                    .firstOrNull { it.language.equals(subtitleLanguage, true) && isForcedOrSigns(it) }
-                    ?.let { return it }
-            }
-            // 2. Audio language (for sign-subtitles if no preference match)
-            if (audioLanguage != null) {
-                candidates
-                    .firstOrNull { it.language.equals(audioLanguage, true) && isForcedOrSigns(it) }
-                    ?.let { return it }
-            }
-            // 3. Unknown language forced track
-            return candidates.firstOrNull { it.language.isUnknown && isForcedOrSigns(it) }
+            val index =
+                TrackPolicy.forced(
+                    candidates.map(TrackPolicyAdapter::facts),
+                    subtitleLanguage,
+                    audioLanguage,
+                    anyWithoutLanguage = false,
+                )
+            return candidates.firstOrNull { it.index == index }
         }
 
         suspend fun getSeriesTrackChoices(
@@ -528,31 +467,19 @@ class StreamChoiceService
             )
     }
 
+// ChiliFin: unknown tags and language identity come from the shared rules (same tag list).
 private val String?.isUnknown: Boolean
-    get() =
-        this.isNullOrBlank() ||
-            this.equals("unknown", true) ||
-            this.equals("und", true) ||
-            this.equals("undetermined", true) ||
-            this.equals("mul", true) ||
-            this.equals("zxx", true)
+    get() = TrackPolicy.isUnknownLanguage(this)
 
 private val String?.isNotUnknown: Boolean
     get() = !this.isUnknown
 
-private fun String?.equalsLangOrUnknown(lang: String): Boolean = equals(lang, ignoreCase = true) || this.isUnknown
-
-private fun String?.equalsLangExact(lang: String?): Boolean = this.isNotUnknown && lang.isNotUnknown && equals(lang, ignoreCase = true)
+private fun String?.equalsLangExact(lang: String?): Boolean = TrackPolicy.sameLanguage(this, lang)
 
 /** Returns true if the track is forced (via metadata flag or title patterns). */
 fun isForcedOrSigns(track: MediaStream): Boolean = track.isForced || isSigns(track)
 
-fun isSigns(track: MediaStream): Boolean {
-    val title = track.title ?: track.displayTitle ?: return false
-    return title.contains("forced", ignoreCase = true) ||
-        title.contains("signs", ignoreCase = true) ||
-        title.contains("songs", ignoreCase = true)
-}
+fun isSigns(track: MediaStream): Boolean = TrackPolicy.isSignsTitle(track.title ?: track.displayTitle)
 
 /**
  * Based on the user's preferences, get their preferred language for audio or subtitles
@@ -582,7 +509,7 @@ fun getPreferredLanguage(
         }
     return when (pref) {
         UserProfileSettings.USE_USER_PROFILE -> profileLang
-        UserProfileSettings.PREFER_ANY_LANGUAGE -> null
+        UserProfileSettings.PREFER_ANY_LANGUAGE, UserProfileSettings.PREFER_ORIGINAL_LANGUAGE -> null
         else -> pref
     }?.takeIf { it.isNotNullOrBlank() }
 }

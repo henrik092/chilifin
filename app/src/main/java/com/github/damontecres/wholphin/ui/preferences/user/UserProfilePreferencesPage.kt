@@ -48,6 +48,7 @@ import com.github.damontecres.wholphin.preferences.AppChoicePreference
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.SubtitleModePreference
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.preferences.ChoicePreference
@@ -217,7 +218,7 @@ fun UserProfilePreferencesContent(
                                         possibleValues = values,
                                         selectedIndex = selectedIndex,
                                         onValueChange = { index ->
-                                            viewModel.updatePreferences {
+                                            viewModel.updatePreferences(PlaybackProfileMapping.SUBTITLES) {
                                                 it.copy(subtitleMode = SubtitleModePreference.entries[index])
                                             }
                                         },
@@ -287,12 +288,13 @@ fun UserProfilePreferencesContent(
                     val value =
                         when (option) {
                             PreferredLanguageType.AnyLanguage -> UserProfileSettings.PREFER_ANY_LANGUAGE
+                            PreferredLanguageType.OriginalLanguage -> UserProfileSettings.PREFER_ORIGINAL_LANGUAGE
                             is PreferredLanguageType.Language -> option.iso
                             is PreferredLanguageType.ServerProfile -> UserProfileSettings.USE_USER_PROFILE
                             PreferredLanguageType.Divider -> throw IllegalStateException("Cannot click on a divider")
                         }
                     Timber.v("Updating language pref to %s", option)
-                    viewModel.updatePreferences {
+                    viewModel.updatePreferences(if (isAudio) PlaybackProfileMapping.AUDIO else PlaybackProfileMapping.SUBTITLE) {
                         if (isAudio) {
                             it.copy(preferredAudioLanguage = value)
                         } else {

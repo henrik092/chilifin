@@ -12,6 +12,8 @@ import com.github.damontecres.wholphin.preferences.UserProfileSettings
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ScreensaverService
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileService
 import com.github.damontecres.wholphin.ui.combineTriple
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchIO
@@ -21,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -44,10 +47,19 @@ class UserPreferencesViewModel
         val screensaverService: ScreensaverService,
         private val serverRepository: ServerRepository,
         private val serverDao: JellyfinServerDao,
+        private val playbackProfile: PlaybackProfileService,
     ) : ViewModel() {
         private val mutex = Mutex()
 
         val currentUser = serverRepository.currentUserFlow
+
+        // ChiliFin: the account's explicit language choices are shown over this device's ones
+        // and edited through the account profile (PlaybackProfileMapping). Only for display;
+        // writes to this device's user row start from currentUser.
+        private val shownUser =
+            playbackProfile.users.map { (user, profile) ->
+                user?.copy(appPreferences = PlaybackProfileMapping.apply(user.appPreferences, profile))
+            }
         val currentUserDto =
             serverRepository.currentUserDtoFlow.stateIn(
                 viewModelScope,
@@ -58,7 +70,7 @@ class UserPreferencesViewModel
 
         @OptIn(ExperimentalCoroutinesApi::class)
         val userAppPreferences: StateFlow<JellyfinUserPreferences> =
-            currentUser.mapNotNull { it?.appPreferences }.stateIn(
+            shownUser.mapNotNull { it?.appPreferences }.stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
                 JellyfinUserPreferences(),
@@ -66,7 +78,7 @@ class UserPreferencesViewModel
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun createLanguageFlow(isAudio: Boolean): StateFlow<PreferredLanguage> =
-            currentUser
+            shownUser
                 .combineTriple(serverRepository.currentUserDtoFlow, serverLanguages)
                 .mapLatest { (user, userDto, serverLanguages) ->
                     if (user == null || userDto == null || serverLanguages.isEmpty() || user.id != userDto.id) {
@@ -96,6 +108,10 @@ class UserPreferencesViewModel
                                 PreferredLanguageType.AnyLanguage
                             }
 
+                            UserProfileSettings.PREFER_ORIGINAL_LANGUAGE -> {
+                                PreferredLanguageType.OriginalLanguage.takeIf { isAudio }
+                            }
+
                             else -> {
                                 languages
                                     .firstOrNull { it.threeLetterIsoLanguageName == prefLang }
@@ -111,6 +127,8 @@ class UserPreferencesViewModel
                         buildList {
                             add(PreferredLanguageType.ServerProfile(userDisplayLang))
                             add(PreferredLanguageType.AnyLanguage)
+                            // ChiliFin: account setting shared with the other players
+                            if (isAudio) add(PreferredLanguageType.OriginalLanguage)
                             add(PreferredLanguageType.Divider)
                             languages.forEach {
                                 if (it.threeLetterIsoLanguageName.isNotNullOrBlank()) {
@@ -137,6 +155,22 @@ class UserPreferencesViewModel
             viewModelScope.launchIO {
                 serverLanguages.value = api.localizationApi.getCultures().content
             }
+        }
+
+        /**
+         * ChiliFin: [field] is the account profile field the user chose explicitly (audio, subtitle,
+         * subtitles); it is saved for the account even if the value did not change. With a signed-in
+         * session the language fields go only to the account, never into this device's user row.
+         * Call from the main thread.
+         */
+        fun updatePreferences(
+            field: String?,
+            block: (JellyfinUserPreferences) -> JellyfinUserPreferences,
+        ) {
+            val shown = userAppPreferences.value
+            // All fields of JellyfinUserPreferences are account fields, so nothing is left for the device.
+            val changes = PlaybackProfileMapping.changes(shown, block(shown), field)
+            if (changes.isEmpty() || !playbackProfile.select(changes)) updatePreferences(block)
         }
 
         fun updatePreferences(block: (JellyfinUserPreferences) -> JellyfinUserPreferences) {

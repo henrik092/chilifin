@@ -68,7 +68,13 @@ import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.chili.ChiliTvUpdateDialog
+import com.github.damontecres.wholphin.ui.chili.LocalPlaybackProfile
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileStatus
+import com.github.damontecres.wholphin.ui.chili.PlayerInputSettings
+import com.github.damontecres.wholphin.ui.chili.ShortcutDialog
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
+import com.github.damontecres.wholphin.ui.chili.statusText
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -114,6 +120,11 @@ fun PreferencesContent(
     var focusedIndex by rememberSaveable { mutableStateOf(Pair(0, 0)) }
     val state = rememberLazyListState()
     var preferences by remember { mutableStateOf(initialPreferences) }
+    // ChiliFin: account-wide playback choices are shown over the device settings and edited
+    // through the account profile; the device settings stay as they are (other accounts use them).
+    val playbackProfile = LocalPlaybackProfile.current
+    val shown =
+        remember(preferences, playbackProfile.values) { PlaybackProfileMapping.apply(preferences, playbackProfile.values) }
     val currentUser by viewModel.currentUser.collectAsState()
     var showPinFlow by remember { mutableStateOf(false) }
     var showChiliUpdate by remember { mutableStateOf(false) }
@@ -305,7 +316,7 @@ fun PreferencesContent(
                     val groupPreferences =
                         group.preferences +
                             group.conditionalPreferences
-                                .filter { it.condition.invoke(preferences) }
+                                .filter { it.condition.invoke(shown) }
                                 .map { it.preferences }
                                 .flatten()
                     groupPreferences.forEachIndexed { prefIndex, pref ->
@@ -337,6 +348,30 @@ fun PreferencesContent(
                                 }
                             }
                             when (pref) {
+                                PlayerInputSettings -> {
+                                    var open by remember { mutableStateOf(false) }
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        summary = stringResource(R.string.chili_shortcuts_hint),
+                                        onClick = { open = playbackProfile.active },
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                    if (open) ShortcutDialog(television = true) { open = false }
+                                }
+
+                                PlaybackProfileStatus -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = { playbackProfile.retry() },
+                                        summary =
+                                            playbackProfile.statusText()
+                                                ?: stringResource(R.string.chili_profile_status_device),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
                                 AppPreference.InstalledVersion -> {
                                     ClickPreference(
                                         title = stringResource(R.string.installed_version),
@@ -681,7 +716,7 @@ fun PreferencesContent(
                                 }
 
                                 else -> {
-                                    val value = pref.getter.invoke(preferences)
+                                    val value = pref.getter.invoke(shown)
                                     ComposablePreference(
                                         preference = pref,
                                         value = value,
@@ -700,11 +735,21 @@ fun PreferencesContent(
                                                 }
 
                                                 PreferenceValidation.Valid -> {
-                                                    scope.launch(ExceptionHandler()) {
-                                                        preferences =
-                                                            viewModel.preferenceDataStore.updateData { prefs ->
-                                                                pref.setter(prefs, newValue)
-                                                            }
+                                                    val profileChanges =
+                                                        if (playbackProfile.active) {
+                                                            PlaybackProfileMapping.changes(pref, pref.setter(shown, newValue))
+                                                        } else {
+                                                            null
+                                                        }
+                                                    if (profileChanges != null) {
+                                                        playbackProfile.select(profileChanges)
+                                                    } else {
+                                                        scope.launch(ExceptionHandler()) {
+                                                            preferences =
+                                                                viewModel.preferenceDataStore.updateData { prefs ->
+                                                                    pref.setter(prefs, newValue)
+                                                                }
+                                                        }
                                                     }
                                                 }
                                             }

@@ -76,6 +76,7 @@
     <string name="handy_group_music_videos">Musikvideos</string>
 
     <!-- Library -->
+    <string name="handy_home_libraries">Bibliotheken</string>
     <string name="handy_library_title">Bibliothek</string>
     <string name="handy_empty">Hier ist nichts.</string>
     <plurals name="handy_items_count">
@@ -203,6 +204,8 @@
     <string name="handy_download_delete_title">Download löschen?</string>
     <string name="handy_download_delete_text">„%1$s“ wird von diesem Handy entfernt.</string>
     <string name="handy_delete">Löschen</string>
+    <string name="handy_download_other_track">Diese Spur fehlt im Download. Die Wiedergabe wird vom Server gestreamt.</string>
+    <string name="handy_download_other_version">Diese Fassung wird gestreamt. Unter Downloads liegt „%1$s“.</string>
     <string name="handy_download_state">Download: %1$s</string>
     <string name="handy_downloads_empty">Noch nichts heruntergeladen. Filme und Folgen haben einen Download-Knopf.</string>
     <string name="handy_downloads_summary">%1$s belegt · %2$s frei</string>

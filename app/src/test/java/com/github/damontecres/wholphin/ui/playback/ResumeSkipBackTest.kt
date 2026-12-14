@@ -25,7 +25,37 @@ class ResumeSkipBackTest {
 
     @After
     fun tearDown() {
+        ResumeSkipBack.detach(player)
+    }
+
+    @Test
+    fun `headphone removal and audio focus loss count as a pause but media end does not`() {
+        ResumeSkipBack.attach(player, 1.seconds)
+        for (reason in listOf(
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+        )) {
+            ResumeSkipBack.onPlayWhenReadyChanged(false, reason)
+            now += 1_500
+            Assert.assertEquals(skipBack, ResumeSkipBack.amountNow(skipBack))
+            play()
+        }
+        ResumeSkipBack.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        now += 1_500
+        Assert.assertNull(ResumeSkipBack.amountNow(skipBack))
+    }
+
+    @Test
+    fun `the old player listener is removed before it is released and only once`() {
         ResumeSkipBack.attach(player, Duration.ZERO)
+        pause()
+        ResumeSkipBack.detach(player)
+        Assert.assertNull(ResumeSkipBack.amountNow(skipBack))
+        val next = mockk<Player>(relaxed = true)
+        ResumeSkipBack.attach(next, Duration.ZERO)
+        ResumeSkipBack.detach(player)
+        verify(exactly = 1) { player.removeListener(ResumeSkipBack) }
+        ResumeSkipBack.detach(next)
     }
 
     private fun pause() = ResumeSkipBack.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -95,5 +125,18 @@ class ResumeSkipBackTest {
         }
         // Unknown stored values show as the first option instead of crashing
         Assert.assertEquals(0, pref.valueToIndex(7.seconds))
+    }
+
+    @Test
+    fun `a seek during a pause and an initial play never rewind`() {
+        ResumeSkipBack.attach(player, Duration.ZERO)
+        Assert.assertNull(ResumeSkipBack.amountNow(skipBack))
+        pause()
+        every { player.currentPosition } returns 100_000L
+        Assert.assertNull(ResumeSkipBack.amountNow(skipBack))
+        play()
+        pause()
+        Assert.assertEquals(skipBack, ResumeSkipBack.amountNow(skipBack))
+        Assert.assertNull(ResumeSkipBack.amountNow(skipBack))
     }
 }

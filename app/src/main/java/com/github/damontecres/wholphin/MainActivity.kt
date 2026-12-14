@@ -61,6 +61,8 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedbackHost
 import com.github.damontecres.wholphin.ui.chili.ChiliUpdateHost
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileHost
+import com.github.damontecres.wholphin.ui.chili.PlaybackProfileService
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -107,6 +109,10 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var userPreferencesService: UserPreferencesService
+
+    // ChiliFin: account-wide playback settings of the signed-in session
+    @Inject
+    lateinit var playbackProfileService: PlaybackProfileService
 
     @AuthOkHttpClient
     @Inject
@@ -291,24 +297,26 @@ class MainActivity : AppCompatActivity() {
                                     repository = viewModel.serverRepository,
                                     appThemeColors = appPreferences.interfacePreferences.appThemeColors,
                                 ) {
-                                    ProvideLocalClock {
-                                        // ChiliFin: Handy bekommt eine eigene Touch-Oberfläche (Phase 2)
-                                        if (handy) {
-                                            HandyInhalt(setupNavigationManager)
-                                        } else {
-                                            MainContent(
-                                                backStack = setupNavigationManager.backStack,
-                                                navigationManager = navigationManager,
-                                                userPreferences = userPreferences,
-                                                backdropService = backdropService,
-                                                screensaverService = screensaverService,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                    PlaybackProfileHost(playbackProfileService) {
+                                        ProvideLocalClock {
+                                            // ChiliFin: Handy bekommt eine eigene Touch-Oberfläche (Phase 2)
+                                            if (handy) {
+                                                HandyInhalt(setupNavigationManager)
+                                            } else {
+                                                MainContent(
+                                                    backStack = setupNavigationManager.backStack,
+                                                    navigationManager = navigationManager,
+                                                    userPreferences = userPreferences,
+                                                    backdropService = backdropService,
+                                                    screensaverService = screensaverService,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            // ChiliFin: feedback dialog (TV: menu key, phone: shake or settings)
+                                            ChiliFeedbackHost(handy)
+                                            // ChiliFin: self-update on the phone (the TV is updated over ADB)
+                                            if (handy) ChiliUpdateHost()
                                         }
-                                        // ChiliFin: feedback dialog (TV: menu key, phone: shake or settings)
-                                        ChiliFeedbackHost(handy)
-                                        // ChiliFin: self-update on the phone (the TV is updated over ADB)
-                                        if (handy) ChiliUpdateHost()
                                     }
                                 }
                             }
@@ -434,6 +442,8 @@ class MainActivity : AppCompatActivity() {
         Timber.d("onDestroy")
     }
 
+    // Locale and layout-direction changes are handled in place. A language selection in
+    // Settings must not restart the sign-in flow for an already active PIN-protected account.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         Timber.d("onConfigurationChanged: newConfig=%s", newConfig)

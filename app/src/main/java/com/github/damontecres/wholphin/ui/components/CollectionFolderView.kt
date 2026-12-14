@@ -35,6 +35,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.DefaultFilterOptions
 import com.github.damontecres.wholphin.data.filter.FilterValueOption
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.filter.gridOrder
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CollectionFolderFilter
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
@@ -102,7 +103,6 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemSortBy
-import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetAlbumArtistsRequest
 import org.jellyfin.sdk.model.api.request.GetArtistsRequest
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
@@ -528,6 +528,15 @@ class CollectionFolderViewModel
                     ?.collectionType
                     ?.baseItemKinds
                     .orEmpty()
+            // ChiliFin: the shared order rules (stable tie-breaker, series "last played"); the
+            // filter's types are the ones the request ends up with (applyTo overwrites them).
+            val movies = item?.data?.collectionType == CollectionType.MOVIES
+            val order =
+                gridOrder(
+                    sort = sortAndDirection,
+                    types = filter.includeItemTypes,
+                    thenBy = listOfNotNull(ItemSortBy.PRODUCTION_YEAR.takeIf { movies }),
+                )
             val request =
                 filter.applyTo(
                     GetItemsRequest(
@@ -542,30 +551,8 @@ class CollectionFolderViewModel
                         includeItemTypes = includeItemTypes,
                         recursive = recursive,
                         excludeItemIds = item?.let { listOf(item.id) },
-                        sortBy =
-                            buildList {
-                                if (sortAndDirection.sort != ItemSortBy.DEFAULT) {
-                                    add(sortAndDirection.sort)
-                                    if (sortAndDirection.sort != ItemSortBy.SORT_NAME) {
-                                        add(ItemSortBy.SORT_NAME)
-                                    }
-                                    if (item?.data?.collectionType == CollectionType.MOVIES) {
-                                        add(ItemSortBy.PRODUCTION_YEAR)
-                                    }
-                                }
-                            },
-                        sortOrder =
-                            buildList {
-                                if (sortAndDirection.sort != ItemSortBy.DEFAULT) {
-                                    add(sortAndDirection.direction)
-                                    if (sortAndDirection.sort != ItemSortBy.SORT_NAME) {
-                                        add(SortOrder.ASCENDING)
-                                    }
-                                    if (item?.data?.collectionType == CollectionType.MOVIES) {
-                                        add(SortOrder.ASCENDING)
-                                    }
-                                }
-                            },
+                        sortBy = order.sortBy,
+                        sortOrder = order.sortOrder,
                         fields = SlimItemFields,
                     ),
                 )

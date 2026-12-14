@@ -512,6 +512,7 @@ fun SpurWahlKnoepfe(
     onSpur: (MediaStreamType, Int) -> Unit,
     onZuruecksetzen: () -> Unit,
     modifier: Modifier = Modifier,
+    download: HandyDownload? = null,
 ) {
     val quellen = item.data.mediaSources.orEmpty()
     if (quellen.isEmpty()) return
@@ -523,6 +524,22 @@ fun SpurWahlKnoepfe(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (quellen.size > 1) {
             WahlKnopf(stringResource(R.string.version), quelle.name ?: "", null) { offen = WahlArt.VERSION }
+        }
+        if (download?.zustand == DownloadZustand.FERTIG) {
+            val notice = when {
+                !download.matchesSource(quelle.id, quellen.size) ->
+                    stringResource(R.string.handy_download_other_version, download.titel)
+                gewaehlt != null && !OfflineSpurWahl.supports(download, OfflineSpurWahl.startTracks(gewaehlt)) ->
+                    stringResource(R.string.handy_download_other_track)
+                else -> null
+            }
+            if (notice != null) {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (audio > 1) {
             WahlKnopf(stringResource(R.string.audio), gewaehltText(gewaehlt, MediaStreamType.AUDIO) ?: "", R.drawable.handy_audiotrack) { offen = WahlArt.AUDIO }

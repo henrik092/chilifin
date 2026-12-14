@@ -76,6 +76,7 @@
     <string name="handy_group_music_videos">Music videos</string>
 
     <!-- Library -->
+    <string name="handy_home_libraries">Libraries</string>
     <string name="handy_library_title">Library</string>
     <string name="handy_empty">Nothing here.</string>
     <plurals name="handy_items_count">
@@ -203,6 +204,8 @@
     <string name="handy_download_delete_title">Delete download?</string>
     <string name="handy_download_delete_text">“%1$s” will be removed from this phone.</string>
     <string name="handy_delete">Delete</string>
+    <string name="handy_download_other_track">This track is missing from the download. Playback will stream from the server.</string>
+    <string name="handy_download_other_version">This version will stream. Your offline copy is “%1$s”.</string>
     <string name="handy_download_state">Download: %1$s</string>
     <string name="handy_downloads_empty">Nothing downloaded yet. Movies and episodes have a download button.</string>
     <string name="handy_downloads_summary">%1$s used · %2$s free</string>

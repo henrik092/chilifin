@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.lifecycle.SavedStateHandle
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.filter.FilterVideoType
 import com.github.damontecres.wholphin.data.model.CollectionFolderFilter
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.data.model.GetItemsFilterOverride
@@ -275,6 +276,27 @@ class CollectionFolderViewModelTest {
             advanceUntilIdle()
 
             coVerify { GetAlbumArtistsHandler.execute(any(), any<GetAlbumArtistsRequest>()) }
+        }
+
+    /** ChiliFin: the grid uses the shared library rules (player-core LibraryRules) like web and PC. */
+    @Test
+    fun `a series grid pages stably by last played and treats HD or SD as any resolution`() =
+        runTest(testDispatcher) {
+            val filter =
+                GetItemsFilter(
+                    includeItemTypes = listOf(BaseItemKind.SERIES),
+                    videoTypes = listOf(FilterVideoType.HD, FilterVideoType.SD),
+                )
+            val viewModel = createViewModel(filter)
+            advanceUntilIdle()
+            viewModel.onSortChange(SortAndDirection(ItemSortBy.DATE_PLAYED, SortOrder.DESCENDING), recursive = true, filter = filter)
+            advanceUntilIdle()
+
+            val request = itemsRequest.captured
+            assertEquals(listOf(ItemSortBy.SERIES_DATE_PLAYED, ItemSortBy.SORT_NAME), request.sortBy)
+            assertEquals(listOf(SortOrder.DESCENDING, SortOrder.ASCENDING), request.sortOrder)
+            assertEquals(null, request.isHd)
+            assertEquals(null, request.is4k)
         }
 
     /**

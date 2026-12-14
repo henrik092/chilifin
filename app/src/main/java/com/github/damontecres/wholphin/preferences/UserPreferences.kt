@@ -10,6 +10,9 @@ import org.jellyfin.sdk.model.api.UserConfiguration
 data class UserPreferences(
     val appPreferences: AppPreferences,
     val userPreferences: JellyfinUserPreferences?,
+    // ChiliFin: the signed-in account's explicit playback choices (sparse, see forPlayback()).
+    // userPreferences already includes its language choices; appPreferences stays the device's.
+    val playbackProfile: Map<String, String> = emptyMap(),
 )
 
 val DefaultUserConfiguration =

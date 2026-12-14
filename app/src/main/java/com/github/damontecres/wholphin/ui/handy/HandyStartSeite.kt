@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -40,6 +42,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -63,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +115,9 @@ fun HandyStartSeite(
     val onAbspielen: (BaseItem) -> Unit = remember(navigator) { { navigator.abspielen(it) } }
     // null = "All", otherwise the ID of the chosen library
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
-    val liste = bibliotheken.successValue.orEmpty()
+    val onBibliothekWaehlen: (String?) -> Unit = { gewaehlt = it }
+    val geladeneBibliotheken = bibliotheken.successValue
+    val liste = geladeneBibliotheken.orEmpty()
     val gewaehlteBibliothek = liste.firstOrNull { it.itemId.toString() == gewaehlt }
     // Henrik's wish (2026-12-06): back on a library chip first returns to "All" instead of
     // leaving the app. Only while the home page is the only open page.
@@ -125,7 +132,7 @@ fun HandyStartSeite(
                 StartKopf(current, onBenutzerWechseln, onServerWechseln, { navigator.einstellungenOeffnen() }) {
                     navigator.reiterWaehlen(HandyReiter.SUCHE)
                 }
-                FilterChips(liste, gewaehlt) { gewaehlt = it }
+                FilterChips(liste, gewaehlt, onBibliothekWaehlen)
             }
         },
     ) { innen ->
@@ -137,7 +144,15 @@ fun HandyStartSeite(
                     modifier = Modifier.padding(innen),
                 )
             } else {
-                Alles(state, innen, onItem, onAbspielen) { viewModel.init() }
+                Alles(
+                    state = state,
+                    innen = innen,
+                    bibliotheken = geladeneBibliotheken,
+                    onBibliothekWaehlen = onBibliothekWaehlen,
+                    onItem = onItem,
+                    onAbspielen = onAbspielen,
+                    onNeuLaden = { viewModel.init() },
+                )
             }
         }
     }
@@ -259,12 +274,14 @@ private fun FilterChips(
     }
 }
 
-/** "All" chip: the home rows as before. */
+/** "All" chip: the home rows, with library shortcuts when the rows are empty. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Alles(
     state: HomeState,
     innen: PaddingValues,
+    bibliotheken: List<Library>?,
+    onBibliothekWaehlen: (String?) -> Unit,
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
     onNeuLaden: () -> Unit,
@@ -314,7 +331,14 @@ private fun Alles(
                 },
                 modifier = Modifier.fillMaxSize().padding(innen),
             ) {
-                Reihen(state.homeRows, onItem = onItem, onAbspielen = onAbspielen)
+                val leereStartBibliotheken =
+                    bibliotheken?.takeIf {
+                        state.refreshState == LoadingState.Success &&
+                            state.homeRows.all { reihe ->
+                                reihe is HomeRowLoadingState.Success && reihe.items.none { it != null }
+                            }
+                    }
+                Reihen(state.homeRows, leereStartBibliotheken, onBibliothekWaehlen, onItem, onAbspielen)
             }
         }
     }
@@ -331,6 +355,8 @@ private fun istWeiterschauen(row: HomeRowConfig?) =
 @Composable
 private fun Reihen(
     reihen: List<HomeRowLoadingState>,
+    leereStartBibliotheken: List<Library>?,
+    onBibliothekWaehlen: (String?) -> Unit,
     onItem: (BaseItem) -> Unit,
     onAbspielen: (BaseItem) -> Unit,
 ) {
@@ -345,9 +371,13 @@ private fun Reihen(
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (leereStartBibliotheken != null) 8.dp else 20.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (leereStartBibliotheken != null) {
+            leereStartseite(leereStartBibliotheken, onBibliothekWaehlen)
+            return@LazyColumn
+        }
         reihen.forEachIndexed { index, reihe ->
             when (reihe) {
                 is HomeRowLoadingState.Success -> {
@@ -413,6 +443,37 @@ private fun Reihen(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.leereStartseite(
+    bibliotheken: List<Library>,
+    onBibliothekWaehlen: (String?) -> Unit,
+) {
+    if (bibliotheken.isEmpty()) {
+        item(key = "start-leer") {
+            Text(
+                stringResource(R.string.handy_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+        return
+    }
+    item(key = "start-bibliotheken") {
+        ReihenTitel(stringResource(R.string.handy_home_libraries), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    }
+    items(bibliotheken, key = { "start-bibliothek-${it.itemId}" }, contentType = { "start-bibliothek" }) { bibliothek ->
+        ListItem(
+            headlineContent = { Text(bibliothek.name) },
+            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            modifier =
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button) { onBibliothekWaehlen(bibliothek.itemId.toString()) },
+        )
     }
 }
 

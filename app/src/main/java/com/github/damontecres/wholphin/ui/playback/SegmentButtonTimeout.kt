@@ -1,10 +1,12 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import app.chilifin.player.PlayerPolicy
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AppSliderPreference
 import com.github.damontecres.wholphin.preferences.PlaybackPreferences
+import com.github.damontecres.wholphin.preferences.sliderSeconds
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -14,9 +16,10 @@ import kotlin.time.Duration.Companion.seconds
  * hides itself. Wholphin uses a fixed 10 seconds; ChiliFin defaults to 5 (Henrik, 2026-12-08).
  */
 object SegmentButtonTimeout {
-    const val DEFAULT_SECONDS = 5L
-    const val MIN_SECONDS = 3L
-    const val MAX_SECONDS = 15L
+    private val range = sliderSeconds("intro")
+    val DEFAULT_SECONDS = PlayerPolicy.defaults.getValue("intro").toLong()
+    val MIN_SECONDS = range.first
+    val MAX_SECONDS = range.last
 
     /** Stored seconds, 0 (not set yet) and out-of-range values mapped into the slider's range */
     fun seconds(prefs: PlaybackPreferences): Long =
@@ -33,7 +36,7 @@ object SegmentButtonTimeout {
             defaultValue = DEFAULT_SECONDS,
             min = MIN_SECONDS,
             max = MAX_SECONDS,
-            interval = 1,
+            interval = range.step.toInt(),
             getter = { seconds(it.playbackPreferences) },
             setter = { prefs, value ->
                 prefs.updatePlaybackPreferences {

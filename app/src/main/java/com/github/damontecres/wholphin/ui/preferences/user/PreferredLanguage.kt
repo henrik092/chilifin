@@ -35,6 +35,12 @@ sealed interface PreferredLanguageType {
             get() = ResStringProvider(R.string.any_language)
     }
 
+    /** ChiliFin: the original audio language (account setting shared with the other players) */
+    data object OriginalLanguage : PreferredLanguageType {
+        override val displayString: StringProvider
+            get() = ResStringProvider(R.string.chili_original_language)
+    }
+
     data class Language(
         val iso: String,
         val name: String,

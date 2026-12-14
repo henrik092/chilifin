@@ -7,10 +7,16 @@ package com.github.damontecres.wholphin.ui.handy
 // Android, so they can be unit-tested. Reasons for the numbers: docs/decisions.md (2026-12-06).
 
 import androidx.media3.common.MimeTypes
+import app.chilifin.player.MediaVersions
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.MediaStream
+import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -66,6 +72,10 @@ data class OfflineUntertitel(
     val titel: String? = null,
     val standard: Boolean = false,
     val erzwungen: Boolean = false,
+    /** Jellyfin's stream index in the downloaded version; older downloads have it only in [datei]. */
+    val index: Int? = null,
+    /** A separate file on the server; false for embedded text subtitles stored for "smaller". */
+    val extern: Boolean? = null,
 )
 
 /**
@@ -128,6 +138,8 @@ data class HandyDownload(
     val offlineClock: OfflineClock? = null,
     /** A fresh folder for each new queue entry. Existing downloads keep the original item folder. */
     val folderId: UUID? = null,
+    /** Track facts of the stored version for the offline track choice; absent on older downloads. */
+    val spurInfo: OfflineSpurInfo? = null,
 )
 
 /** Elapsed real time includes deep sleep, but resets on a reboot. */
@@ -557,3 +569,180 @@ fun contentRangeGesamt(header: String?): Long? =
         ?.substringAfter('/', "")
         ?.trim()
         ?.toLongOrNull()
+
+private const val DOWNLOAD_TICKS_PRO_MS = 10_000L
+
+/**
+ * Selected version id for the download button on a detail page. Single-source items return null so
+ * they keep the existing default behavior with no extra requirements.
+ */
+fun gewaehlteDownloadVersionId(
+    quellen: List<MediaSourceInfo>,
+    gewaehlt: MediaSourceInfo?,
+): String? {
+    if (quellen.size <= 1) return null
+    return (gewaehlt?.id ?: quellen.firstOrNull()?.id)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Finds the media source to download. If [mediaSourceId] is set, only that exact version matches
+ * so a vanished cut never silently falls back to another version.
+ */
+fun downloadQuelle(
+    item: BaseItemDto,
+    mediaSourceId: String?,
+): MediaSourceInfo? {
+    val quellen = item.mediaSources.orEmpty()
+    val gesucht = mediaSourceId?.trim()?.takeIf { it.isNotEmpty() } ?: return quellen.firstOrNull()
+    return quellen.firstOrNull { MediaVersions.same(it.id, gesucht) }
+}
+
+/** Runtime of the selected version in ms, falling back to the parent item's runtime. */
+fun downloadLaufzeitMs(
+    item: BaseItemDto,
+    quelle: MediaSourceInfo?,
+): Long? = (quelle?.runTimeTicks ?: item.runTimeTicks)?.div(DOWNLOAD_TICKS_PRO_MS)
+
+/**
+ * Item UUID to pass to Jellyfin's original download endpoint. Multi-version items download the
+ * selected media source's own UUID; single-source items keep the parent [item] id with no UUID
+ * requirement on the source id. Returns null when a requested version vanished or cannot be
+ * targeted safely.
+ */
+fun originalDownloadId(
+    item: BaseItemDto,
+    quelle: MediaSourceInfo?,
+    mediaSourceId: String?,
+): UUID? {
+    val gesucht = mediaSourceId?.trim()?.takeIf { it.isNotEmpty() }
+    if (gesucht != null && quelle == null) return null
+    return MediaVersions.originalId(item.id.toString(), quelle?.id, item.mediaSources.orEmpty().size > 1)?.toUUIDOrNull()
+}
+
+/** Keeps [tonSpur] only if it is an audio stream index of [quelle]; old indices from another version return null. */
+fun gueltigeTonSpur(
+    quelle: MediaSourceInfo?,
+    tonSpur: Int?,
+): Int? {
+    if (tonSpur == null) return null
+    return tonSpur.takeIf { idx ->
+        quelle?.mediaStreams.orEmpty().any { it.type == MediaStreamType.AUDIO && it.index == idx }
+    }
+}
+
+/** true if [quelle] has image subtitles (PGS, VobSub) that cannot be kept in a converted download. */
+fun hatBildUntertitel(quelle: MediaSourceInfo?): Boolean =
+    quelle?.mediaStreams.orEmpty().any { it.type == MediaStreamType.SUBTITLE && !it.isTextSubtitleStream }
+
+/** Dialog/ViewModel key that changes when a different version is selected on the detail page. */
+internal fun downloadDialogSchluessel(
+    itemId: UUID,
+    mediaSourceId: String?,
+): String {
+    val quelle = mediaSourceId?.trim()?.takeIf { it.isNotEmpty() } ?: return itemId.toString()
+    val normal = quelle.toUUIDOrNull()?.toString() ?: quelle
+    return "$itemId-$normal"
+}
+
+/** Pure, UI-independent download dialog offer for one item or a season. */
+internal data class DownloadAngebot(
+    val items: List<BaseItemDto>,
+    val mediaSourceId: String?,
+    val original: Long?,
+    val kleiner: Long?,
+    val darfOriginal: Boolean,
+    val tonStreams: List<MediaStream>,
+    val tonStandard: Int?,
+    val bildUntertitel: Boolean,
+)
+
+/**
+ * Builds the version-aware dialog data for [items]. Returns null when a requested [mediaSourceId]
+ * is missing from an item, so the dialog fails clearly instead of falling back to another cut.
+ */
+internal fun downloadAngebotFuer(
+    items: List<BaseItemDto>,
+    mediaSourceId: String?,
+): DownloadAngebot? {
+    val gesucht = mediaSourceId?.trim()?.takeIf { it.isNotEmpty() }
+    val quellen = items.map { downloadQuelle(it, gesucht) }
+    if (gesucht != null && items.isNotEmpty() && quellen.any { it == null }) return null
+    val original =
+        quellen.mapNotNull { groesseOriginal(it?.size) }.takeIf { it.isNotEmpty() }?.sum()
+    val kleiner =
+        items
+            .zip(quellen)
+            .mapNotNull { (item, quelle) ->
+                groesseKleiner(downloadLaufzeitMs(item, quelle), quelle?.bitrate?.toLong())
+            }.takeIf { it.isNotEmpty() }
+            ?.sum()
+    val einzelnQuelle = if (items.size == 1) quellen.single() else null
+    val tonStreams =
+        einzelnQuelle
+            ?.mediaStreams
+            .orEmpty()
+            .filter { it.type == MediaStreamType.AUDIO }
+    return DownloadAngebot(
+        items = items,
+        mediaSourceId = einzelnQuelle?.id ?: gesucht,
+        original = original,
+        kleiner = kleiner,
+        darfOriginal =
+            items.zip(quellen).all { (item, quelle) ->
+                item.canDownload != false && originalDownloadId(item, quelle, gesucht) != null
+            },
+        tonStreams = tonStreams.takeIf { it.size > 1 } ?: emptyList(),
+        tonStandard = gueltigeTonSpur(einzelnQuelle, einzelnQuelle?.defaultAudioStreamIndex),
+        bildUntertitel = quellen.any(::hatBildUntertitel),
+    )
+}
+
+/**
+ * Builds queued [HandyDownload] entries for [items] using the resolved version's size, runtime and
+ * validated audio track, while keeping [HandyDownload.itemId] on the parent item for progress sync.
+ */
+internal fun downloadEintraegeFuer(
+    items: List<BaseItemDto>,
+    mediaSourceId: String?,
+    art: DownloadArt,
+    tonSpur: Int?,
+    serverId: UUID,
+    userId: UUID,
+    erstelltAm: Long,
+): List<HandyDownload> {
+    val gesucht = mediaSourceId?.trim()?.takeIf { it.isNotEmpty() }
+    return items.mapIndexedNotNull { nr, item ->
+        val quelle = downloadQuelle(item, gesucht)
+        if (gesucht != null && quelle == null) return@mapIndexedNotNull null
+        if (art == DownloadArt.ORIGINAL && originalDownloadId(item, quelle, gesucht) == null) return@mapIndexedNotNull null
+        val laufzeitMs = downloadLaufzeitMs(item, quelle)
+        val erwartet =
+            if (art == DownloadArt.ORIGINAL) {
+                groesseOriginal(quelle?.size)
+            } else {
+                groesseKleiner(laufzeitMs, quelle?.bitrate?.toLong())
+            }
+        val episode = item.seriesId != null
+        HandyDownload(
+            itemId = item.id,
+            serverId = serverId,
+            userId = userId,
+            art = art,
+            typ = item.type,
+            titel = MediaVersions.title(item.name.orEmpty(), MediaVersions.label(quelle?.name, item.mediaSources.orEmpty().size > 1)),
+            serienId = item.seriesId,
+            serienName = item.seriesName,
+            staffelId = if (episode) item.seasonId else null,
+            staffelNummer = if (episode) item.parentIndexNumber else null,
+            folgenNummer = if (episode) item.indexNumber else null,
+            beschreibung = item.overview,
+            laufzeitMs = laufzeitMs,
+            jahr = item.productionYear,
+            mediaSourceId = quelle?.id ?: gesucht,
+            tonSpur = if (art == DownloadArt.KLEINER) gueltigeTonSpur(quelle, tonSpur) else null,
+            erwartetBytes = erwartet ?: 0,
+            // The queue runs oldest first: keep the episode order of the season.
+            erstelltAm = erstelltAm + nr,
+        )
+    }
+}

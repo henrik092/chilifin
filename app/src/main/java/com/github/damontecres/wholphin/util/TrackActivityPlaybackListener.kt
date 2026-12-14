@@ -46,6 +46,7 @@ class TrackActivityPlaybackListener(
     private val server = api.baseUrl
     private val token = api.accessToken
     internal var videoWatch: ChiliVideoWatch? = null
+    internal var pausedReload = false
     private var timer: Job? = null
     private var lastSample: Sample? = null
     private var positivePositionItem: UUID? = null
@@ -120,6 +121,7 @@ class TrackActivityPlaybackListener(
                 PlaybackStartInfo(
                     canSeek = true,
                     itemId = state.itemId,
+                    mediaSourceId = state.mediaSourceId,
                     positionTicks = position.takeIf { it > 0 }?.milliseconds?.inWholeTicks,
                     isPaused = paused,
                     playMethod = state.playMethod,
@@ -164,6 +166,7 @@ class TrackActivityPlaybackListener(
             api.playStateApi.reportPlaybackStopped(
                 PlaybackStopInfo(
                     itemId = state.itemId,
+                    mediaSourceId = state.mediaSourceId,
                     positionTicks = position?.milliseconds?.inWholeTicks,
                     failed = failed,
                     playSessionId = state.playSessionId,
@@ -175,7 +178,10 @@ class TrackActivityPlaybackListener(
     }
 
     override fun onRenderedFirstFrame() {
-        if (videoWatch != null && player.isPlaying && timer == null) onIsPlayingChanged(true)
+        // A quality change replaces the server session even while paused. Report the new
+        // paused frame once it exists, so the remote still has a session to resume.
+        if (released || timer != null || videoWatch?.hasPicture == false) return
+        if (player.isPlaying || (pausedReload && !player.playWhenReady)) init()
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -188,6 +194,10 @@ class TrackActivityPlaybackListener(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        // MPV can be ready and paused without sending onRenderedFirstFrame.
+        if (playbackState == Player.STATE_READY && pausedReload && !released && timer == null &&
+            !player.playWhenReady && videoWatch?.hasPicture != false
+        ) init()
         if (!released && timer != null && playbackState == Player.STATE_ENDED) {
             sample(ended = true)?.let(::saveActivity)
         }
@@ -205,6 +215,7 @@ class TrackActivityPlaybackListener(
             api.playStateApi.reportPlaybackProgress(
                 PlaybackProgressInfo(
                     itemId = state.itemId,
+                    mediaSourceId = state.mediaSourceId,
                     positionTicks = position.milliseconds.inWholeTicks,
                     canSeek = true,
                     isPaused = paused,
@@ -256,9 +267,10 @@ data class PlaybackItemState(
     val subtitleStreamIndex: Int? = null,
     val playSessionId: String? = null,
     val liveStreamId: String? = null,
+    val mediaSourceId: String? = null,
 ) {
     internal fun sameSessionAs(other: PlaybackItemState): Boolean =
-        itemId == other.itemId && playMethod == other.playMethod &&
+        itemId == other.itemId && mediaSourceId == other.mediaSourceId && playMethod == other.playMethod &&
             playSessionId == other.playSessionId && liveStreamId == other.liveStreamId
 
     constructor(
@@ -270,5 +282,6 @@ data class PlaybackItemState(
         subtitleStreamIndex = playback.subtitleIndex.takeIf { it >= 0 },
         playSessionId = playback.playSessionId,
         liveStreamId = playback.liveStreamId,
+        mediaSourceId = playback.mediaSourceInfo.id,
     )
 }
