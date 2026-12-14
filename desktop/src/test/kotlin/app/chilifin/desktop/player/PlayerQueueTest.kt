@@ -242,4 +242,34 @@ class PlayerQueueTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `player ui derives neighbors from queue while keeping nextResolved separate`() {
+        fun check(ui: PlayerUi, previous: MediaItem?, next: MediaItem?, resolved: Boolean = true) {
+            assertEquals(previous, ui.previousEpisode)
+            assertEquals(next, ui.nextEpisode)
+            assertEquals(resolved, ui.nextResolved)
+        }
+
+        val loading = PlayerUi(item = ep1, queue = null, nextResolved = false)
+        check(loading, null, null, resolved = false)
+        val ready = loading.copy(nextResolved = true)
+        check(ready, null, null)
+        val first = assertNotNull(PlayQueue.series(sessionA.key, listOf(ep1, ep2, ep3), ep1.id, offline = false))
+        val middle = assertNotNull(first.next())
+        check(ready.copy(queue = first), null, ep2)
+        check(ready.copy(item = ep2, queue = middle), ep1, ep3)
+        check(ready.copy(item = ep3, queue = assertNotNull(middle.next())), ep2, null)
+
+        val playlist = PlayQueue(
+            sessionA.key,
+            listOf(movie, ep1, movie, ep2).mapIndexed { i, item -> QueueEntry("c${i + 1}", item) },
+            index = 0, kind = PlayQueueKind.PLAYLIST,
+        )
+        check(ready.copy(item = movie, queue = playlist), null, ep1)
+        check(ready.copy(item = movie, queue = assertNotNull(playlist.select(2))), ep1, ep2)
+
+        val offline = assertNotNull(PlayQueue.series(sessionA.key, listOf(ep1, ep2), ep2.id, offline = true))
+        check(ready.copy(item = ep2, queue = offline, offline = true), ep1, null)
+    }
 }

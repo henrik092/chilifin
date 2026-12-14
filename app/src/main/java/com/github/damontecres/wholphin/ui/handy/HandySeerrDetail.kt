@@ -30,7 +30,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -49,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,6 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,15 +97,29 @@ import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
-import com.github.damontecres.wholphin.services.SeerrRequestOwner
-import com.github.damontecres.wholphin.services.SeerrRequestSession
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
+import com.github.damontecres.wholphin.ui.detail.discover.RequestOptions
+import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestPage
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRootFolder
+import com.github.damontecres.wholphin.ui.detail.discover.StaleRequest
+import com.github.damontecres.wholphin.ui.detail.discover.cancelRequest
+import com.github.damontecres.wholphin.ui.detail.discover.cancellableRequests
+import com.github.damontecres.wholphin.ui.detail.discover.editing
+import com.github.damontecres.wholphin.ui.detail.discover.existingSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.initialSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.movie
+import com.github.damontecres.wholphin.ui.detail.discover.overrides
+import com.github.damontecres.wholphin.ui.detail.discover.requestLabel
+import com.github.damontecres.wholphin.ui.detail.discover.requestSeasonLabel
+import com.github.damontecres.wholphin.ui.detail.discover.selectableSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.series
+import com.github.damontecres.wholphin.ui.detail.discover.seriesAvailability
+import com.github.damontecres.wholphin.ui.detail.discover.submitRequest
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.toLocalDate
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -110,6 +129,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -119,7 +139,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -127,7 +146,6 @@ import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import timber.log.Timber
-import java.util.UUID
 
 /** Seerr detail page of a movie or series. */
 @Serializable
@@ -145,9 +163,7 @@ data class HandySeerrDetailZiel(
 
 /** What the page shows of a movie or series. */
 data class SeerrDetail(
-    val requestOwner: SeerrRequestOwner,
-    val tmdbId: Int,
-    val istSerie: Boolean,
+    val requestPage: SeerrRequestPage,
     val titel: String?,
     val jahr: Int?,
     val tagline: String?,
@@ -160,14 +176,13 @@ data class SeerrDetail(
     val posterUrl: String?,
     val backdropUrl: String?,
     val verfuegbarkeit: SeerrAvailability,
-    val staffeln: List<RequestSeason>,
-    val staffeln4k: List<RequestSeason>,
-    val anfragen: List<MediaRequest>,
-    val abbrechbar: MediaRequest?,
+    val abbrechbar: List<MediaRequest>,
     val jellyfinId: UUID?,
     val personen: List<DiscoverItem>,
     val trailer: RemoteTrailer?,
-)
+) {
+    val istSerie get() = requestPage.isSeries
+}
 
 /** Which requests the user may make for this type. */
 data class SeerrRechte(
@@ -272,7 +287,9 @@ class HandySeerrDetailViewModel
             if (!still) _detail.value = DataLoadingState.Loading
             viewModelScope.launchIO {
                 try {
-                    _detail.value = DataLoadingState.Success(holen())
+                    val detail = holen()
+                    if (_detail.value.successValueOrNull()?.requestPage != detail.requestPage) anfrageSchliessen()
+                    _detail.value = DataLoadingState.Success(detail)
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
@@ -287,12 +304,10 @@ class HandySeerrDetailViewModel
             val nutzer = session.user
             val nutzerId = nutzer.id
             return if (istSerie) {
-                val tv = session.client.tvApi.tvTvIdGet(tvId = item.id)
+                val tv = session.series(item.id)
                 val d = seerrService.createDiscoverItem(tv)
                 SeerrDetail(
-                    requestOwner = session.owner,
-                    tmdbId = item.id,
-                    istSerie = true,
+                    requestPage = SeerrRequestPage(session.owner, tv),
                     titel = tv.name ?: item.title,
                     jahr = toLocalDate(tv.firstAirDate)?.year,
                     tagline = tv.tagline,
@@ -303,22 +318,17 @@ class HandySeerrDetailViewModel
                     bewertung = tv.voteAverage?.toDouble()?.takeIf { it > 0 },
                     posterUrl = d.posterUrl,
                     backdropUrl = d.backDropUrl,
-                    verfuegbarkeit = serienVerfuegbarkeit(tv, nutzerId),
-                    staffeln = serienStaffeln(tv, false, nutzerId),
-                    staffeln4k = serienStaffeln(tv, true, nutzerId),
-                    anfragen = tv.mediaInfo?.requests.orEmpty(),
-                    abbrechbar = abzubrechendeAnfrage(nutzer, tv.mediaInfo?.requests),
+                    verfuegbarkeit = seriesAvailability(tv, nutzerId),
+                    abbrechbar = cancellableRequests(nutzer, tv.mediaInfo?.requests),
                     jellyfinId = tv.mediaInfo?.jellyfinId,
                     personen = personen(tv.credits?.cast, tv.credits?.crew),
                     trailer = trailer(tv.relatedVideos),
                 )
             } else {
-                val film = session.client.moviesApi.movieMovieIdGet(movieId = item.id)
+                val film = session.movie(item.id)
                 val d = seerrService.createDiscoverItem(film)
                 SeerrDetail(
-                    requestOwner = session.owner,
-                    tmdbId = item.id,
-                    istSerie = false,
+                    requestPage = SeerrRequestPage(session.owner, item.id, false, film.mediaInfo?.requests.orEmpty()),
                     titel = film.title ?: item.title,
                     jahr = toLocalDate(film.releaseDate)?.year,
                     tagline = film.tagline,
@@ -330,10 +340,7 @@ class HandySeerrDetailViewModel
                     posterUrl = d.posterUrl,
                     backdropUrl = d.backDropUrl,
                     verfuegbarkeit = SeerrAvailability.from(film.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN,
-                    staffeln = emptyList(),
-                    staffeln4k = emptyList(),
-                    anfragen = film.mediaInfo?.requests.orEmpty(),
-                    abbrechbar = abzubrechendeAnfrage(nutzer, film.mediaInfo?.requests),
+                    abbrechbar = cancellableRequests(nutzer, film.mediaInfo?.requests),
                     jellyfinId = film.mediaInfo?.jellyfinId,
                     personen = personen(film.credits?.cast, film.credits?.crew),
                     trailer = trailer(film.relatedVideos),
@@ -365,15 +372,21 @@ class HandySeerrDetailViewModel
                 ?.let { RemoteTrailer(it.name!!, it.url!!, it.site) }
 
         /** Opens the request sheet and loads quality profiles and root folders (admins only). */
-        fun anfrageOeffnen() {
+        fun anfrageOeffnen(page: SeerrRequestPage) {
             ladeJob?.cancel()
             _blatt.value = AnfrageBlatt.Laedt
             ladeJob =
                 viewModelScope.launchIO {
                     val geladen =
                         try {
+                            val session = seerrServerRepository.requestSession(page.owner)
+                            if (session == null) {
+                                meldung(context.getString(R.string.handy_discover_session_changed))
+                                _blatt.value = null
+                                return@launchIO
+                            }
                             AnfrageBlatt.Bereit(
-                                seerrService.getProfilesAndFolders(if (istSerie) SeerrItemType.TV else SeerrItemType.MOVIE),
+                                seerrService.getProfilesAndFolders(if (istSerie) SeerrItemType.TV else SeerrItemType.MOVIE, session),
                                 ohneOptionen = false,
                             )
                         } catch (ex: CancellationException) {
@@ -396,71 +409,45 @@ class HandySeerrDetailViewModel
             _blatt.value = null
         }
 
-        private suspend fun requestSession(page: SeerrDetail): SeerrRequestSession? {
-            val session = seerrServerRepository.requestSession(page.requestOwner)
-            if (session == null) {
-                _blatt.value = null
-                meldung(context.getString(R.string.handy_discover_session_changed))
-            }
-            return session
-        }
-
-        /** Use the same Seerr login even if another account is selected during the request. */
         fun anfragen(
+            page: SeerrRequestPage,
             daten: SeerrRequestData,
             is4k: Boolean,
             staffeln: List<Int>,
             profil: SeerrProfile?,
             ordner: SeerrRootFolder?,
-        ) {
-            if (_sendet.value) return
-            val page = (_detail.value as? DataLoadingState.Success)?.data ?: return
-            _sendet.value = true
-            viewModelScope.launchIO {
-                try {
-                    val session = requestSession(page) ?: return@launchIO
-                    session.client.sendPhoneRequest(
-                        mediaId = item.id,
-                        isSeries = istSerie,
-                        is4k = is4k,
-                        seasons = staffeln,
-                        choices = seerrUeberschreibung(daten, is4k, profil, ordner),
-                        userId = session.user.id,
-                        existing = page.anfragen,
-                    )
-                    _blatt.value = null
-                    meldung(context.getString(R.string.handy_discover_request_sent))
-                    aenderungen.geaendert()
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: Seerr request for %s failed", item.id)
-                    meldung(context.getString(R.string.handy_discover_request_error, ex.localizedMessage ?: ""))
-                } finally {
-                    _sendet.value = false
-                }
-                laden(still = true)
-            }
+        ) = sendRequest(page, R.string.handy_discover_request_sent, R.string.handy_discover_request_error) {
+            seerrServerRepository.submitRequest(page, is4k, staffeln, daten.overrides(is4k, profil?.id, ordner?.path))
         }
 
-        /** Cancels the user's own pending request. */
-        fun abbrechen(anfrage: MediaRequest) {
-            if (_sendet.value) return
-            val page = (_detail.value as? DataLoadingState.Success)?.data ?: return
-            if (page.abbrechbar?.id != anfrage.id) return
-            _sendet.value = true
+        fun abbrechen(
+            page: SeerrRequestPage,
+            request: MediaRequest,
+        ) = sendRequest(page, R.string.handy_discover_cancelled, R.string.handy_discover_cancel_error) {
+            seerrServerRepository.cancelRequest(page, request)
+        }
+
+        private fun sendRequest(
+            page: SeerrRequestPage,
+            success: Int,
+            failure: Int,
+            send: suspend () -> Unit,
+        ) {
+            if (_detail.value.successValueOrNull()?.requestPage != page || !_sendet.compareAndSet(false, true)) return
             viewModelScope.launchIO {
                 try {
-                    val session = requestSession(page) ?: return@launchIO
-                    if (anfrage.requestedBy?.id != session.user.id) return@launchIO
-                    session.client.requestApi.requestRequestIdDelete(anfrage.id.toString())
-                    meldung(context.getString(R.string.handy_discover_cancelled))
+                    send()
+                    _blatt.value = null
+                    meldung(context.getString(success))
                     aenderungen.geaendert()
                 } catch (ex: CancellationException) {
                     throw ex
+                } catch (_: StaleRequest) {
+                    _blatt.value = null
+                    meldung(context.getString(R.string.seerr_request_changed))
                 } catch (ex: Exception) {
-                    Timber.e(ex, "chillfin: cancelling Seerr request %s failed", anfrage.id)
-                    meldung(context.getString(R.string.handy_discover_cancel_error, ex.localizedMessage ?: ""))
+                    Timber.e(ex, "Seerr request for %s failed", item.id)
+                    meldung(context.getString(failure, ex.localizedMessage ?: ""))
                 } finally {
                     _sendet.value = false
                 }
@@ -503,7 +490,8 @@ fun HandySeerrDetailSeite(
     val blatt by viewModel.blatt.collectAsState()
     val sendet by viewModel.sendet.collectAsState()
     val rechte by viewModel.rechte.collectAsState()
-    var abbrechenFrage by remember { mutableStateOf<MediaRequest?>(null) }
+    val current = detail.successValueOrNull()
+    var abbrechenFrage by remember(current?.requestPage) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -534,8 +522,8 @@ fun HandySeerrDetailSeite(
                     sendet = sendet,
                     aehnlich = aehnlich,
                     empfohlen = empfohlen,
-                    onAnfragen = { viewModel.anfrageOeffnen() },
-                    onAbbrechen = { abbrechenFrage = it },
+                    onAnfragen = { viewModel.anfrageOeffnen(d.data.requestPage) },
+                    onAbbrechen = { abbrechenFrage = true },
                     onOeffnen = { id ->
                         scope.launch { viewModel.bibliothekItem(id)?.let { navigator.oeffnen(it) } }
                     },
@@ -550,7 +538,7 @@ fun HandySeerrDetailSeite(
                         rechte = rechte,
                         sendet = sendet,
                         onSenden = { daten, is4k, staffeln, profil, ordner ->
-                            viewModel.anfragen(daten, is4k, staffeln, profil, ordner)
+                            viewModel.anfragen(d.data.requestPage, daten, is4k, staffeln, profil, ordner)
                         },
                         onSchliessen = { viewModel.anfrageSchliessen() },
                     )
@@ -558,22 +546,58 @@ fun HandySeerrDetailSeite(
             }
         }
     }
-    abbrechenFrage?.let { anfrage ->
-        AlertDialog(
-            onDismissRequest = { abbrechenFrage = null },
-            title = { Text(stringResource(R.string.handy_discover_cancel_title)) },
-            text = { Text(stringResource(R.string.handy_discover_cancel_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.abbrechen(anfrage)
-                    abbrechenFrage = null
-                }) { Text(stringResource(R.string.handy_discover_cancel_request)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { abbrechenFrage = null }) { Text(stringResource(R.string.handy_cancel)) }
-            },
+    if (abbrechenFrage && current != null) {
+        CancelRequestDialog(
+            requests = current.abbrechbar,
+            onCancel = { viewModel.abbrechen(current.requestPage, it) },
+            onDismiss = { abbrechenFrage = false },
         )
     }
+}
+
+@Composable
+internal fun CancelRequestDialog(
+    requests: List<MediaRequest>,
+    onCancel: (MediaRequest) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember(requests) { mutableStateOf(requests.singleOrNull()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.handy_discover_cancel_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.handy_discover_cancel_text))
+                for (request in requests) {
+                    val label = listOfNotNull(requestLabel(request), requestSeasonLabel(request)).joinToString(" · ")
+                    if (requests.size == 1) {
+                        Text(label)
+                    } else {
+                        val checked = request == selected
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(checked, role = Role.RadioButton) { selected = request },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = checked, onClick = null)
+                            Text(label, Modifier.padding(12.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selected != null,
+                onClick = {
+                    selected?.let(onCancel)
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.handy_discover_cancel_request)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.handy_back)) }
+        },
+    )
 }
 
 private fun <T> DataLoadingState<T>.successValueOrNull(): T? = (this as? DataLoadingState.Success)?.data
@@ -600,7 +624,7 @@ private fun DetailInhalt(
     aehnlich: List<DiscoverItem>,
     empfohlen: List<DiscoverItem>,
     onAnfragen: () -> Unit,
-    onAbbrechen: (MediaRequest) -> Unit,
+    onAbbrechen: () -> Unit,
     onOeffnen: (UUID) -> Unit,
     onTrailer: (RemoteTrailer) -> Unit,
     onItem: (DiscoverItem) -> Unit,
@@ -610,7 +634,7 @@ private fun DetailInhalt(
     val quer = configuration.screenWidthDp > configuration.screenHeightDp
     val posterWidth = if (quer) 140.dp else 110.dp
     val density = LocalDensity.current
-    val knoepfe = seerrKnoepfe(detail.verfuegbarkeit, detail.istSerie, rechte.irgendwas, detail.abbrechbar != null)
+    val knoepfe = seerrKnoepfe(detail.verfuegbarkeit, detail.istSerie, rechte.irgendwas, detail.abbrechbar.isNotEmpty())
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -693,7 +717,7 @@ private fun DetailInhalt(
                 }
                 if (knoepfe.abbrechen) {
                     OutlinedButton(
-                        onClick = { detail.abbrechbar?.let(onAbbrechen) },
+                        onClick = onAbbrechen,
                         enabled = !sendet,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
@@ -721,11 +745,11 @@ private fun DetailInhalt(
                 }
             }
         }
-        if (detail.istSerie && detail.staffeln.isNotEmpty()) {
+        if (detail.istSerie && detail.requestPage.seasons.isNotEmpty()) {
             item(key = "staffeln") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.handy_discover_seasons), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    detail.staffeln.forEach { s -> StaffelStatusZeile(s) }
+                    detail.requestPage.seasons.forEach { s -> StaffelStatusZeile(s) }
                 }
             }
         }
@@ -855,16 +879,14 @@ private fun AnfrageFormular(
     onSenden: (SeerrRequestData, Boolean, List<Int>, SeerrProfile?, SeerrRootFolder?) -> Unit,
 ) {
     val daten = blatt.daten
-    var is4k by rememberSaveable { mutableStateOf(startMit4k(rechte.normal)) }
-    val profile = if (is4k) daten.profiles4k else daten.profiles
-    val ordnerListe = if (is4k) daten.rootFolders4k else daten.rootFolders
-    // null = "Server default": no override is sent (Seerr may pick e.g. an anime profile and folder itself).
-    var profil by remember(is4k, daten) { mutableStateOf<SeerrProfile?>(null) }
-    var ordner by remember(is4k, daten) { mutableStateOf<SeerrRootFolder?>(null) }
-    val staffeln = if (is4k) detail.staffeln4k else detail.staffeln
-    val waehlbar = remember(staffeln) { waehlbareStaffeln(staffeln) }
-    val vorhanden = remember(staffeln) { vorhandeneStaffeln(staffeln) }
-    var auswahl by remember(staffeln) { mutableStateOf(anfangsAuswahl(staffeln)) }
+    var is4k by rememberSaveable(rechte.normal, rechte.vierK) { mutableStateOf(startMit4k(rechte.normal)) }
+    val saved = detail.requestPage.editing(is4k)
+    val options = remember(is4k, daten, saved) { RequestOptions(daten, is4k, saved, useDefaults = false) }
+    val defaultLabel = stringResource(if (saved == null) R.string.handy_discover_server_default else R.string.seerr_keep_destination)
+    val staffeln = detail.requestPage.seasonsFor(is4k)
+    val waehlbar = remember(staffeln) { selectableSeasons(staffeln) }
+    val vorhanden = remember(staffeln) { existingSeasons(staffeln) }
+    var auswahl by remember(is4k, staffeln) { mutableStateOf(initialSeasons(staffeln)) }
     val kannSenden = !sendet && (!detail.istSerie || auswahl.isNotEmpty())
 
     LazyColumn(
@@ -893,27 +915,27 @@ private fun AnfrageFormular(
                 SchalterZeile(stringResource(R.string.handy_discover_request_4k), is4k) { is4k = !is4k }
             }
         }
-        if (profile.isNotEmpty()) {
+        if (options.profiles.isNotEmpty()) {
             item(key = "profil") {
                 Auswahl(
                     titel = stringResource(R.string.handy_discover_quality_profile),
-                    gewaehlt = profil,
-                    optionen = profile,
+                    gewaehlt = options.profile,
+                    optionen = options.profiles,
                     text = { it.name },
-                    standard = stringResource(R.string.handy_discover_server_default),
-                    onWahl = { profil = it },
+                    standard = defaultLabel,
+                    onWahl = { options.profile = it },
                 )
             }
         }
-        if (ordnerListe.isNotEmpty()) {
+        if (options.folders.isNotEmpty()) {
             item(key = "ordner") {
                 Auswahl(
                     titel = stringResource(R.string.handy_discover_root_folder),
-                    gewaehlt = ordner,
-                    optionen = ordnerListe,
+                    gewaehlt = options.folder,
+                    optionen = options.folders,
                     text = { if (it.freeSpace.isBlank()) it.path else "${it.path} (${it.freeSpace})" },
-                    standard = stringResource(R.string.handy_discover_server_default),
-                    onWahl = { ordner = it },
+                    standard = defaultLabel,
+                    onWahl = { options.folder = it },
                 )
             }
         }
@@ -948,7 +970,7 @@ private fun AnfrageFormular(
         }
         item(key = "senden") {
             Button(
-                onClick = { onSenden(daten, is4k, auswahl.sorted(), profil, ordner) },
+                onClick = { onSenden(daten, is4k, auswahl.sorted(), options.profile, options.folder) },
                 enabled = kannSenden,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {

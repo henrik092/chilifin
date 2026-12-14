@@ -137,9 +137,22 @@ class PlayQueueTest {
         val jumped = assertNotNull(online.select(2))
         assertEquals(PlayQueueKind.SERIES, jumped.kind)
         assertEquals(Ids.EP3, jumped.item.id)
+        assertEquals(ep2, jumped.previousItem)
+        assertNull(jumped.nextItem)
+        assertNull(jumped.next())
         assertNull(jumped.select(2), "selecting the current index is a no-op")
         assertNull(jumped.select(3), "out of bounds")
         assertNull(jumped.select(-1))
+
+        val first = assertNotNull(PlayQueue.series(account, listOf(ep1, ep2, ep3), Ids.EP1, offline = false))
+        assertEquals(0, first.index)
+        assertNull(first.previousItem)
+        assertNull(first.previous())
+        assertEquals(ep2, first.nextItem)
+
+        val single = assertNotNull(PlayQueue.series(account, listOf(ep1), Ids.EP1, offline = false))
+        assertNull(single.previousItem)
+        assertNull(single.nextItem)
 
         val offline = assertNotNull(PlayQueue.series(account, listOf(ep1, ep2), Ids.EP1, offline = true))
         assertEquals(PlayQueueKind.OFFLINE_SERIES, offline.kind)

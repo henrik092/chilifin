@@ -1,6 +1,7 @@
 package app.chilifin.desktop.ui
 
 import androidx.compose.runtime.mutableStateMapOf
+import app.chilifin.shared.browse.DetailExtras
 import app.chilifin.shared.browse.PlayedState
 import app.chilifin.shared.browse.canMarkPlayed
 import app.chilifin.shared.browse.withPlayed
@@ -32,7 +33,7 @@ internal class WatchedActions(
     private val onUiThread: (() -> Unit) -> Unit,
     private val isCurrent: () -> Boolean,
     private val onConfirmed: (itemId: String, state: PlayedState) -> Unit,
-    private val onSettled: () -> Unit,
+    private val onSettled: (MediaItem, confirmed: Boolean) -> Unit,
 ) {
     private val saves = mutableStateMapOf<String, WatchedSave>()
 
@@ -54,28 +55,31 @@ internal class WatchedActions(
                 result = runCatchingCancellable { write(id, target) }
             } finally {
                 val completed = result
-                onUiThread { settle(id, completed) }
+                onUiThread { settle(item, completed) }
             }
         }
         return true
     }
 
-    private fun settle(id: String, result: Result<PlayedState>?) {
+    private fun settle(item: MediaItem, result: Result<PlayedState>?) {
+        val id = item.id
         if (!isCurrent()) return
         if (result?.isFailure == true) saves[id] = WatchedSave.FAILED else saves.remove(id)
         result?.getOrNull()?.let { onConfirmed(id, it) }
-        onSettled()
+        onSettled(item, result?.isSuccess == true)
     }
 }
 
 /**
  * Applies a confirmed change of one item to every page in the back stack that holds it: movie
- * and series pages, episode lists and the series' "play next" episode. Only loaders that already
- * show the item are touched, so a first load still in flight is not discarded. Grids, home and
- * history reload through the refresh tick instead.
+ * and series pages, episode lists, the series' "play next" episode and the trailers, extras and
+ * similar titles under a detail page (those do not reload for such a change). Only loaders that
+ * already show the item are touched, so a first load still in flight is not discarded. Grids,
+ * home and history reload through the refresh tick instead.
  */
 internal fun List<Page>.updateItem(itemId: String, transform: (MediaItem) -> MediaItem) {
     forEach { page ->
+        if (page is Page.Detail) page.extras.updateIf({ it.holds(itemId) }) { it.changeItem(itemId, transform) }
         when (page) {
             is Page.Movie -> page.item.updateIf({ it.id == itemId }, transform)
             is Page.Series -> {
@@ -94,6 +98,14 @@ internal fun List<Page>.updateItem(itemId: String, transform: (MediaItem) -> Med
 
 /** Confirmed watched state for [itemId] on every page of the back stack. */
 internal fun List<Page>.applyPlayed(itemId: String, state: PlayedState) = updateItem(itemId) { it.withPlayed(state) }
+
+internal fun DetailExtras.holds(itemId: String) =
+    trailers.any { it.id == itemId } || extras.any { it.id == itemId } || similar.any { it.id == itemId }
+
+private fun DetailExtras.changeItem(itemId: String, transform: (MediaItem) -> MediaItem): DetailExtras {
+    fun List<MediaItem>.change() = map { if (it.id == itemId) transform(it) else it }
+    return copy(trailers = trailers.change(), extras = extras.change(), similar = similar.change())
+}
 
 private fun <T> Loader<T>.updateIf(matches: (T) -> Boolean, transform: (T) -> T) {
     val current = value ?: return

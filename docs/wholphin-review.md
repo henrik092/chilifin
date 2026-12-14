@@ -38,6 +38,20 @@ The checks before ChiliFin 1.1.0 and 1.1.1 found no new commits on Wholphin main
 the last review. The latest stable release is still v1.1.2. No further merge
 or backport was needed.
 
+### Check at the next merge
+
+ChiliFin now shares Seerr rules and TV controls across the Wholphin v1.1.2
+movie and series pages. Compare upstream changes in `DiscoverMovieDetails.kt`,
+`DiscoverSeriesDetails.kt`, `DiscoverMovieViewModel.kt`,
+`DiscoverSeriesViewModel.kt`, `RequestMovie.kt` and `RequestSeasons.kt` with
+the shared code in `ui/detail/discover`. Check the `serverId` and `profileId`
+field names in `seerr-api.yml` against the request body and response tests.
+
+Upstream main at `9a63c016` has already changed the series view model and
+stream choice tests. Carry any new cases into the shorter fixtures in
+`StreamChoiceServiceTest.kt`, `TestTrackSelection.kt` and `TestSeriesTrackChoice.kt`.
+Compare the track IDs, order and expected selections for both players.
+
 ## December 13, 2026
 
 The pre-release checks for ChiliFin 1.0.4 and 1.0.5 found no new commits on Wholphin main

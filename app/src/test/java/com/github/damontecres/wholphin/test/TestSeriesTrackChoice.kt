@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import org.junit.Assert.assertEquals
@@ -45,11 +46,6 @@ class TestSeriesTrackChoice {
     private val streamChoiceService =
         StreamChoiceService(mockServerRepository, mockSeriesTrackChoiceDao)
 
-    private val seriesId = UUID.randomUUID()
-    private val season1Id = UUID.randomUUID()
-    private val season2Id = UUID.randomUUID()
-    private val season3Id = UUID.randomUUID()
-
     private val user =
         JellyfinUser(
             1,
@@ -58,6 +54,19 @@ class TestSeriesTrackChoice {
             UUID.randomUUID(),
             null,
         )
+
+    private val prefs = UserPreferences(AppPreferences.getDefaultInstance(), null)
+    private val series =
+        SeriesTrackChoice(
+            userId = user.rowId,
+            parentId = UUID.randomUUID(),
+            parentType = TrackChoiceParentType.SERIES,
+            type = SeriesTrackChoiceType.SUBTITLE,
+        )
+    private val season = series.copy(parentId = UUID.randomUUID(), parentType = TrackChoiceParentType.SEASON)
+    private val disabled = listOf(series, season).map { it.copy(activation = ActivationFlag.DISABLED) }
+    private val subtitles = listOf(subtitle(0, "eng", default = true), subtitle(1, "spa"))
+    private val audioTracks = listOf(audio(0, "eng", default = true), audio(1, "spa"))
 
     @Before
     fun before() {
@@ -114,30 +123,16 @@ class TestSeriesTrackChoice {
             }
         }
 
+    private fun chooseSubtitles(
+        choices: List<SeriesTrackChoice>,
+        candidates: List<MediaStream> = subtitles,
+        playback: ItemPlayback? = null,
+    ) = streamChoiceService.chooseSubtitleStream("eng", candidates, playback, choices, prefs)
+
     @Test
     fun `Test series disabled`() =
         runTest {
-            val result =
-                streamChoiceService.chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.DISABLED,
-                            ),
-                        ),
-                )
+            val result = chooseSubtitles(listOf(series.copy(activation = ActivationFlag.DISABLED)))
             assertNull(result.stream)
         }
 
@@ -167,16 +162,7 @@ class TestSeriesTrackChoice {
                             subtitle(0, "eng", forced = true),
                             subtitle(1, "eng", forced = false),
                         ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.ONLY_FORCED,
-                            ),
-                        ),
+                    stc = listOf(series.copy(activation = ActivationFlag.ONLY_FORCED)),
                 )
             assertNotNull(result.stream)
             assertEquals(0, result.stream!!.index)
@@ -186,34 +172,7 @@ class TestSeriesTrackChoice {
     @Test
     fun `Test series disabled with season`() =
         runTest {
-            val result =
-                streamChoiceService.chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.DISABLED,
-                            ),
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = season1Id,
-                                parentType = TrackChoiceParentType.SEASON,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.DISABLED,
-                            ),
-                        ),
-                )
+            val result = chooseSubtitles(disabled)
             assertNull(result.stream)
             assertTrue(result.reason is StreamChoiceReason.Series)
         }
@@ -221,39 +180,8 @@ class TestSeriesTrackChoice {
     @Test
     fun `Test item playback overrides STC for subtitles`() =
         runTest {
-            val result =
-                streamChoiceService.chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback =
-                        ItemPlayback(
-                            userId = user.rowId,
-                            itemId = UUID.randomUUID(),
-                            subtitleIndex = 1,
-                        ),
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.DISABLED,
-                            ),
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = season1Id,
-                                parentType = TrackChoiceParentType.SEASON,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.DISABLED,
-                            ),
-                        ),
-                )
+            val playback = ItemPlayback(userId = user.rowId, itemId = UUID.randomUUID(), subtitleIndex = 1)
+            val result = chooseSubtitles(disabled, playback = playback)
             assertNotNull(result.stream)
             assertEquals(1, result.stream!!.index)
             assertTrue(result.reason is StreamChoiceReason.Item)
@@ -264,34 +192,13 @@ class TestSeriesTrackChoice {
         runTest {
             val result =
                 streamChoiceService.chooseAudioStream(
-                    itemPlayback =
-                        ItemPlayback(
-                            userId = user.rowId,
-                            itemId = UUID.randomUUID(),
-                            audioIndex = 1,
-                        ),
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            audio(0, "eng", default = true),
-                            audio(1, "spa"),
-                        ),
+                    itemPlayback = ItemPlayback(userId = user.rowId, itemId = UUID.randomUUID(), audioIndex = 1),
+                    prefs = prefs,
+                    candidates = audioTracks,
                     stc =
                         listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.AUDIO,
-                                language = "eng",
-                            ),
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = season1Id,
-                                parentType = TrackChoiceParentType.SEASON,
-                                type = SeriesTrackChoiceType.AUDIO,
-                                language = "eng",
-                            ),
+                            series.copy(type = SeriesTrackChoiceType.AUDIO, language = "eng"),
+                            season.copy(type = SeriesTrackChoiceType.AUDIO, language = "eng"),
                         ),
                 )
             assertNotNull(result.stream)
@@ -302,233 +209,75 @@ class TestSeriesTrackChoice {
     @Test
     fun `Test season STC doesn't apply but series STC does - subtitle`() =
         runTest {
-            val result =
-                streamChoiceService.chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback =
-                        ItemPlayback(
-                            userId = user.rowId,
-                            itemId = UUID.randomUUID(),
-                            audioIndex = 1,
-                        ),
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = season1Id,
-                                parentType = TrackChoiceParentType.SEASON,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.ONLY_FORCED,
-                            ),
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.SUBTITLE,
-                                activation = ActivationFlag.ACTIVATED,
-                                language = "spa",
-                            ),
-                        ),
-                )
+            val playback = ItemPlayback(userId = user.rowId, itemId = UUID.randomUUID(), audioIndex = 1)
+            val choices = listOf(season.copy(activation = ActivationFlag.ONLY_FORCED), series.copy(language = "spa"))
+            val result = chooseSubtitles(choices, playback = playback)
             assertNotNull(result.stream)
             assertEquals(1, result.stream!!.index)
             assertTrue(result.reason is StreamChoiceReason.Series)
         }
+
+    private val audioFallback =
+        listOf(
+            season.copy(type = SeriesTrackChoiceType.AUDIO, activation = ActivationFlag.ONLY_FORCED),
+            series.copy(type = SeriesTrackChoiceType.AUDIO, language = "spa"),
+        )
 
     @Test
     fun `Test season STC doesn't apply but series STC does - audio`() =
         runTest {
-            val result =
-                streamChoiceService.chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            audio(0, "eng", default = true),
-                            audio(1, "spa"),
-                        ),
-                    stc =
-                        listOf(
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = season1Id,
-                                parentType = TrackChoiceParentType.SEASON,
-                                type = SeriesTrackChoiceType.AUDIO,
-                                activation = ActivationFlag.ONLY_FORCED,
-                            ),
-                            SeriesTrackChoice(
-                                userId = user.rowId,
-                                parentId = seriesId,
-                                parentType = TrackChoiceParentType.SERIES,
-                                type = SeriesTrackChoiceType.AUDIO,
-                                activation = ActivationFlag.ACTIVATED,
-                                language = "spa",
-                            ),
-                        ),
-                )
+            val result = streamChoiceService.chooseAudioStream(audioTracks, null, audioFallback, prefs)
             assertNotNull(result.stream)
             assertEquals(1, result.stream!!.index)
             assertTrue(result.reason is StreamChoiceReason.Series)
         }
 
     @Test
+    fun `the subtitle selector also handles the original mixed track fixture`() =
+        runTest {
+            val result = chooseSubtitles(audioFallback, audioTracks)
+            assertNotNull(result.stream)
+            assertEquals(1, result.stream!!.index)
+            assertTrue(result.reason is StreamChoiceReason.Series)
+        }
+
+    private fun assertSeasonTrack(expected: Int, choices: List<SeriesTrackChoice>, vararg candidates: MediaStream) {
+        val result = chooseSubtitles(choices, candidates.toList())
+        assertNotNull(result.stream)
+        assertEquals(expected, result.stream!!.index)
+        assertTrue(result.reason is StreamChoiceReason.Season)
+    }
+
+    @Test
     fun `Test STC has forced flag`() =
         runTest {
-            val stc =
-                listOf(
-                    SeriesTrackChoice(
-                        userId = user.rowId,
-                        parentId = season1Id,
-                        parentType = TrackChoiceParentType.SEASON,
-                        type = SeriesTrackChoiceType.SUBTITLE,
-                        activation = ActivationFlag.ACTIVATED,
-                        trackFlags = listOf(TrackFlag.FORCED).calculateFlag(),
-                    ),
-                )
-
-            // Choose forced track
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "spa"),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNotNull(result.stream)
-                    assertEquals(0, result.stream!!.index)
-                    assertTrue(result.reason is StreamChoiceReason.Season)
-                }
-
-            // No forced track to choose from, so nothing should be chosen
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = false, forced = false),
-                            subtitle(1, "spa"),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNull(result.stream)
-                }
+            val stc = listOf(season.copy(trackFlags = listOf(TrackFlag.FORCED).calculateFlag()))
+            assertSeasonTrack(0, stc, subtitle(0, "eng", default = true, forced = true), subtitle(1, "spa"))
+            val regular = listOf(subtitle(0, "eng", default = false, forced = false), subtitle(1, "spa"))
+            assertNull(chooseSubtitles(stc, regular).stream)
         }
 
     @Test
     fun `Test prefer SDH`() =
         runTest {
-            val stc =
-                listOf(
-                    SeriesTrackChoice(
-                        userId = user.rowId,
-                        parentId = season1Id,
-                        parentType = TrackChoiceParentType.SEASON,
-                        type = SeriesTrackChoiceType.SUBTITLE,
-                        activation = ActivationFlag.ACTIVATED,
-                        trackFlags = listOf(TrackFlag.SDH).calculateFlag(),
-                    ),
-                )
-
-            // Prefer SDH over default and non-SDH
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false, sdh = false),
-                            subtitle(2, "eng", default = false, forced = false, sdh = true),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNotNull(result.stream)
-                    assertEquals(2, result.stream!!.index)
-                    assertTrue(result.reason is StreamChoiceReason.Season)
-                }
-
-            // No SDH, so prefer regular over forced
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false, sdh = false),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNotNull(result.stream)
-                    assertEquals(1, result.stream!!.index)
-                    assertTrue(result.reason is StreamChoiceReason.Season)
-                }
+            val stc = listOf(season.copy(trackFlags = listOf(TrackFlag.SDH).calculateFlag()))
+            val forced = subtitle(0, "eng", default = true, forced = true)
+            val regular = subtitle(1, "eng", default = false, forced = false, sdh = false)
+            val sdh = subtitle(2, "eng", default = false, forced = false, sdh = true)
+            assertSeasonTrack(2, stc, forced, regular, sdh)
+            assertSeasonTrack(1, stc, forced, regular)
         }
 
     @Test
     fun `Test prefer default track with no other flags`() =
         runTest {
-            val stc =
-                listOf(
-                    SeriesTrackChoice(
-                        userId = user.rowId,
-                        parentId = season1Id,
-                        parentType = TrackChoiceParentType.SEASON,
-                        type = SeriesTrackChoiceType.SUBTITLE,
-                        activation = ActivationFlag.ACTIVATED,
-                        trackFlags = 0,
-                    ),
+            for (index in 0..1) {
+                assertSeasonTrack(
+                    index,
+                    listOf(season),
+                    subtitle(0, "eng", default = index == 0, forced = false),
+                    subtitle(1, "eng", default = index == 1, forced = false),
                 )
-
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = false),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNotNull(result.stream)
-                    assertEquals(0, result.stream!!.index)
-                    assertTrue(result.reason is StreamChoiceReason.Season)
-                }
-
-            // Test out-of-order tracks
-            streamChoiceService
-                .chooseSubtitleStream(
-                    audioStreamLang = "eng",
-                    itemPlayback = null,
-                    prefs = UserPreferences(AppPreferences.getDefaultInstance(), null),
-                    candidates =
-                        listOf(
-                            subtitle(0, "eng", default = false, forced = false),
-                            subtitle(1, "eng", default = true, forced = false),
-                        ),
-                    stc = stc,
-                ).let { result ->
-                    assertNotNull(result.stream)
-                    assertEquals(1, result.stream!!.index)
-                    assertTrue(result.reason is StreamChoiceReason.Season)
-                }
+            }
         }
 }

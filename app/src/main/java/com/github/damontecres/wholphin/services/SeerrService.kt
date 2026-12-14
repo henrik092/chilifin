@@ -237,10 +237,13 @@ class SeerrService
             }
         }
 
-        suspend fun getProfilesAndFolders(type: SeerrItemType): SeerrRequestData {
+        internal suspend fun getProfilesAndFolders(
+            type: SeerrItemType,
+            session: SeerrRequestSession,
+        ): SeerrRequestData {
             var result = SeerrRequestData()
-            val current = seerrServerRepository.current.firstOrNull()
-            if (current != null && current.config.hasPermission(SeerrPermission.REQUEST_ADVANCED)) {
+            val api = session.client
+            if (session.user.hasPermission(SeerrPermission.REQUEST_ADVANCED)) {
                 if (type == SeerrItemType.MOVIE) {
                     val radarrs = api.serviceApi.serviceRadarrGet()
                     val radarr =

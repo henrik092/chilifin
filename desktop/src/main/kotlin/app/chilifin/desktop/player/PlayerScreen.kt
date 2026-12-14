@@ -94,6 +94,7 @@ import app.chilifin.shared.playback.PlayerPrefs
 import app.chilifin.shared.playback.Segment
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.playback.SubtitleLanguages
+import app.chilifin.shared.playback.syncFallback
 import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.player.NextUpTiming
 import app.chilifin.player.PlayerPolicy
@@ -167,9 +168,14 @@ fun PlayerScreen(app: AppState, request: app.chilifin.desktop.ui.PlayRequest, in
     // error page instead of letting the exception end the app.
     val created = remember {
         runCatchingCancellable {
+            val devicePlayback = app.sessions.settings.playback.normalized()
+            val prefs = playerPrefsProvider(
+                sessionPrefs = { app.playbackSettings?.current() },
+                loadFallback = { PlayerPrefs.effective(emptyMap(), devicePlayback.syncFallback()) },
+            )
             PlayerController(
                 scope, app.session.takeIf { request.item != null }, app.playerOptions, initialVolume,
-                onVolumeChanged, app.sessions.settings.playback.normalized(), app::playerPrefs,
+                onVolumeChanged, devicePlayback, prefs,
                 downloads = app.downloads.takeIf { request.offline },
                 journal = app.session?.let { app.downloads.journal(it) },
                 afterStreaming = app.downloads::afterStreaming,
@@ -217,6 +223,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
     val s = LocalStrings.current
     DisposableEffect(Unit) {
         app.player = controller
+        val session = app.session
         val item = request.item
         if (item != null) controller.play(item, request.startSeconds, choice = request.choice, queue = request.queue) else request.localUrl?.let { controller.playLocal(it) }
         onDispose {
@@ -226,7 +233,7 @@ private fun PlayerContent(app: AppState, request: app.chilifin.desktop.ui.PlayRe
             // pages reload afterwards, so they show the position the server has just saved.
             app.playerShutdown = app.background {
                 controller.shutdown()
-                app.playbackReported()
+                app.playbackReported(session)
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,15 +35,17 @@ import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.LocalStrings
+import app.chilifin.desktop.ui.Page
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.playback.PlaybackService
 import app.chilifin.shared.playback.StreamTrack
 import app.chilifin.shared.runCatchingCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.serializer.toUUID
-import java.util.WeakHashMap
 
 /**
  * Version, audio and subtitle choice of one detail page, for one account. Loaded beside the page
@@ -57,11 +60,21 @@ internal class StartChoiceState(val session: Session, val itemId: String) {
     /** What the play buttons hand to the player; null = everything automatic. */
     val choice: StartChoice? get() = selection.toChoice()
 
+    private var loadedFor: Int? = null
+
+    fun leavePage() {
+        loadedFor = null
+    }
+
+    suspend fun refresh(playbackTick: Int, current: () -> Session?) {
+        if (loadedFor != playbackTick && load(current)) loadedFor = playbackTick
+    }
+
     /**
      * Media sources of the item, one small request without images or user data. Choices that no
-     * longer exist after a reload fall back to automatic.
+     * longer exist after a reload fall back to automatic. Returns whether the answer is shown.
      */
-    suspend fun load(current: () -> Session?) {
+    suspend fun load(current: () -> Session?): Boolean {
         val loaded = runCatchingCancellable {
             val dto = session.api.itemsApi.getItems(
                 userId = session.userId,
@@ -71,26 +84,27 @@ internal class StartChoiceState(val session: Session, val itemId: String) {
                 enableUserData = false,
             ).content.items.firstOrNull()
             versionOptions(dto?.mediaSources.orEmpty(), session.api.baseUrl.orEmpty())
-        }.onFailure { println("versions and tracks unavailable: ${it.message}") }.getOrNull() ?: return
+        }.onFailure { println("versions and tracks unavailable: ${it.message}") }.getOrNull() ?: return false
         // An answer for an account that is no longer signed in stays private to it.
-        if (current() !== session) return
+        currentCoroutineContext().ensureActive()
+        if (current() !== session) return false
         selection = selection.validIn(loaded, selection.version(options))
         options = loaded
+        return true
     }
 }
 
-/** One state per detail page; dropped with the page (the page stack is cleared on an account switch). */
-private val pageStates = WeakHashMap<Any, StartChoiceState>()
-
-/** The choice state of [page] for the signed-in account, loaded and refreshed with the page. */
+/**
+ * The choice state of [page] for the signed-in account. The page keeps it while it is in the back
+ * stack, so the choice survives a person page or the player. Recheck it on each visit in
+ * case the selected file disappeared while the page was hidden.
+ */
 @Composable
-internal fun rememberStartChoice(app: AppState, page: Any, item: MediaItem): StartChoiceState? {
+internal fun rememberStartChoice(app: AppState, page: Page.Movie): StartChoiceState? {
     val session = app.session ?: return null
-    val state = remember(page, session, item.id) {
-        pageStates[page]?.takeIf { it.session === session && it.itemId == item.id }
-            ?: StartChoiceState(session, item.id).also { pageStates[page] = it }
-    }
-    LaunchedEffect(state, app.refreshTick) { state.load { app.session } }
+    val state = remember(page, session) { page.startChoice.of(session) { StartChoiceState(it, page.itemId) } }
+    DisposableEffect(state) { onDispose { state.leavePage() } }
+    LaunchedEffect(state, app.refreshTick) { state.refresh(app.playbackTick) { app.session } }
     return state
 }
 

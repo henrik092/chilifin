@@ -220,6 +220,10 @@ APK packaging includes DEX generation but cannot verify playback or release sign
 Both Gradle builds use the local build cache in Gradle User Home. Worktrees on the
 same machine can reuse matching compiler outputs. The test tasks do not load test
 results from the build cache. Desktop repository checks run on every test invocation.
+When only the documentation or cancellation checks apply to the PC job,
+CI uses `testRepositoryRules` with the matching test filters in `desktop/`.
+It compiles the same two test files without the PC and shared application code.
+The full `test` task continues to include both rules.
 Use `--no-build-cache` to investigate suspected stale outputs in a fresh checkout.
 
 The Android job has a 15-minute limit, including up to three minutes for

@@ -15,7 +15,7 @@ import {
   type StreamConfig,
 } from './stream'
 
-type NativeAudioTrack = { id?: string; label?: string; language?: string; enabled: boolean }
+export type NativeAudioTrack = { id?: string; label?: string; language?: string; enabled: boolean }
 type NativeVideo = HTMLVideoElement & { audioTracks?: EventTarget & ArrayLike<NativeAudioTrack> }
 type LocalTracks = { audio: NativeAudioTrack[]; subtitles: TextTrack[] }
 

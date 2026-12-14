@@ -140,4 +140,72 @@ class NextUpTest {
         assertNull(next.update(false, 125.0, 120.0, hasNext = true, nowMs = 2_000))
         assertFalse(next.visible)
     }
+
+    @Test
+    fun `idle and no-next ticks do not read settings while still resetting an active countdown`() {
+        var reads = 0
+        val next = NextUp {
+            reads++
+            prefs("nextWhen" to "credits", "delay" to "10")
+        }
+
+        repeat(120) { tick ->
+            assertNull(next.update(tick >= 110, tick * 0.5, null, hasNext = false, nowMs = tick * 500L))
+            assertFalse(next.visible)
+            assertFalse(next.asking)
+        }
+        assertEquals(NextUpTiming.LEAVE, next.endAction(hasNext = false))
+        assertEquals(0, reads)
+
+        fun at(ms: Long, position: Double, countdown: Int?, expectedReads: Int, hasNext: Boolean = true) {
+            assertEquals(countdown, next.update(false, position, 120.0, hasNext, ms), "position $position")
+            assertEquals(countdown != null, next.visible)
+            assertFalse(next.asking)
+            assertEquals(expectedReads, reads)
+        }
+        at(500, 60.0, null, 0)
+        at(1_000, 120.0, 10, 1)
+        at(5_000, 124.0, 6, 2)
+        at(6_000, 125.0, null, 2, hasNext = false)
+        at(7_000, 126.0, 10, 3)
+        at(8_000, 50.0, null, 3)
+        at(9_000, 121.0, 10, 4)
+    }
+
+    @Test
+    fun `local preferences load once per player and follow live session changes`() {
+        var fallbackLoads = 0
+        var live: PlayerPrefs? = null
+        fun openPlayer() = playerPrefsProvider({ live }) {
+            fallbackLoads++
+            prefs("back" to "15", "forward" to "45")
+        }
+
+        val local = openPlayer()
+        repeat(120) {
+            val current = local()
+            assertEquals(15, current.back)
+            assertEquals(45, current.forward)
+        }
+        assertEquals(1, fallbackLoads)
+        live = prefs("back" to "20", "forward" to "30")
+        assertEquals(20, local().back)
+        assertEquals(30, local().forward)
+        live = prefs("back" to "25", "delay" to "5")
+        assertEquals(25, local().back)
+        assertEquals(5, local().delay)
+        live = null
+        assertEquals(15, local().back)
+        assertEquals(1, fallbackLoads)
+
+        live = prefs("back" to "20")
+        val signedIn = openPlayer()
+        assertEquals(20, signedIn().back)
+        live = prefs("back" to "35")
+        assertEquals(35, signedIn().back)
+        assertEquals(1, fallbackLoads)
+        live = null
+        repeat(2) { assertEquals(15, signedIn().back) }
+        assertEquals(2, fallbackLoads)
+    }
 }

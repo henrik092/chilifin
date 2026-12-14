@@ -278,13 +278,13 @@ Sources: Web [remote.tsx](../browser/src/remote.tsx), [player/usePlayerCommands.
 
 ## Seerr (Discover)
 
-Sources: Desktop [DesktopDiscover.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DesktopDiscover.kt), [DiscoverEntries.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DiscoverEntries.kt), [DiscoverScreen.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DiscoverScreen.kt), [DiscoverService.kt](../shared/src/commonMain/kotlin/app/chilifin/shared/discover/DiscoverService.kt) · Web and Android unchanged from [feature-inventory.md](feature-inventory.md#integrations).
+Sources: Desktop [DesktopDiscover.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DesktopDiscover.kt), [DiscoverEntries.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DiscoverEntries.kt), [DiscoverScreen.kt](../desktop/src/main/kotlin/app/chilifin/desktop/discover/DiscoverScreen.kt), [DiscoverService.kt](../shared/src/commonMain/kotlin/app/chilifin/shared/discover/DiscoverService.kt) · Android [SeerrRequests.kt](../app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/SeerrRequests.kt) · Web [feature-inventory.md](feature-inventory.md#integrations).
 
 | Action or setting | Web | Desktop | Phone | TV | Notes |
 |---|---|---|---|---|---|
 | Discover rows and search | ✅ | ✅ | ✅ | ✅ | Desktop offers a Home header entry (`DiscoverHomeEntry`), a Discover screen and an explicit "Search Seerr" block in the Search tab. |
 | Title details and availability | ✅ | ✅ | ✅ | ✅ | Desktop detail dialog links directly to the Jellyfin library item when available. |
-| Request movies, series seasons, 4K | ✅ | ✅ | ✅ | ✅ | Desktop checks permissions and asks for confirmation before sending. |
+| Request movies, series seasons, 4K | ✅ | ✅ | ✅ | ✅ | Desktop checks permissions and asks for confirmation before sending. TV and phone recheck permissions and season availability, keep the selected quality and destination, and verify the request ID before cancellation. TV managers can also select another user's request. |
 | Connection setup | cookies/CORS | server plugin or session sign-in | server plugin or device login (`DISCOVER_ENABLED`) | same as Phone | Desktop manual Seerr sign-ins stay in memory for the current process and are cleared on sign-out, removal or 401. |
 
 ## Feedback, crash reports and integrations

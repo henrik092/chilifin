@@ -788,6 +788,12 @@ internal fun SpielerFlaeche(
         beruehrt++
         onInteraktion()
     }
+    // Transport buttons report interaction after the action. Keyboard item navigation reports it before.
+    fun runControlAction(action: () -> Unit) {
+        action()
+        interaktion()
+    }
+
     LaunchedEffect(tempo.erlaubt) {
         if (!tempo.erlaubt && menue == Menue.TEMPO) menue = null
     }
@@ -978,13 +984,7 @@ internal fun SpielerFlaeche(
                     menue = it
                     interaktion()
                 },
-                onMehr =
-                    onMehr?.let { mehr ->
-                        {
-                            mehr()
-                            interaktion()
-                        }
-                    },
+                onMehr = onMehr?.let { showMore -> { runControlAction(showMore) } },
                 onPlayPause = ::togglePlayback,
                 onSprung = ::jump,
                 onZiehen = {
@@ -1002,21 +1002,9 @@ internal fun SpielerFlaeche(
                 },
                 onTon = onTon,
                 onUntertitel = onUntertitel,
-                onNaechste = {
-                    onNaechste()
-                    interaktion()
-                },
-                onVorherige = {
-                    onVorherige()
-                    interaktion()
-                },
-                onWarteschlange =
-                    onWarteschlange?.let { liste ->
-                        {
-                            liste()
-                            interaktion()
-                        }
-                    },
+                onNaechste = { runControlAction(onNaechste) },
+                onVorherige = { runControlAction(onVorherige) },
+                onWarteschlange = onWarteschlange?.let { showQueue -> { runControlAction(showQueue) } },
                 onZurueck = ::back,
             )
         }

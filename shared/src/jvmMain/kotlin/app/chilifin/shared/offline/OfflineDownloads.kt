@@ -18,8 +18,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,13 +111,7 @@ class OfflineDownloads(
         var running: Pair<String, Job>? = null
         val wake = Channel<Unit>(Channel.CONFLATED)
 
-        // Progress sync requests: items to refresh, a counter of requests and of finished runs.
-        val syncLock = Any()
-        val syncItems = mutableSetOf<String>()
-        var refreshFinished = false
-        var syncRequested = 0L
-        val syncDone = MutableStateFlow(0L)
-        val syncWake = Channel<Unit>(Channel.CONFLATED)
+        val sync = OfflineSync(session, journal, store)
     }
 
     private val lock = Any()
@@ -186,11 +178,10 @@ class OfflineDownloads(
                 next.account.recovered = true
             }
             publish(next)
-            _pendingProgress.value = runCatchingCancellable { next.journal.pending().size }.getOrDefault(0)
             launch { refreshPermissions(next) }
-            launch { syncLoop(next) }
+            launch { next.sync.run(syncBundleMs, log) { publishPending(next) } }
             // Update the offline resume list without issuing one request per saved title.
-            requestSync(next, emptyList(), refreshFinished = true)
+            next.sync.request(refreshAll = true)
             work(next)
         }
     }
@@ -198,7 +189,7 @@ class OfflineDownloads(
     /** Ends an activation: its worker, download and syncs stop; waiting [sync] calls return. */
     private fun end(a: Active) {
         a.job.cancel()
-        a.syncDone.value = Long.MAX_VALUE
+        a.sync.close()
     }
 
     /** The active account if [session] belongs to it; a late action of another account gets null. */
@@ -489,14 +480,12 @@ class OfflineDownloads(
      */
     suspend fun sync(session: Session) {
         val a = current(session) ?: return
-        val request = requestSync(a, emptyList(), refreshFinished = true)
-        a.syncDone.first { it >= request }
+        a.sync.await(a.sync.request(refreshAll = true))
     }
 
     /** For lifecycle tests, include requests queued during a run without triggering another sync. */
     internal suspend fun awaitRequestedSync(session: Session) {
-        val a = current(session) ?: return
-        a.syncDone.first { done -> synchronized(a.syncLock) { done >= a.syncRequested } }
+        current(session)?.sync?.await()
     }
 
     /**
@@ -505,61 +494,25 @@ class OfflineDownloads(
      */
     fun requestSync(session: Session) {
         val a = current(session) ?: return
-        requestSync(a, emptyList())
-        // Show the new count even while an earlier run is still waiting for the server.
-        a.work.launch { if (active === a) _pendingProgress.value = runCatchingCancellable { a.journal.pending().size }.getOrDefault(0) }
+        a.sync.request()
     }
 
     /** Streaming the online copy also updates the resume point of a local download. */
     fun afterStreaming(session: Session, itemId: String) {
         val a = current(session) ?: return
-        if (a.store.forItem(itemId)?.isDone == true) requestSync(a, listOf(itemId))
-    }
-
-    private fun requestSync(a: Active, items: Collection<String>, refreshFinished: Boolean = false): Long {
-        val request = synchronized(a.syncLock) {
-            if (refreshFinished) a.refreshFinished = true
-            a.syncItems += items.map { it.lowercase() }
-            ++a.syncRequested
-        }
-        a.syncWake.trySend(Unit)
-        return request
-    }
-
-    /**
-     * Runs the requested syncs of [a] one after another, each with everything requested until
-     * it starts (no queue of runs builds up while the server is slow), at most [SYNC_TIMEOUT_MS].
-     */
-    private suspend fun syncLoop(a: Active) {
-        for (signal in a.syncWake) {
-            if (active === a) _pendingProgress.value = runCatchingCancellable { a.journal.pending().size }.getOrDefault(0)
-            delay(syncBundleMs)
-            val (items, request, refreshFinished) = synchronized(a.syncLock) {
-                Triple(a.syncItems.toList(), a.syncRequested, a.refreshFinished).also {
-                    a.syncItems.clear()
-                    a.refreshFinished = false
-                }
-            }
-            withTimeoutOrNull(SYNC_TIMEOUT_MS) {
-                runCatchingCancellable {
-                    val finished = if (refreshFinished) {
-                        val individual = items.toSet() + a.journal.pending().map { it.itemId.lowercase() }
-                        a.store.entries().filter { it.isDone && it.itemId.lowercase() !in individual }.map { it.itemId }
-                    } else emptyList()
-                    a.journal.sync(a.session.api, a.session.userId, items)
-                    if (finished.isNotEmpty()) a.journal.refreshDownloaded(a.session.api, a.session.userId, finished)
-                }
-            } ?: log("progress sync did not finish")
-            runCatchingCancellable { a.journal.prune(a.store.entries().map { it.itemId }.toSet()) }
-            if (active === a) _pendingProgress.value = runCatchingCancellable { a.journal.pending().size }.getOrDefault(0)
-            a.syncDone.update { maxOf(it, request) }
-        }
+        if (a.store.forItem(itemId)?.isDone == true) a.sync.request(itemId)
     }
 
     /** Recount after a local playback state was written (the offline player calls it). */
     internal fun progressChanged(session: Session) {
-        val a = current(session) ?: return
-        _pendingProgress.value = runCatchingCancellable { a.journal.pending().size }.getOrDefault(0)
+        current(session)?.let(::publishPending)
+    }
+
+    private fun publishPending(a: Active) = synchronized(a) {
+        val count = runCatchingCancellable { a.journal.pending().size }.getOrDefault(0)
+        synchronized(lock) {
+            if (active === a) _pendingProgress.value = count
+        }
     }
 
     /** Stops all work. The entries stay queued for the next start. */
@@ -630,7 +583,7 @@ class OfflineDownloads(
         val queued = a.store.find(id)?.takeIf { it.state == OfflineState.QUEUED } ?: return
         a.store.committedVideo(queued)?.let { committed ->
             a.store.change(id) { if (it == queued) committed else it }
-            requestSync(a, listOf(queued.itemId))
+            a.sync.request(queued.itemId)
             return
         }
         val entry = a.store.change(id) { if (it.state == OfflineState.QUEUED) it.copy(state = OfflineState.RUNNING, error = null) else it }
@@ -746,7 +699,7 @@ class OfflineDownloads(
             log("download $id done (${current.variant}, $size bytes)")
             // Take over the server's position of this title now (bundled with other finished ones),
             // so offline playback starts where the user stopped.
-            requestSync(a, listOf(current.itemId))
+            a.sync.request(current.itemId)
         } catch (e: Removed) {
             withContext(NonCancellable + Dispatchers.IO) { runCatchingCancellable { a.store.deleteFiles(id) } }
         } catch (e: CancellationException) {
@@ -1099,9 +1052,6 @@ class OfflineDownloads(
     }
 
     private companion object {
-        /** Longest progress sync run; what is left stays pending for the next one. */
-        const val SYNC_TIMEOUT_MS = 120_000L
-
         /** The worker asks for the permissions again after this long within a run of downloads. */
         const val PERMISSIONS_MAX_AGE_NS = 10L * 60 * 1_000_000_000
     }

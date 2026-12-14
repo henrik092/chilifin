@@ -5,10 +5,12 @@ import app.chilifin.shared.Ids
 import app.chilifin.shared.auth.Session
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -531,6 +533,33 @@ class OfflineDownloadsLifecycleTest {
         assertEquals((1..12).filter { it != 3 }.map { episodeId(it) }.toSet(),
             (request.query["ids"] as Collection<*>).map { it.toString() }.toSet())
         assertEquals(0, restarted.pendingProgress.value)
+    }
+
+    @Test
+    fun `a manual refresh during an earlier read waits for a new answer`() = runBlocking {
+        val api = api()
+        api.routes["GET /Items/{itemId}"] = OfflineFixtures.item(Ids.MOVIE, size = 1000)
+        api.routes["GET /Items"] = app.chilifin.shared.Fixtures.result()
+        serve(Ids.MOVIE, OfflineFixtures.bytes(1000))
+        val session = OfflineFixtures.session(api)
+        downloads.activate(session)
+        downloads.start(session, Ids.MOVIE)
+        until("download complete") { downloads.entry(Ids.MOVIE)?.state == OfflineState.DONE }
+        withTimeout(10_000) {
+            downloads.awaitRequestedSync(session)
+            api.calls.clear()
+            val replies = Channel<Unit>()
+            api.beforeResponse = { if (it.path == "/Items") replies.receive() }
+            val first = async { downloads.sync(session) }
+            until("first refresh") { api.callsTo("/Items").size == 1 }
+            val second = async(start = CoroutineStart.UNDISPATCHED) { downloads.sync(session) }
+            replies.send(Unit)
+            first.await()
+            until("next refresh") { api.callsTo("/Items").size == 2 }
+            assertFalse(second.isCompleted)
+            replies.send(Unit)
+            second.await()
+        }
     }
 
     @Test

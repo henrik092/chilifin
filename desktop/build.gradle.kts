@@ -45,6 +45,13 @@ val currentOs = if (System.getProperty("os.name").lowercase().contains("windows"
 // collects the Windows ones, so the Windows build can be produced on Linux.
 val windowsNatives: Configuration = configurations.create("windowsNatives")
 
+// CI can run the two source checks without compiling either application.
+// The same files still belong to the regular test suite.
+val repositoryRules by sourceSets.creating {
+    kotlin.srcDir("src/test/kotlin")
+    kotlin.include("**/DocsMarkdownTest.kt", "**/CancellationRuleTest.kt")
+}
+
 dependencies {
     implementation("org.jetbrains.compose.desktop:desktop:$composeVersion")
     implementation(project(":shared"))
@@ -60,6 +67,9 @@ dependencies {
     runtimeOnly("org.jetbrains.compose.desktop:desktop-jvm-$currentOs-x64:$composeVersion")
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    add(repositoryRules.implementationConfigurationName, kotlin("test-junit"))
+    // The Compose compiler plugin checks for its runtime even for plain Kotlin sources.
+    add(repositoryRules.compileOnlyConfigurationName, "org.jetbrains.compose.runtime:runtime:$composeVersion")
     windowsNatives("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:$composeVersion")
 }
 
@@ -129,6 +139,14 @@ allprojects {
     tasks.withType<Test>().configureEach {
         outputs.doNotCacheIf("Run tests in each checkout") { true }
     }
+}
+
+tasks.register<Test>("testRepositoryRules") {
+    group = "verification"
+    description = "Checks documentation and coroutine cancellation without building the PC app."
+    testClassesDirs = repositoryRules.output.classesDirs
+    classpath = repositoryRules.runtimeClasspath
+    outputs.upToDateWhen { false } // Both rules read the working tree.
 }
 
 // DocsMarkdownTest and CancellationRuleTest inspect the working tree, including

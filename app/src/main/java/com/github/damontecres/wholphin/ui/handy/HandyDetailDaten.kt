@@ -125,7 +125,18 @@ class HandyDetailViewModel
         private var seitenFertig = false
 
         init {
-            laden()
+            // The series page hands over the series its SeriesViewModel already fetched
+            // (serieUebernehmen) instead of a second request for the same item.
+            if (umfang != HandyDetailUmfang.SERIE) laden()
+        }
+
+        /**
+         * First load of the series page from the [serie] that SeriesViewModel already fetched. Does
+         * nothing once a load succeeded or while one runs; later refreshes fetch the item as usual.
+         */
+        fun serieUebernehmen(serie: BaseItem) {
+            if (serie.id != id || _zustand.value.item != null || laufend?.isActive == true) return
+            laden(still = false, vorhanden = serie)
         }
 
         /**
@@ -133,7 +144,13 @@ class HandyDetailViewModel
          * answer is there, and only what can change (user data, tracks) is fetched again;
          * side rows that no load has fetched yet (e.g. a first load cancelled by this one) come along.
          */
-        fun laden(still: Boolean = false): Job {
+        fun laden(still: Boolean = false): Job = laden(still, vorhanden = null)
+
+        /** [vorhanden]: the item, already fetched elsewhere; then only the rows around it are loaded. */
+        private fun laden(
+            still: Boolean,
+            vorhanden: BaseItem?,
+        ): Job {
             laufend?.cancel()
             if (!still) _zustand.value = HandyDetailZustand()
             val mitSeiten = !still || !seitenFertig
@@ -141,7 +158,7 @@ class HandyDetailViewModel
             return viewModelScope
                 .launchIO {
                     val item =
-                        try {
+                        vorhanden ?: try {
                             BaseItem(api.userLibraryApi.getItem(id).content)
                         } catch (ex: CancellationException) {
                             throw ex

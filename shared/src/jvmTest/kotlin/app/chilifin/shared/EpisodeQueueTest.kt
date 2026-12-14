@@ -44,6 +44,40 @@ class EpisodeQueueTest {
     }
 
     @Test
+    fun `first, last, single and non-episode entries keep exact series queue boundaries`() = runTest {
+        val api = FakeApiClient().apply {
+            routes["GET /Shows/{seriesId}/Episodes"] = Fixtures.result(
+                Fixtures.movie,
+                Fixtures.episode(Ids.EP1, 1),
+                Fixtures.episode(Ids.EP2, 2),
+                Fixtures.episode(Ids.EP3, 3),
+            )
+        }
+        val session = testSession(api)
+
+        val first = assertNotNull(seriesEpisodeQueue(session, ep1))
+        assertEquals(0, first.index)
+        assertEquals(listOf(Ids.EP1, Ids.EP2, Ids.EP3), first.entries.map { it.item.id })
+        assertNull(first.previousItem)
+        assertNull(first.previous())
+        assertEquals(Ids.EP2, first.nextItem?.id)
+        assertEquals(Ids.EP2, first.next()?.item?.id)
+
+        val last = assertNotNull(seriesEpisodeQueue(session, ep3))
+        assertEquals(2, last.index)
+        assertEquals(Ids.EP2, last.previousItem?.id)
+        assertEquals(Ids.EP2, last.previous()?.item?.id)
+        assertNull(last.nextItem)
+        assertNull(last.next())
+
+        api.routes["GET /Shows/{seriesId}/Episodes"] = Fixtures.result(Fixtures.episode(Ids.EP1, 1))
+        val single = assertNotNull(seriesEpisodeQueue(session, ep1))
+        assertEquals(0, single.index)
+        assertNull(single.previousItem)
+        assertNull(single.nextItem)
+    }
+
+    @Test
     fun `missing series id or absent current episode returns null`() = runTest {
         val api = FakeApiClient().apply {
             routes["GET /Shows/{seriesId}/Episodes"] = Fixtures.result(Fixtures.episode(Ids.EP1, 1))

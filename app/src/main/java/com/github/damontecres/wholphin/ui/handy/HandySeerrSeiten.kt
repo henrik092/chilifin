@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.services.SeerrRequestOwner
 import com.github.damontecres.wholphin.services.SeerrRequestSession
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.ui.detail.discover.requestSeasonLabel
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.DiscoverMovieRequestHandler
@@ -723,12 +724,7 @@ private fun AnfrageZeile(
                     SeerrItemType.TV -> stringResource(R.string.handy_discover_type_show)
                     else -> null
                 }
-            val staffeln =
-                anfrage.seasons
-                    ?.mapNotNull { it.seasonNumber }
-                    ?.sorted()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { stringResource(R.string.handy_discover_request_seasons, it.joinToString(", ")) }
+            val staffeln = requestSeasonLabel(anfrage)
             val vierK = if (anfrage.is4k == true) "4K" else null
             Text(
                 listOfNotNull(typ, item?.releaseDate?.year?.toString(), vierK, staffeln).joinToString(" · "),

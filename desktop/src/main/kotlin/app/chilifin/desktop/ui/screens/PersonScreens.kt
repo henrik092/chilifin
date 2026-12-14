@@ -56,9 +56,9 @@ import app.chilifin.desktop.ui.FavoriteSave
 import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.Loader
 import app.chilifin.desktop.ui.LocalStrings
-import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.PersonPage
 import app.chilifin.desktop.ui.PersonSearch
+import app.chilifin.desktop.ui.AccountBound
 import app.chilifin.desktop.ui.castLoader
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.Loading
@@ -143,9 +143,9 @@ private fun RetryNote(text: String, margin: Dp, onRetry: suspend () -> Unit) {
  * loads or when the title has no people; a failure shows a short note with "Try again".
  */
 @Composable
-internal fun CastRow(app: AppState, page: Page, itemId: String, margin: Dp, cardWidth: Dp) {
+internal fun CastRow(app: AppState, cast: AccountBound<Loader<List<PersonRef>>>, itemId: String, margin: Dp, cardWidth: Dp) {
     val session = app.session ?: return
-    val loader: Loader<List<PersonRef>> = remember(page, session) { castLoader(page, itemId) { PeopleService(session) } }
+    val loader: Loader<List<PersonRef>> = remember(cast, session, itemId) { castLoader(cast, session, itemId) }
     LaunchedEffect(loader) { if (loader.state !is Load.Ready) loader.refresh() }
     val p = LocalStrings.current.people
     when (val st = loader.state) {

@@ -71,7 +71,6 @@ fun HandyFilmSeite(
     val navigator = handyNavigator()
     val aktionen = handyAktionen()
     val zustand by viewModel.zustand.collectAsState()
-    val downloads by downloadsViewModel.alle.collectAsState()
     // Reload on return to the page (e.g. after playback), the first time the ViewModel loads by
     // itself. The stop report of the player may still be on its way then; the server's
     // "user data changed" message reloads the page once more when it has arrived (review K3).
@@ -113,16 +112,17 @@ fun HandyFilmSeite(
 
             is DataLoadingState.Success -> {
                 val film = wert.data
+                val savedFile by downloadsViewModel.alle.collectDownloadAsState(film.id)
                 FilmInhalt(
                     film = film,
                     zustand = zustand,
-                    savedFile = downloads[film.id],
+                    savedFile = savedFile,
                     viewModel = viewModel,
                     modifier = Modifier.padding(innen),
                     download = {
                         HandyDownloadKnopf(
                             film,
-                            downloads[film.id],
+                            savedFile,
                             downloadsViewModel,
                             rund = true,
                             mediaSourceId = gewaehlteDownloadVersionId(film.data.mediaSources.orEmpty(), zustand.gewaehlt?.source),

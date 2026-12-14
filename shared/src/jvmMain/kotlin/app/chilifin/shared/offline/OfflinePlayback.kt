@@ -226,14 +226,6 @@ object OfflinePlans {
             .distinctBy { it.itemId.lowercase() }
             .sortedWith(compareBy<OfflineEntry>({ it.parentIndexNumber ?: 0 }, { it.indexNumber ?: 0 }, { it.name }))
     }
-
-    /** Finished episodes of the same series before and after [itemId], in episode order. */
-    fun neighbors(entries: List<OfflineEntry>, itemId: String): Pair<OfflineEntry?, OfflineEntry?> {
-        val list = seriesEpisodes(entries, itemId)
-        val i = list.indexOfFirst { it.itemId.equals(itemId, true) }
-        if (i < 0) return null to null
-        return list.getOrNull(i - 1) to list.getOrNull(i + 1)
-    }
 }
 
 /**
@@ -272,12 +264,6 @@ fun OfflineDownloads.downloadedSeriesQueue(session: Session, itemId: String): Pl
     val episodes = OfflinePlans.seriesEpisodes(local, itemId)
         .map { OfflinePlans.mediaItem(it, journal.point(it.itemId)) }
     return PlayQueue.series(session.key, episodes, itemId, offline = true)
-}
-
-/** Next and previous finished episode of the same series for offline playback. */
-fun OfflineDownloads.downloadedNeighbors(session: Session, itemId: String): Pair<MediaItem?, MediaItem?> {
-    val q = downloadedSeriesQueue(session, itemId) ?: return null to null
-    return q.previousItem to q.nextItem
 }
 
 /** The finished download of [entryId] as an item to hand to the player. */

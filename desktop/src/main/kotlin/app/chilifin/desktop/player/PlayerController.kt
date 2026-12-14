@@ -91,10 +91,8 @@ data class PlayerUi(
     val subtitleIndex: Int? = null,
     /** Segment the skip button offers right now (mode "ask"). */
     val skippable: Segment? = null,
-    val nextEpisode: MediaItem? = null,
     val nextResolved: Boolean = false,
     val creditsStart: Double? = null,
-    val previousEpisode: MediaItem? = null,
     val queue: PlayQueue? = null,
     val showNext: Boolean = false,
     /** Seconds until the next episode starts by itself, null = not counting. */
@@ -105,6 +103,8 @@ data class PlayerUi(
     /** Subtitle offset of this title in seconds (positive = later). */
     val subtitleDelay: Double = 0.0,
 ) {
+    val nextEpisode: MediaItem? get() = queue?.nextItem
+    val previousEpisode: MediaItem? get() = queue?.previousItem
     val chapters: List<Chapter> get() = extras.chapters
 
     /** Trickplay layout of the source being played, null when the server has none. */
@@ -299,7 +299,7 @@ class PlayerController(
         titleStart = startSeconds
         _ui.value = PlayerUi(
             item = item, title = titleOf(item), subtitle = episodeTitle(item), loading = true, offline = downloads != null,
-            queue = queue, previousEpisode = queue?.previousItem, nextEpisode = queue?.nextItem, nextResolved = queue != null,
+            queue = queue, nextResolved = queue != null,
         )
         subtitleSearch.follow(null)
         start(item, startSeconds, tracks = chain)
@@ -323,8 +323,6 @@ class PlayerController(
                 if (shutDown || !isCurrent() || current.item?.id != item.id || current.queue != null) current
                 else current.copy(
                     queue = resolved,
-                    previousEpisode = resolved?.previousItem,
-                    nextEpisode = resolved?.nextItem,
                     nextResolved = true,
                 )
             }
@@ -351,6 +349,9 @@ class PlayerController(
     /** Plays a local file or URL without a server (developer option `--play`). */
     fun playLocal(url: String) {
         episodeLoader.begin()
+        nextUp.startingEpisode(automatic = false)
+        segmentRules.reset()
+        clicks.cancel()
         _ui.value = PlayerUi(title = url.substringAfterLast('/').substringAfterLast('\\'), loading = true)
         mpv.load(url)
     }
@@ -816,27 +817,25 @@ class PlayerController(
 
     /** The next episode with the explicit track choices of this chain; start() stops the current reporter first. */
     fun playNext(automatic: Boolean = false) {
-        val u = _ui.value
-        val next = u.nextEpisode ?: return
-        moveTo(next, u.queue?.next(), automatic)
+        val next = _ui.value.queue?.next() ?: return
+        moveTo(next, automatic)
     }
 
     /** The previous episode (P), if known; keeps the explicit track choices like [playNext]. */
     fun playPrevious() {
-        val u = _ui.value
-        val previous = u.previousEpisode ?: return
-        moveTo(previous, u.queue?.previous(), automatic = false)
+        val previous = _ui.value.queue?.previous() ?: return
+        moveTo(previous, automatic = false)
     }
 
     /** The user's selection belongs to this exact list and position, even for duplicate titles. */
     fun pickFromQueue(shown: PlayQueue, index: Int) {
         if (shutDown || (downloads != null && downloads.activeAccount != session?.key)) return
         val target = pickQueueTarget(_ui.value.queue, shown, index, session, downloads != null) ?: return
-        moveTo(target.item, target, automatic = false)
+        moveTo(target, automatic = false)
     }
 
-    private fun moveTo(item: MediaItem, queue: PlayQueue?, automatic: Boolean) {
-        val move = planQueueMove(_ui.value.item, item, queue, automatic)
+    private fun moveTo(queue: PlayQueue, automatic: Boolean) {
+        val move = planQueueMove(_ui.value.item, queue.item, queue, automatic)
         play(
             item = move.item,
             startSeconds = move.startSeconds,
@@ -891,6 +890,19 @@ class PlayerController(
         fun titleOf(item: MediaItem): String =
             if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
     }
+}
+
+/**
+ * Reads live player settings from the active session when available, otherwise caches
+ * [loadFallback] once so local-file playback without sign-in does not re-read settings on every
+ * tick or frame.
+ */
+internal fun playerPrefsProvider(
+    sessionPrefs: () -> PlayerPrefs?,
+    loadFallback: () -> PlayerPrefs,
+): () -> PlayerPrefs {
+    val fallback = lazy(loadFallback)
+    return { sessionPrefs() ?: fallback.value }
 }
 
 /**

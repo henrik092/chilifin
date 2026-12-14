@@ -20,10 +20,22 @@ import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
+import org.jellyfin.sdk.model.api.SubtitlePlaybackMode.ALWAYS
+import org.jellyfin.sdk.model.api.SubtitlePlaybackMode.DEFAULT
+import org.jellyfin.sdk.model.api.SubtitlePlaybackMode.NONE
+import org.jellyfin.sdk.model.api.SubtitlePlaybackMode.ONLY_FORCED
+import org.jellyfin.sdk.model.api.SubtitlePlaybackMode.SMART
 import org.junit.Assert
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+
+private val englishDefaultAndSpanish = listOf(subtitle(0, "eng", default = true), subtitle(1, "spa"))
+private val englishDefaultForcedAndRegular =
+    listOf(subtitle(0, "eng", default = true, forced = true), subtitle(1, "eng"))
+private val englishAndSpanish = listOf(subtitle(0, "eng"), subtitle(1, "spa"))
+private val englishForcedAndSpanish = listOf(subtitle(0, "eng", forced = true), subtitle(1, "spa"))
+private val englishAndSpanishBothForced = listOf(subtitle(0, "eng", forced = true), subtitle(1, "spa", forced = true))
 
 @RunWith(Parameterized::class)
 class StreamChoiceServiceTest(
@@ -39,124 +51,28 @@ class StreamChoiceServiceTest(
         @Parameterized.Parameters(name = "{index}: {0}")
         fun data(): Collection<TestInput> =
             listOf(
+                TestInput(null, NONE, subtitles = englishDefaultAndSpanish),
+                TestInput(1, NONE, subtitles = englishDefaultAndSpanish, plc = plc(subtitleLang = "spa")),
+                TestInput(0, ALWAYS, subtitles = englishDefaultAndSpanish),
+                TestInput(1, ALWAYS, subtitles = englishDefaultAndSpanish, userSubtitleLang = "spa"),
+                TestInput(null, ALWAYS, subtitles = englishDefaultAndSpanish, plc = plc(subtitlesDisabled = true)),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.NONE,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.NONE,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    plc = plc(subtitleLang = "spa"),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    userSubtitleLang = "spa",
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    plc = plc(subtitlesDisabled = true),
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
+                    ALWAYS,
+                    subtitles = englishDefaultAndSpanish,
                     itemPlayback = itemPlayback(subtitleIndex = TrackIndex.DISABLED),
                 ),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
+                    ALWAYS,
+                    subtitles = englishDefaultAndSpanish,
                     itemPlayback = itemPlayback(subtitleIndex = TrackIndex.UNSPECIFIED),
                 ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.ALWAYS,
-                    userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.ALWAYS,
-                    userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.SMART,
-                    userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.NONE,
-                    userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true, forced = true),
-                            subtitle(1, "eng", default = false, forced = false),
-                        ),
-                ),
+                TestInput(1, ALWAYS, subtitles = englishDefaultForcedAndRegular, userSubtitleLang = "eng"),
+                TestInput(1, ALWAYS, subtitles = englishDefaultForcedAndRegular, userSubtitleLang = null),
+                TestInput(0, SMART, subtitles = englishDefaultForcedAndRegular, userSubtitleLang = "eng"),
+                TestInput(0, ONLY_FORCED, subtitles = englishDefaultForcedAndRegular, userSubtitleLang = "eng"),
+                TestInput(null, NONE, subtitles = englishDefaultForcedAndRegular, userSubtitleLang = "eng"),
             )
     }
 }
@@ -175,103 +91,31 @@ class TestStreamChoiceServiceDefault(
         @Parameterized.Parameters(name = "{index}: {0}")
         fun data(): Collection<TestInput> =
             listOf(
+                TestInput(0, DEFAULT, subtitles = englishDefaultAndSpanish),
+                TestInput(0, DEFAULT, subtitles = englishDefaultAndSpanish, userSubtitleLang = null),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    userSubtitleLang = null,
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", true),
-                        ),
+                    DEFAULT,
+                    subtitles = listOf(subtitle(0, "eng", default = true), subtitle(1, "spa", default = true)),
                     userSubtitleLang = null,
                 ),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", true),
-                        ),
+                    DEFAULT,
+                    subtitles = listOf(subtitle(0, "eng"), subtitle(1, "spa", default = true)),
                     userSubtitleLang = null,
                 ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
+                TestInput(null, DEFAULT, subtitles = englishAndSpanish),
+                TestInput(0, DEFAULT, subtitles = englishForcedAndSpanish),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
+                    DEFAULT,
+                    subtitles = englishDefaultAndSpanish,
                     itemPlayback = itemPlayback(subtitleIndex = 1),
                 ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", false),
-                        ),
-                    plc = plc(subtitleLang = "spa"),
-                ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    plc = plc(subtitleLang = "spa"),
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    plc = plc(subtitlesDisabled = true),
-                ),
+                TestInput(1, DEFAULT, subtitles = englishForcedAndSpanish, plc = plc(subtitleLang = "spa")),
+                TestInput(1, DEFAULT, subtitles = englishDefaultAndSpanish, plc = plc(subtitleLang = "spa")),
+                TestInput(null, DEFAULT, subtitles = englishDefaultAndSpanish, plc = plc(subtitlesDisabled = true)),
             )
     }
 }
@@ -290,145 +134,62 @@ class TestStreamChoiceServiceSmart(
         @Parameterized.Parameters(name = "{index}: {0}")
         fun data(): Collection<TestInput> =
             listOf(
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    streamAudioLang = null,
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
-                    streamAudioLang = "eng",
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
-                    streamAudioLang = "eng",
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.SMART,
-                    userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
-                    streamAudioLang = "spa",
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", false),
-                        ),
-                    streamAudioLang = "eng",
-                ),
+                TestInput(0, SMART, subtitles = englishDefaultAndSpanish, streamAudioLang = null),
+                TestInput(null, SMART, subtitles = englishDefaultAndSpanish, streamAudioLang = "eng"),
+                TestInput(null, SMART, subtitles = englishAndSpanish),
+                TestInput(null, SMART, subtitles = englishAndSpanish, streamAudioLang = "eng"),
+                TestInput(0, SMART, subtitles = englishAndSpanish, userSubtitleLang = "eng", streamAudioLang = "spa"),
+                TestInput(0, SMART, subtitles = englishForcedAndSpanish, streamAudioLang = "eng"),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = englishAndSpanish,
                     streamAudioLang = "spa",
                     plc = plc(subtitleLang = "spa"),
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = englishAndSpanish,
                     streamAudioLang = "spa",
                     plc = plc(subtitlesDisabled = true),
                 ),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = englishDefaultAndSpanish,
                     streamAudioLang = "eng",
                     userSubtitleLang = "spa",
                     userAudioLang = "spa",
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", true),
-                            subtitle(1, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = englishDefaultAndSpanish,
                     streamAudioLang = "eng",
                     userSubtitleLang = "spa",
                     userAudioLang = "eng",
                 ),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = englishAndSpanish,
                     streamAudioLang = "eng",
                     userSubtitleLang = "spa",
                     userAudioLang = null,
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", false),
-                            subtitle(1, "eng", true),
-                            subtitle(2, "spa", false),
-                        ),
+                    SMART,
+                    subtitles = listOf(subtitle(0, "eng"), subtitle(1, "eng", default = true), subtitle(2, "spa")),
                     streamAudioLang = "eng",
                     userSubtitleLang = "eng",
                     userAudioLang = null,
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng"),
-                            subtitle(1, "spa"),
-                        ),
+                    SMART,
+                    subtitles = englishAndSpanish,
                     streamAudioLang = "spa",
                     userSubtitleLang = "spa",
                     userAudioLang = null,
@@ -449,131 +210,52 @@ class TestStreamChoiceServiceOnlyForced(
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{index}: {0}")
-        fun data(): Collection<TestInput> =
-            listOf(
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
-                ),
+        fun data(): Collection<TestInput> {
+            val englishAndSpanishForced = listOf(subtitle(0, "eng"), subtitle(1, "spa", forced = true))
+
+            return listOf(
+                TestInput(null, ONLY_FORCED, subtitles = englishAndSpanish),
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
+                    ONLY_FORCED,
+                    subtitles = englishAndSpanish,
                     itemPlayback = itemPlayback(subtitleIndex = 1),
                 ),
+                TestInput(0, ONLY_FORCED, subtitles = englishAndSpanish, plc = plc(subtitleLang = "eng")),
+                TestInput(null, ONLY_FORCED, subtitles = englishAndSpanish, plc = plc(subtitlesDisabled = true)),
+                TestInput(0, ONLY_FORCED, subtitles = englishForcedAndSpanish),
+                TestInput(null, ONLY_FORCED, subtitles = englishAndSpanishForced),
+                TestInput(1, ONLY_FORCED, subtitles = englishAndSpanishForced, userSubtitleLang = null),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
-                    plc = plc(subtitleLang = "eng"),
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
-                    plc = plc(subtitlesDisabled = true),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
-                ),
-                TestInput(
-                    null,
-                    SubtitlePlaybackMode.ONLY_FORCED,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                ),
-                TestInput(
-                    1,
-                    SubtitlePlaybackMode.ONLY_FORCED,
+                    NONE,
+                    subtitles = englishForcedAndSpanish,
                     userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.NONE,
-                    userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
                     plc = plc(subtitlesOnlyForced = true),
                 ),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.DEFAULT,
+                    DEFAULT,
+                    subtitles = englishAndSpanishBothForced,
                     userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
                     plc = plc(subtitlesOnlyForced = true),
                 ),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.DEFAULT,
+                    DEFAULT,
+                    subtitles = englishForcedAndSpanish,
                     userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
                     plc = plc(subtitlesOnlyForced = true),
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.NONE,
+                    NONE,
+                    subtitles = englishAndSpanish,
                     userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false),
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
                     plc = plc(subtitlesOnlyForced = true),
                 ),
             )
+        }
     }
 }
 
@@ -589,141 +271,82 @@ class TestStreamChoiceServiceMultipleChoices(
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{index}: {0}")
-        fun data(): Collection<TestInput> =
-            listOf(
+        fun data(): Collection<TestInput> {
+            val englishForcedAndDefault =
+                listOf(subtitle(0, "eng", forced = true), subtitle(1, "eng"), subtitle(2, "eng", default = true))
+            val englishWithForcedAlsoDefault =
+                listOf(
+                    subtitle(0, "eng", default = true, forced = true),
+                    subtitle(1, "eng"),
+                    subtitle(2, "eng", default = true),
+                )
+            val spanishWithForcedAndDefault =
+                listOf(subtitle(0, "spa", forced = true), subtitle(1, "spa"), subtitle(2, "spa", default = true))
+
+            return listOf(
                 TestInput(
                     1,
-                    SubtitlePlaybackMode.ALWAYS,
+                    ALWAYS,
                     subtitles =
                         listOf(
-                            subtitle(0, "eng", forced = true, default = true),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", false),
+                            subtitle(0, "eng", default = true, forced = true),
+                            subtitle(1, "eng"),
+                            subtitle(2, "eng"),
                         ),
                 ),
-                TestInput(
-                    2,
-                    SubtitlePlaybackMode.ALWAYS,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
-                ),
-                TestInput(
-                    0,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
-                    userAudioLang = null,
-                ),
-                TestInput(
-                    2,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
-                    userSubtitleLang = null,
-                    userAudioLang = null,
-                ),
+                TestInput(2, ALWAYS, subtitles = englishForcedAndDefault),
+                TestInput(0, SMART, subtitles = englishForcedAndDefault, userAudioLang = null),
+                TestInput(2, SMART, subtitles = englishForcedAndDefault, userSubtitleLang = null, userAudioLang = null),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
+                    SMART,
+                    subtitles = englishForcedAndDefault,
                     userSubtitleLang = "spa",
                     userAudioLang = null,
                 ),
                 TestInput(
                     2,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = true),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
+                    SMART,
+                    subtitles = englishWithForcedAlsoDefault,
                     userSubtitleLang = "eng",
                     userAudioLang = null,
                     streamAudioLang = "spa",
                 ),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = true),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
+                    SMART,
+                    subtitles = englishWithForcedAlsoDefault,
                     userSubtitleLang = "eng",
                     userAudioLang = "eng",
                     streamAudioLang = "eng",
                 ),
                 TestInput(
                     null,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
+                    SMART,
+                    subtitles = englishForcedAndDefault,
                     userSubtitleLang = "spa",
                     userAudioLang = "eng",
                     streamAudioLang = "spa",
                 ),
                 TestInput(
                     0,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "spa", forced = true, default = false),
-                            subtitle(1, "spa", false),
-                            subtitle(2, "spa", default = true),
-                        ),
+                    SMART,
+                    subtitles = spanishWithForcedAndDefault,
                     userSubtitleLang = "spa",
                     userAudioLang = "eng",
                     streamAudioLang = "eng",
                 ),
                 TestInput(
                     2,
-                    SubtitlePlaybackMode.SMART,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "spa", forced = true, default = false),
-                            subtitle(1, "spa", false),
-                            subtitle(2, "spa", default = true),
-                        ),
+                    SMART,
+                    subtitles = spanishWithForcedAndDefault,
                     userSubtitleLang = "spa",
                     userAudioLang = "",
                     streamAudioLang = "eng",
                 ),
-                TestInput(
-                    2,
-                    SubtitlePlaybackMode.DEFAULT,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true, default = false),
-                            subtitle(1, "eng", false),
-                            subtitle(2, "eng", default = true),
-                        ),
-                    userSubtitleLang = null,
-                    userAudioLang = null,
-                ),
+                TestInput(2, DEFAULT, subtitles = englishForcedAndDefault, userSubtitleLang = null, userAudioLang = null),
             )
+        }
     }
 }
 
@@ -743,113 +366,65 @@ class TestStreamChoiceServiceOnlyForcedClientOverride(
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{index}: {0}")
-        fun data(): Collection<TestInput> =
-            listOf(
+        fun data(): Collection<TestInput> {
+            val englishSignsAndSpanishForced =
+                listOf(subtitle(0, "eng", title = "Signs & Songs"), subtitle(1, "spa", forced = true))
+
+            fun forcedOverride(
+                expectedIndex: Int?,
+                userSubtitleLang: String?,
+                subtitles: List<MediaStream>,
+                streamAudioLang: String = "eng",
+            ): TestInput =
+                TestInput(
+                    expectedIndex,
+                    userSubtitleMode = null,
+                    userSubtitleLang = userSubtitleLang,
+                    subtitles = subtitles,
+                    streamAudioLang = streamAudioLang,
+                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                )
+
+            return listOf(
                 // Test 1: Prefer user's subtitle language preference for forced tracks
-                TestInput(
-                    expectedIndex = 1, // spa forced track (matches user pref)
-                    userSubtitleMode = null,
-                    userSubtitleLang = "spa",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
-                ),
+                forcedOverride(1, userSubtitleLang = "spa", subtitles = englishAndSpanishBothForced),
                 // Test 2: User subtitle preference matches Signs track via title (not forced flag)
-                TestInput(
-                    expectedIndex = 0, // eng signs track via title detection
-                    userSubtitleMode = null,
+                forcedOverride(
+                    0,
                     userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false, title = "Signs & Songs"),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "jpn", // different from subtitle pref
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                    subtitles = englishSignsAndSpanishForced,
+                    streamAudioLang = "jpn",
                 ),
                 // Test 3: Falls back to audio-matching forced when no preference match
-                TestInput(
-                    expectedIndex = 0, // eng forced (audio match, step 2)
-                    userSubtitleMode = null,
-                    userSubtitleLang = "spa", // no spa forced exists
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = true), // matches audio
-                            subtitle(1, "und", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                forcedOverride(
+                    0,
+                    userSubtitleLang = "spa",
+                    subtitles = listOf(subtitle(0, "eng", forced = true), subtitle(1, "und", forced = true)),
                 ),
                 // Test 4: Falls back to audio-matching signs when user pref has no match
-                TestInput(
-                    expectedIndex = 0, // eng signs (audio match fallback)
-                    userSubtitleMode = null,
-                    userSubtitleLang = "fre", // user prefers French, no French forced exists
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false, title = "Signs & Songs"), // matches audio
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
-                ),
+                forcedOverride(0, userSubtitleLang = "fre", subtitles = englishSignsAndSpanishForced),
                 // Test 5: Use audio language for signs/songs when NO subtitle preference
-                TestInput(
-                    expectedIndex = 0, // eng signs track matching audio
-                    userSubtitleMode = null,
-                    userSubtitleLang = null, // no preference
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", forced = false, title = "Signs & Songs"),
-                            subtitle(1, "spa", forced = true),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
-                ),
+                forcedOverride(0, userSubtitleLang = null, subtitles = englishSignsAndSpanishForced),
                 // Test 6: Unknown language forced track with no preference
-                TestInput(
-                    expectedIndex = 0, // unknown forced track
-                    userSubtitleMode = null,
+                forcedOverride(
+                    0,
                     userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, null, forced = true), // unknown/null language
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                    subtitles = listOf(subtitle(0, null, forced = true), subtitle(1, "spa")),
                 ),
                 // Test 7: Unknown language forced track when no audio match
-                TestInput(
-                    expectedIndex = 0, // unknown forced track (step 3)
-                    userSubtitleMode = null,
+                forcedOverride(
+                    0,
                     userSubtitleLang = null,
-                    subtitles =
-                        listOf(
-                            subtitle(0, "und", forced = true), // unknown language forced
-                            subtitle(1, "spa", forced = false),
-                        ),
-                    streamAudioLang = "eng", // no eng tracks exist
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                    subtitles = listOf(subtitle(0, "und", forced = true), subtitle(1, "spa")),
                 ),
                 // Test 8: No matching forced track returns null (not irrelevant language)
-                TestInput(
-                    expectedIndex = null, // no forced track matches - return null instead of wrong language
-                    userSubtitleMode = null,
+                forcedOverride(
+                    null,
                     userSubtitleLang = "eng",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "chi", forced = true), // Chinese forced - wrong language
-                            subtitle(1, "spa", forced = true), // Spanish forced - wrong language
-                        ),
-                    streamAudioLang = "eng", // audio is English, no English forced
-                    itemPlayback = itemPlayback(subtitleIndex = TrackIndex.ONLY_FORCED),
+                    subtitles = listOf(subtitle(0, "chi", forced = true), subtitle(1, "spa", forced = true)),
                 ),
             )
+        }
     }
 }
 
@@ -869,61 +444,29 @@ class TestStreamChoiceServiceAppPreferences(
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{index}: {0}")
-        fun data(): Collection<TestInput> =
-            listOf(
+        fun data(): Collection<TestInput> {
+            fun appPreference(
+                expectedIndex: Int?,
+                appSubtitleLang: String,
+                itemPlayback: ItemPlayback? = null,
+            ): TestInput =
                 TestInput(
-                    expectedIndex = 1,
-                    userSubtitleMode = SubtitlePlaybackMode.ALWAYS,
+                    expectedIndex,
+                    ALWAYS,
                     userSubtitleLang = "spa",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
+                    subtitles = englishDefaultAndSpanish,
                     streamAudioLang = "eng",
-                    itemPlayback = null,
-                    appSubtitleLang = UserProfileSettings.USE_USER_PROFILE,
-                ),
-                TestInput(
-                    expectedIndex = 0,
-                    userSubtitleMode = SubtitlePlaybackMode.ALWAYS,
-                    userSubtitleLang = "spa",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = null,
-                    appSubtitleLang = "eng",
-                ),
-                TestInput(
-                    expectedIndex = 1,
-                    userSubtitleMode = SubtitlePlaybackMode.ALWAYS,
-                    userSubtitleLang = "spa",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = null,
-                    appSubtitleLang = "spa",
-                ),
-                TestInput(
-                    expectedIndex = 1, // ItemPlayback
-                    userSubtitleMode = SubtitlePlaybackMode.ALWAYS,
-                    userSubtitleLang = "spa",
-                    subtitles =
-                        listOf(
-                            subtitle(0, "eng", default = true),
-                            subtitle(1, "spa"),
-                        ),
-                    streamAudioLang = "eng",
-                    itemPlayback = itemPlayback(subtitleIndex = 1),
-                    appSubtitleLang = "spa",
-                ),
+                    itemPlayback = itemPlayback,
+                    appSubtitleLang = appSubtitleLang,
+                )
+
+            return listOf(
+                appPreference(1, appSubtitleLang = UserProfileSettings.USE_USER_PROFILE),
+                appPreference(0, appSubtitleLang = "eng"),
+                appPreference(1, appSubtitleLang = "spa"),
+                appPreference(1, appSubtitleLang = "spa", itemPlayback = itemPlayback(subtitleIndex = 1)),
             )
+        }
     }
 }
 

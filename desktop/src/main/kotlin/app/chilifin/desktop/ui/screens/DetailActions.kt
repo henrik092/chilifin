@@ -34,7 +34,7 @@ import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.BrowseIcons
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
-import app.chilifin.desktop.ui.Loader
+import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.WatchedSave
 import app.chilifin.desktop.ui.browse
@@ -142,20 +142,20 @@ internal fun EpisodeWatchedToggle(app: AppState, episode: MediaItem) {
 /**
  * Rows under a movie or series: trailers and extras (a click plays them) and similar titles (a
  * click opens them). Parts without content are left out; a failed part shows a short note with
- * "Try again" so the page itself stays usable. The page refreshes [extras] with its other data,
- * so scrolling the rows in and out of a list sends nothing.
+ * "Try again" so the page itself stays usable. The page loads these rows when it first shows and
+ * again after playback or a relevant change, so scrolling the rows in and out of a list sends nothing.
  */
 @Composable
-internal fun DetailExtrasRows(app: AppState, extras: Loader<DetailExtras>, margin: Dp, poster: Dp, wide: Dp) {
-    val value = extras.value ?: return
+internal fun DetailExtrasRows(app: AppState, page: Page.Detail, margin: Dp, poster: Dp, wide: Dp) {
+    val value = page.extras.value ?: return
     val urls = app.images ?: return
-    Column { ExtrasContent(app, extras, value, urls, margin, poster, wide) }
+    Column { ExtrasContent(app, page, value, urls, margin, poster, wide) }
 }
 
 @Composable
 private fun ExtrasContent(
     app: AppState,
-    extras: Loader<DetailExtras>,
+    page: Page.Detail,
     value: DetailExtras,
     urls: ImageUrls,
     margin: Dp,
@@ -195,7 +195,7 @@ private fun ExtrasContent(
             TextButton(
                 onClick = {
                     // One retry at a time: quick clicks must not send the same requests twice.
-                    if (retry.value?.isActive != true) retry.value = scope.launch { extras.refresh() }
+                    if (retry.value?.isActive != true) retry.value = scope.launch { page.refreshExtras(app.playbackTick) }
                 },
             ) { Text(s.tryAgain) }
         }
