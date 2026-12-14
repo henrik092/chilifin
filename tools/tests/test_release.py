@@ -15,6 +15,24 @@ backup = runpy.run_path(str(TOOLS / "signing-backup.py"))
 
 
 class PackageTest(unittest.TestCase):
+    def test_browser_must_load_the_approved_commit_even_when_the_version_was_not_bumped(self):
+        commit = "b" * 40
+        entry = "assets/index-X_2.js"
+        files = {
+            "index.html": b'<script type="module" crossorigin src="/assets/index-X_2.js"></script>',
+            "assets/unused.js": f'const build="ChiliFin-build-1.0.6-{commit}"'.encode(),
+        }
+        check = release["check_browser_build"]
+        for marker in ["1.0.6-local", "1.0.6-" + "a" * 40, "1.0.5-" + commit]:
+            files[entry] = f'const build="ChiliFin-build-{marker}"'.encode()
+            with self.assertRaisesRegex(ValueError, "Stale browser build"):
+                check(files, "1.0.6", commit)
+        files[entry] = files.pop("assets/unused.js")
+        check(files, "1.0.6", commit)
+        files.pop(entry)
+        with self.assertRaisesRegex(ValueError, "Stale browser build"):
+            check(files, "1.0.6", commit)
+
     def test_windows_installation_notes_cannot_expose_the_home_network(self):
         for encoding in ("utf-8", "utf-16le"):
             with (

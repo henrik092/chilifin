@@ -1,0 +1,55 @@
+/* The subtitle search inside the player's subtitle menu. */
+.player .player-subtitle-search {
+  display: grid;
+  gap: 4px;
+}
+
+.player .player-search-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 9px 6px;
+}
+
+.player .player-search-form input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 40px;
+  padding: 6px 9px;
+  border: 1px solid #ffffff37;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.player .player-search-result {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.player .player-search-result .player-option-meta {
+  flex: initial;
+}
+
+.player .player-subtitle-search > .player-primary {
+  justify-self: start;
+  margin: 4px 9px;
+}
+
+.player .player-subtitle-search .player-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: none;
+}
+
+.player .player-search-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.player .player-burned-note {
+  color: var(--muted, #c0c2c8);
+}

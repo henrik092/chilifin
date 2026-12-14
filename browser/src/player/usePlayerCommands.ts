@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 
 type Commands = {
+  back: number
+  forward: number
   play: () => void
   pause: () => void
   toggle: () => void
@@ -70,8 +72,10 @@ export function usePlayerCommands(
       stop: () => commandsRef.current.stop(),
       nexttrack: () => commandsRef.current.next(),
       previoustrack: () => commandsRef.current.previous(),
-      seekbackward: ({ seekOffset }) => commandsRef.current.seek(positionRef.current - (seekOffset ?? 10)),
-      seekforward: ({ seekOffset }) => commandsRef.current.seek(positionRef.current + (seekOffset ?? 10)),
+      seekbackward: ({ seekOffset }) =>
+        commandsRef.current.seek(positionRef.current - (seekOffset ?? commandsRef.current.back)),
+      seekforward: ({ seekOffset }) =>
+        commandsRef.current.seek(positionRef.current + (seekOffset ?? commandsRef.current.forward)),
       seekto: ({ seekTime }) => {
         if (typeof seekTime === 'number') commandsRef.current.seek(seekTime)
       },

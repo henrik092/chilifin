@@ -784,3 +784,15 @@ nav button.current {
   font-size: 0.86rem;
   white-space: nowrap;
 }
+.keyboard-settings {
+  margin-top: 16px;
+}
+.keyboard-settings summary {
+  font-weight: 600;
+}
+.keyboard-settings .setting select {
+  min-width: 5rem;
+}
+.keyboard-settings > button {
+  margin-top: 14px;
+}

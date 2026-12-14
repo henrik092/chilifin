@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Hls, { FetchLoader } from 'hls.js'
 import type { Context, Play } from '../contracts'
-import { offlineUrl, reporter } from '../progress'
+import { reporter } from '../progress'
+import { offlineMedia } from '../storage'
+import { offlineSubtitleChoice, type OfflineText } from '../offlineText'
 import { clampPosition, isMobileConnection, seconds } from './model'
+import { useResumeRewind } from './useResumeRewind'
+import { maxHeightOf } from './quality'
 import {
   hlsRequest,
   nativeMediaUrl,
@@ -27,11 +31,16 @@ export function usePlayback(ctx: Context, request: Play) {
   settingsRef.current = settings
   const [mobile] = useState(isMobileConnection)
   const [config, setConfig] = useState<StreamConfig>(() => ({
-    bitrate: (mobile ? settings.mobileQuality : settings.quality) || 0,
+    bitrate: request.limits?.bitrate ?? ((mobile ? settings.mobileQuality : settings.quality) || 0),
+    maxHeight: request.limits?.maxHeight ?? maxHeightOf(settings),
     sourceId: request.sourceId,
+    audio: request.audio,
+    subtitle: request.subtitle,
   }))
   const [generation, setGeneration] = useState(0)
-  const [stream, setStream] = useState<Stream>()
+  // Keep the last track list available while the replacement source is negotiated.
+  const [resolved, setResolved] = useState<{ config: StreamConfig; stream: Stream }>()
+  const stream = resolved?.stream
   const [localTracks, setLocalTracks] = useState(emptyTracks)
   const [position, setPosition] = useState(() => clampPosition(request.seconds ?? 0, 0))
   const [duration, setDuration] = useState(() => seconds(request.item.RunTimeTicks))
@@ -52,13 +61,20 @@ export function usePlayback(ctx: Context, request: Play) {
   }, [delay])
   const [muted, setMuted] = useState(false)
   const resume = useRef({ seconds: position, playing: true })
+  const viewerPause = useResumeRewind(settings, request)
   const [active, setActive] = useState(request)
   if (active !== request) {
     setActive(request)
     setDelay(0)
-    setConfig({ bitrate: mobile ? settings.mobileQuality : settings.quality, sourceId: request.sourceId })
+    setConfig({
+      bitrate: request.limits?.bitrate ?? (mobile ? settings.mobileQuality : settings.quality),
+      maxHeight: request.limits?.maxHeight ?? maxHeightOf(settings),
+      sourceId: request.sourceId,
+      audio: request.audio,
+      subtitle: request.subtitle,
+    })
     setPosition(request.seconds ?? 0)
-    setStream(undefined)
+    setResolved(undefined)
     setEnded(false)
     setReady(false)
     setLoading(true)
@@ -67,6 +83,10 @@ export function usePlayback(ctx: Context, request: Play) {
     resume.current = { seconds: request.seconds ?? 0, playing: true }
   }, [request])
   const stopRef = useRef<(ended?: boolean) => void>(() => {})
+  // The viewer's pick among local subtitles for this request, kept across reloads of the same
+  // title (replay, retry): a saved track index, -1 for off, undefined for a track of the file.
+  const localChoice = useRef<{ request: Play; index?: number }>(undefined)
+  const savedIndex = useRef(new Map<TextTrack, number>())
   const sessionRef = useRef(session)
   sessionRef.current = session
 
@@ -84,6 +104,9 @@ export function usePlayback(ctx: Context, request: Play) {
     let offlineBlob: string | undefined
     let captionBlob: string | undefined
     let trackElement: HTMLTrackElement | undefined
+    let savedTracks: { element: HTMLTrackElement; url: string }[] = []
+    let savedChoice: { show?: number; exclusive: boolean } | undefined
+    let savedText: OfflineText | undefined
     let report: ReturnType<typeof reporter> | undefined
     let started = false
     let resumeApplied = false
@@ -100,6 +123,9 @@ export function usePlayback(ctx: Context, request: Play) {
     setPaused(true)
     setLocalTracks(emptyTracks)
     setPosition(start.seconds)
+    savedIndex.current = new Map()
+    if (localChoice.current?.request !== request) localChoice.current = undefined
+    const remembered = localChoice.current
 
     function stop(complete = false) {
       if (stopped) return
@@ -150,6 +176,16 @@ export function usePlayback(ctx: Context, request: Play) {
 
     function syncLocalTracks() {
       if (!offline) return
+      // Browsers can enable another track while parsing the file or a later <track>.
+      // Reconcile just the automatic selection. A manual selection takes precedence.
+      if (savedChoice?.exclusive && localChoice.current === remembered) {
+        for (const track of Array.from(media.textTracks)) {
+          if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
+          const show = savedChoice.show !== undefined && savedIndex.current.get(track) === savedChoice.show
+          const mode = show ? 'showing' : 'disabled'
+          if (track.mode !== mode) track.mode = mode
+        }
+      }
       setLocalTracks({
         audio: Array.from((media as NativeVideo).audioTracks ?? []),
         subtitles: Array.from(media.textTracks).filter(
@@ -261,6 +297,7 @@ export function usePlayback(ctx: Context, request: Play) {
     for (const [event, listener] of Object.entries(listeners)) media.addEventListener(event, listener)
     media.textTracks.addEventListener('addtrack', syncLocalTracks)
     media.textTracks.addEventListener('removetrack', syncLocalTracks)
+    if (offline) media.textTracks.addEventListener('change', syncLocalTracks)
     const nativeAudio = (media as NativeVideo).audioTracks
     nativeAudio?.addEventListener('addtrack', syncLocalTracks)
     nativeAudio?.addEventListener('removetrack', syncLocalTracks)
@@ -306,21 +343,47 @@ export function usePlayback(ctx: Context, request: Play) {
       }
     }
 
+    // Saved external subtitles of an original download, offered as local tracks.
+    function addSavedSubtitles(text: OfflineText) {
+      savedChoice =
+        remembered && remembered.index === undefined
+          ? { exclusive: false }
+          : offlineSubtitleChoice(text, settingsRef.current, remembered?.index ?? request.subtitle)
+      for (const saved of text.tracks) {
+        if (!saved.vtt) continue
+        const url = URL.createObjectURL(new Blob([saved.vtt], { type: 'text/vtt' }))
+        const element = document.createElement('track')
+        element.kind = 'subtitles'
+        element.src = url
+        element.srclang = saved.language || 'und'
+        element.label = saved.label || saved.title || ''
+        element.addEventListener('error', () => {
+          if (!signal.aborted && !hasMediaError && element.track.mode === 'showing') setSubtitleFailed(true)
+        })
+        savedTracks.push({ element, url })
+        media.append(element)
+        savedIndex.current.set(element.track, saved.index)
+        element.track.mode = savedChoice.show === saved.index ? 'showing' : 'disabled'
+      }
+      syncLocalTracks()
+    }
+
     async function load() {
       try {
         if (offline) {
-          const url = await offlineUrl(session, item)
+          const { url, conversion, subtitles } = await offlineMedia(session, item)
           if (signal.aborted || hasMediaError) {
             URL.revokeObjectURL(url)
             return
           }
           offlineBlob = url
-          currentStream = { url, hls: false, method: 'DirectPlay' }
+          currentStream = { url, hls: false, method: 'DirectPlay', conversion }
+          savedText = subtitles
         } else {
           currentStream = await resolveStream(session, request, config, settingsRef.current, signal)
           if (signal.aborted || hasMediaError) return
         }
-        setStream(currentStream)
+        setResolved({ config, stream: currentStream })
         const { url, hls: useHls } = currentStream
         if (useHls && Hls.isSupported()) {
           hls = new Hls({
@@ -338,6 +401,7 @@ export function usePlayback(ctx: Context, request: Play) {
           media.src = offline ? url : nativeMediaUrl(session.api, url)
           media.load()
         }
+        if (savedText) addSavedSubtitles(savedText)
         void addCaption(currentStream)
       } catch {
         fail()
@@ -353,12 +417,24 @@ export function usePlayback(ctx: Context, request: Play) {
       for (const [event, listener] of Object.entries(listeners)) media.removeEventListener(event, listener)
       media.textTracks.removeEventListener('addtrack', syncLocalTracks)
       media.textTracks.removeEventListener('removetrack', syncLocalTracks)
+      media.textTracks.removeEventListener('change', syncLocalTracks)
       nativeAudio?.removeEventListener('addtrack', syncLocalTracks)
       stop(media.ended)
       media.pause()
-      hls?.destroy()
       applyOffset.current = () => {}
-      trackElement?.remove()
+      // Disabling first clears the browser's active cue boxes. Removing a showing track
+      // after hls.js has detached the video can leave the old line painted over the new one.
+      if (trackElement) {
+        trackElement.track.mode = 'disabled'
+        trackElement.remove()
+      }
+      for (const { element, url } of savedTracks) {
+        element.track.mode = 'disabled'
+        element.remove()
+        URL.revokeObjectURL(url)
+      }
+      savedTracks = []
+      hls?.destroy()
       media.removeAttribute('src')
       media.load()
       if (captionBlob) URL.revokeObjectURL(captionBlob)
@@ -391,18 +467,40 @@ export function usePlayback(ctx: Context, request: Play) {
 
   function play() {
     if (failed || ended) {
+      viewerPause.cancel()
       resume.current = { seconds: ended ? 0 : resume.current.seconds, playing: true }
       setConfig((previous) => (failed ? { ...previous, forceTranscode: false } : previous))
       setGeneration((value) => value + 1)
       return
     }
     resume.current.playing = true
-    if (ready) void video.current?.play().catch(() => {})
+    const media = video.current
+    if (!ready || !media) return
+    // Only a viewer resume of a paused title may skip back; resuming running playback drops the pause.
+    if (media.paused) {
+      const target = viewerPause.resumed(media.currentTime)
+      if (target < media.currentTime) seek(target)
+    } else {
+      viewerPause.cancel()
+    }
+    void media.play().catch(() => {})
   }
 
   function pause() {
     resume.current.playing = false
-    video.current?.pause()
+    const media = video.current
+    if (ready && media && !media.paused && !media.ended) viewerPause.paused(media.currentTime)
+    media?.pause()
+  }
+
+  // Decide from the element, not from rendered state: `play()` and `pause()` change `paused` at
+  // once, while the events that update the state arrive later. Quick presses must alternate.
+  // Before the first frame the pending start decides; buffering counts as playing.
+  function toggle() {
+    const media = video.current
+    const running = failed || ended ? false : ready && media ? !media.paused : resume.current.playing
+    if (running) pause()
+    else play()
   }
 
   function changeStream(options: Partial<StreamConfig>) {
@@ -411,16 +509,28 @@ export function usePlayback(ctx: Context, request: Play) {
       seconds: ready && media ? media.currentTime : resume.current.seconds,
       playing: ready && media ? !media.paused : resume.current.playing,
     }
-    setConfig((previous) => ({
-      bitrate: previous.bitrate,
-      sourceId: stream?.source?.Id ?? previous.sourceId,
-      audio: stream?.audio?.Index ?? previous.audio,
-      subtitle: stream?.subtitle?.Index ?? previous.subtitle ?? (stream ? -1 : undefined),
-      ...options,
-    }))
+    setConfig((previous) => {
+      // A newer choice can arrive before PlaybackInfo. Only an answer to this exact
+      // request can replace its indices (e.g. if the selected track went away).
+      const actual = resolved?.config === previous ? resolved.stream : undefined
+      return {
+        ...previous,
+        sourceId: actual?.source?.Id ?? previous.sourceId,
+        audio: actual ? actual.audio?.Index : previous.audio,
+        subtitle: actual ? (actual.subtitle?.Index ?? -1) : previous.subtitle,
+        ...options,
+      }
+    })
   }
 
   function changeLocalTrack(kind: 'audio' | 'subtitles', index: number) {
+    if (kind === 'subtitles') {
+      const track = localTracks.subtitles[index]
+      localChoice.current = {
+        request,
+        index: track ? savedIndex.current.get(track) : -1,
+      }
+    }
     if (kind === 'audio') {
       localTracks.audio.forEach((track, i) => {
         track.enabled = index === i
@@ -442,6 +552,8 @@ export function usePlayback(ctx: Context, request: Play) {
   return {
     video,
     stream,
+    selectedAudio: resolved?.config === config ? stream?.audio?.Index : config.audio,
+    selectedSubtitle: (resolved?.config === config ? stream?.subtitle?.Index : config.subtitle) ?? -1,
     localTracks,
     position,
     duration,
@@ -458,11 +570,14 @@ export function usePlayback(ctx: Context, request: Play) {
     muted,
     mobile,
     bitrate: config.bitrate,
+    maxHeight: config.maxHeight ?? 0,
+    /** The original failed in this browser and the player switched to transcoding. */
+    fallback: config.forceTranscode === true,
     seek,
     play,
     pause,
     stop,
-    toggle: () => (paused ? play() : pause()),
+    toggle,
     changeStream,
     changeLocalTrack,
     setMuted,

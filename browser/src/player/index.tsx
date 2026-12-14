@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -13,6 +14,7 @@ import {
   Ellipsis,
   ListVideo,
   LoaderCircle,
+  LockKeyhole,
   Maximize,
   Minimize,
   Music2,
@@ -34,27 +36,53 @@ import type {
 } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Context, Item, Play } from '../contracts'
 import {
+  bitrateChoicesMbps,
+  chapterTarget,
+  creditsStart,
+  doubleClickMs,
+  exitTarget,
+  keyAction,
+  VideoGesture,
+  nextUpAtEnd,
+  nextUpSkipButton,
+  nextUpVisible,
+  NextUpOffer,
+} from '../generated/player.mjs'
+import {
   activeSegment,
+  scheduleSegments,
   CONTROLS_TIMEOUT,
   formatTime,
-  NEXT_COUNTDOWN,
   nextMode,
   queueFor,
   seconds,
-  SEEK_STEP,
+  segmentMode,
   trackName,
   tracksOf,
 } from './model'
-import { loadChapters, loadEpisodes, loadSegments } from './stream'
+import { loadChapters, loadEpisodes, loadSegments, type Stream } from './stream'
 import { usePlayback } from './usePlayback'
 import { usePlayerCommands } from './usePlayerCommands'
+import { carry, chainOf, withAudio, withSubtitle, type TrackChain } from './carriedTracks'
 import { Preview } from './Preview'
+import { MediaInfo, ResolutionChoice } from './MediaInfo'
+import { qualitySummary } from './quality'
 import './player.css'
+import { captionStage } from '../captionStyle'
+import {
+  indexMap,
+  initialSearchLanguage,
+  type DownloadedSubtitle,
+  type SearchTarget,
+} from '../subtitleSearch'
+import { burnedName, burnedNote } from '../offlineSubtitles'
+import { SubtitleSearchPanel } from './SubtitleSearchPanel'
+import { useSubtitleSearch } from './useSubtitleSearch'
 
 type Props = { ctx: Context; request: Play; close: () => void }
-type Panel = 'audio' | 'subtitles' | 'more' | 'quality' | 'chapters' | 'queue'
+type Panel = 'audio' | 'subtitles' | 'subtitleSearch' | 'more' | 'quality' | 'chapters' | 'queue' | 'info'
 type T = Context['t']
-const MOUSE_DOUBLE_CLICK_MS = 500
+const MOUSE_DOUBLE_CLICK_MS = doubleClickMs()
 
 function subtitleLine(item: Item, t: T): string {
   if (item.Type !== 'Episode') return String(item.ProductionYear ?? '')
@@ -80,7 +108,13 @@ function skipLabel(type: MediaSegmentType | undefined, t: T): string {
   }
 }
 
-function button(label: string, action: () => void, icon: ReactNode, extra?: string, disabled = false) {
+function button(
+  label: string,
+  action: (event: MouseEvent<HTMLButtonElement>) => void,
+  icon: ReactNode,
+  extra?: string,
+  disabled = false,
+) {
   return (
     <button
       type="button"
@@ -108,6 +142,9 @@ export function Player({ ctx, request, close }: Props) {
   const surfaceClickTimeout = useRef<number | undefined>(undefined)
   const panelElement = useRef<HTMLElement>(null)
   const panelOpener = useRef<HTMLElement | null>(null)
+  const [surfaceGesture] = useState(() => new VideoGesture())
+  const mouseDown = useRef<number | null>(null)
+  const seekPending = useRef(false)
   const [zoom, setZoom] = useState(false)
   const [shown, setShown] = useState(true)
   const [panel, setPanel] = useState<Panel>()
@@ -122,7 +159,9 @@ export function Player({ ctx, request, close }: Props) {
   const [queueReady, setQueueReady] = useState(!hasEpisodeLookup)
   const [countdown, setCountdown] = useState<number>()
   const [stillWatching, setStillWatching] = useState(false)
-  const [autoCancelled, setAutoCancelled] = useState(false)
+  // When the next title is offered and its countdown: the same rules as Android and the PC.
+  const card = useMemo(() => new NextUpOffer(), [request])
+  const [dismissedCredits, setDismissedCredits] = useState(false)
   const [expiredSegment, setExpiredSegment] = useState<MediaSegmentDto>()
   const [notice, setNotice] = useState('')
   const noticeTimeout = useRef<number | undefined>(undefined)
@@ -134,7 +173,7 @@ export function Player({ ctx, request, close }: Props) {
   const [active, setActive] = useState(request)
   if (active !== request) {
     setActive(request)
-    setAutoCancelled(false)
+    setDismissedCredits(false)
     setStillWatching(false)
     setCountdown(undefined)
     setExpiredSegment(undefined)
@@ -151,6 +190,8 @@ export function Player({ ctx, request, close }: Props) {
       cancelSurfaceClick()
       lastTouch.current = null
       surfacePointer.current = ''
+      surfaceGesture.reset()
+      seekPending.current = false
     }
   }, [request])
   useEffect(() => {
@@ -158,10 +199,18 @@ export function Player({ ctx, request, close }: Props) {
     advanced.current = false
     wake()
   }, [request])
+  // Track choices made in the player for this series; a title from outside starts without any.
+  const trackChain = useRef<TrackChain>(chainOf(request, session.key))
+  useEffect(() => {
+    trackChain.current = chainOf(request, session.key)
+  }, [request, session.key])
   const { items: queue, index } = queueFor(request, episodes)
   const next = queue[index + 1]
   const previous = queue[index - 1]
-  const segment = settings.skip === 'off' || !ready || ended ? undefined : activeSegment(segments, position)
+  const schedule = useMemo(() => scheduleSegments(segments), [segments])
+  const activeIndex = !ready || ended ? -1 : activeSegment(schedule, settings, position)
+  const segment = segments[activeIndex]
+  const behavior = segmentMode(settings, segment?.Type)
   const controlsVisible =
     shown ||
     paused ||
@@ -172,12 +221,25 @@ export function Player({ ctx, request, close }: Props) {
     failed ||
     ended ||
     stillWatching
-  const showSkip = segment && settings.skip === 'ask' && (controlsVisible || segment !== expiredSegment)
+  const credits = useMemo(
+    () =>
+      creditsStart(
+        segments.map((s) => s.Type ?? ''),
+        segments.map((s) => seconds(s.StartTicks)),
+      ),
+    [segments],
+  )
   const showNext =
     next &&
-    (ended ||
-      segment?.Type === 'Outro' ||
-      (ready && duration > 0 && duration - position < 30 && (controlsVisible || position > 0)))
+    (ended || !dismissedCredits) &&
+    nextUpVisible(settings.nextWhen, true, ended, ready ? position : 0, credits)
+  const showSkip =
+    segment &&
+    behavior === 'ask' &&
+    nextUpSkipButton(!!showNext) &&
+    (controlsVisible || segment !== expiredSegment)
+  const positionNow = useRef(position)
+  positionNow.current = ready ? position : 0
 
   function wake() {
     setShown(true)
@@ -186,6 +248,8 @@ export function Player({ ctx, request, close }: Props) {
   }
 
   function cancelSurfaceClick() {
+    surfaceGesture.cancel()
+    mouseDown.current = null
     window.clearTimeout(surfaceClickTimeout.current)
     surfaceClickTimeout.current = undefined
   }
@@ -280,8 +344,17 @@ export function Player({ ctx, request, close }: Props) {
     if (!item?.Id || advanced.current) return
     cancelSurfaceClick()
     advanced.current = true
-    const play: Play = { item, queue, index, offline }
+    const play: Play = {
+      item,
+      queue,
+      index,
+      offline,
+      limits: { bitrate: playback.bitrate, maxHeight: playback.maxHeight },
+      ...(request.playlist ? { playlist: true, seconds: 0 } : {}),
+    }
     if (automatic) play.unattended = uninterrupted.current + 1
+    const tracks = carry(trackChain.current, request, item, session.key)
+    if (tracks) play.tracks = tracks
     playback.stop()
     ctx.play(play)
   }
@@ -289,71 +362,110 @@ export function Player({ ctx, request, close }: Props) {
   const endAction = useRef({ leave, advance: () => jumpTo(index + 1, true) })
   endAction.current = { leave, advance: () => jumpTo(index + 1, true) }
 
-  useEffect(() => {
-    if (!ended) setAutoCancelled(false)
-  }, [ended])
-
+  const offered = Boolean(showNext)
   useEffect(() => {
     setCountdown(undefined)
     setStillWatching(false)
-    if (!ended || !queueReady || advanced.current) return
-    if (!next?.Id) {
+    if (advanced.current) return
+    // The end of the last title, or "Never" without autoplay, closes the player. "Never" with
+    // autoplay keeps it open with its controls.
+    if (ended && queueReady && nextUpAtEnd(settings.nextWhen, settings.autoplay, !!next?.Id) === 'leave') {
       endAction.current.leave()
       return
     }
-    const episodeChain = item.Type === 'Episode' && next.Type === 'Episode'
-    const mode = nextMode(settings.autoplay, episodeChain ? settings.still : 0, uninterrupted.current)
-    if (mode === 'ask') {
-      setStillWatching(true)
-      return
+    if (!next?.Id) return
+    const nextType = next.Type
+    function tick() {
+      // Recomputed on each tick: a key press during the credits resets the "Still watching?" count.
+      const episodeChain = item.Type === 'Episode' && nextType === 'Episode'
+      const mode = nextMode(settings.autoplay, episodeChain ? settings.still : 0, uninterrupted.current)
+      const remaining = card.update(
+        settings.nextWhen,
+        true,
+        ended,
+        positionNow.current,
+        credits,
+        mode,
+        settings.delay,
+        performance.now(),
+        !video.current?.ended && (video.current?.paused ?? paused),
+      )
+      setStillWatching(card.asking)
+      if (remaining === 0) endAction.current.advance()
+      else setCountdown(remaining ?? undefined)
+      return remaining !== null && remaining !== undefined && remaining > 0
     }
-    if (mode !== 'auto' || autoCancelled) return
-    setCountdown(NEXT_COUNTDOWN)
-    const deadline = Date.now() + NEXT_COUNTDOWN * 1_000
+    if (!tick()) return
     const interval = window.setInterval(() => {
-      const remaining = Math.ceil((deadline - Date.now()) / 1_000)
-      if (remaining > 0) setCountdown(remaining)
-      else {
-        window.clearInterval(interval)
-        endAction.current.advance()
-      }
+      if (!tick()) window.clearInterval(interval)
     }, 250)
     return () => window.clearInterval(interval)
-  }, [ended, queueReady, item.Type, next?.Id, next?.Type, settings.autoplay, settings.still, autoCancelled])
+  }, [
+    offered,
+    ended,
+    paused,
+    video,
+    queueReady,
+    item.Type,
+    next?.Id,
+    next?.Type,
+    credits,
+    settings.nextWhen,
+    settings.autoplay,
+    settings.still,
+    settings.delay,
+    card,
+  ])
 
   const seekRef = useRef(playback.seek)
   seekRef.current = playback.seek
-  const lastAutoSegment = useRef<MediaSegmentDto | undefined>(undefined)
   useEffect(() => {
     if (!segment) {
-      lastAutoSegment.current = undefined
       setExpiredSegment(undefined)
       return
     }
-    if (settings.skip === 'auto' && lastAutoSegment.current !== segment) {
-      lastAutoSegment.current = segment
+    if (behavior === 'auto' && schedule.claim(activeIndex)) {
       seekRef.current(seconds(segment.EndTicks))
     }
-    if (settings.skip !== 'ask') return
+    if (behavior !== 'ask') return
+    setExpiredSegment(undefined)
     const timeout = window.setTimeout(() => setExpiredSegment(segment), Math.max(0, settings.intro) * 1_000)
     return () => window.clearTimeout(timeout)
-  }, [segment, settings.skip, settings.intro])
+  }, [schedule, activeIndex, segment, behavior, settings.intro])
 
-  function openPanel(name: Panel, opener?: HTMLElement) {
+  /** `keyboard`: the opener was activated from the keyboard (a click with `detail` 0). */
+  function openPanel(name: Panel, opener?: HTMLElement, keyboard = false) {
     if (panel === name) {
-      closePanel()
+      closePanel(keyboard)
       return
     }
-    if (opener) panelOpener.current = opener
+    // Only a keyboard user gets focus back on the opener. After a pointer, Space belongs to playback.
+    if (opener) panelOpener.current = keyboard ? opener : null
     interact()
     setPanel(name)
   }
 
-  function closePanel() {
-    setPanel(undefined)
-    panelOpener.current?.focus({ preventScroll: true })
+  function closePanel(keyboard = false) {
+    const opener = panelOpener.current
     panelOpener.current = null
+    setPanel(undefined)
+    if (keyboard && opener?.isConnected) opener.focus({ preventScroll: true })
+    else root.current?.focus({ preventScroll: true })
     wake()
+  }
+
+  /**
+   * A mouse or touch press must not leave focus on a control, or Space, K, F and the arrows would
+   * go to that button or slider. Tab still reaches every control for keyboard use, and the open
+   * menu keeps its own focus (dropdowns, number fields).
+   */
+  function releasePointerFocus() {
+    const element = root.current
+    const focused = document.activeElement
+    if (!element || !(focused instanceof HTMLElement) || focused === element || !element.contains(focused))
+      return
+    if (panelElement.current?.contains(focused)) return
+    if (focused.matches('button, input[type="range"]')) element.focus({ preventScroll: true })
   }
 
   useEffect(() => {
@@ -373,12 +485,12 @@ export function Player({ ctx, request, close }: Props) {
   function seekRelative(delta: number) {
     if (ready) {
       playback.seek((video.current?.currentTime ?? position) + delta)
-      flash(delta > 0 ? `+${SEEK_STEP} s` : `−${SEEK_STEP} s`)
+      flash(delta > 0 ? `+${delta} s` : `−${-delta} s`)
     }
   }
 
   function skip() {
-    if (segment) playback.seek(seconds(segment.EndTicks))
+    if (segment && behavior === 'ask' && !showNext) playback.seek(seconds(segment.EndTicks))
   }
 
   function togglePlayback() {
@@ -422,6 +534,8 @@ export function Player({ ctx, request, close }: Props) {
     if (panel) {
       cancelSurfaceClick()
       lastTouch.current = null
+      // The second click of a double-click that closed the menu does not toggle playback.
+      surfaceGesture.handled(performance.now())
       closePanel()
       return
     }
@@ -438,30 +552,41 @@ export function Player({ ctx, request, close }: Props) {
     const touch =
       nativeEvent.sourceCapabilities?.firesTouchEvents ?? window.matchMedia('(pointer: coarse)').matches
     const pointerType = nativeEvent.pointerType || pointerDownType || (touch ? 'touch' : 'mouse')
-    const mouseClickPending = surfaceClickTimeout.current !== undefined
-    cancelSurfaceClick()
-
     if (pointerType === 'mouse') {
       lastTouch.current = null
-      if (event.detail === 2 && mouseClickPending) {
+      const now = performance.now()
+      const gesture = surfaceGesture
+      const action = gesture.click(now, mouseDown.current ?? now, event.detail >= 2)
+      mouseDown.current = null
+      window.clearTimeout(surfaceClickTimeout.current)
+      surfaceClickTimeout.current = undefined
+      // Do not call interact() here: it would cancel the new click after an overdue single.
+      if (gesture.previousDue && !advanced.current) {
+        wake()
+        playback.toggle()
+      }
+      if (action === 'fullscreen') {
         interact()
         void toggleFullscreen()
-      } else if (event.detail === 1) {
-        // A second mouse click can still turn this gesture into a fullscreen toggle.
+      } else if (action === 'wait') {
+        const token = gesture.token
         surfaceClickTimeout.current = window.setTimeout(() => {
           surfaceClickTimeout.current = undefined
-          if (!advanced.current) latestTogglePlayback.current()
+          if (!advanced.current && gesture.due(token)) latestTogglePlayback.current()
         }, MOUSE_DOUBLE_CLICK_MS)
+      } else {
+        wake()
       }
       return
     }
+    cancelSurfaceClick()
     if (pointerType === 'touch') {
       const rect = event.currentTarget.getBoundingClientRect()
       const portion = (event.clientX - rect.left) / rect.width
       const side = portion < 0.4 ? 'left' : portion > 0.6 ? 'right' : null
       const now = performance.now()
       if (side && lastTouch.current?.side === side && now - lastTouch.current.at < 350) {
-        seekRelative(side === 'right' ? SEEK_STEP : -SEEK_STEP)
+        seekRelative(side === 'right' ? settings.forward : -settings.back)
         lastTouch.current = null
         wake()
         return
@@ -479,9 +604,11 @@ export function Player({ ctx, request, close }: Props) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !root.current) return
     cancelSurfaceClick()
     wake()
+    const activePanel = panel ? panelElement.current : null
     if (event.key === 'Tab') {
+      const area = activePanel ?? root.current
       const focusable = Array.from(
-        root.current.querySelectorAll<HTMLElement>(
+        area.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), select:not([disabled])',
         ),
       ).filter((element) => element.getClientRects().length > 0)
@@ -489,8 +616,8 @@ export function Player({ ctx, request, close }: Props) {
       const last = focusable.at(-1)
       if (!first) return
       if (
-        !root.current.contains(document.activeElement) ||
-        (event.shiftKey && (document.activeElement === first || document.activeElement === root.current)) ||
+        !area.contains(document.activeElement) ||
+        (event.shiftKey && (document.activeElement === first || document.activeElement === area)) ||
         (!event.shiftKey && document.activeElement === last)
       ) {
         event.preventDefault()
@@ -499,38 +626,91 @@ export function Player({ ctx, request, close }: Props) {
       }
       return
     }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      if (panel) closePanel()
-      else if (document.fullscreenElement === root.current) void toggleFullscreen()
-      else leave()
-      return
-    }
-    if (
+    if (event.isComposing) return
+    const editing =
       event.target instanceof HTMLElement &&
-      event.target.closest('input, select, textarea, [contenteditable="true"]')
-    )
+      (event.target.isContentEditable || !!event.target.closest('input, select, textarea'))
+    if (activePanel && event.key.startsWith('Arrow')) {
+      // Editors keep native cursor and selection keys. On the other rows navigate the
+      // visible choices without seeking or changing volume behind the menu.
+      if (editing) return
+      event.preventDefault()
+      const rows = Array.from(
+        activePanel.querySelectorAll<HTMLElement>('button:enabled, select:enabled, input:enabled'),
+      ).filter((element) => element.getClientRects().length > 0)
+      if (!rows.length) return
+      const current = rows.findIndex((element) => element === document.activeElement)
+      const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
+      const start = step > 0 ? 0 : rows.length - 1
+      const target = current < 0 ? start : (current + step + rows.length) % rows.length
+      rows[target]?.focus()
       return
-    if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
-    const actions: Record<string, () => void> = {
-      ' ': togglePlayback,
-      k: togglePlayback,
-      ArrowLeft: () => seekRelative(-SEEK_STEP),
-      ArrowRight: () => seekRelative(SEEK_STEP),
-      ArrowUp: () => adjustVolume(settings.volume + 0.05),
-      ArrowDown: () => adjustVolume(settings.volume - 0.05),
-      m: () => playback.setMuted(!muted),
-      f: () => void toggleFullscreen(),
-      s: skip,
-      n: () => jumpTo(index + 1),
-      p: () => jumpTo(index - 1),
     }
-    const action = actions[event.key] ?? actions[event.key.toLowerCase()]
+    if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
+    if ((event.key === 'PageDown' || event.key === 'PageUp') && (panel || event.shiftKey)) return
+    // Esc always dismisses the active layer. All other keys belong to a focused editor.
+    const action = keyAction(event.key, settings.shortcuts, false, false, editing && event.key !== 'Escape')
     if (!action) return
     event.preventDefault()
-    if (event.repeat && !event.key.startsWith('Arrow')) return
+    if (event.repeat && !keyAction(event.key, settings.shortcuts, true, false, false)) return
     interact()
-    action()
+    switch (action) {
+      case 'exit': {
+        const target = exitTarget(
+          !!panel || (!!showNext && !ended),
+          document.fullscreenElement === root.current,
+        )
+        if (target === 'panel') {
+          if (panel) closePanel(true)
+          else {
+            card.dismiss()
+            setDismissedCredits(true)
+          }
+        } else if (target === 'fullscreen') void toggleFullscreen()
+        else leave()
+        break
+      }
+      case 'toggle':
+        togglePlayback()
+        break
+      case 'back':
+        seekRelative(-settings.back)
+        break
+      case 'forward':
+        seekRelative(settings.forward)
+        break
+      case 'louder':
+        adjustVolume(settings.volume + 0.05)
+        break
+      case 'quieter':
+        adjustVolume(settings.volume - 0.05)
+        break
+      case 'mute':
+        playback.setMuted(!muted)
+        break
+      case 'fullscreen':
+        void toggleFullscreen()
+        break
+      case 'skip':
+        skip()
+        break
+      case 'nextChapter':
+      case 'previousChapter': {
+        const target = chapterTarget(
+          chapterRows.map((chapter) => seconds(chapter.StartPositionTicks)),
+          video.current?.currentTime ?? position,
+          action === 'nextChapter',
+        )
+        if (target != null) playback.seek(target)
+        break
+      }
+      case 'next':
+        jumpTo(index + 1)
+        break
+      case 'previous':
+        jumpTo(index - 1)
+        break
+    }
   }
 
   usePlayerCommands(
@@ -552,6 +732,8 @@ export function Player({ ctx, request, close }: Props) {
       next: () => jumpTo(index + 1),
       previous: () => jumpTo(index - 1),
       key: onKey,
+      back: settings.back,
+      forward: settings.forward,
     },
     {
       title: item.Name || title,
@@ -567,18 +749,72 @@ export function Player({ ctx, request, close }: Props) {
   const shortAudio = trackName(
     offline
       ? localAudio && { Language: localAudio.language, Title: localAudio.label }
-      : playback.stream?.audio,
+      : audioTracks.find((track) => track.Index === playback.selectedAudio),
     settings.language,
-    t('Audio', 'Audio'),
+    t('Default', 'Standard'),
   )
   const localSubtitle = playback.localTracks.subtitles.find((track) => track.mode === 'showing')
-  const shortSubtitles = trackName(
-    offline
-      ? localSubtitle && { Language: localSubtitle.language, Title: localSubtitle.label }
-      : playback.stream?.subtitle,
-    settings.language,
-    t('Off', 'Aus'),
-  )
+  // A converted download may carry a subtitle in its picture; only a note saved with it says so.
+  const conversion = playback.stream?.conversion
+  const burned = offline && conversion?.compact ? conversion.burned : undefined
+  const shortSubtitles =
+    burned && !localSubtitle
+      ? `${burnedName(burned, settings.language, t)} · ${t('burned in', 'eingebrannt')}`
+      : trackName(
+          offline
+            ? localSubtitle && { Language: localSubtitle.language, Title: localSubtitle.label }
+            : subtitleTracks.find((track) => track.Index === playback.selectedSubtitle),
+          settings.language,
+          t('Off', 'Aus'),
+        )
+  // Subtitle search of the server's providers, for the version that streams now.
+  const searchSource = playback.stream?.source?.Id ?? undefined
+  const searchTarget: SearchTarget | undefined =
+    !offline && item.MediaType !== 'Audio' && item.Id && searchSource
+      ? { itemId: item.Id, sourceId: searchSource }
+      : undefined
+  const switchFrom = useRef<Stream | undefined>(undefined)
+  const subtitleSearch = useSubtitleSearch(session, searchTarget, adoptSubtitle)
+  /**
+   * Switches to a subtitle the server just added, keeping position, pause, audio track, version
+   * and quality. Indices of the current track list are moved to the server's new numbering.
+   * False when the search was started for another title or version than the one playing now.
+   */
+  function adoptSubtitle(started: SearchTarget, result: DownloadedSubtitle): boolean {
+    const stream = playback.stream
+    if (
+      offline ||
+      advanced.current ||
+      !stream ||
+      started.itemId !== item.Id ||
+      started.sourceId !== stream.source?.Id
+    )
+      return false
+    const moved = indexMap(stream.source?.MediaStreams ?? [], result.streams)
+    // A pending choice counts: selectedAudio already names it.
+    const audio = playback.selectedAudio
+    trackChain.current = withSubtitle(trackChain.current, result.track)
+    switchFrom.current = stream
+    playback.changeStream({
+      audio: audio === undefined ? undefined : moved.get(audio),
+      subtitle: result.track.Index,
+    })
+    return true
+  }
+  const searchPhase = subtitleSearch.ui.phase
+  useEffect(() => {
+    // The first stream after the switch tells whether the new subtitle plays.
+    const stream = playback.stream
+    const added = subtitleSearch.ui.added
+    if (searchPhase !== 'switching' || !added || !stream || stream === switchFrom.current) return
+    const offered = (stream.source?.MediaStreams ?? []).some(
+      (track) => track.Type === 'Subtitle' && track.Index === added.Index,
+    )
+    subtitleSearch.controller.settle(
+      !offered ? 'missing' : stream.subtitle?.Index === added.Index ? 'on' : 'off',
+      !stream.externalSubtitle,
+    )
+  }, [playback.stream, searchPhase])
   const chapterRows = chapters.filter(
     (chapter) =>
       chapter.StartPositionTicks !== undefined &&
@@ -588,8 +824,10 @@ export function Player({ ctx, request, close }: Props) {
   const labelByPanel = {
     audio: t('Audio tracks', 'Tonspuren'),
     subtitles: t('Subtitles', 'Untertitel'),
+    subtitleSearch: t('Find subtitles', 'Untertitel suchen'),
     more: t('Playback options', 'Wiedergabeoptionen'),
     quality: t('Quality', 'Qualität'),
+    info: t('Media info', 'Medieninfo'),
     chapters: t('Chapters', 'Kapitel'),
     queue: t('Queue', 'Warteschlange'),
   }
@@ -607,16 +845,21 @@ export function Player({ ctx, request, close }: Props) {
     document.fullscreenEnabled ||
     typeof (video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)
       ?.webkitEnterFullscreen === 'function'
-  const captionColor =
-    settings.captionColor && CSS.supports('color', settings.captionColor) ? settings.captionColor : '#fff'
+  const caption = captionStage(settings)
   const stageStyle = {
     '--player-ratio': playback.aspectRatio,
-    '--player-caption-size': `${Math.min(250, Math.max(50, settings.captionSize || 100))}%`,
-    '--player-caption-color': captionColor,
+    ...caption.style,
   } as CSSProperties
 
+  function previewSeek(target: number) {
+    seekPending.current = true
+    setSeekPreview(target)
+  }
+
+  // Release, key up and blur can all end one drag; only the first one seeks.
   function commitSeek(target: number) {
-    if (seekPreview === undefined) return
+    if (!seekPending.current) return
+    seekPending.current = false
     setSeekPreview(undefined)
     playback.seek(target)
   }
@@ -628,10 +871,10 @@ export function Player({ ctx, request, close }: Props) {
         key={key}
         className="player-option"
         aria-pressed={selected}
-        onClick={() => {
+        onClick={(event) => {
           interact()
           onSelect()
-          closePanel()
+          closePanel(event.detail === 0)
         }}
       >
         {label}
@@ -641,7 +884,11 @@ export function Player({ ctx, request, close }: Props) {
 
   function changeQuality(bitrate: number) {
     playback.changeStream({ bitrate })
-    ctx.update(playback.mobile ? { mobileQuality: bitrate } : { quality: bitrate })
+  }
+
+  function changeResolution(maxHeight: number) {
+    interact()
+    if (maxHeight !== playback.maxHeight) playback.changeStream({ maxHeight })
   }
 
   function panelContent() {
@@ -667,10 +914,10 @@ export function Player({ ctx, request, close }: Props) {
             option(
               track.DisplayTitle || track.Title || trackName(track, settings.language, String(track.Index)),
               () => {
-                if (playback.stream?.audio?.Index !== track.Index)
-                  playback.changeStream({ audio: track.Index })
+                trackChain.current = withAudio(trackChain.current, track)
+                if (playback.selectedAudio !== track.Index) playback.changeStream({ audio: track.Index })
               },
-              playback.stream?.audio?.Index === track.Index,
+              playback.selectedAudio === track.Index,
               track.Index,
             ),
           )
@@ -680,14 +927,23 @@ export function Player({ ctx, request, close }: Props) {
       case 'subtitles':
         return (
           <>
-            {option(
-              t('Off', 'Aus'),
-              () => {
-                if (offline) playback.changeLocalTrack('subtitles', -1)
-                else if (playback.stream?.subtitle) playback.changeStream({ subtitle: -1 })
-              },
-              offline ? !localSubtitle : !playback.stream?.subtitle,
+            {burned && (
+              <p className="player-burned-note" role="note">
+                {burnedNote(burned, settings.language, t)}
+              </p>
             )}
+            {!(burned && !playback.localTracks.subtitles.length) &&
+              option(
+                t('Off', 'Aus'),
+                () => {
+                  if (offline) playback.changeLocalTrack('subtitles', -1)
+                  else {
+                    trackChain.current = withSubtitle(trackChain.current, undefined)
+                    if (playback.selectedSubtitle !== -1) playback.changeStream({ subtitle: -1 })
+                  }
+                },
+                offline ? !localSubtitle : playback.selectedSubtitle === -1,
+              )}
             {offline
               ? playback.localTracks.subtitles.map((track, i) =>
                   option(
@@ -703,10 +959,11 @@ export function Player({ ctx, request, close }: Props) {
                       track.Title ||
                       trackName(track, settings.language, String(track.Index)),
                     () => {
-                      if (playback.stream?.subtitle?.Index !== track.Index)
+                      trackChain.current = withSubtitle(trackChain.current, track)
+                      if (playback.selectedSubtitle !== track.Index)
                         playback.changeStream({ subtitle: track.Index })
                     },
-                    playback.stream?.subtitle?.Index === track.Index,
+                    playback.selectedSubtitle === track.Index,
                     track.Index,
                   ),
                 )}
@@ -715,38 +972,75 @@ export function Player({ ctx, request, close }: Props) {
                 {t('Subtitle track could not be loaded.', 'Die Untertitelspur konnte nicht geladen werden.')}
               </p>
             )}
+            {searchTarget && (
+              <button className="player-option" type="button" onClick={() => openPanel('subtitleSearch')}>
+                {labelByPanel.subtitleSearch}
+                <ChevronRight aria-hidden="true" size={16} />
+              </button>
+            )}
           </>
+        )
+      case 'subtitleSearch':
+        return searchTarget ? (
+          <SubtitleSearchPanel
+            ctx={ctx}
+            controller={subtitleSearch.controller}
+            ui={subtitleSearch.ui}
+            initialLanguage={initialSearchLanguage(settings)}
+            interact={interact}
+          />
+        ) : (
+          <p role="status">{t('Waiting for the stream…', 'Warte auf den Stream …')}</p>
         )
       case 'quality': {
         const rates = Array.from(
           new Set([
             0,
-            1_000_000,
-            2_000_000,
-            4_000_000,
-            8_000_000,
-            12_000_000,
-            20_000_000,
-            40_000_000,
-            80_000_000,
+            ...bitrateChoicesMbps().map((mbps) => mbps * 1_000_000),
             ...(playback.bitrate > 0 ? [playback.bitrate] : []),
           ]),
         ).sort((a, b) => a - b)
-        return rates.map((rate) =>
-          option(
-            rate
-              ? `${new Intl.NumberFormat(settings.language, { maximumFractionDigits: 2 }).format(
-                  rate / 1_000_000,
-                )} Mbit/s`
-              : t('Automatic', 'Automatisch'),
-            () => {
-              if (rate !== playback.bitrate) changeQuality(rate)
-            },
-            rate === playback.bitrate,
-            rate,
-          ),
+        return (
+          <>
+            <ResolutionChoice ctx={ctx} value={playback.maxHeight} onChange={changeResolution} />
+            {rates.map((rate) =>
+              option(
+                rate
+                  ? `${new Intl.NumberFormat(settings.language, { maximumFractionDigits: 2 }).format(
+                      rate / 1_000_000,
+                    )} Mbit/s`
+                  : t('Automatic', 'Automatisch'),
+                () => {
+                  if (rate !== playback.bitrate) changeQuality(rate)
+                },
+                rate === playback.bitrate,
+                rate,
+              ),
+            )}
+          </>
         )
       }
+      case 'info':
+        return (
+          <MediaInfo
+            ctx={ctx}
+            video={video}
+            info={{
+              offline: !!offline,
+              method: offline ? undefined : playback.stream?.method,
+              source: playback.stream?.source ?? (offline ? item.MediaSources?.[0] : undefined),
+              versions: item.MediaSources?.length ?? 0,
+              audio: playback.stream?.audio,
+              subtitle: playback.stream?.subtitle,
+              externalSubtitle: playback.stream?.externalSubtitle,
+              bitrate: playback.bitrate,
+              maxHeight: playback.maxHeight,
+              mobile: playback.mobile,
+              fallback: playback.fallback,
+              burnedSubtitle: burned && burnedName(burned, settings.language, t),
+            }}
+          />
+        )
       case 'chapters':
         return chapterRows.map((chapter, i) =>
           option(
@@ -779,12 +1073,21 @@ export function Player({ ctx, request, close }: Props) {
             {!offline && !ended && (
               <button className="player-option" type="button" onClick={() => openPanel('quality')}>
                 {labelByPanel.quality}
-                <ChevronRight aria-hidden="true" size={16} />
+                <span className="player-option-meta">
+                  {qualitySummary(playback.bitrate, playback.maxHeight, t, settings.language)}
+                  <ChevronRight aria-hidden="true" size={16} />
+                </span>
               </button>
             )}
             {chapterRows.length > 0 && (
               <button className="player-option" type="button" onClick={() => openPanel('chapters')}>
                 {labelByPanel.chapters}
+                <ChevronRight aria-hidden="true" size={16} />
+              </button>
+            )}
+            {(offline || playback.stream) && (
+              <button className="player-option" type="button" onClick={() => openPanel('info')}>
+                {labelByPanel.info}
                 <ChevronRight aria-hidden="true" size={16} />
               </button>
             )}
@@ -858,17 +1161,6 @@ export function Player({ ctx, request, close }: Props) {
                 <PictureInPicture aria-hidden="true" size={18} />
               </button>
             )}
-            {!offline && playback.stream && (
-              <p className="player-stream-mode">
-                {playback.stream.method === 'DirectPlay'
-                  ? t('Direct play', 'Direktwiedergabe')
-                  : playback.stream.method === 'DirectStream'
-                    ? t('Direct stream', 'Direktstream')
-                    : t('Transcoding', 'Transcodierung')}{' '}
-                · {playback.stream.source?.Container} · {video.current?.videoWidth} ×{' '}
-                {video.current?.videoHeight}
-              </p>
-            )}
           </>
         )
     }
@@ -884,6 +1176,7 @@ export function Player({ ctx, request, close }: Props) {
       className="player"
       data-controls={controlsVisible}
       data-audio={isAudio}
+      {...caption.attributes}
       style={stageStyle}
       onFocus={wake}
       onPointerDownCapture={(event) => {
@@ -893,6 +1186,10 @@ export function Player({ ctx, request, close }: Props) {
       }}
       onClickCapture={(event) => {
         if (event.target !== surface.current) cancelSurfaceClick()
+      }}
+      onPointerUp={releasePointerFocus}
+      onClick={(event) => {
+        if (event.detail > 0) releasePointerFocus()
       }}
       onPointerMove={(event) => {
         if (
@@ -933,8 +1230,12 @@ export function Player({ ctx, request, close }: Props) {
             aria-hidden="true"
             ref={surface}
             onMouseDown={(event) => {
-              // Keep the first click pending until the second button release, even on a long press.
-              if (event.detail === 2 && event.button === 0) window.clearTimeout(surfaceClickTimeout.current)
+              // A second press inside the window keeps the first click pending until its release,
+              // even on a long press. The shared window decides, not the system's click count.
+              if (event.button === 0) {
+                mouseDown.current = performance.now()
+                window.clearTimeout(surfaceClickTimeout.current)
+              }
             }}
             onPointerCancel={cancelSurfaceClick}
             onClick={onSurface}
@@ -997,7 +1298,7 @@ export function Player({ ctx, request, close }: Props) {
                   button(
                     t('Cancel countdown', 'Countdown abbrechen'),
                     () => {
-                      setAutoCancelled(true)
+                      card.cancel()
                       setCountdown(undefined)
                     },
                     <X />,
@@ -1037,10 +1338,13 @@ export function Player({ ctx, request, close }: Props) {
                 onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                 onChange={(event) => {
                   interact()
-                  setSeekPreview(Number(event.target.value))
+                  previewSeek(Number(event.target.value))
                 }}
                 onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
-                onPointerCancel={() => setSeekPreview(undefined)}
+                onPointerCancel={() => {
+                  seekPending.current = false
+                  setSeekPreview(undefined)
+                }}
                 onKeyUp={(event) => commitSeek(Number(event.currentTarget.value))}
                 onBlur={(event) => commitSeek(Number(event.currentTarget.value))}
               />
@@ -1065,14 +1369,14 @@ export function Player({ ctx, request, close }: Props) {
                   <SkipBack />,
                 )}
               {button(
-                t('Back 10 seconds', '10 Sekunden zurück'),
+                t(`Back ${settings.back} seconds`, `${settings.back} Sekunden zurück`),
                 () => {
                   interact()
-                  seekRelative(-SEEK_STEP)
+                  seekRelative(-settings.back)
                 },
                 <span className="player-skip-icon">
                   <RotateCcw />
-                  10
+                  {settings.back}
                 </span>,
                 undefined,
                 seekDisabled,
@@ -1091,14 +1395,14 @@ export function Player({ ctx, request, close }: Props) {
                 loading,
               )}
               {button(
-                t('Forward 10 seconds', '10 Sekunden vor'),
+                t(`Forward ${settings.forward} seconds`, `${settings.forward} Sekunden vor`),
                 () => {
                   interact()
-                  seekRelative(SEEK_STEP)
+                  seekRelative(settings.forward)
                 },
                 <span className="player-skip-icon">
                   <RotateCw />
-                  10
+                  {settings.forward}
                 </span>,
                 undefined,
                 seekDisabled,
@@ -1138,24 +1442,27 @@ export function Player({ ctx, request, close }: Props) {
                 className="player-label"
                 aria-expanded={panel === 'audio'}
                 aria-label={trackLabel(labelByPanel.audio, shortAudio)}
-                title={labelByPanel.audio}
-                disabled={!ready || ended}
-                onClick={(event) => openPanel('audio', event.currentTarget)}
+                title={trackLabel(labelByPanel.audio, shortAudio)}
+                disabled={ended || failed || (!ready && (offline || !playback.stream))}
+                onClick={(event) => openPanel('audio', event.currentTarget, event.detail === 0)}
               >
                 <span>{t('Audio', 'Audio')}</span>
-                {shortAudio}
+                <span>{shortAudio}</span>
               </button>
               <button
                 type="button"
                 className="player-label"
-                aria-expanded={panel === 'subtitles'}
+                aria-expanded={panel === 'subtitles' || panel === 'subtitleSearch'}
                 aria-label={trackLabel(labelByPanel.subtitles, shortSubtitles)}
-                title={labelByPanel.subtitles}
-                disabled={!ready || ended}
-                onClick={(event) => openPanel('subtitles', event.currentTarget)}
+                title={trackLabel(labelByPanel.subtitles, shortSubtitles)}
+                disabled={ended || failed || (!ready && (offline || !playback.stream))}
+                onClick={(event) => openPanel('subtitles', event.currentTarget, event.detail === 0)}
               >
                 <span>{t('Subtitles', 'Untertitel')}</span>
-                {shortSubtitles}
+                <span>
+                  {burned && <LockKeyhole aria-hidden="true" size={12} />}
+                  {burned && !localSubtitle ? burnedName(burned, settings.language, t) : shortSubtitles}
+                </span>
               </button>
               {queue.length > 1 && (
                 <button
@@ -1164,7 +1471,7 @@ export function Player({ ctx, request, close }: Props) {
                   aria-label={labelByPanel.queue}
                   title={labelByPanel.queue}
                   aria-expanded={panel === 'queue'}
-                  onClick={(event) => openPanel('queue', event.currentTarget)}
+                  onClick={(event) => openPanel('queue', event.currentTarget, event.detail === 0)}
                 >
                   <ListVideo aria-hidden="true" />
                 </button>
@@ -1174,8 +1481,10 @@ export function Player({ ctx, request, close }: Props) {
                 className="player-icon"
                 aria-label={labelByPanel.more}
                 title={labelByPanel.more}
-                aria-expanded={panel === 'more' || panel === 'chapters' || panel === 'quality'}
-                onClick={(event) => openPanel('more', event.currentTarget)}
+                aria-expanded={
+                  panel === 'more' || panel === 'chapters' || panel === 'quality' || panel === 'info'
+                }
+                onClick={(event) => openPanel('more', event.currentTarget, event.detail === 0)}
               >
                 <Ellipsis aria-hidden="true" />
               </button>
@@ -1201,10 +1510,20 @@ export function Player({ ctx, request, close }: Props) {
         {panel && (
           <section className="player-panel" ref={panelElement} tabIndex={-1} aria-label={labelByPanel[panel]}>
             <div className="player-panel-heading">
-              {(panel === 'quality' || panel === 'chapters') &&
+              {(panel === 'quality' || panel === 'chapters' || panel === 'info') &&
                 button(t('Back to options', 'Zurück zu den Optionen'), () => setPanel('more'), <ArrowLeft />)}
+              {panel === 'subtitleSearch' &&
+                button(
+                  t('Back to subtitles', 'Zurück zu den Untertiteln'),
+                  () => setPanel('subtitles'),
+                  <ArrowLeft />,
+                )}
               <strong>{labelByPanel[panel]}</strong>
-              {button(t('Close options', 'Optionen schließen'), closePanel, <X />)}
+              {button(
+                t('Close options', 'Optionen schließen'),
+                (event) => closePanel(event.detail === 0),
+                <X />,
+              )}
             </div>
             <div className="player-panel-content">{panelContent()}</div>
           </section>

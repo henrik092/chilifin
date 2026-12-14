@@ -1,9 +1,16 @@
 import type { MediaSegmentDto, MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
-import type { Item, Play, Settings } from '../contracts'
+import type { Item, Play, Settings, SegmentMode } from '../contracts'
+import {
+  languageKey as canonicalLanguage,
+  pickAudioTrack,
+  pickSubtitleTrack,
+  segmentKey,
+  SegmentSchedule,
+  TrackInput,
+} from '../generated/player.mjs'
+export { nextMode } from '../generated/player.mjs'
 
 export const TICKS_PER_SECOND = 10_000_000
-export const SEEK_STEP = 10
-export const NEXT_COUNTDOWN = 10
 export const CONTROLS_TIMEOUT = 4_000
 
 export function seconds(ticks?: number | null): number {
@@ -28,13 +35,26 @@ export function isMobileConnection(): boolean {
   return connection?.type === 'cellular'
 }
 
-export function activeSegment(segments: MediaSegmentDto[], position: number): MediaSegmentDto | undefined {
-  return segments.find(
-    (segment) =>
-      segment.Type &&
-      segment.Type !== 'Unknown' &&
-      seconds(segment.StartTicks) <= position &&
-      position < seconds(segment.EndTicks),
+export function scheduleSegments(segments: MediaSegmentDto[]) {
+  return new SegmentSchedule(
+    segments.map((segment) => segment.Type ?? ''),
+    segments.map((segment) => (segment.StartTicks ?? 0) / TICKS_PER_SECOND),
+    segments.map((segment) => (segment.EndTicks ?? 0) / TICKS_PER_SECOND),
+  )
+}
+
+export function activeSegment(
+  schedule: SegmentSchedule,
+  settings: Pick<Settings, 'skip' | 'outro' | 'recap' | 'preview' | 'commercial'>,
+  position: number,
+): number {
+  return schedule.active(
+    position,
+    settings.skip,
+    settings.outro,
+    settings.recap,
+    settings.preview,
+    settings.commercial,
   )
 }
 
@@ -48,70 +68,71 @@ export function tracksOf(streams: MediaStream[], type: 'Audio' | 'Subtitle'): Tr
 }
 
 function languageKey(value?: string | null): string {
-  const key = value?.trim().toLowerCase().split(/[-_]/)[0] ?? ''
-  const aliases: Record<string, string> = {
-    deu: 'de',
-    ger: 'de',
-    eng: 'en',
-    jpn: 'ja',
-    fra: 'fr',
-    fre: 'fr',
-    spa: 'es',
-    ita: 'it',
-    por: 'pt',
-    kor: 'ko',
-    zho: 'zh',
-    chi: 'zh',
-    rus: 'ru',
-    nld: 'nl',
-    dut: 'nl',
-    tur: 'tr',
-    pol: 'pl',
-    ara: 'ar',
-  }
-  return aliases[key] ?? key
+  return canonicalLanguage(value ?? '')
 }
 
-function preferredLanguage(tracks: Track[], preference: string): Track | undefined {
-  const key = languageKey(preference)
-  if (key === 'original') return tracks.find((track) => track.IsOriginal)
-  if (!key || key === 'auto' || key === 'default' || key === 'und') return undefined
-  return tracks.find((track) => languageKey(track.Language) === key)
+export function segmentMode(settings: Settings, type?: string): SegmentMode {
+  const key = segmentKey(type ?? '')
+  if (key === 'skip' || key === 'outro' || key === 'preview' || key === 'recap' || key === 'commercial')
+    return settings[key]
+  return 'off'
+}
+
+// Track choice is the shared rule set of all ChiliFin players (player-core TrackPolicy).
+// Manual choices in the player win over it; the account wishes win over the server's defaults.
+export function trackInputs(tracks: Track[]): TrackInput[] {
+  return tracks.map(
+    (track) =>
+      new TrackInput(
+        track.Index,
+        track.Language ?? null,
+        track.Title ?? null,
+        track.IsDefault === true,
+        track.IsForced === true,
+        track.IsExternal === true,
+        // Only a reported flag counts; a missing field means the server does not know.
+        typeof track.IsOriginal === 'boolean' ? track.IsOriginal : null,
+        track.IsHearingImpaired === true,
+        typeof track.Channels === 'number' ? track.Channels : null,
+      ),
+  )
 }
 
 export function selectAudio(
   tracks: Track[],
   preference: string,
   defaultIndex?: number | null,
+  profileAudio?: string,
 ): Track | undefined {
-  return (
-    preferredLanguage(tracks, preference) ??
-    tracks.find((track) => track.Index === defaultIndex) ??
-    tracks.find((track) => track.IsDefault) ??
-    tracks[0]
+  const { index } = pickAudioTrack(
+    trackInputs(tracks),
+    preference,
+    defaultIndex ?? null,
+    profileAudio ?? null,
   )
+  return tracks.find((track) => track.Index === index)
 }
 
 export function selectSubtitle(
   tracks: Track[],
-  settings: Pick<Settings, 'subtitle' | 'subtitles'>,
+  settings: Pick<Settings, 'subtitle' | 'subtitles' | 'profileLanguages'> & Partial<Pick<Settings, 'audio'>>,
   audio: Track | undefined,
   defaultIndex?: number | null,
+  serverAudio?: Track,
 ): Track | undefined {
-  if (settings.subtitles === 'off') return undefined
-  const preferred = preferredLanguage(tracks, settings.subtitle)
-  const serverDefault = tracks.find((track) => track.Index === defaultIndex)
-  const forced = tracks.filter((track) => track.IsForced)
-  const forcedTrack =
-    preferredLanguage(forced, settings.subtitle) ??
-    preferredLanguage(forced, audio?.Language ?? '') ??
-    (serverDefault?.IsForced ? serverDefault : undefined) ??
-    (!languageKey(audio?.Language) && !languageKey(settings.subtitle) ? forced[0] : undefined)
-  if (settings.subtitles === 'forced') return forcedTrack
-  if (settings.subtitles === 'always')
-    return preferred ?? serverDefault ?? tracks.find((track) => track.IsDefault) ?? tracks[0]
-  if (preferred && languageKey(preferred.Language) !== languageKey(audio?.Language)) return preferred
-  return forcedTrack ?? serverDefault
+  const index = pickSubtitleTrack(
+    trackInputs(tracks),
+    settings.subtitle,
+    settings.subtitles,
+    audio?.Language ?? null,
+    defaultIndex ?? null,
+    settings.audio ?? '',
+    settings.profileLanguages?.audio ?? null,
+    settings.profileLanguages?.subtitle ?? null,
+    settings.profileLanguages?.smartSubtitles ?? false,
+    serverAudio?.Language ?? null,
+  )
+  return tracks.find((track) => track.Index === index)
 }
 
 export function trackName(track: MediaStream | undefined, language: string, fallback: string): string {
@@ -135,9 +156,4 @@ export function queueFor(request: Play, episodes: Item[]): { items: Item[]; inde
       ? requestedIndex
       : items.findIndex((item) => item.Id !== undefined && item.Id === request.item.Id)
   return index < 0 ? { items: [request.item], index: 0 } : { items, index }
-}
-
-export function nextMode(autoplay: boolean, still: number, unattended: number): 'manual' | 'ask' | 'auto' {
-  if (!autoplay) return 'manual'
-  return still > 0 && unattended >= still ? 'ask' : 'auto'
 }

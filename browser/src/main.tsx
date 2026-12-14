@@ -15,69 +15,86 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
-import { type account, activeAccount, connect, forget, read, remember } from './session'
+import {
+  type Account,
+  accounts,
+  activeAccount,
+  connect,
+  disconnect,
+  expire as expireAccount,
+  leave,
+  read,
+  signOut,
+} from './session'
 import { Login } from './Login'
 import { Home, ShelfPage } from './Home'
 import { Discover } from './Discover'
 import { Settings } from './Settings'
 import { useTheme } from './theme'
+import { usePlaybackSync } from './playbackSync'
+import { useProfileLanguages } from './profileLanguages'
+import { playbackChanges, playbackPreferences } from './preferences'
 import { abortDownloads, Downloads } from './downloads'
 import { pending, reconcile, resumeSeconds, sampleClock } from './progress'
 import { Catalog } from './catalog'
 import { Receiver, Remote } from './remote'
 const Player = lazy(() => import('./player').then((m) => ({ default: m.Player })))
-import type { Context, Play, Route, Session, Settings as Preferences } from './contracts'
+import type { Context, Play, PlaybackPreferences, Route, Session, Settings as Preferences } from './contracts'
 import './style.css'
 
-type Account = ReturnType<typeof account>
-const defaults: Preferences = {
+const deviceDefaults: Omit<Preferences, keyof PlaybackPreferences> = {
   language: navigator.language.startsWith('de') ? 'de' : 'en',
-  audio: '',
-  subtitle: '',
-  subtitles: 'auto',
   quality: 0,
   mobileQuality: 4000000,
+  maxResolution: 0,
   volume: 1,
   speed: 1,
-  autoplay: true,
-  still: 3,
-  intro: 5,
-  skip: 'ask',
   captionSize: 100,
   captionColor: '#ffffff',
+  captionBold: false,
+  captionItalic: false,
+  captionEdge: 'auto',
+  captionBackground: -1,
   hidden: [],
 }
 const home: Route = { page: 'home' }
 function App() {
   const [active, set] = useState<Account | undefined>(activeAccount)
   const [expired, expire] = useState(false)
-  const [language, change] = useState(() => read('chili.language', defaults.language))
+  const [language, change] = useState<Preferences['language']>(() =>
+    read('chili.language', deviceDefaults.language),
+  )
   const session = useMemo(
     () =>
       active &&
       connect(active, () => {
-        set((current) => {
-          if (current !== active) return current
-          forget(active)
-          expire(true)
-          return undefined
-        })
+        // Only called while this session is open: a late 401 after a switch or sign-out is ignored.
+        expire(expireAccount(active))
+        set((current) => (current === active ? undefined : current))
       }),
     [active],
   )
+  // Close the old session before another one opens, so its late answers change nothing.
+  const switchTo = useCallback(
+    (next: Account | undefined) => {
+      if (session) disconnect(session)
+      set(next)
+    },
+    [session],
+  )
   useEffect(() => {
     function storage(e: StorageEvent) {
+      // Another tab signed this sign-in out, removed it or signed in again as the same account.
       if (
-        e.key === 'chili.accounts' &&
+        (e.key === null || e.key === 'chili.accounts') &&
         active &&
-        !read<Account[]>('chili.accounts', []).some((a) => a.device === active.device)
+        !accounts().some((a) => a.key === active.key && a.device === active.device)
       )
-        set(undefined)
+        switchTo(undefined)
     }
     window.addEventListener('storage', storage)
     return () => window.removeEventListener('storage', storage)
-  }, [active])
+  }, [active, switchTo])
   function setLanguage(next: Preferences['language']) {
     change(next)
     localStorage.setItem('chili.language', JSON.stringify(next))
@@ -91,9 +108,8 @@ function App() {
         t={(en, de) => (language === 'de' ? de : en)}
         expired={expired}
         enter={(a) => {
-          remember(a)
           expire(false)
-          set(a)
+          switchTo(a)
         }}
       />
     )
@@ -104,13 +120,10 @@ function App() {
       language={language}
       setLanguage={setLanguage}
       exit={(logout) => {
-        if (logout) {
-          forget(active)
-          void getSessionApi(session.api)
-            .reportSessionEnded()
-            .catch(() => {})
-        } else localStorage.removeItem('chili.active')
-        set(undefined)
+        // Throws before anything changes if the sign-out cannot be saved.
+        if (logout) void signOut(active)
+        else leave(active)
+        switchTo(undefined)
       }}
     />
   )
@@ -127,7 +140,19 @@ function Shell({
   setLanguage: (l: Preferences['language']) => void
 }) {
   const key = 'options.' + session.key
-  const [settings, configure] = useState<Preferences>(() => ({ ...defaults, ...read(key, {}), language }))
+  const [local, configure] = useState<Partial<Preferences>>(() => read(key, {}) ?? {})
+  const profile = usePlaybackSync(session)
+  const profileLanguages = useProfileLanguages(session)
+  const settings = useMemo<Preferences>(
+    () => ({
+      ...deviceDefaults,
+      ...local,
+      ...playbackPreferences(local, profile.values),
+      profileLanguages,
+      language,
+    }),
+    [local, profile.values, profileLanguages, language],
+  )
   const [route, show] = useState<Route>(() => (navigator.onLine ? home : { page: 'downloads' }))
   const [menu, open] = useState(false)
   const [player, setPlayer] = useState<Play>()
@@ -138,17 +163,25 @@ function Shell({
   const t = useCallback((en: string, de: string) => (language === 'de' ? de : en), [language])
   const refresh = useCallback(() => bump((n) => n + 1), [])
   const playerOpen = useRef(false)
+  // The control that opened the player. Saved before the shell turns inert and drops the focus.
+  const playerOpener = useRef<HTMLElement | null>(null)
   const stateKey = useRef(crypto.randomUUID())
   const update = useCallback(
     (patch: Partial<Preferences>) => {
       if (patch.language) setLanguage(patch.language)
+      const changes = playbackChanges(patch)
+      if (Object.keys(changes).length) profile.select(changes)
+      const devicePatch = Object.fromEntries(
+        Object.entries(patch).filter(([field]) => !Object.hasOwn(changes, field)),
+      )
+      if (!Object.keys(devicePatch).length) return
       configure((old) => {
-        const value = { ...old, ...patch }
+        const value = { ...old, ...devicePatch }
         localStorage.setItem(key, JSON.stringify(value))
         return value
       })
     },
-    [key, setLanguage],
+    [key, setLanguage, profile.select],
   )
   const go = useCallback((next: Route) => {
     open(false)
@@ -159,7 +192,11 @@ function Shell({
   }, [])
   const play = useCallback(
     (request: Play) => {
-      if (!playerOpen.current) history.pushState({ player: true, key: stateKey.current }, '')
+      if (!playerOpen.current) {
+        const focused = document.activeElement
+        playerOpener.current = focused instanceof HTMLElement && focused !== document.body ? focused : null
+        history.pushState({ player: true, key: stateKey.current }, '')
+      }
       playerOpen.current = true
       setPlayer({
         ...request,
@@ -218,6 +255,14 @@ function Shell({
       document.removeEventListener('visibilitychange', sync)
     }
   }, [session, language, refresh, t])
+  useEffect(() => {
+    // Runs after the shell is no longer inert, so the opener can take the focus again.
+    if (player) return
+    const opener = playerOpener.current
+    playerOpener.current = null
+    const focused = document.activeElement
+    if (opener?.isConnected && (!focused || focused === document.body)) opener.focus({ preventScroll: true })
+  }, [player])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => notify(''), 4500)
@@ -325,6 +370,7 @@ function Shell({
               <Settings
                 ctx={ctx}
                 theme={theme}
+                profile={profile}
                 switchUser={() => exit(false)}
                 logout={() => {
                   if (
@@ -335,7 +381,16 @@ function Shell({
                       ),
                     )
                   )
-                    exit(true)
+                    try {
+                      exit(true)
+                    } catch {
+                      notify(
+                        t(
+                          'Could not sign out in this browser. You are still signed in.',
+                          'Abmelden in diesem Browser fehlgeschlagen. Du bist weiterhin angemeldet.',
+                        ),
+                      )
+                    }
                 }}
               />
             ) : route.page === 'downloads' ? (

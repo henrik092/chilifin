@@ -1,0 +1,23 @@
+/* Version, audio and subtitle choice before playback (StartChoice.tsx). Colors come from the theme. */
+.start-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 12px 0;
+}
+.start-choice label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 260px;
+}
+.start-choice label > span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.start-choice select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}

@@ -5,9 +5,11 @@
   "type": "module",
   "license": "GPL-2.0",
   "scripts": {
+    "predev": "node tools/player-core.mjs",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node tools/player-core.mjs && tsc --noEmit && vite build",
     "start": "vite preview",
+    "pretest": "node tools/player-core.mjs",
     "test": "vitest run src",
     "e2e": "playwright test",
     "engines": "playwright test -c playwright.engines.ts"

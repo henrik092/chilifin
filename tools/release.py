@@ -112,7 +112,19 @@ def verify_apk(apk, code, version, abi):
             check_network(content)
 
 
-def package(output, code, version):
+def check_browser_build(files, version, commit):
+    # Check the entry actually loaded by this page. Old assets left next to it do not count.
+    entries = re.findall(rb'<script\b[^>]*\bsrc="/(assets/[\w-]+\.js)"', files["index.html"])
+    expected = f"ChiliFin-build-{version}-{commit}".encode()
+    check(
+        len(entries) == 1
+        and re.fullmatch(r"[a-f0-9]{40}", commit)
+        and expected in files.get(entries[0].decode("ascii"), b""),
+        "Stale browser build: rebuild from the approved clean commit",
+    )
+
+
+def package(output, code, version, commit):
     check(not output.exists(), "Use a fresh output directory")
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
@@ -163,14 +175,7 @@ def package(output, code, version):
             DESKTOP["unpack"](linux, Path(app), code, version, FDROID["digest"](linux))
             DESKTOP["verify_launch"](Path(app), Path(temp))
         files = browser_files(DIST)
-        check(
-            any(
-                version.encode() in blob
-                for name, blob in files.items()
-                if name.endswith(".js")
-            ),
-            "Stale browser build",
-        )
+        check_browser_build(files, version, commit)
         with zipfile.ZipFile(
             stage / f"chilifin-browser-{code}.zip", "w", zipfile.ZIP_DEFLATED
         ) as archive:
@@ -224,6 +229,7 @@ def released(output, code, version, commit):
     )
     verify_apk(output / apk, code, version, "arm64-v8a")
     files = browser_files(DIST)
+    check_browser_build(files, version, commit)
     with zipfile.ZipFile(output / f"chilifin-browser-{code}.zip") as archive:
         check(
             sorted(archive.namelist()) == sorted(files),
@@ -391,7 +397,7 @@ def main():
     code = int(command("git", "rev-list", "--count", "HEAD"))
     output = HOME / "Downloads" / f"ChiliFin-{code}-{args.commit[:8]}"
     if args.action == "package":
-        package(output, code, version)
+        package(output, code, version, args.commit)
         return
     check(
         len(set(args.site)) == 2 and (args.phone or args.skip_phone_page),

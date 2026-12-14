@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from './contracts'
 import type { Download } from './storage'
 
@@ -9,11 +9,13 @@ const storage = vi.hoisted(() => ({
 }))
 vi.mock('./storage', () => ({
   list: storage.list,
+  hasDownload: async (s: Session, item: { Id: string }) =>
+    storage.rows.some((row) => row.owner === s.key && row.item.Id === item.Id),
   download: storage.download,
   remove: vi.fn(),
-  offlineUrl: vi.fn(),
+  offlineMedia: vi.fn(),
 }))
-import { bytesChanged, saveOffline, watchFiles } from './downloads'
+import { abortDownloads, bytesChanged, runningSeason, saveOffline, saveSeason, watchFiles } from './downloads'
 
 const session = { key: 'a', userId: '1' } as Session
 const item = { Id: 'm1', Name: 'Movie' }
@@ -125,4 +127,86 @@ it('redraws at most once per waiting interval', async () => {
   bytesChanged()
   await vi.advanceTimersByTimeAsync(250)
   expect(redraws).toBe(2)
+})
+
+describe('season downloads', () => {
+  const anna = { key: 'anna', userId: 'u-anna', canDownload: true } as Session
+  const ben = { key: 'ben', userId: 'u-ben', canDownload: true } as Session
+  const episodes = ['e1', 'e2', 'e3'].map((Id) => ({ Id, Name: Id, MediaSources: [{ Id: 's-' + Id }] }))
+  const pick = () => ({})
+  // A download that waits until the test lets it finish, and stores the row for its account.
+  function controlled() {
+    const waiting = new Map<string, () => void>()
+    storage.download.mockImplementation(async (...args: unknown[]) => {
+      const [s, item, , , signal] = args as [Session, { Id: string }, boolean, object, AbortSignal]
+      await new Promise<void>((resolve, reject) => {
+        waiting.set(item.Id, resolve)
+        signal.addEventListener('abort', () => reject(new Error('aborted')))
+      }).finally(() => waiting.delete(item.Id))
+      storage.rows.push({ owner: s.key, item: { Id: item.Id }, size: 1 })
+    })
+    storage.list.mockImplementation(async (s: Session) => storage.rows.filter((r) => r.owner === s.key))
+    return async (id: string) => {
+      await vi.waitFor(() => expect([...waiting.keys()], id).toContain(id))
+      waiting.get(id)!()
+      waiting.delete(id)
+    }
+  }
+
+  it('cancels only its own account, keeps saved episodes and loads only the rest after signing in again', async () => {
+    const finish = controlled()
+    const run = saveSeason(anna, { seasonId: 's1', title: 'Show · Season 1' }, episodes, false, pick)
+    expect(runningSeason()?.owner).toBe('anna')
+    // Only one season at a time, and never for an account without download permission.
+    expect(await saveSeason(ben, { seasonId: 's2', title: 'x' }, episodes, false, pick)).toBeUndefined()
+    await finish('e1')
+    // Another account signing out does not touch Anna's run.
+    abortDownloads('ben')
+    await vi.waitFor(() => expect(storage.download).toHaveBeenCalledTimes(2))
+    // Anna signs out while episode 2 is loading.
+    abortDownloads('anna')
+    expect(await run).toEqual({ saved: 1, skipped: 0, failed: 0, outcome: 'cancelled' })
+    expect(runningSeason()).toBeUndefined()
+    expect(storage.rows.map((r) => r.item.Id)).toEqual(['e1'])
+    // An existence check must not load the full library and subtitle payloads for every episode.
+    expect(storage.list).not.toHaveBeenCalled()
+    // Signed in again: a new session object for the same account resumes with the missing ones.
+    storage.download.mockClear()
+    const again = { ...anna }
+    const second = saveSeason(again, { seasonId: 's1', title: 'Show · Season 1' }, episodes, true, pick)
+    await finish('e2')
+    await finish('e3')
+    expect(await second).toEqual({ saved: 2, skipped: 1, failed: 0, outcome: 'done' })
+    expect(storage.download.mock.calls.map((c) => (c[1] as { Id: string }).Id)).toEqual(['e2', 'e3'])
+    expect(storage.download.mock.calls.every((c) => c[2] === true)).toBe(true)
+    // Saved for Anna only; Ben's list stays empty.
+    expect(await storage.list(ben)).toEqual([])
+  })
+
+  it('stops a quickly cancelled run before any data is requested', async () => {
+    controlled()
+    const run = saveSeason(anna, { seasonId: 's1', title: 't' }, episodes, false, pick)
+    runningSeason()!.controller.abort()
+    expect((await run)?.outcome).toBe('cancelled')
+    expect(storage.download).not.toHaveBeenCalled()
+  })
+
+  it('refuses accounts without download permission', async () => {
+    const run = await saveSeason(
+      { ...anna, canDownload: false },
+      { seasonId: 's1', title: 't' },
+      episodes,
+      false,
+      pick,
+    )
+    expect(run).toBeUndefined()
+    expect(runningSeason()).toBeUndefined()
+  })
+
+  it('reports failed episodes and stops after two in a row', async () => {
+    storage.download.mockRejectedValue(new Error('403'))
+    const result = await saveSeason(anna, { seasonId: 's1', title: 't' }, episodes, false, pick)
+    expect(result).toEqual({ saved: 0, skipped: 0, failed: 2, outcome: 'stopped' })
+    expect(storage.download).toHaveBeenCalledTimes(2)
+  })
 })

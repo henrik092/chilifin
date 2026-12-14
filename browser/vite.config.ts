@@ -2,8 +2,28 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import pkg from './package.json' with { type: 'json' }
+
+// A source archive or a checkout with edits can still run locally. Neither is a release build.
+function revision() {
+  // A direct Vite build can reuse a stale ignored Kotlin module. Only the complete build
+  // command regenerates the policy and type-checks the app before a release is stamped.
+  if (process.env.npm_lifecycle_event !== 'build') return 'local'
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    const sha = git('rev-parse', 'HEAD')
+    return git('status', '--porcelain', '--untracked-files=normal') ? 'local' : sha
+  } catch {
+    return 'local'
+  }
+}
 
 export default defineConfig({
+  define: {
+    __CHILIFIN_BUILD__: JSON.stringify(`ChiliFin-build-${pkg.version}-${revision()}`),
+  },
   plugins: [
     react(),
     {

@@ -7,8 +7,10 @@ import type {
 } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import type { Play, Session, Settings } from '../contracts'
+import { playbackPreferences } from '../preferences'
 import {
   activeSegment,
+  scheduleSegments,
   clampPosition,
   formatTime,
   nextMode,
@@ -20,6 +22,7 @@ import {
 import { deviceProfile, hlsRequest, nativeMediaUrl, resolveStream, serverMediaUrl } from './stream'
 
 const settings: Settings = {
+  ...playbackPreferences({}, {}),
   language: 'en',
   audio: '',
   subtitle: '',
@@ -249,8 +252,11 @@ describe('media URL boundaries', () => {
 describe('playback controls', () => {
   it('formats time, clips seeks, and detects the exact skip window', () => {
     const intro = { Type: 'Intro' as const, StartTicks: 10_000_000, EndTicks: 20_000_000 }
-    expect(activeSegment([intro], 1)).toBe(intro)
-    expect(activeSegment([intro], 2)).toBeUndefined()
+    const list = [intro]
+    const schedule = scheduleSegments(list)
+    const prompts = { skip: 'ask', outro: 'ask', recap: 'ask', preview: 'off', commercial: 'ask' } as const
+    expect(list[activeSegment(schedule, prompts, 1)]).toBe(intro)
+    expect(list[activeSegment(schedule, prompts, 2)]).toBeUndefined()
     expect(clampPosition(-8, 24)).toBe(0)
     expect(clampPosition(28, 24)).toBe(24)
     expect(formatTime(3610.9)).toBe('1:00:10')
