@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Keep access to offline titles across browser PIN changes
+
+A saved server address owns its downloads and progress. When the same user
+has saved the same server under several addresses, the current PIN allows
+the browser to re-encrypt all their sign-ins together. Without it, warn
+before dropping other locked sign-ins. Otherwise an old PIN could still
+open them. Keep the offline data. Signing in at that address again with the
+new PIN restores access under the original key.
+
+Remember the locked sign-ins when asking for a PIN and check them again
+after encryption. An older prompt must never replace a newer login in
+another tab. Reject a changed account and end only the pending session.
+
 ## 2026-12-15 – Protect a browser update while it installs
 
 The last tab can close and reopen during installation. A navigation through

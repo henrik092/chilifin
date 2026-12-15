@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import type { Api } from '@jellyfin/sdk'
+import type { AuthenticationResult } from '@jellyfin/sdk/lib/generated-client/models'
 import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
 import {
   accounts,
@@ -8,8 +10,10 @@ import {
   client,
   discard,
   open,
+  pinRequired,
   problem,
   removeAccount,
+  setAsideAddresses,
   signIn,
   unlock,
   type Account,
@@ -17,6 +21,8 @@ import {
 } from './session'
 import type { Context } from './contracts'
 import { ArrowRight, Trash2, UserRound } from 'lucide-react'
+import { ProtectedSignIn, type PendingSignIn } from './ProtectedSignIn'
+import { accountText } from './accountText'
 
 /** A 5xx answer or no answer at all: worth asking again while Quick Connect waits. */
 const transient = (error: unknown) =>
@@ -46,8 +52,22 @@ export function Login({
   const [locked, select] = useState<Account>()
   const [managing, manage] = useState(false)
   const [removing, confirmRemoval] = useState<Account>()
+  // A sign-in of an account saved with a PIN here waits for that PIN; only kept in memory.
+  const [pending, setPending] = useState<PendingSignIn>()
+  const waiting = useRef<PendingSignIn>(undefined)
+  const ask = useCallback((next: PendingSignIn | undefined) => {
+    waiting.current = next
+    setPending(next)
+  }, [])
   const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
+  useEffect(
+    () => () => {
+      controller.current?.abort()
+      // Leaving the screen without the PIN ends the server session of the waiting sign-in.
+      if (waiting.current) discard(waiting.current.api, waiting.current.result)
+    },
+    [],
+  )
   const reload = useCallback(() => setSaved(accounts()), [])
   useEffect(() => {
     // Another tab may add, remove or protect accounts while this one shows the picker.
@@ -85,6 +105,11 @@ export function Login({
         return fallback
     }
   }
+  /** Saves a confirmed sign-in, or first asks for the PIN of an account saved with one here. */
+  async function finish(api: Api, result: AuthenticationResult, attempt: number) {
+    if (pinRequired(api, result)) ask({ api, result, attempt })
+    else enter(await signIn(api, result, attempt))
+  }
   async function login(form?: FormData) {
     const abort = new AbortController()
     controller.current = abort
@@ -119,7 +144,7 @@ export function Login({
           options,
         )
         if (abort.signal.aborted) discard(api, result.data)
-        else enter(await signIn(api, result.data, attempt))
+        else await finish(api, result.data, attempt)
       } else {
         const { data } = await auth.initiateQuickConnect(options)
         if (!data.Code || !data.Secret) throw Error()
@@ -142,7 +167,7 @@ export function Login({
               options,
             )
             if (abort.signal.aborted) discard(api, result.data)
-            else enter(await signIn(api, result.data, attempt))
+            else await finish(api, result.data, attempt)
             return
           }
         }
@@ -201,6 +226,12 @@ export function Login({
               'Some saved accounts could not be read and were set aside. Sign in again.',
               'Einige gespeicherte Konten waren nicht lesbar und wurden beiseitegelegt. Bitte neu anmelden.',
             )}
+            {setAsideAddresses().map((a) => (
+              <span key={a.server}>
+                <br />
+                {t(...accountText.setAside(a.name, a.server))}
+              </span>
+            ))}
           </p>
         )}
         {saved.length > 0 && (
@@ -223,7 +254,7 @@ export function Login({
               ) : (
                 <button
                   key={a.key}
-                  disabled={busy}
+                  disabled={busy || !!pending}
                   onClick={() => {
                     setError('')
                     if (managing) {
@@ -259,7 +290,7 @@ export function Login({
         {saved.length > 0 && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !!pending}
             aria-pressed={managing}
             onClick={() => {
               manage(!managing)
@@ -271,7 +302,35 @@ export function Login({
             {managing ? t('Done', 'Fertig') : t('Remove saved accounts…', 'Gespeicherte Konten entfernen…')}
           </button>
         )}
-        {locked ? (
+        {pending ? (
+          <ProtectedSignIn
+            key={pending.attempt}
+            pending={pending}
+            t={t}
+            enter={(a) => {
+              ask(undefined)
+              enter(a)
+            }}
+            cancel={() => {
+              discard(pending.api, pending.result)
+              ask(undefined)
+            }}
+            failed={(p) => {
+              // The server session was ended already.
+              ask(undefined)
+              reload()
+              setError(
+                explain(
+                  p,
+                  t(
+                    'Could not sign in. Check the address, connection and credentials.',
+                    'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
+                  ),
+                ),
+              )
+            }}
+          />
+        ) : locked ? (
           <form
             onSubmit={async (e) => {
               e.preventDefault()

@@ -7,7 +7,13 @@ import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
 type Accounts = Map<string, Record<string, string>>
-async function mock(page: Page, episodes = false, prefs: Accounts = new Map(), audio?: string[][]) {
+async function mock(
+  page: Page,
+  episodes = false,
+  prefs: Accounts = new Map(),
+  audio?: string[][],
+  address = origin,
+) {
   const series = Array.from({ length: 3 }, (_, i) => ({
     ...movie,
     Id: 's' + i,
@@ -20,8 +26,8 @@ async function mock(page: Page, episodes = false, prefs: Accounts = new Map(), a
   const resume = episodes ? series[0] : movie
   const reports: { path: string; position: number; audio?: number }[] = []
   let position = 7e7
-  await page.routeWebSocket('ws://127.0.0.1:61997/**', () => {})
-  await page.route(origin + '/**', async (route) => {
+  await page.routeWebSocket(address.replace('http:', 'ws:') + '/**', () => {})
+  await page.route(address + '/**', async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname
     const headers = {
@@ -2022,4 +2028,83 @@ test('an original keeps the chosen version’s external captions offline and can
   await page.locator('main .primary').click()
   await expect.poll(visible).toEqual(['Hallo'])
   expect(requests).toHaveLength(3)
+})
+
+test('another address can recover its offline film and position with the new PIN', async ({
+  page,
+  context,
+}, info) => {
+  const alias = 'http://127.0.0.1:61996'
+  await mock(page)
+  await mock(page, false, undefined, undefined, alias)
+  await login(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const pin = page.locator('input[name=pin]')
+  const accounts = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem('chili.accounts') ?? '[]').map(
+        (a: { server: string; token: string; lock: unknown }) => [a.server, !!a.token, !!a.lock],
+      ),
+    )
+  await button('Details').click()
+  await button('Download').click()
+  await button('Original').click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  await page.locator('.who').click()
+  const signIn = async (address: string) => {
+    await button('Switch account').click()
+    await page.getByLabel('Jellyfin Server').fill(address)
+    await page.locator('[name=name]').fill('Alex')
+    await button('Sign in').click()
+  }
+  await signIn(alias)
+  await page.locator('.who').click()
+  await page.getByText('Local PIN', { exact: true }).click()
+  const save = async (value: string) => {
+    await pin.fill(value)
+    await page.locator('input[name=repeat]').fill(value)
+    await button('Save PIN').click()
+  }
+  await save('1234')
+  await expect(page.locator('[name=current-pin]')).toBeVisible()
+  await page.locator('[name=current-pin]').fill('1234')
+  await save('4567')
+  await expect(page.locator('[name=current-pin]')).toHaveValue('')
+  await expect.poll(accounts).toEqual([
+    [origin, false, true],
+    [alias, false, true],
+  ])
+  await save('8901')
+  await expect(page.getByRole('alert')).toContainText(origin)
+  await info.attach('warning', { body: await page.screenshot(), contentType: 'image/png' })
+  await page.getByRole('alert').getByText('Back', { exact: true }).click()
+  expect(await accounts()).toHaveLength(2)
+  await save('8901')
+  await button('Remove and continue').click()
+  await expect.poll(accounts).toEqual([[alias, false, true]])
+  await signIn(origin)
+  await pin.fill('4567')
+  await button('Save sign-in').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await info.attach('protected', { body: await page.screenshot(), contentType: 'image/png' })
+  await pin.fill('8901')
+  await button('Save sign-in').click()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await expect.poll(accounts).toEqual([
+    [alias, false, true],
+    [origin, false, true],
+  ])
+  await context.setOffline(true)
+  await page.reload()
+  await page.locator('.saved button').filter({ hasText: '61997' }).click()
+  await pin.fill('8901')
+  await button('Unlock').click()
+  await expect(page.locator('h1')).toHaveText('Downloads')
+  await page.locator('main .primary').click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(7.1)
 })

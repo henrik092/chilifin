@@ -45,7 +45,7 @@ Sources: Web [Login.tsx](../browser/src/Login.tsx), [session.ts](../browser/src/
 | Approve Quick Connect for another device | ✅ | ✅ | ✅ | ✅ | Web and Desktop isolate approval from 401 sign-out. |
 | Several saved servers and users, switch account | ✅ | ✅ | ✅ | ✅ | Desktop stores multiple server/user accounts with per-sign-in device IDs (`accounts.json`) and switches via `leaveAccount`. |
 | Remove saved user or server | ✅ | ✅ | ✅ | ✅ | Desktop and Web end plain-token server sessions on removal. PIN-locked tokens stay on the server until revoked there. |
-| Local PIN per profile | ✅ | ✅ | ✅ | ✅ | Web and Desktop: 4–12 digits encrypting the token (AES-GCM), refusing plain sign-in overwrite while locked. Android: Room PIN or "require sign-in". |
+| Local PIN per profile | ✅ | ✅ | ✅ | ✅ | Web and Desktop encrypt the token with a 4–12 digit PIN. Web can also re-encrypt several addresses with the current PIN and restore a missing address. Desktop stores one sign-in per server and user. Android offers a Room PIN or "require sign-in". |
 | Automatic sign-in toggle | – | – | ✅ | ✅ | `AppPreference.SignInAuto`. Web and Desktop restore the active unprotected account automatically. |
 | Sign out ends server session | ✅ | ✅ | – | – | Web and Desktop call `reportSessionEnded`. Android `ServerRepository.removeUser` deletes local Room data only. |
 | Expired or revoked token (401) | ✅ | ✅ | ◐ | ◐ | Web and Desktop drop the current sign-in on 401 and ignore late 401s after switch/sign-out. Android handles expired tokens at app start only, with no in-use 401 handler. |

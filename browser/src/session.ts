@@ -44,14 +44,16 @@ export type Account = Omit<Session, 'api'> & {
 
 /**
  * Why an account action was refused. The same cases as the desktop app's `SignInError`:
- * - `locked`: the account is saved with a PIN in this browser. A new sign-in would replace it with a
- *   plain token, so it is refused and nothing is saved; open it with its PIN or remove it first.
+ * - `locked`: the account is saved with a PIN in this browser (also through another address). A new
+ *   sign-in without that PIN would add a plain token next to it, so it is refused and nothing is
+ *   saved; sign in with the PIN (see [pinRequired]), open it with its PIN or remove it first.
  * - `changed`: the account was removed, signed out, signed in again or changed (e.g. in another
  *   tab) while this action was running. Nothing was changed.
  * - `storage`: saving in this browser failed. Nothing was changed, also not on the server.
  * - `incomplete`: the server's answer lacks the user, token or server id, or they do not belong
  *   together.
- * - `pin`: wrong PIN. `pin-format`: a PIN has 4 to 12 digits.
+ * - `pin`: wrong PIN (also the current PIN when changing it). Nothing was changed.
+ * - `pin-format`: a PIN has 4 to 12 digits.
  * - `quick-connect-disabled`, `quick-connect-code`: Quick Connect is off or the code is unknown.
  * - `unreachable`: no answer from the server.
  */
@@ -93,6 +95,31 @@ async function derive(pin: string, salt: number[]) {
   )
 }
 export const isValidPin = (pin: string) => /^[0-9]{4,12}$/.test(pin)
+type Lock = NonNullable<Account['lock']>
+/** Encrypts [secret] with [pin], bound to the saved [key] so a lock cannot be moved to another entry. */
+async function seal(key: string, secret: string, pin: string): Promise<Lock> {
+  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: encoder.encode(key) },
+    await derive(pin, salt),
+    encoder.encode(secret),
+  )
+  return { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(sealed)) }
+}
+/** The token in [lock]. Throws `pin` if [pin] does not open it. */
+async function openLock(key: string, lock: Lock, pin: string): Promise<string> {
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(lock.iv), additionalData: encoder.encode(key) },
+      await derive(pin, lock.salt),
+      new Uint8Array(lock.cipher),
+    )
+    return new TextDecoder().decode(plain)
+  } catch {
+    throw new AccountError('pin')
+  }
+}
 
 const bytes = (v: unknown, length?: number) =>
   Array.isArray(v) &&
@@ -274,6 +301,33 @@ export function accountsProblem() {
     return false
   }
 }
+/**
+ * Sign-ins in the recovery copy that were set aside because their account is saved with a PIN
+ * through another address here: an unprotected second sign-in would open it without the PIN.
+ * Their tokens are gone; their downloads and progress stay on this device under their address and
+ * show again after signing in through that address with the PIN. Best effort: only a readable copy
+ * is checked, and an address that is saved again is left out. Never throws.
+ */
+export function setAsideAddresses(): { name: string; server: string }[] {
+  try {
+    const entries: unknown = JSON.parse(localStorage.getItem(damagedKey) ?? 'null')
+    if (!Array.isArray(entries)) return []
+    const list = load().list
+    const found: { name: string; server: string }[] = []
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object' || 'lock' in entry) continue
+      const { key, server, name } = entry as Record<string, unknown>
+      if (typeof key !== 'string' || typeof server !== 'string' || !validAddress(server)) continue
+      if (keyParts(key)?.[0] !== server || list.some((a) => a.key === key)) continue
+      if (!list.some((a) => a.lock && a.server !== server && sameUser(a, { key }))) continue
+      if (!found.some((f) => f.server === server))
+        found.push({ name: typeof name === 'string' ? name : '', server })
+    }
+    return found
+  } catch {
+    return []
+  }
+}
 /** The account to open at start: the active one, unless it is protected with a PIN. */
 export function activeAccount() {
   try {
@@ -286,7 +340,7 @@ export function activeAccount() {
 const sameSignIn = (a: Account, b: { key: string; device: string }) =>
   a.key === b.key && a.device === b.device
 /** The same user on the same server, also when it was reached through another address. */
-function sameUser(a: Account, b: Account) {
+function sameUser(a: { key: string }, b: { key: string }) {
   const x = keyParts(a.key)
   const y = keyParts(b.key)
   return !!x && !!y && x[1] !== null && y[1] !== null && sameId(x[1], y[1]) && sameId(x[2], y[2])
@@ -333,33 +387,81 @@ function settle() {
   staleUpTo = attempts
 }
 
+/** The PIN-protected saved sign-ins of [a]'s account: the same address or another one of its server. */
+const protectedOf = (list: Account[], a: { key: string }) =>
+  list.filter((old) => old.lock && (old.key === a.key || sameUser(old, a)))
+
+// Do not let a prompt that stayed open in one tab replace a newer login in another.
+const promptedLocks = new WeakMap<AuthenticationResult, string>()
+
+/** Add a missing address with the PIN. For an existing address use its saved unlock form. */
+export function pinRequired(api: Api, result: AuthenticationResult): boolean {
+  try {
+    const next = account(api, result)
+    const locks = protectedOf(load().list, next)
+    if (!locks.length || locks.some((a) => a.key === next.key)) return false
+    promptedLocks.set(result, JSON.stringify(locks))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Saves a sign-in the server confirmed and makes it active. Refused without saving: an outdated
  * attempt (`changed`), an incomplete answer, and an account that is saved with a PIN (`locked`).
- * The server session of a refused sign-in is ended again; a replaced plain sign-in of the same
- * account is ended after the new one was saved.
+ * The server session of a refused sign-in is ended again; a replaced sign-in of the same account
+ * is ended after the new one was saved (a protected one only if its token was opened with [pin]).
+ *
+ * With [pin], an account that is saved with a PIN is signed in again: the PIN must open every
+ * protected sign-in of the account here, and the new one is saved sealed with it, never as a plain
+ * token. This is how an address whose sign-in was removed or set aside is added back. A wrong PIN
+ * throws `pin` and keeps the server session, so the caller can ask again or [discard] it. Without
+ * any protected sign-in left (e.g. removed in another tab) it throws `changed`.
  */
-export async function signIn(api: Api, result: AuthenticationResult, attempt: number): Promise<Account> {
+export async function signIn(
+  api: Api,
+  result: AuthenticationResult,
+  attempt: number,
+  pin?: string,
+): Promise<Account> {
   let replaced: Account | undefined
+  let replacedToken = ''
   let a: Account | undefined
+  let saved: Account | undefined
   try {
     if (attempt <= staleUpTo) throw new AccountError('changed')
     a = account(api, result)
+    const locks = protectedOf(load().list, a)
+    const expected = promptedLocks.get(result)
+    if (expected !== undefined && expected !== JSON.stringify(locks)) throw new AccountError('changed')
+    const opened = new Map<string, string>()
+    saved = a
+    if (locks.length) {
+      if (pin === undefined) throw new AccountError('locked')
+      for (const old of locks) opened.set(old.key, await openLock(old.key, old.lock!, pin))
+      saved = { ...a, token: '', lock: await seal(a.key, a.token, pin) }
+    } else if (pin !== undefined) throw new AccountError('changed')
+    // The PIN was checked against these locks; anything changed in the meantime wins.
+    if (attempt <= staleUpTo) throw new AccountError('changed')
     const { list } = load()
-    if (list.some((old) => old.lock && (old.key === a!.key || sameUser(old, a!))))
-      throw new AccountError('locked')
+    if (JSON.stringify(protectedOf(list, a)) !== JSON.stringify(locks)) throw new AccountError('changed')
     const index = list.findIndex((old) => old.key === a!.key)
     replaced = list[index]
-    const next = index < 0 ? [...list, a] : list.map((old, i) => (i === index ? a! : old))
+    replacedToken = replaced?.lock ? (opened.get(replaced.key) ?? '') : (replaced?.token ?? '')
+    const next = index < 0 ? [...list, saved] : list.map((old, i) => (i === index ? saved! : old))
     save(next, a.key)
     staleUpTo = Math.max(staleUpTo, attempt)
   } catch (error) {
-    if (result.AccessToken) void endServerSession(api.basePath, api.deviceInfo.id, result.AccessToken)
+    // After a wrong PIN the caller may ask again; it discards the answer otherwise.
+    if (result.AccessToken && problem(error) !== 'pin')
+      void endServerSession(api.basePath, api.deviceInfo.id, result.AccessToken)
     throw error
   }
-  if (replaced && replaced.device !== a.device && replaced.token)
-    void endServerSession(replaced.server, replaced.device, replaced.token)
-  return a
+  if (replaced && replaced.device !== a.device && replacedToken)
+    void endServerSession(replaced.server, replaced.device, replacedToken)
+  // A protected sign-in keeps its token only in memory, as after [unlock].
+  return { ...saved, token: a.token }
 }
 
 /** Ends the server session of a sign-in that is not used (cancelled while the answer arrived). */
@@ -382,18 +484,7 @@ export async function unlock(a: Account, pin: string): Promise<Account> {
   const saved = load().list.find((old) => sameSignIn(old, a))
   if (!saved) throw new AccountError('changed')
   if (!saved.lock) return open(saved)
-  const { iv, cipher, salt } = saved.lock
-  let token: string
-  try {
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: new Uint8Array(iv), additionalData: encoder.encode(saved.key) },
-      await derive(pin, salt),
-      new Uint8Array(cipher),
-    )
-    token = new TextDecoder().decode(plain)
-  } catch {
-    throw new AccountError('pin')
-  }
+  const token = await openLock(saved.key, saved.lock, pin)
   // The PIN was checked against this lock; a changed or removed account is not opened.
   const { list } = load()
   const now = list.find((old) => sameSignIn(old, a))
@@ -476,8 +567,17 @@ let pinChanges = 0
  * account data keeps no plain token of this user either (other accounts keep theirs). A later
  * change, a sign-out or another change of the saved account in the meantime wins (`changed`).
  * Throws `storage`, without setting the PIN, if the recovery copy cannot be cleaned.
+ *
+ * Plain sign-ins of the same account through other addresses are sealed too. Its protected
+ * sign-ins through other addresses (see [otherProtectedAddresses]) can only be opened with the
+ * current PIN, and the old PIN must stop working:
+ * - With [current], every protected sign-in of the account must open with it (else `pin`, nothing
+ *   changed); they are then all sealed with the new PIN, or saved plain when the PIN is removed.
+ * - Without it, those other sign-ins are removed from this browser. Their downloads and progress
+ *   stay on this device under their address and show again after signing in through that address
+ *   (with the PIN, see [signIn]). Callers warn about this first.
  */
-export async function protect(session: Session, pin: string) {
+export async function protect(session: Session, pin: string, current?: string) {
   if (pin && !isValidPin(pin)) throw new AccountError('pin-format')
   const own = { key: session.key, device: session.api.deviceInfo.id }
   const token = session.api.accessToken
@@ -492,26 +592,19 @@ export async function protect(session: Session, pin: string) {
   const changes = new Map<string, Account>()
   const tokens: string[] = []
   for (const a of previous) {
-    const current = sameSignIn(a, own)
-    // Already sealed aliases cannot be opened without their old PIN. Forget those
-    // saved sign-ins when changing or removing the PIN so the old PIN stops working.
-    if (!current && a.lock) continue
+    const isOwn = sameSignIn(a, own)
+    // The current PIN is checked against every lock, also this sign-in's own.
+    const opened = a.lock && current !== undefined ? await openLock(a.key, a.lock, current) : undefined
+    // Without the current PIN a sealed other address cannot be resealed: it is removed below.
+    if (!isOwn && a.lock && opened === undefined) continue
     const { lock: _old, ...plain } = a
-    const secret = current ? token : a.token
+    const secret = isOwn ? token : (opened ?? a.token)
     if (!pin) {
       changes.set(a.key, { ...plain, token: secret })
       continue
     }
     tokens.push(secret)
-    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const sealed = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: encoder.encode(a.key) },
-      await derive(pin, salt),
-      encoder.encode(secret),
-    )
-    const lock = { salt, iv: Array.from(iv), cipher: Array.from(new Uint8Array(sealed)) }
-    changes.set(a.key, { ...plain, token: '', lock })
+    changes.set(a.key, { ...plain, token: '', lock: await seal(a.key, secret, pin) })
   }
   if (change !== pinChanges || closed.has(session)) throw new AccountError('changed')
   const { list } = load()
@@ -520,6 +613,16 @@ export async function protect(session: Session, pin: string) {
   // Clean the copy first. A failed account write still leaves the active sign-in usable.
   if (pin) redactCopy(list, { userId: before.userId, serverId: keyParts(before.key)?.[1] ?? null, tokens })
   save(list.flatMap((a) => changes.get(a.key) ?? (currentTargets.includes(a) ? [] : [a])))
+}
+/**
+ * The addresses through which the signed-in account is also saved with a PIN in this browser.
+ * Changing or removing the PIN keeps them only with the current PIN; see [protect].
+ */
+export function otherProtectedAddresses(session: Session): string[] {
+  const own = { key: session.key, device: session.api.deviceInfo.id }
+  return accounts()
+    .filter((a) => a.lock && !sameSignIn(a, own) && a.key !== own.key && sameUser(a, own))
+    .map((a) => a.server)
 }
 /** Whether the signed-in account is saved with a PIN in this browser. */
 export function isProtected(session: Session) {

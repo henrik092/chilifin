@@ -81,6 +81,11 @@ The [current comparison](client-parity.md) details the four interfaces. The
   downloaded files or browsing history from someone with local profile access. Sign out
   before leaving a shared device. Logging out removes the local sign-in and attempts server
   revocation. If disconnected, revoke the session in Jellyfin as well.
+- For the same account on two addresses, enter the current PIN to keep both
+  sign-ins when changing or removing the PIN. If you skip it, confirm which
+  other sign-ins will be removed. Downloads and positions stay on this device.
+  Sign in again through the original address in this browser profile and
+  enter the new PIN if prompted to regain access.
 - Browser-managed video and WebSocket requests can carry a token in the URL. Keep proxy
   query strings and request headers out of logs. Never share network traces or raw stream
   addresses. The worker caches a build-time allowlist of shell assets only.

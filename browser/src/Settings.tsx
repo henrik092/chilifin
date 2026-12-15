@@ -4,7 +4,8 @@ import { Check, LogOut, Users } from 'lucide-react'
 import { version } from '../package.json'
 import type { Context, Settings as Preferences } from './contracts'
 import { colors, type Color, type useTheme } from './theme'
-import { approveQuickConnect, isProtected, problem, protect } from './session'
+import { approveQuickConnect, problem } from './session'
+import { PinSettings } from './PinSettings'
 import {
   bitrateChoicesMbps,
   languageCodes,
@@ -37,30 +38,6 @@ export function Settings({
   const { t, session, update, settings: s, notify } = ctx
   const [message, setMessage] = useState('')
   const [code, setCode] = useState('')
-  const [pinOn, setPinOn] = useState(() => isProtected(session))
-  const [pinRemoval, confirmPinRemoval] = useState(false)
-  async function savePin(pin: string) {
-    try {
-      await protect(session, pin)
-      setPinOn(!!pin)
-      notify(pin ? t('Saved', 'Gespeichert') : t('PIN removed', 'PIN entfernt'))
-      return true
-    } catch (e) {
-      setPinOn(isProtected(session))
-      const p = problem(e)
-      notify(
-        p === 'changed'
-          ? t(
-              'The account was changed in another tab. Nothing was saved.',
-              'Das Konto wurde in einem anderen Tab geändert. Es wurde nichts gespeichert.',
-            )
-          : p === 'pin-format'
-            ? t('A PIN has 4–12 digits', 'Eine PIN hat 4–12 Ziffern')
-            : t('Could not save PIN', 'PIN konnte nicht gespeichert werden'),
-      )
-      return false
-    }
-  }
   const languages = useMemo(() => {
     const names = new Intl.DisplayNames(s.language, { type: 'language' })
     const codes = new Set(languageCodes())
@@ -143,80 +120,7 @@ export function Settings({
           </button>
         </div>
       </div>
-      <details>
-        <summary>{t('Local PIN', 'Lokale PIN')}</summary>
-        <p>
-          {pinOn
-            ? t(
-                'This sign-in is protected with a PIN. Enter a new PIN to change it. Downloads stay readable on this device.',
-                'Diese Anmeldung ist mit einer PIN geschützt. Gib eine neue PIN ein, um sie zu ändern. Downloads bleiben auf diesem Gerät lesbar.',
-              )
-            : t(
-                'Protect the saved sign-in with 4–12 digits. Downloads stay readable on this device.',
-                'Gespeicherte Anmeldung mit 4–12 Ziffern schützen. Downloads bleiben auf diesem Gerät lesbar.',
-              )}
-        </p>
-        <form
-          className="actions"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const form = e.currentTarget
-            const values = new FormData(form)
-            if (values.get('pin') !== values.get('repeat')) {
-              notify(t('PINs do not match', 'PINs stimmen nicht überein'))
-              return
-            }
-            confirmPinRemoval(false)
-            if (await savePin(String(values.get('pin')))) form.reset()
-          }}
-        >
-          <input
-            autoComplete="new-password"
-            type="password"
-            name="pin"
-            aria-label="PIN"
-            inputMode="numeric"
-            pattern="[0-9]{4,12}"
-            placeholder="PIN"
-            required
-          />
-          <input
-            autoComplete="new-password"
-            type="password"
-            name="repeat"
-            aria-label={t('Repeat PIN', 'PIN wiederholen')}
-            inputMode="numeric"
-            placeholder={t('Repeat PIN', 'PIN wiederholen')}
-            required
-          />
-          <button>{t('Save PIN', 'PIN speichern')}</button>
-        </form>
-        {pinOn && (
-          <div className="actions">
-            {pinRemoval ? (
-              <>
-                <span>
-                  {t(
-                    'Remove the PIN? The sign-in is then saved without protection.',
-                    'PIN entfernen? Die Anmeldung ist dann ungeschützt gespeichert.',
-                  )}
-                </span>
-                <button
-                  onClick={async () => {
-                    confirmPinRemoval(false)
-                    await savePin('')
-                  }}
-                >
-                  {t('Remove PIN', 'PIN entfernen')}
-                </button>
-                <button onClick={() => confirmPinRemoval(false)}>{t('Keep PIN', 'PIN behalten')}</button>
-              </>
-            ) : (
-              <button onClick={() => confirmPinRemoval(true)}>{t('Remove PIN…', 'PIN entfernen…')}</button>
-            )}
-          </div>
-        )}
-      </details>
+      <PinSettings ctx={ctx} />
       <details>
         <summary>Quick Connect</summary>
         <p>
