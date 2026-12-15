@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalJsExport::class)
 
 import app.chilifin.player.browse.HomeRows
+import app.chilifin.player.browse.NextUpVisibility
 import app.chilifin.player.browse.PlaylistMoves
 
 @JsExport
@@ -21,3 +22,13 @@ fun moveDestination(index: Int, delta: Int, count: Int, original: Boolean, filte
 
 @JsExport
 fun uniquePlaylistIds(ids: Array<String?>): Array<String> = PlaylistMoves.uniqueIds(ids.toList()).toTypedArray()
+
+@JsExport
+fun nextUpSeriesKey(id: String): String = NextUpVisibility.seriesKey(id)
+
+@JsExport
+class NextUpFilter(series: Array<String>, removedAt: Array<String>) {
+    private val rules = NextUpVisibility(series.indices.associate { series[it] to removedAt[it] })
+
+    fun visible(seriesId: String, lastPlayed: String?): Boolean = rules.visible(seriesId, lastPlayed)
+}

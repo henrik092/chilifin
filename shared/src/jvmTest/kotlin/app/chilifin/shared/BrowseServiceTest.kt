@@ -68,6 +68,15 @@ class BrowseServiceTest {
     }
 
     @Test
+    fun `older aliases cannot undo a more recent Next up removal`() = runTest {
+        val removed = app.chilifin.shared.browse.NextUpRemovals(
+            mapOf(Ids.SERIES to "2026-01-01T10:01", Ids.SERIES.replace("-", "") to "2026-01-01T10:00"),
+        )
+        val episode = MediaItem(Ids.EP2, "Two", ItemKind.EPISODE, seriesId = Ids.SERIES)
+        assertTrue(removed.filter(listOf(episode)) { "2026-01-01T10:00:30" }.isEmpty())
+    }
+
+    @Test
     fun `libraries hide music`() = runTest {
         val libs = BrowseService(testSession(api())).libraries()
         assertEquals(listOf("Movies", "Shows"), libs.map { it.name })

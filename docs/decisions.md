@@ -17,7 +17,10 @@ Confirm removal from Continue watching and Next up. Clear the resume point
 before reading and changing Android's `removeNextUp` preference. A new
 episode often has no playback date, so check the most recently played
 episode of a hidden series before excluding it. This lets a series return
-without a background task on another device.
+without a background task on another device. Desktop and web use the same
+rule in `player-core`. If multiple spellings of a series UUID occur in
+the preferences, only playback strictly after the latest removal counts.
+Compare local times at their original precision to match Android.
 
 On desktop, confirm the scope before marking a season or series. Keep
 individual episode writes out of that operation and invalidate cached
