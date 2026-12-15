@@ -42,7 +42,10 @@ chips, a featured title and a row editor. Choose **Rows** or **List** next to th
 The choice stays with this account in this browser. Swipe a row or use Left/Right on a
 card. In a list use Up/Down. The **×** on a Continue watching entry resets its position
 after confirmation, including under **See all**. It preserves the watched flag and the
-media file. Jellyfin can also drop a title automatically near the end.
+media file. Jellyfin decides which positions qualify. For example, with server
+thresholds of 5% and 90%, a five-hour recording needs 15 minutes of progress
+to appear and can leave the list near the end. Select **All** to see entries
+from every library.
 
 In a home video library, open a channel to browse and sort its recordings. Select a
 video to play it directly or use the info button for details. Search and filters show
