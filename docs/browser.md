@@ -84,6 +84,10 @@ The [current comparison](client-parity.md) details the four interfaces. The
 - Browser-managed video and WebSocket requests can carry a token in the URL. Keep proxy
   query strings and request headers out of logs. Never share network traces or raw stream
   addresses. The worker caches a build-time allowlist of shell assets only.
+- Each update or rollback installs a separate shell. While old tabs are open
+  they can still load their assets. Cleanup only removes older shells once
+  all tabs have closed. The new cache prefix protects the first update from
+  1.1.1, even if the last tab reopens during installation.
 - A season download offers only the missing episodes. It downloads one at a time.
   Cancelling or closing the tab preserves completed episodes. Restart the season to
   continue with the missing ones. Track selection applies to conversion.

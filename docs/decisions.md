@@ -2,6 +2,16 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Protect a browser update while it installs
+
+The last tab can close and reopen during installation. A navigation through
+the previous worker then sees no clients and can delete the incoming cache.
+Give each installation a fresh cache, even when rolling back. Use a new
+prefix so the cleanup shipped in 1.1.1 cannot delete it. Once all tabs close,
+delete only earlier shells in cache creation order. Reading an asset must
+never recreate an old cache. Keep the online entry network-first so an
+ordinary reload still picks up the latest release.
+
 ## 2026-12-15 – Keep dynamic colors while scrolling on Fire TV
 
 Drawing four full-screen gradients on every frame cost about half the

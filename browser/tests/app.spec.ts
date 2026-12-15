@@ -1263,8 +1263,8 @@ test('a reload after an update shows the new release and open tabs keep their co
   if (!address || typeof address === 'string') throw Error('Missing local address')
   const url = 'http://127.0.0.1:' + address.port
   const shells = (tab: Page) =>
-    tab.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-shell-')))
-  const next = expect.stringMatching(/^chilifin-shell-next-/)
+    tab.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-app-shell-')))
+  const next = expect.stringMatching(/^chilifin-app-shell-next-/)
   try {
     await page.goto(url)
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
