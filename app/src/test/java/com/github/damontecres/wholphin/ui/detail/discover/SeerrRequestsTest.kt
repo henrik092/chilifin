@@ -5,6 +5,7 @@ import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.api.seerr.model.PublicSettings
+import com.github.damontecres.wholphin.api.seerr.model.RequestRequestIdPutRequest
 import com.github.damontecres.wholphin.api.seerr.model.Season
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.api.seerr.model.User
@@ -25,7 +26,7 @@ class SeerrRequestsTest {
     private val other = MediaRequest(41, 1, requestedBy = User(9))
     private val mine = MediaRequest(42, 1, requestedBy = user)
     private val uhd = mine.copy(id = 43, is4k = true, seasons = listOf(Season(seasonNumber = 1, status = 1)))
-    private val page: SeerrRequestPage = SeerrRequestPage(owner, details(listOf(other, mine, uhd)))
+    private val page: SeerrRequestPage = SeerrRequestPage(owner, details(listOf(other, mine, uhd)), false)
     private val client = mockk<SeerrApiClient>(relaxed = true)
     private val writes = client.requestApi
     private val repo = mockk<SeerrServerRepository>()
@@ -35,6 +36,10 @@ class SeerrRequestsTest {
         TvDetails(id = 101, seasons = (1..5).map { Season(seasonNumber = it) }, mediaInfo = MediaInfo(requests = requests))
 
     private fun login(asUser: User = user) {
+        coEvery { writes.requestRequestIdPut(any(), any()) } answers {
+            val saved = secondArg<RequestRequestIdPutRequest>().seasons.orEmpty().map { Season(seasonNumber = it, status = 1) }
+            mine.copy(seasons = saved)
+        }
         coEvery { client.usersApi.authMeGet() } returns asUser
         coEvery { client.settingsApi.settingsPublicGet() } returns PublicSettings(series4kEnabled = true)
         coEvery { repo.requestSession(owner) } returns SeerrRequestSession(owner, client, asUser)
@@ -145,7 +150,7 @@ class SeerrRequestsTest {
         coEvery { client.tvApi.tvTvIdGet(101) } returns locked
         stale { repo.submitRequest(page, true, listOf(3), defaults) }
         coEvery { client.tvApi.tvTvIdGet(101) } returns details()
-        stale { repo.submitRequest(SeerrRequestPage(owner, locked), true, listOf(3), defaults) }
+        stale { repo.submitRequest(SeerrRequestPage(owner, locked, false), true, listOf(3), defaults) }
         coVerify(exactly = 0) { writes.requestRequestIdPut(any(), any()) }
     }
 
@@ -157,6 +162,46 @@ class SeerrRequestsTest {
             stale { repo.submitRequest(page, true, listOf(2), defaults) }
         }
         coVerify(exactly = 0) { writes.requestRequestIdPut(any(), any()) }
+    }
+
+    @Test
+    fun `an edit keeps a hidden special that the pending request already contains`() = runTest {
+        login()
+        val withSpecials = mine.copy(seasons = listOf(Season(seasonNumber = 0, status = 1), Season(seasonNumber = 1, status = 1)))
+        val tv = details(listOf(withSpecials)).let { it.copy(seasons = listOf(Season(seasonNumber = 0)) + it.seasons.orEmpty()) }
+        coEvery { client.tvApi.tvTvIdGet(101) } returns tv
+        val session = SeerrRequestSession(owner, client, user)
+        val hidden = session.seriesPage(tv)
+        assertEquals(listOf(1, 2, 3, 4, 5), hidden.seasons.map { it.season.seasonNumber })
+        stale { repo.submitRequest(hidden, false, listOf(0, 2), defaults) }
+        repo.submitRequest(hidden, false, listOf(2), defaults)
+        coVerify(exactly = 1) { writes.requestRequestIdPut("42", match { it.seasons == listOf(2, 0) }) }
+
+        // Seerr silently drops a season held by another active request, even when sent.
+        val conflict = other.copy(status = 2, seasons = listOf(Season(seasonNumber = 0, status = 2)))
+        coEvery { client.tvApi.tvTvIdGet(101) } returns tv.copy(mediaInfo = MediaInfo(requests = listOf(withSpecials, conflict)))
+        stale { repo.submitRequest(hidden, false, listOf(2), defaults) }
+        coEvery { client.tvApi.tvTvIdGet(101) } returns tv
+
+        // A setting change since the form opened must not drop a season either.
+        coEvery { client.settingsApi.settingsPublicGet() } returns PublicSettings(enableSpecialEpisodes = true)
+        val visible = session.seriesPage(tv)
+        assertEquals(0, visible.seasons.first().season.seasonNumber)
+        coEvery { client.settingsApi.settingsPublicGet() } returns PublicSettings()
+        assertEquals(hidden, session.seriesPage(tv))
+        stale { repo.submitRequest(visible, false, listOf(1), defaults) }
+        coEvery { client.settingsApi.settingsPublicGet() } returns PublicSettings(enableSpecialEpisodes = true)
+        repo.submitRequest(visible, false, listOf(1), defaults)
+        coVerify(exactly = 1) { writes.requestRequestIdPut("42", match { it.seasons == listOf(1) }) }
+        coVerify(exactly = 0) { writes.requestPost(any()) }
+    }
+
+    @Test
+    fun `a partial PUT response is not a successful edit`() = runTest {
+        login()
+        coEvery { writes.requestRequestIdPut(any(), any()) } returns uhd
+        stale { repo.submitRequest(page, true, listOf(1, 2), defaults) }
+        coVerify(exactly = 1) { writes.requestRequestIdPut("43", any()) }
     }
 
     private suspend fun stale(action: suspend () -> Unit) {

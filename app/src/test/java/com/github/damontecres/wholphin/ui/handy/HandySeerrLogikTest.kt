@@ -77,7 +77,7 @@ class HandySeerrLogikTest {
     @Test
     fun `seasons without requests take their availability and are editable unless available`() {
         val tv = serie(listOf(1 to SeerrAvailability.AVAILABLE, 2 to SeerrAvailability.UNKNOWN))
-        val s = requestSeasons(tv, is4k = false, userId = 7)
+        val s = requestSeasons(tv, is4k = false, userId = 7, showSpecials = false)
         assertEquals(listOf(1, 2), s.map { it.season.seasonNumber })
         assertEquals(SeerrAvailability.AVAILABLE, s[0].availability)
         assertFalse(s[0].editable)
@@ -95,7 +95,7 @@ class HandySeerrLogikTest {
                         anfrage(2, RequestStatus.PENDING, anderer, listOf(2 to RequestStatus.PENDING)),
                     ),
             )
-        val s = requestSeasons(tv, is4k = false, userId = 7)
+        val s = requestSeasons(tv, is4k = false, userId = 7, showSpecials = false)
         assertEquals(SeerrAvailability.PENDING, s[0].availability)
         assertTrue(s[0].editable)
         assertEquals(SeerrAvailability.PENDING, s[1].availability)
@@ -111,14 +111,14 @@ class HandySeerrLogikTest {
         val declined = anfrage(1, RequestStatus.DECLINED, ich, listOf(1 to RequestStatus.DECLINED))
         val active = anfrage(2, RequestStatus.PENDING, ich, listOf(1 to RequestStatus.PENDING))
         fun choice(request: MediaRequest) =
-            requestSeasons(serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(declined, request)), false, ich.id)
+            requestSeasons(serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(declined, request)), false, ich.id, false)
 
         assertEquals(setOf(1), initialSeasons(choice(active)))
         assertTrue(selectableSeasons(choice(active.copy(requestedBy = anderer))).isEmpty())
         val approved = anfrage(3, RequestStatus.APPROVED, anderer, listOf(1 to RequestStatus.APPROVED))
         assertTrue(selectableSeasons(choice(approved)).isEmpty())
         val refused = serie(listOf(1 to SeerrAvailability.UNKNOWN), listOf(declined.copy(requestedBy = anderer)))
-        assertEquals(setOf(1), selectableSeasons(requestSeasons(refused, false, ich.id)))
+        assertEquals(setOf(1), selectableSeasons(requestSeasons(refused, false, ich.id, false)))
     }
 
     @Test
@@ -128,8 +128,8 @@ class HandySeerrLogikTest {
                 listOf(1 to SeerrAvailability.UNKNOWN),
                 anfragen = listOf(anfrage(1, RequestStatus.APPROVED, anderer, listOf(1 to RequestStatus.APPROVED), is4k = true)),
             )
-        assertEquals(SeerrAvailability.UNKNOWN, requestSeasons(tv, is4k = false, userId = 7)[0].availability)
-        val vierK = requestSeasons(tv, is4k = true, userId = 7)[0]
+        assertEquals(SeerrAvailability.UNKNOWN, requestSeasons(tv, is4k = false, userId = 7, showSpecials = false)[0].availability)
+        val vierK = requestSeasons(tv, is4k = true, userId = 7, showSpecials = false)[0]
         assertEquals(SeerrAvailability.PROCESSING, vierK.availability)
         assertFalse(vierK.editable)
     }
@@ -141,13 +141,23 @@ class HandySeerrLogikTest {
         val tracked = Season(seasonNumber = 1, status4k = SeerrAvailability.AVAILABLE.status)
         val tv = serie(listOf(1 to SeerrAvailability.UNKNOWN, 2 to SeerrAvailability.UNKNOWN))
         val details = tv.copy(mediaInfo = MediaInfo(requests = listOf(request), seasons = listOf(tracked)))
-        val seasons = requestSeasons(details, is4k = true, userId = ich.id)
+        val seasons = requestSeasons(details, is4k = true, userId = ich.id, showSpecials = false)
         assertEquals(SeerrAvailability.AVAILABLE, seasons.first().availability)
         assertEquals(RequestStatus.COMPLETED, seasons.first().status)
         assertEquals(SeerrAvailability.PROCESSING, seasons.last().availability)
         assertEquals(setOf(1, 2), existingSeasons(seasons))
         assertTrue(selectableSeasons(seasons).isEmpty())
-        assertEquals(setOf(1, 2), selectableSeasons(requestSeasons(details, false, ich.id)))
+        assertEquals(setOf(1, 2), selectableSeasons(requestSeasons(details, false, ich.id, false)))
+    }
+
+    @Test
+    fun `season 0 only appears when Seerr enables special episodes`() {
+        val tv = serie(listOf(0 to SeerrAvailability.UNKNOWN, 1 to SeerrAvailability.UNKNOWN))
+        for (is4k in listOf(false, true)) {
+            assertEquals(listOf(1), requestSeasons(tv, is4k, ich.id, showSpecials = false).map { it.season.seasonNumber })
+            val shown = requestSeasons(tv, is4k, ich.id, showSpecials = true)
+            assertEquals(setOf(0, 1), selectableSeasons(shown))
+        }
     }
 
     @Test

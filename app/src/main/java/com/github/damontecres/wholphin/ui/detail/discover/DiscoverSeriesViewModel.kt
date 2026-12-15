@@ -62,10 +62,11 @@ class DiscoverSeriesViewModel
 
         private suspend fun reload(session: SeerrRequestSession) {
             val tv = session.series(item.id)
+            val page = session.seriesPage(tv)
             _state.update {
                 it.copy(
                     tvSeries = DataLoadingState.Success(tv),
-                    requestPage = SeerrRequestPage(session.owner, tv),
+                    requestPage = page,
                     availability = seriesAvailability(tv, session.user.id),
                 )
             }

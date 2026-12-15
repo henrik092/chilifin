@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Respect Seerr's setting for special episodes
+
+Read the public setting when loading a series with season zero. A login-time
+snapshot could leave an editor stuck after an administrator changed it.
+Hide disabled specials for regular and 4K requests on TV and phone. Preserve
+a hidden season in a full update only if it still belongs to the same editable
+request. Reject ambiguous seasons and compare the server's reply with the
+selection because Seerr can accept only part of an edit even on HTTP 200.
+
+This adapts the season rule and four schema fields from Wholphin [#2335](https://github.com/damontecres/Wholphin/pull/2335).
+The [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-15) keeps the
+remaining changes open until the next upstream release.
+
 ## 2026-12-14 – Make a Seerr change apply to the selected request
 
 Seerr can return several requests for one title in any order. Keep the title,

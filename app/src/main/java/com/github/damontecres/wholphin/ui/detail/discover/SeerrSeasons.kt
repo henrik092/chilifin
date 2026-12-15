@@ -4,11 +4,21 @@ import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 
+/**
+ * Season 0 (specials) stays hidden unless the Seerr server enables special episodes.
+ * Rule from Wholphin 3a51d229 (#2335, DiscoverSeriesViewModel), shared by TV and phone here.
+ */
+internal fun hiddenSeason(
+    seasonNumber: Int?,
+    showSpecials: Boolean,
+) = seasonNumber == 0 && !showSpecials
+
 /** Shared TV and phone rules, based on Wholphin v1.1.2's DiscoverSeriesViewModel. */
 internal fun requestSeasons(
     tv: TvDetails,
     is4k: Boolean,
     userId: Int?,
+    showSpecials: Boolean,
 ): List<RequestSeason> {
     val media = tv.mediaInfo
     val known = media?.seasons.orEmpty().associateBy { it.seasonNumber }
@@ -18,8 +28,11 @@ internal fun requestSeasons(
             .flatMap { request -> request.seasons.orEmpty().map { it to request } }
             .groupBy { (season, _) -> season.seasonNumber }
 
+    // Duplicate numbers would collide as UI keys. Treat ambiguous seasons as unavailable.
+    val counts = tv.seasons.orEmpty().groupingBy { it.seasonNumber }.eachCount()
     return tv.seasons.orEmpty().mapNotNull { season ->
         val number = season.seasonNumber ?: return@mapNotNull null
+        if (counts[number] != 1 || hiddenSeason(number, showSpecials)) return@mapNotNull null
         // A re-request after deletion can coexist with the old, completed request.
         val history = requests[number].orEmpty()
         val entries = history.filterNot { (_, r) -> r.status == RequestStatus.COMPLETED.status }.ifEmpty { history }

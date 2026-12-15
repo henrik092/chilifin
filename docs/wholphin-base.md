@@ -173,6 +173,25 @@ emulator, measure on the stick (see `development.md`). Each time, also check:
   in the process (checked with an experiment). The procedure is in `plan.md` below the table of
   Phase 1.
 
+### Rehearsal on 2026-12-15
+
+`git merge-tree --write-tree --name-only --no-messages 47b0d84c 9a63c016`
+reported 18 paths in conflict without changing the branch or working tree.
+The [seven earlier resolutions](#rehearsal-on-2026-12-12) still apply. For the
+eleven additional paths, keep these behaviors when the next stable tag arrives.
+
+| Conflicting files | Resolution and checks |
+|---|---|
+| `DiscoverMovieDetails.kt`, `DiscoverSeriesDetails.kt` | Keep the shared buttons in `DiscoverDetails.kt`. Route new permission checks there and pass the new image type to trailer cards. |
+| `DiscoverMovieViewModel.kt`, `DiscoverSeriesViewModel.kt` | Retain account-bound requests and fresh ownership checks for writes. Check both media types before adopting blocklisting. Upstream `DiscoverUtils.kt` currently sends TV even for movies. Keep [the partial specials backport](wholphin-review.md#december-15-2026). |
+| `IntentService.kt`, `IntentServiceTest.kt` | Keep the ChiliFin scheme, the VIEW guard and explicit actions. Verify unrelated links. |
+| `DeviceProfileService.kt`, `ServerReportService.kt` | Keep the resolution cap and the bounded diagnostic report with the new SDK. |
+| `CollectionViewModel.kt` | Preserve type restrictions when translating collection queries. Check audio playlists and mixed collections. |
+| `SubtitleSearchUtils.kt`, `PlaybackController.kt` | Keep the correct source and subtitle selection after refresh. Test remaining time with unknown duration, seeking and non-default playback speed. |
+
+Repeat against the released tag. This exercise found conflict locations only.
+It did not build a merged app.
+
 ### Rehearsal on 2026-12-12
 
 The latest stable tag was still `v1.1.2`. Wholphin's
