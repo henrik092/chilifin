@@ -316,8 +316,10 @@ function Shell({
         go({ page: 'search' })
       }
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const el = (e.target as Element).closest('.media-card')
-        const next = e.key === 'ArrowRight' ? el?.nextElementSibling : el?.previousElementSibling
+        const el =
+          (e.target as Element).closest('.media-tile') ?? (e.target as Element).closest('.media-card')
+        const sibling = e.key === 'ArrowRight' ? el?.nextElementSibling : el?.previousElementSibling
+        const next = sibling?.matches('.media-card') ? sibling : sibling?.querySelector('.media-card')
         if (next instanceof HTMLElement) {
           e.preventDefault()
           next.focus()

@@ -7,7 +7,13 @@ import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
 type Accounts = Map<string, Record<string, string>>
-async function mock(page: Page, episodes = false, prefs: Accounts = new Map(), audio?: string[][]) {
+async function mock(
+  page: Page,
+  episodes = false,
+  prefs: Accounts = new Map(),
+  audio?: string[][],
+  address = origin,
+) {
   const series = Array.from({ length: 3 }, (_, i) => ({
     ...movie,
     Id: 's' + i,
@@ -20,8 +26,8 @@ async function mock(page: Page, episodes = false, prefs: Accounts = new Map(), a
   const resume = episodes ? series[0] : movie
   const reports: { path: string; position: number; audio?: number }[] = []
   let position = 7e7
-  await page.routeWebSocket('ws://127.0.0.1:61997/**', () => {})
-  await page.route(origin + '/**', async (route) => {
+  await page.routeWebSocket(address.replace('http:', 'ws:') + '/**', () => {})
+  await page.route(address + '/**', async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname
     const headers = {
@@ -1263,8 +1269,8 @@ test('a reload after an update shows the new release and open tabs keep their co
   if (!address || typeof address === 'string') throw Error('Missing local address')
   const url = 'http://127.0.0.1:' + address.port
   const shells = (tab: Page) =>
-    tab.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-shell-')))
-  const next = expect.stringMatching(/^chilifin-shell-next-/)
+    tab.evaluate(async () => (await caches.keys()).filter((key) => key.startsWith('chilifin-app-shell-')))
+  const next = expect.stringMatching(/^chilifin-app-shell-next-/)
   try {
     await page.goto(url)
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
@@ -2022,4 +2028,192 @@ test('an original keeps the chosen version’s external captions offline and can
   await page.locator('main .primary').click()
   await expect.poll(visible).toEqual(['Hallo'])
   expect(requests).toHaveLength(3)
+})
+
+test('another address can recover its offline film and position with the new PIN', async ({
+  page,
+  context,
+}, info) => {
+  const alias = 'http://127.0.0.1:61996'
+  await mock(page)
+  await mock(page, false, undefined, undefined, alias)
+  await login(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const pin = page.locator('input[name=pin]')
+  const accounts = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem('chili.accounts') ?? '[]').map(
+        (a: { server: string; token: string; lock: unknown }) => [a.server, !!a.token, !!a.lock],
+      ),
+    )
+  await button('Details').click()
+  await button('Download').click()
+  await button('Original').click()
+  await expect(page.getByRole('status')).toHaveText('Saved offline')
+  await page.locator('.who').click()
+  const signIn = async (address: string) => {
+    await button('Switch account').click()
+    await page.getByLabel('Jellyfin Server').fill(address)
+    await page.locator('[name=name]').fill('Alex')
+    await button('Sign in').click()
+  }
+  await signIn(alias)
+  await page.locator('.who').click()
+  await page.getByText('Local PIN', { exact: true }).click()
+  const save = async (value: string) => {
+    await pin.fill(value)
+    await page.locator('input[name=repeat]').fill(value)
+    await button('Save PIN').click()
+  }
+  await save('1234')
+  await expect(page.locator('[name=current-pin]')).toBeVisible()
+  await page.locator('[name=current-pin]').fill('1234')
+  await save('4567')
+  await expect(page.locator('[name=current-pin]')).toHaveValue('')
+  await expect.poll(accounts).toEqual([
+    [origin, false, true],
+    [alias, false, true],
+  ])
+  await save('8901')
+  await expect(page.getByRole('alert')).toContainText(origin)
+  await info.attach('warning', { body: await page.screenshot(), contentType: 'image/png' })
+  await page.getByRole('alert').getByText('Back', { exact: true }).click()
+  expect(await accounts()).toHaveLength(2)
+  await save('8901')
+  await button('Remove and continue').click()
+  await expect.poll(accounts).toEqual([[alias, false, true]])
+  await signIn(origin)
+  await pin.fill('4567')
+  await button('Save sign-in').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await info.attach('protected', { body: await page.screenshot(), contentType: 'image/png' })
+  await pin.fill('8901')
+  await button('Save sign-in').click()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await expect.poll(accounts).toEqual([
+    [alias, false, true],
+    [origin, false, true],
+  ])
+  await context.setOffline(true)
+  await page.reload()
+  await page.locator('.saved button').filter({ hasText: '61997' }).click()
+  await pin.fill('8901')
+  await button('Unlock').click()
+  await expect(page.locator('h1')).toHaveText('Downloads')
+  await page.locator('main .primary').click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(7.1)
+})
+
+test('home removal clears resume and remembers Next up across reloads', async ({ page }, info) => {
+  const prefs: Accounts = new Map([['ChiliFin/Alex', { other: 'kept' }]])
+  await mock(page, false, prefs)
+  const writes: string[] = []
+  const episode = {
+    ...movie,
+    Id: 's0',
+    Type: 'Episode',
+    SeriesName: 'Rivers',
+    SeriesId: '1234567890abcdef1234567890abcdef',
+  }
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS,DELETE,PUT',
+  }
+  await page.route(origin + '/Shows/NextUp**', (route) =>
+    route.fulfill({ headers, json: { Items: [episode] } }),
+  )
+  await page.route(origin + '/UserPlayedItems/**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    writes.push(route.request().method() + ' ' + new URL(route.request().url()).pathname)
+    return route.fulfill({ headers, json: { PlaybackPositionTicks: 0, Played: false } })
+  })
+  await page.route(origin + '/UserItems/Resume**', (route) =>
+    writes.length ? route.fulfill({ headers, json: { Items: [] } }) : route.fallback(),
+  )
+  await login(page)
+  const reset = page.getByRole('button', { name: /Remove from Continue watching/ })
+  const hide = page.getByRole('button', { name: /Remove series from Next up/ })
+  await expect(hide).toBeVisible()
+  await info.attach('rows', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  page.once('dialog', (d) => d.dismiss())
+  await reset.click()
+  expect(writes).toEqual([])
+  page.on('dialog', (d) => d.accept())
+  await reset.click()
+  await expect(reset).toHaveCount(0)
+  await hide.click()
+  await expect(hide).toHaveCount(0)
+  expect(writes).toEqual(['DELETE /UserPlayedItems/m1', 'DELETE /UserPlayedItems/s0'])
+  expect(prefs.get('ChiliFin/Alex')?.other).toBe('kept')
+  expect(prefs.get('ChiliFin/Alex')?.removeNextUp).toContain('12345678-90ab-cdef-1234-567890abcdef')
+  await page.reload()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await expect(hide).toHaveCount(0)
+  // Another episode was watched. The new next episode still has no last-played date.
+  await page.route(origin + '/Items?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('parentId') !== episode.SeriesId)
+      return route.fallback()
+    return route.fulfill({
+      headers,
+      json: { Items: [{ Id: 'previous', UserData: { LastPlayedDate: '2099-01-01T10:00:00Z' } }] },
+    })
+  })
+  await page.reload()
+  await expect(hide).toBeVisible()
+})
+
+test('playlist moves a specific occurrence only in original order', async ({ page }, info) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const entries = ['Stream', 'Stream', 'Lake'].map((Name, i) => ({
+    ...movie,
+    Id: i === 2 ? 'last' : 'twice',
+    Name,
+    PlaylistItemId: 'entry' + i,
+  }))
+  const writes: string[] = []
+  await page.route(origin + '/Items/m1*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({
+          headers,
+          json: { ...movie, Type: 'Playlist', Name: 'Repeats', MediaType: undefined },
+        }),
+  )
+  await page.route(origin + '/Playlists/m1/Items**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    if (req.method() === 'POST') {
+      writes.push(new URL(req.url()).pathname)
+      entries.push(entries.splice(1, 1)[0])
+      return route.fulfill({ headers, status: 204 })
+    }
+    await route.fulfill({ headers, json: { Items: entries, TotalRecordCount: 3 } })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const down = page.getByRole('button', { name: 'Move down · Stream' })
+  await expect(down).toHaveCount(2)
+  await info.attach('playlist', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  const filter = page.getByPlaceholder('Filter playlist')
+  await filter.fill('Stream')
+  await expect(down).toHaveCount(0)
+  await filter.fill('')
+  await page.locator('.detail select').last().selectOption('reverse')
+  await expect(down).toHaveCount(0)
+  await page.locator('.detail select').last().selectOption('original')
+  await down.last().click()
+  await expect(page.locator('.chapter .entry').nth(1)).toContainText('Lake')
+  expect(writes).toEqual(['/Playlists/m1/Items/entry1/Move/2'])
+  entries[0].PlaylistItemId = entries[2].PlaylistItemId
+  await page.reload()
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await expect(page.locator('.chapter .entry')).toHaveCount(3)
+  await expect(down).toHaveCount(0)
 })

@@ -2,7 +2,7 @@
 
 | Checked on | Reviewed main commit | Latest stable release seen |
 |---|---|---|
-| 2026-12-14 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
+| 2026-12-15 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
 
 This row records what we have **reviewed**. The app's integrated release is
 `wholphinBase` in [app/build.gradle.kts](../app/build.gradle.kts). Those can differ.
@@ -31,6 +31,16 @@ This row records what we have **reviewed**. The app's integrated release is
    is ahead of main on a separate branch, inspect the two histories separately before using
    `--since-base` again. Review new releases even when main has not moved. Publishing needs
    separate approval.
+
+## December 15, 2026
+
+The latest stable release remains v1.1.2 and main is still at `9a63c016`.
+The [new merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-15) covers
+ChiliFin through #68. Only the season zero rule and four public settings fields
+come from [3a51d229](https://github.com/damontecres/Wholphin/commit/3a51d229f64d2ce1240514c367ae70f451558db6).
+The `Wholphin-Partial` commit trailer marks a partial backport. The grid, blocklist and settings refresh
+still need review. Keep the shared TV and phone season checks in
+`SeerrSeasons.kt` and `SeerrRequests.kt` when merging the upstream TV view model.
 
 ## December 14, 2026
 

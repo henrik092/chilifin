@@ -3,13 +3,15 @@ import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { getUserDataApi } from '@jellyfin/sdk/lib/utils/api/user-data-api'
 import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api'
-import { Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
+import { ArrowUp, ArrowDown, Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
 import type { Context, Item } from '../contracts'
 import { SubtitleSearch } from './SubtitleSearch'
 import { Art, Row, episode, Progress } from '../ui'
 import { DownloadButton, SeasonDownloadButton } from '../downloads'
 import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
+import { playlistAccess } from './playlist'
+import { moveDestination, uniquePlaylistIds } from '../generated/player.mjs'
 import { StartChoice } from './StartChoice'
 import { playChoice, validIn, versionOf, type StartSelection } from './startChoice'
 
@@ -154,6 +156,18 @@ export function Detail({ ctx }: { ctx: Context }) {
   const show = getShowApi(api)
   const seriesId = item?.Type === 'Series' ? item.Id : item?.SeriesId
   const playlist = item?.Type === 'Playlist'
+  const [editable, allow] = useState(false)
+  const [changing, change] = useState(false)
+  useEffect(() => {
+    if (!playlist) return
+    const controller = new AbortController()
+    void playlistAccess(ctx.session, itemId, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) allow(result === 'owner' || result === 'editor')
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [ctx.session, itemId, playlist, ctx.revision])
   const collection =
     !!item &&
     (playlist ||
@@ -299,17 +313,32 @@ export function Detail({ ctx }: { ctx: Context }) {
     item.RunTimeTicks && Math.round(item.RunTimeTicks / 6e8) + ' min',
     item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1),
   ].filter(Boolean)
-  async function removeEntry(entry: Item) {
-    if (!entry.PlaylistItemId || !confirm(t('Remove from this playlist?', 'Aus dieser Playlist entfernen?')))
+  const unique = new Set(
+    playlist && editable ? uniquePlaylistIds(queue.map((i) => i.PlaylistItemId ?? null)) : [],
+  )
+  const destination = (i: number, delta: number) =>
+    moveDestination(i, delta, queue.length, order === 'original', filter)
+  async function changeEntry(index: number, delta?: number) {
+    const id = rows[index]?.PlaylistItemId
+    if (!id || !unique.has(id.toLowerCase()) || changing) return
+    const target = delta === undefined ? null : destination(index, delta)
+    if (delta !== undefined && target == null) return
+    if (delta === undefined && !confirm(t('Remove from this playlist?', 'Aus dieser Playlist entfernen?')))
       return
+    change(true)
     try {
-      await getPlaylistApi(api).removeItemFromPlaylist({
-        playlistId: itemId,
-        entryIds: [entry.PlaylistItemId],
-      })
-      ctx.refresh()
+      const client = getPlaylistApi(api)
+      if (target == null) await client.removeItemFromPlaylist({ playlistId: itemId, entryIds: [id] })
+      else await client.moveItem({ playlistId: itemId, itemId: id, newIndex: target })
+      const copy = [...queue]
+      copy.splice(queue.indexOf(rows[index]), 1)
+      if (target != null) copy.splice(target, 0, rows[index])
+      fill((current) => (current === queue ? copy : current))
     } catch {
-      ctx.notify(t('Could not remove item', 'Entfernen fehlgeschlagen'))
+      ctx.notify(t('Could not update playlist', 'Playlist konnte nicht geändert werden'))
+    } finally {
+      change(false)
+      ctx.refresh()
     }
   }
   return (
@@ -475,8 +504,14 @@ export function Detail({ ctx }: { ctx: Context }) {
         <div className="episodes">
           {rows.map((entry, i) => (
             <div
-              className={'chapter' + (entry.Id === item.Id ? ' here' : '')}
-              key={entry.PlaylistItemId ?? entry.Id + ':' + i}
+              className={
+                'chapter' + (playlist ? ' playlist-entry' : '') + (entry.Id === item.Id ? ' here' : '')
+              }
+              key={
+                entry.PlaylistItemId && unique.has(entry.PlaylistItemId.toLowerCase())
+                  ? entry.PlaylistItemId
+                  : entry.Id + ':' + i
+              }
             >
               <button className="entry" onClick={() => ctx.go({ page: 'detail', id: entry.Id })}>
                 <span className="frame">
@@ -498,8 +533,32 @@ export function Detail({ ctx }: { ctx: Context }) {
                   <Play />
                 </button>
               )}
-              {playlist && entry.PlaylistItemId && (
-                <button onClick={() => void removeEntry(entry)}>{t('Remove', 'Entfernen')}</button>
+              {entry.PlaylistItemId && unique.has(entry.PlaylistItemId.toLowerCase()) && (
+                <>
+                  {order === 'original' && !filter && (
+                    <>
+                      <button
+                        aria-disabled={changing || undefined}
+                        disabled={destination(i, -1) == null}
+                        aria-label={t('Move up', 'Nach oben') + ' · ' + entry.Name}
+                        onClick={() => void changeEntry(i, -1)}
+                      >
+                        <ArrowUp size={18} />
+                      </button>
+                      <button
+                        aria-disabled={changing || undefined}
+                        disabled={destination(i, 1) == null}
+                        aria-label={t('Move down', 'Nach unten') + ' · ' + entry.Name}
+                        onClick={() => void changeEntry(i, 1)}
+                      >
+                        <ArrowDown size={18} />
+                      </button>
+                    </>
+                  )}
+                  <button disabled={changing} onClick={() => void changeEntry(i)}>
+                    {t('Remove', 'Entfernen')}
+                  </button>
+                </>
               )}
             </div>
           ))}

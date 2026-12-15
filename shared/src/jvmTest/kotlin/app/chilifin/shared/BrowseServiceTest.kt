@@ -31,6 +31,52 @@ class BrowseServiceTest {
     }
 
     @Test
+    fun `hiding a series preserves other preferences and refuses unreadable removals`() = runTest {
+        val api = api()
+        val service = BrowseService(testSession(api))
+        val path = "/DisplayPreferences/{displayPreferencesId}"
+        val now = "2026-12-15T10:00:00"
+        val plain = Ids.SERIES.replace("-", "")
+        fun respond(value: String) {
+            api.routes["GET $path"] = """{
+                "Id":"default","Client":"ChiliFin","RememberIndexing":false,
+                "PrimaryImageHeight":250,"PrimaryImageWidth":250,"ScrollDirection":"Horizontal",
+                "ShowBackdrop":true,"ShowSidebar":false,"SortOrder":"Ascending",
+                "RememberSorting":false,"CustomPrefs":{"other":"keep","removeNextUp":"$value"}
+            }"""
+        }
+        respond("broken")
+        assertFailsWith<kotlinx.serialization.SerializationException> { service.hideFromNextUp(Ids.SERIES, now) }
+        assertTrue(api.calls.none { it.method == HttpMethod.POST })
+        respond("""{\"value\":{\"$plain\":\"2026-01-01T10:00\"}}""")
+        api.routes["POST $path"] = 204
+        service.hideFromNextUp(plain, now)
+        val post = api.calls.single { it.method == HttpMethod.POST }
+        assertEquals("ChiliFin", post.query["client"])
+        val body = assertNotNull(post.body)
+        assertTrue(body.contains(""""other":"keep""""))
+        assertTrue(body.contains(Ids.SERIES) && body.contains(now))
+        assertFalse(body.contains(plain))
+    }
+
+    @Test
+    fun `next up returns after another episode of the same series was played`() = runTest {
+        val removed = app.chilifin.shared.browse.NextUpRemovals(mapOf(Ids.SERIES.replace("-", "") to "2026-01-01T10:00:00.000"))
+        val episode = MediaItem(Ids.EP2, "Two", ItemKind.EPISODE, seriesId = Ids.SERIES)
+        assertTrue(removed.filter(listOf(episode)) { "2026-01-01T10:00" }.isEmpty())
+        assertEquals(listOf(episode), removed.filter(listOf(episode)) { "2026-01-01T10:00:01" })
+    }
+
+    @Test
+    fun `older aliases cannot undo a more recent Next up removal`() = runTest {
+        val removed = app.chilifin.shared.browse.NextUpRemovals(
+            mapOf(Ids.SERIES to "2026-01-01T10:01", Ids.SERIES.replace("-", "") to "2026-01-01T10:00"),
+        )
+        val episode = MediaItem(Ids.EP2, "Two", ItemKind.EPISODE, seriesId = Ids.SERIES)
+        assertTrue(removed.filter(listOf(episode)) { "2026-01-01T10:00:30" }.isEmpty())
+    }
+
+    @Test
     fun `libraries hide music`() = runTest {
         val libs = BrowseService(testSession(api())).libraries()
         assertEquals(listOf("Movies", "Shows"), libs.map { it.name })

@@ -1,5 +1,6 @@
 package app.chilifin.shared.browse
 
+import app.chilifin.player.browse.PlaylistMoves
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.toMediaItem
@@ -14,10 +15,8 @@ import org.jellyfin.sdk.model.serializer.toUUID
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * One line of a playlist. [entryId] is Jellyfin's id of this entry ("PlaylistItemId"): the same
- * video can be in a playlist twice, and only the entry id tells the two apart. [key] is unique
- * within the loaded list (the entry id, or the original position when the server sent none) and
- * stays the same when the view is sorted or filtered.
+ * [entryId] is Jellyfin's PlaylistItemId only when it identifies a single occurrence.
+ * [key] distinguishes even repeated rows for playback, filtering and sorting.
  */
 data class PlaylistEntry(val key: String, val entryId: String?, val item: MediaItem) {
     val canRemove: Boolean get() = entryId != null
@@ -111,10 +110,14 @@ class PlaylistService(private val session: Session) {
                 val item = dto.toExtraItem()
                 result += PlaylistEntry(key = entryId ?: "#${start + i}:${item.id}", entryId = entryId, item = item)
             }
-            // A short page is the last one; the total is only trusted when the server sent one.
-            if (page.items.size < pageSize || (page.totalRecordCount > 0 && result.size >= page.totalRecordCount)) break
+            val total = page.totalRecordCount
+            val shortPage = page.items.size < pageSize
+            if (shortPage || (total > 0 && result.size >= total)) {
+                val complete = result.size <= max && (total <= 0 || result.size == total)
+                return distinctKeys(result.take(max), complete)
+            }
         }
-        return distinctKeys(result.take(max))
+        return distinctKeys(result.take(max), complete = false)
     }
 
     /**
@@ -160,12 +163,17 @@ class PlaylistService(private val session: Session) {
     }
 
     /**
-     * Removes exactly one entry, the one with [entryId], from [playlistId]. Another entry of the
-     * same video stays; the video itself stays in the library.
+     * Requires an unambiguous [entryId] from [entries]. Jellyfin removes all entries with that ID.
      */
     suspend fun removeEntry(playlistId: String, entryId: String) {
         require(entryId.isNotBlank()) { "entry id missing" }
         api.playlistsApi.removeItemFromPlaylist(playlistId = playlistId, entryIds = listOf(entryId))
+    }
+
+    /** Move one occurrence, never the first matching media title. */
+    suspend fun moveEntry(playlistId: String, entryId: String, index: Int) {
+        require(entryId.isNotBlank() && index >= 0)
+        api.playlistsApi.moveItem(playlistId = playlistId, itemId = entryId, newIndex = index)
     }
 
     /** Null when [block] succeeded, else the HTTP status, or -1 for an error without one. */
@@ -186,11 +194,11 @@ class PlaylistService(private val session: Session) {
     }
 }
 
-/** Keeps every key unique, also when a server sends the same entry id twice. */
-internal fun distinctKeys(entries: List<PlaylistEntry>): List<PlaylistEntry> {
-    val seen = HashSet<String>()
-    return entries.mapIndexed { i, e ->
-        if (seen.add(e.key)) e else e.copy(key = "#$i:${e.key}", entryId = null).also { seen.add(it.key) }
+/** Jellyfin can remove every copy sharing an ID. An unseen page could contain another copy. */
+private fun distinctKeys(entries: List<PlaylistEntry>, complete: Boolean): List<PlaylistEntry> {
+    val unique = if (complete) PlaylistMoves.uniqueIds(entries.map { it.entryId }) else emptySet()
+    return entries.mapIndexed { i, entry ->
+        if (entry.entryId?.lowercase() in unique) entry else entry.copy(key = "#$i:${entry.item.id}", entryId = null)
     }
 }
 

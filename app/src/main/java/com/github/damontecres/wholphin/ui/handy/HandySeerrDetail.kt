@@ -118,6 +118,7 @@ import com.github.damontecres.wholphin.ui.detail.discover.requestLabel
 import com.github.damontecres.wholphin.ui.detail.discover.requestSeasonLabel
 import com.github.damontecres.wholphin.ui.detail.discover.selectableSeasons
 import com.github.damontecres.wholphin.ui.detail.discover.series
+import com.github.damontecres.wholphin.ui.detail.discover.seriesPage
 import com.github.damontecres.wholphin.ui.detail.discover.seriesAvailability
 import com.github.damontecres.wholphin.ui.detail.discover.submitRequest
 import com.github.damontecres.wholphin.ui.launchIO
@@ -307,7 +308,7 @@ class HandySeerrDetailViewModel
                 val tv = session.series(item.id)
                 val d = seerrService.createDiscoverItem(tv)
                 SeerrDetail(
-                    requestPage = SeerrRequestPage(session.owner, tv),
+                    requestPage = session.seriesPage(tv),
                     titel = tv.name ?: item.title,
                     jahr = toLocalDate(tv.firstAirDate)?.year,
                     tagline = tv.tagline,

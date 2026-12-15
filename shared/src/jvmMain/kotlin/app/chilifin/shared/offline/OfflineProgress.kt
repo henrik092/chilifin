@@ -186,6 +186,17 @@ class OfflineProgressJournal(private val store: OfflineAccountStore, private val
         }
     }
 
+    /** Reconcile downloaded episodes affected by an explicit whole-season or series action.
+     * A checkpoint written during the request still wins. */
+    suspend fun setGroupPlayed(id: String, series: Boolean, write: suspend () -> PlayedState): PlayedState =
+        lock.syncing.withLock {
+            val before = store.entries().filter { (if (series) it.seriesId else it.seasonId) == id }
+                .mapNotNull { point(it.itemId) }
+            val confirmed = write()
+            before.forEach { takeServer(it.itemId, it, ServerState(0, confirmed.played, null)) }
+            confirmed
+        }
+
     /** Order an explicit watched action after any in-flight report. Only success replaces the
      * previous checkpoint and a new local stop during the request is a separate, later change. */
     suspend fun setPlayed(itemId: String, write: suspend () -> PlayedState): PlayedState =

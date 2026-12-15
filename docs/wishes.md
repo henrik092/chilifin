@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-15 | All clients | Compare the two reviews after #68, address the findings and test on the bedroom Fire TV. | [Device checks and client support](client-parity.md#runtime-checks) cover dynamic colors, browser recovery and library actions. [Seerr and Wholphin](wholphin-review.md#december-15-2026) are prepared for the next merge. |
 | 2026-12-14 | All clients | Save the security follow-up for the next regular update. | [Changes in 1.1.1](plan.md#security-in-111) cover Android backups, PIN protection and release checks. |
 | 2026-12-13 | All clients | I want shortcuts, settings, clicking to play or pause and fullscreen to work consistently. Make one update for all the apps. | [Shared playback rules and account settings](player.md) are wired into the browser, desktop, phone and TV. See the [original inventory](feature-inventory.md) and [remaining differences](client-parity.md#remaining-gaps). |
 | 2026-12-13 | Browser | "It randomly switches to Japanese instead of staying in English when I watch a new episode." | [Keep the audio language across episodes](browser.md#controls). |

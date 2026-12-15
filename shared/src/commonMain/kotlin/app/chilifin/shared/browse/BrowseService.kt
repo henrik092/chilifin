@@ -67,7 +67,11 @@ class BrowseService(private val session: Session) {
             enableUserData = true,
         ).content.items.map { it.toMediaItem() }
 
-    suspend fun nextUp(limit: Int = 24): List<MediaItem> =
+    private val nextUpPreferences = NextUpPreferences(session)
+
+    suspend fun hideFromNextUp(seriesId: String, localTime: String) = nextUpPreferences.hide(seriesId, localTime)
+
+    suspend fun nextUp(limit: Int = 24): List<MediaItem> = nextUpPreferences.visible {
         api.tvShowsApi.getNextUp(
             userId = userId,
             limit = limit,
@@ -75,6 +79,7 @@ class BrowseService(private val session: Session) {
             enableUserData = true,
             enableResumable = false,
         ).content.items.map { it.toMediaItem() }
+    }
 
     suspend fun latest(library: Library, limit: Int = 24): List<MediaItem> =
         api.userLibraryApi.getLatestMedia(

@@ -51,6 +51,21 @@ function ordered(s: Session, job: () => Promise<void>) {
   tails.set(s, tail)
   return tail
 }
+/** An explicit reset must follow pending uploads and must not erase a later playback checkpoint. */
+export function clearProgress(s: Session, itemId: string) {
+  const before = localPoint(s, itemId)
+  const unchanged = () => !running.has(keyOf(s, itemId)) && before?.at === localPoint(s, itemId)?.at
+  const job = (tails.get(s) ?? Promise.resolve()).then(async () => {
+    if (!unchanged()) throw Error('Playback changed')
+    const { data } = await getUserDataApi(s.api).markUnplayedItem({ itemId, userId: s.userId })
+    if (unchanged()) adopt(s, itemId, data ?? {})
+  })
+  tails.set(
+    s,
+    job.catch(() => {}),
+  )
+  return job
+}
 export function localPoint(s: Session, id: string) {
   return read<Point | null>(keyOf(s, id), null)
 }

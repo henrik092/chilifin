@@ -176,12 +176,14 @@ export function Row({
   title,
   items,
   wide = false,
+  render,
   all,
 }: {
   ctx: Context
   title: string
   items: Item[]
   wide?: boolean
+  render?: (item: Item) => React.ReactNode
   all?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -207,9 +209,13 @@ export function Row({
         </button>
       </header>
       <div ref={ref} className="strip">
-        {items.map((item, i) => (
-          <Card key={item.Id + ':' + i} ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Poster'} />
-        ))}
+        {items.map((item, i) =>
+          render ? (
+            render(item)
+          ) : (
+            <Card key={item.Id + ':' + i} ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Poster'} />
+          ),
+        )}
       </div>
     </section>
   )

@@ -30,6 +30,25 @@ class OfflineProgressTest {
     private val journal = OfflineProgressJournal(store, clock)
     private val runtime = 14_400_000_000L
 
+    @Test
+    fun `a confirmed group change supersedes pending progress but keeps a newer local stop`() = runBlocking {
+        store.update {
+            listOf(Ids.EP1, Ids.EP2).map { id ->
+                OfflineEntry(id = id, itemId = id, kind = OfflineKind.EPISODE, name = "Episode",
+                    variant = OfflineVariant.ORIGINAL, state = OfflineState.DONE, seriesId = Ids.SERIES)
+            }
+        }
+        journal.record(Ids.EP1, runtime / 2, runtime, false)
+        journal.record(Ids.EP2, runtime / 2, runtime, false)
+        journal.setGroupPlayed(Ids.SERIES, true) {
+            journal.record(Ids.EP2, runtime / 3, runtime, false)
+            PlayedState(true, 0, null)
+        }
+        assertFalse(journal.point(Ids.EP1)!!.pending)
+        assertTrue(journal.point(Ids.EP2)!!.pending)
+        assertEquals(runtime / 3, journal.point(Ids.EP2)!!.positionTicks)
+    }
+
     @AfterTest
     fun cleanUp() {
         root.toFile().deleteRecursively()

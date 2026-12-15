@@ -83,6 +83,32 @@ class PlaylistActionsTest {
     }
 
     @Test
+    fun `moves the selected copy exactly once in server order`() = runBlocking {
+        val h = Harness(playlistApi())
+        val path = "$items/{itemId}/Move/{newIndex}"
+        h.api.routes["POST $path"] = 204
+        val page = h.page()
+        val second = page.entries.value!!.last()
+        assertFalse(page.actions.move(page, second, 1))
+        page.filter = "Apollo"
+        assertFalse(page.actions.move(page, second, -1))
+        page.filter = ""
+        page.order = PlaylistOrder.TITLE
+        assertFalse(page.actions.move(page, second, -1))
+        page.order = PlaylistOrder.ORIGINAL
+        assertTrue(page.actions.move(page, second, -1))
+        assertFalse(page.actions.move(page, second, -1))
+        h.settle()
+        val call = h.api.writes.single()
+        assertEquals(path, call.path)
+        assertEquals("e3", call.pathParameters["itemId"])
+        assertEquals("1", call.pathParameters["newIndex"].toString())
+        assertEquals(listOf("e1", "e3", "e2"), page.entries.value!!.map { it.entryId })
+        page.access.updateValue { PlaylistAccess.READ_ONLY }
+        assertFalse(page.actions.move(page, second, 1))
+    }
+
+    @Test
     fun `a double click removes exactly the clicked copy and nothing else`() = runBlocking {
         val h = Harness(playlistApi())
         val page = h.page()
@@ -99,6 +125,22 @@ class PlaylistActionsTest {
         assertFalse(page.actions.busy)
         assertEquals(1, page.reloads, "the page reads the list again after a change")
         assertEquals(1, h.api.writes.size)
+    }
+
+    @Test
+    fun `a newly ambiguous id blocks both copies and an old removal confirmation`() = runBlocking {
+        val h = Harness(playlistApi())
+        val page = h.page()
+        val previous = page.entries.value!!.first()
+        h.api.routes["GET $items"] = TestItems.result(entry(TestItems.movie(), "e1"), entry(TestItems.movie(), "e1"))
+        page.entries.refresh()
+        assertFalse(page.actions.remove(page, previous))
+        page.entries.value!!.forEachIndexed { index, entry ->
+            assertFalse(page.actions.remove(page, entry))
+            assertFalse(page.actions.move(page, entry, if (index == 0) 1 else -1))
+        }
+        h.settle()
+        assertTrue(h.api.writes.isEmpty())
     }
 
     @Test

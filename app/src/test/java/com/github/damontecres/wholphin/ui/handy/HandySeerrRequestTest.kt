@@ -16,6 +16,7 @@ import com.github.damontecres.wholphin.ui.detail.discover.RequestOverrides
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestPage
 import com.github.damontecres.wholphin.ui.detail.discover.cancelRequest
 import com.github.damontecres.wholphin.ui.detail.discover.initialSeasons
+import com.github.damontecres.wholphin.ui.detail.discover.seriesPage
 import com.github.damontecres.wholphin.ui.detail.discover.submitRequest
 import com.sun.net.httpserver.HttpServer
 import io.mockk.coEvery
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -70,7 +72,13 @@ class HandySeerrRequestTest {
                             exchange.close()
                             return@createContext
                         }
-                        """{"id":72,"status":1}"""
+                        if (exchange.requestMethod == "PUT") {
+                            val seasons = Json.parseToJsonElement(body).jsonObject.getValue("seasons").jsonArray
+                            val saved = seasons.joinToString { """{"seasonNumber":$it,"status":1}""" }
+                            """{"id":${path.substringAfterLast('/')},"status":1,"seasons":[$saved]}"""
+                        } else {
+                            """{"id":72,"status":1}"""
+                        }
                     }
                 }.toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -121,7 +129,7 @@ class HandySeerrRequestTest {
                     """{"id":71,"status":1,"requestedBy":{"id":1},"is4k":true,"serverId":4,"profileId":7,"rootFolder":"/tv"}""",
                 )
                 val others = listOf(pending.copy(id = 70, requestedBy = User(id = 2)), uhd)
-                fun seriesPage() = SeerrRequestPage(page.owner, tv.copy(mediaInfo = MediaInfo(requests = requests.get())))
+                suspend fun seriesPage() = session.seriesPage(tv.copy(mediaInfo = MediaInfo(requests = requests.get())))
                 requests.set(others)
                 repository.submitRequest(seriesPage(), false, listOf(1), defaults)
                 // Season 1 was requested again after the old copy was removed. Adding 3 must keep 1.

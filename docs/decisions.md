@@ -2,6 +2,77 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Make library changes explicit on desktop and web
+
+Keep playlist moves in the unfiltered server order. A locally sorted index
+can point at a different entry. Share the adjacent move and unique entry
+rules in `player-core` and send Jellyfin the occurrence ID so repeated
+titles stay distinct. Refresh the list after each write. Jellyfin 12.4.0
+can assign the same entry ID to two occurrences. Removing one by that ID
+removed both in an isolated test. Keep both playable and withhold remove
+and move actions for every ambiguous ID. A truncated desktop list cannot
+establish uniqueness, so it also withholds those actions.
+
+Confirm removal from Continue watching and Next up. Clear the resume point
+before reading and changing Android's `removeNextUp` preference. A new
+episode often has no playback date, so check the most recently played
+episode of a hidden series before excluding it. This lets a series return
+without a background task on another device. Desktop and web use the same
+rule in `player-core`. If multiple spellings of a series UUID occur in
+the preferences, only playback strictly after the latest removal counts.
+Compare local times at their original precision to match Android.
+
+On desktop, confirm the scope before marking a season or series. Keep
+individual episode writes out of that operation and invalidate cached
+seasons afterwards. Preserve a new offline checkpoint written while the
+request was in flight. Show media details for the selected version before
+playback using the same stream information as the player.
+
+## 2026-12-15 – Keep access to offline titles across browser PIN changes
+
+A saved server address owns its downloads and progress. When the same user
+has saved the same server under several addresses, the current PIN allows
+the browser to re-encrypt all their sign-ins together. Without it, warn
+before dropping other locked sign-ins. Otherwise an old PIN could still
+open them. Keep the offline data. Signing in at that address again with the
+new PIN restores access under the original key.
+
+Remember the locked sign-ins when asking for a PIN and check them again
+after encryption. An older prompt must never replace a newer login in
+another tab. Reject a changed account and end only the pending session.
+
+## 2026-12-15 – Protect a browser update while it installs
+
+The last tab can close and reopen during installation. A navigation through
+the previous worker then sees no clients and can delete the incoming cache.
+Give each installation a fresh cache, even when rolling back. Use a new
+prefix so the cleanup shipped in 1.1.1 cannot delete it. Once all tabs close,
+delete only earlier shells in cache creation order. Reading an asset must
+never recreate an old cache. Keep the online entry network-first so an
+ordinary reload still picks up the latest release.
+
+## 2026-12-15 – Keep dynamic colors while scrolling on Fire TV
+
+Drawing four full-screen gradients on every frame cost about half the
+display refresh rate on the bedroom stick. Draw the soft colors into one
+reusable bitmap with a 128-pixel long edge when colors change. Scale that
+layer behind the original artwork and text. This keeps the animation and
+the existing user setting. Switching everyone to Image only would lose both
+the colors and the choice. See the [device measurements](client-parity.md#dynamic-colors-on-fire-tv-2026-12-15).
+
+## 2026-12-15 – Respect Seerr's setting for special episodes
+
+Read the public setting when loading a series with season zero. A login-time
+snapshot could leave an editor stuck after an administrator changed it.
+Hide disabled specials for regular and 4K requests on TV and phone. Preserve
+a hidden season in a full update only if it still belongs to the same editable
+request. Reject ambiguous seasons and compare the server's reply with the
+selection because Seerr can accept only part of an edit even on HTTP 200.
+
+This adapts the season rule and four schema fields from Wholphin [#2335](https://github.com/damontecres/Wholphin/pull/2335).
+The [merge rehearsal](wholphin-base.md#rehearsal-on-2026-12-15) keeps the
+remaining changes open until the next upstream release.
+
 ## 2026-12-14 – Make a Seerr change apply to the selected request
 
 Seerr can return several requests for one title in any order. Keep the title,

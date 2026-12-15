@@ -73,6 +73,13 @@ The [current comparison](client-parity.md) details the four interfaces. The
 | Seerr | Account-specific URL, separate sign-in, trending, search, details, season and 4K requests, availability and link to request management | Requires an existing Seerr browser session, credentialed CORS and cookies for in-app requests. Otherwise use the Seerr links. No in-app administration or editing existing requests. |
 | Support | Text feedback to Jellyfin's client log endpoint on explicit submit. A reload shows the current release when online. The worker keeps the latest shell for offline starts | No automatic crash uploads, screenshots, native update installer, TV launcher integration or display refresh switching. Live TV, books and photos are outside the phone baseline. |
 
+### Changing home rows and playlists
+
+Removing a title from Continue watching clears its playback position after
+confirmation. Removing a series from Next up also hides it until you watch
+an episode again. To move a playlist entry on the server, choose Original
+order and clear the filter. The arrows appear for editable entries only.
+
 ## Storage and progress
 
 - Use only a trusted browser and Jellyfin server. Passwords are never saved by the app.
@@ -81,9 +88,18 @@ The [current comparison](client-parity.md) details the four interfaces. The
   downloaded files or browsing history from someone with local profile access. Sign out
   before leaving a shared device. Logging out removes the local sign-in and attempts server
   revocation. If disconnected, revoke the session in Jellyfin as well.
+- For the same account on two addresses, enter the current PIN to keep both
+  sign-ins when changing or removing the PIN. If you skip it, confirm which
+  other sign-ins will be removed. Downloads and positions stay on this device.
+  Sign in again through the original address in this browser profile and
+  enter the new PIN if prompted to regain access.
 - Browser-managed video and WebSocket requests can carry a token in the URL. Keep proxy
   query strings and request headers out of logs. Never share network traces or raw stream
   addresses. The worker caches a build-time allowlist of shell assets only.
+- Each update or rollback installs a separate shell. While old tabs are open
+  they can still load their assets. Cleanup only removes older shells once
+  all tabs have closed. The new cache prefix protects the first update from
+  1.1.1, even if the last tab reopens during installation.
 - A season download offers only the missing episodes. It downloads one at a time.
   Cancelling or closing the tab preserves completed episodes. Restart the season to
   continue with the missing ones. Track selection applies to conversion.

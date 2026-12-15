@@ -428,8 +428,30 @@ nav button.current {
   border: 0;
   scroll-snap-align: start;
 }
-.media-card.wide {
+.media-card.wide,
+.media-tile.wide {
   flex-basis: clamp(240px, 21vw, 370px);
+}
+.media-tile {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.media-tile .media-card {
+  width: 100%;
+}
+.card-remove {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  border-radius: 50%;
+  background: #101010dc;
+  color: white;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
 }
 .cover {
   position: relative;
@@ -740,7 +762,8 @@ nav button.current {
   .media-card {
     flex-basis: clamp(106px, 28vw, 156px);
   }
-  .media-card.wide {
+  .media-card.wide,
+  .media-tile.wide {
     flex-basis: clamp(194px, 56vw, 270px);
   }
   .media-card strong {

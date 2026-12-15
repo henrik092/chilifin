@@ -121,6 +121,7 @@ fun metricsFor(width: Dp): Metrics = when {
  */
 @Composable
 fun HomeScreen(app: AppState, page: Page.Home) {
+    HomeRemovalError(app)
     val s = LocalStrings.current
     LaunchedEffect(app.refreshTick) { page.rows.refresh() }
     when (val state = page.rows.state) {
@@ -195,7 +196,12 @@ private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metr
     } else {
         val title = if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
         val sub = if (item.kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item)
-        WideCard(item, urls.landscape(item, 640), m.wide, title, sub, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+        Box {
+            WideCard(item, urls.landscape(item, 640), m.wide, title, sub, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+            if (kind != HomeRow.Kind.LATEST) {
+                HomeRemoveButton(app, item, kind == HomeRow.Kind.NEXT_UP, Modifier.align(Alignment.TopEnd))
+            }
+        }
     }
 }
 
@@ -227,6 +233,7 @@ private fun Hero(app: AppState, resume: List<MediaItem>, m: Metrics) {
                 Text(s.metaLine(first), color = ChillColors.text2, fontSize = 14.sp)
                 progressOf(first)?.let { Spacer(Modifier.height(10.dp)); ProgressLine(it, Modifier.width(260.dp)) }
             }
+            HomeRemoveButton(app, first, false, Modifier.align(Alignment.TopEnd).padding(10.dp))
             FilledIconButton(
                 onClick = { app.play(first) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).size(64.dp).pointerHoverIcon(PointerIcon.Hand),
@@ -257,6 +264,7 @@ private fun ResumeListEntry(app: AppState, item: MediaItem) {
             Text(s.metaLine(item), color = ChillColors.text2, fontSize = 12.sp, maxLines = 1)
             progressOf(item)?.let { Spacer(Modifier.height(6.dp)); ProgressLine(it) }
         }
+        HomeRemoveButton(app, item, false)
         FilledIconButton(
             onClick = { app.play(item) }, modifier = Modifier.size(40.dp).pointerHoverIcon(PointerIcon.Hand),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = ChillColors.surface2, contentColor = ChillColors.text),

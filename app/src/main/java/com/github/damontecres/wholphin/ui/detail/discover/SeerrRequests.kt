@@ -22,14 +22,17 @@ data class SeerrRequestPage(
     val requests: List<MediaRequest>,
     val seasons: List<RequestSeason> = emptyList(),
     val seasons4k: List<RequestSeason> = emptyList(),
+    /** Server setting the season lists were built with; season 0 is hidden without it. */
+    val showSpecials: Boolean = false,
 ) {
-    internal constructor(owner: SeerrRequestOwner, tv: TvDetails) : this(
+    internal constructor(owner: SeerrRequestOwner, tv: TvDetails, showSpecials: Boolean) : this(
         owner,
         tv.id ?: throw StaleRequest(),
         true,
         tv.mediaInfo?.requests.orEmpty(),
-        requestSeasons(tv, false, owner.userId),
-        requestSeasons(tv, true, owner.userId),
+        requestSeasons(tv, false, owner.userId, showSpecials),
+        requestSeasons(tv, true, owner.userId, showSpecials),
+        showSpecials,
     )
 
     fun seasonsFor(is4k: Boolean) = if (is4k) seasons4k else seasons
@@ -85,6 +88,14 @@ internal suspend fun SeerrRequestSession.movie(id: Int) =
 
 internal suspend fun SeerrRequestSession.series(id: Int) =
     client.tvApi.tvTvIdGet(id).also { validateTitle(id, it.id, it.mediaInfo, "tv") }
+
+// Read the current setting when the title has specials. Reloading after a changed
+// setting must refresh the form even if the user has not signed in again.
+internal suspend fun SeerrRequestSession.seriesPage(tv: TvDetails): SeerrRequestPage {
+    val showSpecials = tv.seasons.orEmpty().any { it.seasonNumber == 0 } &&
+        client.settingsApi.settingsPublicGet().enableSpecialEpisodes == true
+    return SeerrRequestPage(owner, tv, showSpecials)
+}
 
 private fun validateTitle(id: Int, returned: Int?, media: MediaInfo?, type: String) {
     if (id <= 0 || returned != id || (media?.tmdbId != null && media.tmdbId != id)) throw StaleRequest()
@@ -153,18 +164,30 @@ internal suspend fun SeerrServerRepository.submitRequest(
 ) {
     val session = requestSession(page.owner) ?: throw StaleRequest()
     val pending = if (page.isSeries) page.requests.pending(page.owner.userId, is4k) else null
+    var sent = seasons
     if (page.isSeries) {
         val tv = session.series(page.mediaId)
         val current = tv.mediaInfo?.requests.orEmpty().pending(page.owner.userId, is4k)
         if (!pending.sameTarget(current) || seasons.isEmpty()) throw StaleRequest()
         // PUT replaces the whole list. Only a season editable both times could be deliberately removed.
         val shown = selectableSeasons(page.seasonsFor(is4k))
-        val selectable = shown intersect selectableSeasons(requestSeasons(tv, is4k, page.owner.userId))
-        if (!selectable.containsAll(seasons) || current?.seasons.orEmpty().any { it.seasonNumber !in selectable }) {
+        // A hidden special still needs the same ownership and conflict checks. Seerr drops
+        // seasons also held by another active request, even if the PUT includes them.
+        val editable = selectableSeasons(requestSeasons(tv, is4k, page.owner.userId, showSpecials = true))
+        val existing = current?.seasons.orEmpty()
+        if (!shown.containsAll(seasons) || !editable.containsAll(seasons) ||
+            existing.any {
+                val number = it.seasonNumber
+                number !in editable || (number !in shown && !hiddenSeason(number, page.showSpecials))
+            }
+        ) {
             throw StaleRequest()
         }
+        if (!page.showSpecials && existing.any { it.seasonNumber == 0 }) sent = seasons + 0
     }
-    val settings = if (is4k) session.client.settingsApi.settingsPublicGet() else null
+    val checkSpecials = page.showSpecials && (0 in seasons || pending?.seasons.orEmpty().any { it.seasonNumber == 0 })
+    val settings = if (is4k || checkSpecials) session.client.settingsApi.settingsPublicGet() else null
+    if (checkSpecials && settings?.enableSpecialEpisodes != true) throw StaleRequest()
     val user = confirmUser(session)
     val advanced = user.hasPermission(SeerrPermission.REQUEST_ADVANCED)
     if (!user.canRequest(page.isSeries, is4k, settings) || (choices.specified && !advanced)) throw StaleRequest()
@@ -172,18 +195,20 @@ internal suspend fun SeerrServerRepository.submitRequest(
     val api = session.client.requestApi
     if (pending != null) {
         val destination = if (advanced) choices.keepDestination(pending) else choices
-        api.requestRequestIdPut(
+        val updated = api.requestRequestIdPut(
             requestId = pending.id.toString(),
             requestRequestIdPutRequest =
                 RequestRequestIdPutRequest(
                     is4k = is4k,
                     mediaType = RequestRequestIdPutRequest.MediaType.TV,
-                    seasons = seasons,
+                    seasons = sent,
                     serverId = destination.serverId,
                     profileId = destination.profileId,
                     rootFolder = destination.folder,
                 ),
         )
+        // Seerr can accept only part of the selection if another request won the race.
+        if (updated.seasons?.map { it.seasonNumber }?.toSet() != sent.toSet()) throw StaleRequest()
     } else {
         api.requestPost(
             RequestPostRequest(

@@ -45,7 +45,7 @@ Sources: Web [Login.tsx](../browser/src/Login.tsx), [session.ts](../browser/src/
 | Approve Quick Connect for another device | ✅ | ✅ | ✅ | ✅ | Web and Desktop isolate approval from 401 sign-out. |
 | Several saved servers and users, switch account | ✅ | ✅ | ✅ | ✅ | Desktop stores multiple server/user accounts with per-sign-in device IDs (`accounts.json`) and switches via `leaveAccount`. |
 | Remove saved user or server | ✅ | ✅ | ✅ | ✅ | Desktop and Web end plain-token server sessions on removal. PIN-locked tokens stay on the server until revoked there. |
-| Local PIN per profile | ✅ | ✅ | ✅ | ✅ | Web and Desktop: 4–12 digits encrypting the token (AES-GCM), refusing plain sign-in overwrite while locked. Android: Room PIN or "require sign-in". |
+| Local PIN per profile | ✅ | ✅ | ✅ | ✅ | Web and Desktop encrypt the token with a 4–12 digit PIN. Web can also re-encrypt several addresses with the current PIN and restore a missing address. Desktop stores one sign-in per server and user. Android offers a Room PIN or "require sign-in". |
 | Automatic sign-in toggle | – | – | ✅ | ✅ | `AppPreference.SignInAuto`. Web and Desktop restore the active unprotected account automatically. |
 | Sign out ends server session | ✅ | ✅ | – | – | Web and Desktop call `reportSessionEnded`. Android `ServerRepository.removeUser` deletes local Room data only. |
 | Expired or revoked token (401) | ✅ | ✅ | ◐ | ◐ | Web and Desktop drop the current sign-in on 401 and ignore late 401s after switch/sign-out. Android handles expired tokens at app start only, with no in-use 401 handler. |
@@ -59,7 +59,7 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 |---|---|---|---|---|---|
 | Continue watching, Next up, Latest per library | ✅ | ✅ | ✅ | ✅ | Web and Desktop fall back to library tiles when all rows are empty. |
 | Customize home rows | ◐ | ◐ | ✅ | ✅ | Web and Desktop share `HomeRows` (reorder and hide per account locally). Android has full Wholphin home settings (presets, item limits, server save/load). |
-| Remove item from Continue watching or Next up | – | – | ✅ | ✅ | Open gap on Web and Desktop. |
+| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Web and Desktop ask before clearing the position. Hidden series return after later playback of an episode. |
 | Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. |
 | Sort | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryRules.SORTS` (name, date added, rating, release, runtime, last played, plays, last episode added for shows). Android keeps Wholphin's extra sorts (critic/parental rating, random) and shares name tie-breaking and `SeriesDatePlayed` via `ChiliLibraryRules`. |
 | Filters and saved filter persistence | ✅ | ✅ | ✅ | ✅ | Web saves per account and library in `localStorage` (`filters.<account>.<library>`), Desktop per account and top-level library in `settings.json` (`DesktopBrowseSettings`, not collections/subfolders/Favorites), Phone per user and grid in `SharedPreferences` (`handy_browse_ansicht`), TV per user and library in Room (`LibraryDisplayInfoDao`). Web and Desktop clean and prune saved filters via `LibraryRules`. |
@@ -67,16 +67,16 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 | Genre and studio browse views | ✅ | – | ✅ | ✅ | Desktop filters by genre inside a library but has no separate genre or studio tabs. |
 | Collections | ✅ | ✅ | ✅ | ✅ | Desktop includes collection shuffle (`CollectionShuffleButton`) in addition to browsing. |
 | Playlists: view, create, add, remove | ✅ | ✅ | ✅ | ✅ | Desktop opens video playlists from Libraries, Search or Favorites, filters and sorts locally, plays or shuffles, checks edit rights (`PlaylistAccess`) and asks before removing one entry. |
-| Playlists: reorder on server | – | – | ✅ | ✅ | Phone (`HandyBrowseDaten.kt`) and TV (`PlaylistDetails.kt`) call `moveItem`. Web has no reorder control. Desktop `PlaylistService` has view-only ordering (Original, Title, Reverse). |
+| Playlists: reorder on server | ✅ | ✅ | ✅ | ✅ | Web and Desktop move a unique playlist entry up or down in unfiltered Original order after checking edit rights. |
 | Favorites page | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryScope.FAVORITES` controls (sort, direction, watched, type, initial, resolution, minimum rating, year). |
 | History page | ✅ | ✅ | ✅ | ✅ | Grouped by date on Web and Android, flat most-recent list on Desktop. |
 | Movie and series pages, seasons, episodes | ✅ | ✅ | ✅ | ✅ | Desktop episode rows include an options button to open the single-episode detail page. |
-| Mark watched or unwatched | ✅ | ◐ | ✅ | ✅ | Desktop supports movies, videos and individual episodes (detail button and per-episode icon), not whole series or seasons. |
+| Mark watched or unwatched | ✅ | ✅ | ✅ | ✅ | Desktop asks for confirmation before changing a whole season or series. |
 | Toggle favorite | ✅ | ✅ | ✅ | ✅ | Includes person pages on Desktop. |
 | Cast and person page | ✅ | ✅ | ✅ | ✅ | Desktop provides `CastRow`, `PersonScreen` and parallel people search. |
 | Extras and local trailers | ✅ | ✅ | ✅ | ✅ | Desktop shows trailers and extras rows (`DetailExtrasRows`). Android also supports `CinemaMode` (pre-movie trailers). |
 | Similar titles | ✅ | ✅ | ✅ | ✅ | |
-| Media info on detail page | ✅ | – | ✅ | ✅ | Desktop shows media info inside the player options menu, not on detail pages. |
+| Media info on detail page | ✅ | ✅ | ✅ | ✅ | Desktop shows the selected version’s file, video, audio and subtitle information before playback. |
 | Choose version, audio, subtitle before playing | ✅ | ✅ | ✅ | ✅ | Web (`StartChoice.tsx`) and Desktop (`StartChoicePicker.kt`) offer version, audio and subtitle selectors before playback. |
 | "Play with" another player or transcoding | – | – | ✅ | ✅ | Android only (Phone hides "prefer MPV" and external player). |
 | Play from start, shuffle | ✅ | ◐ | ✅ | ✅ | Desktop offers play from start on details and shuffle on playlists and collections, not series shuffle. |
@@ -315,20 +315,18 @@ Sources: Web [worker.js](../browser/worker.js), [Settings.tsx](../browser/src/Se
 
 ### Desktop gaps compared with Web, Phone or TV
 
-- Playlists cannot be reordered on the server (view-only Original/Title/Reverse ordering).
-- No media-info dialog or online subtitle search on detail pages (both are inside the player only).
+- Online subtitle search is only available in the player.
 - Saved filters apply to top-level libraries only, not collections, subfolders or Favorites.
-- No genre or studio browse tabs, no series/season-level watched toggle, no series shuffle and no "Remove from Continue watching / Next up".
+- No genre or studio browse tabs and no series shuffle.
 - No feedback form, crash reports, OS media session (MPRIS / SMTC), picture-in-picture or in-app update check on Windows.
 - No server media deletion, music, Live TV or photos.
 
 ### Web gaps compared with Desktop, Phone or TV
 
-- Playlists cannot be reordered on the server (`moveItem` not wired).
 - No background downloads, no pause/resume of downloads and no HTTP Range resume for interrupted files (browser tab must stay open).
 - Converted MP4 downloads can include one burned-in subtitle. Switchable external text tracks are saved with originals only.
 - Subtitle delay shifts converted external text cues only. ASS/SSA and image subtitles require server burn-in.
-- No "Remove from Continue watching / Next up", no server media deletion (by design), no UDP server discovery (platform limit).
+- No server media deletion (by design) or UDP server discovery (platform limit).
 - No parental-rating, decade, studio or 3D/Blu-ray/DVD filters.
 
 ### Phone gaps compared with TV
@@ -405,8 +403,45 @@ restored both the system audio clock and video playback with audio.
 
 For 20 key presses on the same row, SurfaceFlinger reported a median and
 90th percentile of 16.7 ms with the Image only backdrop, with 2% over 25 ms.
-Dynamic colors took 33.4 ms and 50.1 ms respectively. Use Image only for
-smooth scrolling on this stick.
+Dynamic colors took 33.4 ms and 50.1 ms respectively before the change below.
+
+### Browser and desktop checks (2026-12-15)
+
+Chromium desktop and touch tests use simulated responses. They covered
+opening a downloaded film offline at the saved position after adding its
+address back with the new PIN, moving a repeated playlist entry and
+recovering a hidden series after later playback. The worker tests use a
+local HTTP fixture in Chromium, Firefox and WebKit.
+
+On Linux, an isolated profile with a Jellyfin test account displayed the
+resume removal and season confirmation dialogs and the selected episode's
+media information. Both dialogs were cancelled. Tests with simulated
+responses cover the writes.
+
+An isolated Jellyfin 12.4.0 instance with synthetic media confirmed series
+and season changes, the latest episode lookup after playback and the
+display preference round trip. A playlist editor could move a unique
+entry to the expected position. The server included even a title from
+outside the editor's library view. Ordering when the server omits entries
+remains unverified. Two copies of a film shared a playlist entry ID.
+Deleting by that ID removed both copies, so desktop and web withhold
+remove and move controls for those rows.
+
+### Dynamic colors on Fire TV (2026-12-15)
+
+On the bedroom Fire TV Stick (AFTKRT), compare minified release builds with
+the same test account, default dynamic colors and first tile of the latest
+movies row. Each SurfaceFlinger run measured 20 right key presses.
+Only the color layer changed. A visual check kept artwork and text sharp.
+
+| Build | Active frame intervals | Median | 90th percentile | Over 25 ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|
+| #68 (`47b0d84c`) | 847 | 33.3 ms | 50.0 ms | 100% | 21 |
+| Cached colors | 1,870 | 16.7 ms | 16.7 ms | 3% | 27 |
+| Cached colors, repeat | 1,897 | 16.7 ms | 16.7 ms | 2% | 14 |
+
+Typical scrolling now matches the previous Image only result. Occasional
+long frames remain. The test covered home row navigation.
 
 ### What still needs a device or external service
 
