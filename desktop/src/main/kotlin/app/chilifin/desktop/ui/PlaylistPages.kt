@@ -81,7 +81,7 @@ class PlaylistPage internal constructor(
 
     internal fun destination(entry: PlaylistEntry, delta: Int): Int? {
         val all = entries.value ?: return null
-        if (!entry.canMove || access.value !in setOf(PlaylistAccess.OWNER, PlaylistAccess.EDITOR)) return null
+        if (entry.entryId == null || access.value !in setOf(PlaylistAccess.OWNER, PlaylistAccess.EDITOR)) return null
         return PlaylistMoves.destination(all.indexOf(entry), delta, all.size, order == PlaylistOrder.ORIGINAL, filter)
     }
 
@@ -171,6 +171,7 @@ internal class PlaylistActions(
     /** Removes the single entry [entry] from [page], after the user confirmed it. */
     fun remove(page: PlaylistPage, entry: PlaylistEntry): Boolean {
         val entryId = entry.entryId ?: return false
+        if (page.service !== service || page.entries.value?.contains(entry) != true) return false
         if (!page.mayChange) {
             notice = PlaylistNotice.ReadOnly
             return false

@@ -416,8 +416,16 @@ local HTTP fixture in Chromium, Firefox and WebKit.
 On Linux, an isolated profile with a Jellyfin test account displayed the
 resume removal and season confirmation dialogs and the selected episode's
 media information. Both dialogs were cancelled. Tests with simulated
-responses cover the writes. Server-side ordering with entries the user
-cannot see remains unverified.
+responses cover the writes.
+
+An isolated Jellyfin 12.4.0 instance with synthetic media confirmed series
+and season changes, the latest episode lookup after playback and the
+display preference round trip. A playlist editor could move a unique
+entry to the expected position. The server included even a title from
+outside the editor's library view. Ordering when the server omits entries
+remains unverified. Two copies of a film shared a playlist entry ID.
+Deleting by that ID removed both copies, so desktop and web withhold
+remove and move controls for those rows.
 
 ### Dynamic colors on Fire TV (2026-12-15)
 

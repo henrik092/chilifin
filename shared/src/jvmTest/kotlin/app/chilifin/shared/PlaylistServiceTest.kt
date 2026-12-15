@@ -87,11 +87,22 @@ class PlaylistServiceTest {
     }
 
     @Test
-    fun `a server sending the same entry id twice still gets unique keys and only one removable entry`() = runTest {
+    fun `a server sending the same entry id twice gets unique keys and no removable copy`() = runTest {
         val api = FakeApiClient().apply { routes["GET $items"] = Fixtures.result(entry(apollo, "e1"), entry(apollo, "e1")) }
         val entries = PlaylistService(testSession(api)).entries(list)
         assertEquals(2, entries.map { it.key }.toSet().size)
-        assertEquals(listOf("e1", null), entries.map { it.entryId })
+        assertTrue(entries.none { it.canRemove })
+        assertTrue(entries.all { it.entryId == null })
+    }
+
+    @Test
+    fun `entries stay read only when a duplicate could be beyond the loading limit`() = runTest {
+        val api = FakeApiClient().apply {
+            routes["GET $items"] = Fixtures.result(entry(apollo, "e1"), entry(ep1, "e2"), total = 3)
+        }
+        val entries = PlaylistService(testSession(api)).entries(list, pageSize = 2, max = 2)
+        assertEquals(2, entries.size)
+        assertTrue(entries.none { it.canRemove })
     }
 
     @Test

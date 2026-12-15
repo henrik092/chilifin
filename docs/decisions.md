@@ -7,7 +7,11 @@ Newest at the top. Every decision with date, reason and rejected alternatives.
 Keep playlist moves in the unfiltered server order. A locally sorted index
 can point at a different entry. Share the adjacent move and unique entry
 rules in `player-core` and send Jellyfin the occurrence ID so repeated
-titles stay distinct. Refresh the list after each write.
+titles stay distinct. Refresh the list after each write. Jellyfin 12.4.0
+can assign the same entry ID to two occurrences. Removing one by that ID
+removed both in an isolated test. Keep both playable and withhold remove
+and move actions for every ambiguous ID. A truncated desktop list cannot
+establish uniqueness, so it also withholds those actions.
 
 Confirm removal from Continue watching and Next up. Clear the resume point
 before reading and changing Android's `removeNextUp` preference. A new

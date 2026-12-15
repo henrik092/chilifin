@@ -128,6 +128,22 @@ class PlaylistActionsTest {
     }
 
     @Test
+    fun `a newly ambiguous id blocks both copies and an old removal confirmation`() = runBlocking {
+        val h = Harness(playlistApi())
+        val page = h.page()
+        val previous = page.entries.value!!.first()
+        h.api.routes["GET $items"] = TestItems.result(entry(TestItems.movie(), "e1"), entry(TestItems.movie(), "e1"))
+        page.entries.refresh()
+        assertFalse(page.actions.remove(page, previous))
+        page.entries.value!!.forEachIndexed { index, entry ->
+            assertFalse(page.actions.remove(page, entry))
+            assertFalse(page.actions.move(page, entry, if (index == 0) 1 else -1))
+        }
+        h.settle()
+        assertTrue(h.api.writes.isEmpty())
+    }
+
+    @Test
     fun `an older read that finishes later cannot bring a removed entry back`() = runBlocking {
         val h = Harness(playlistApi())
         val page = h.page()
