@@ -1,5 +1,5 @@
 import { memo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Film, Heart, Info, LibraryBig, Play } from 'lucide-react'
 import type { Context, Item, Session } from './contracts'
 
 type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
@@ -129,10 +129,16 @@ export const Card = memo(function Card({
   ctx,
   item,
   kind = 'Poster',
+  direct = false,
+  homeVideos = false,
+  list = false,
 }: {
   ctx: Context
   item: Item
   kind?: CardArt
+  direct?: boolean
+  homeVideos?: boolean
+  list?: boolean
 }) {
   const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
   const number = episode(item, ctx.t)
@@ -144,20 +150,35 @@ export const Card = memo(function Card({
           .filter(Boolean)
           .join(' · ')
       : (item.ProductionYear ?? item.AlbumArtist ?? '')
-  return (
+  const position = item.UserData?.PlaybackPositionTicks ?? 0
+  const duration =
+    list && item.RunTimeTicks && !item.IsFolder
+      ? Math.ceil(Math.max(0, item.RunTimeTicks - position) / 6e8) +
+        (position ? ctx.t(' min left', ' Min. übrig') : ' min')
+      : ''
+  const playVideo = (homeVideos || direct) && item.Type === 'Video' && !!item.Id && !item.IsFolder
+  const folder = homeVideos && item.Type === 'Folder' && !!item.Id
+  const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
+  const open = () => {
+    if (playVideo) ctx.play({ item })
+    else if (folder) ctx.go({ page: 'library', id: item.Id, title: item.Name ?? '', homeVideoFolder: true })
+    else details()
+  }
+  const playLabel = position ? ctx.t('Resume', 'Fortsetzen') : ctx.t('Play', 'Abspielen')
+  const card = (
     <button
       className={'media-card' + (kind !== 'Poster' ? ' wide' : '')}
-      onClick={() =>
-        ctx.go({
-          page: library ? 'library' : 'detail',
-          id: item.Id,
-          title: item.Name ?? '',
-        })
-      }
+      onClick={open}
+      aria-label={playVideo ? playLabel + ' · ' + title : undefined}
       title={series ? title + ' · ' + subtitle : (title ?? '')}
     >
       <span className="cover">
         <Art ctx={ctx} item={item} kind={kind} />
+        {playVideo && (
+          <span className="video-play">
+            <Play size={18} fill="currentColor" />
+          </span>
+        )}
         {item.UserData?.Played && (
           <span className="watched" title={ctx.t('Watched', 'Gesehen')}>
             <Check size={16} />
@@ -167,8 +188,18 @@ export const Card = memo(function Card({
         <Progress item={item} />
       </span>
       <strong>{title}</strong>
-      {kind !== 'Library' && <small>{subtitle}</small>}
+      {kind !== 'Library' && <small>{[subtitle, duration].filter(Boolean).join(' · ')}</small>}
     </button>
+  )
+  return playVideo || folder ? (
+    <div className={'media-tile video-tile' + (kind !== 'Poster' ? ' wide' : '')}>
+      {card}
+      <button className="video-details" title="Details" aria-label={'Details · ' + title} onClick={details}>
+        <Info size={19} />
+      </button>
+    </div>
+  ) : (
+    card
   )
 })
 export function Row({
@@ -176,6 +207,8 @@ export function Row({
   title,
   items,
   wide = false,
+  list = false,
+  direct = false,
   render,
   all,
 }: {
@@ -183,6 +216,8 @@ export function Row({
   title: string
   items: Item[]
   wide?: boolean
+  list?: boolean
+  direct?: boolean
   render?: (item: Item) => React.ReactNode
   all?: () => void
 }) {
@@ -201,19 +236,30 @@ export function Row({
             {ctx.t('See all', 'Alle anzeigen')}
           </button>
         )}
-        <button aria-label={ctx.t('Previous', 'Zurück')} onClick={() => slide(-1)}>
-          <ChevronLeft />
-        </button>
-        <button aria-label={ctx.t('Next', 'Weiter')} onClick={() => slide(1)}>
-          <ChevronRight />
-        </button>
+        {!list && (
+          <>
+            <button aria-label={ctx.t('Previous', 'Zurück')} onClick={() => slide(-1)}>
+              <ChevronLeft />
+            </button>
+            <button aria-label={ctx.t('Next', 'Weiter')} onClick={() => slide(1)}>
+              <ChevronRight />
+            </button>
+          </>
+        )}
       </header>
-      <div ref={ref} className="strip">
+      <div ref={ref} className={list ? 'shelf-list' : 'strip'}>
         {items.map((item, i) =>
           render ? (
             render(item)
           ) : (
-            <Card key={item.Id + ':' + i} ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Poster'} />
+            <Card
+              key={item.Id + ':' + i}
+              ctx={ctx}
+              item={item}
+              direct={direct}
+              list={list}
+              kind={wide || (list && item.Type === 'Video') ? 'Thumb' : 'Poster'}
+            />
           ),
         )}
       </div>

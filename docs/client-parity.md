@@ -58,8 +58,9 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 | Action or setting | Web | Desktop | Phone | TV | Notes |
 |---|---|---|---|---|---|
 | Continue watching, Next up, Latest per library | ✅ | ✅ | ✅ | ✅ | Web and Desktop fall back to library tiles when all rows are empty. |
+| Home list layout | ✅ | – | – | – | Web remembers the layout per account in this browser. |
 | Customize home rows | ◐ | ◐ | ✅ | ✅ | Web and Desktop share `HomeRows` (reorder and hide per account locally). Android has full Wholphin home settings (presets, item limits, server save/load). |
-| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Web and Desktop ask before clearing the position. Hidden series return after later playback of an episode. |
+| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Both Web and Desktop ask for confirmation. Web can also clear the position of a rewatch while preserving the watched flag. Desktop offers removal only for unwatched items. Hidden series return after later playback of an episode. |
 | Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. |
 | Sort | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryRules.SORTS` (name, date added, rating, release, runtime, last played, plays, last episode added for shows). Android keeps Wholphin's extra sorts (critic/parental rating, random) and shares name tie-breaking and `SeriesDatePlayed` via `ChiliLibraryRules`. |
 | Filters and saved filter persistence | ✅ | ✅ | ✅ | ✅ | Web saves per account and library in `localStorage` (`filters.<account>.<library>`), Desktop per account and top-level library in `settings.json` (`DesktopBrowseSettings`, not collections/subfolders/Favorites), Phone per user and grid in `SharedPreferences` (`handy_browse_ansicht`), TV per user and library in Room (`LibraryDisplayInfoDao`). Web and Desktop clean and prune saved filters via `LibraryRules`. |

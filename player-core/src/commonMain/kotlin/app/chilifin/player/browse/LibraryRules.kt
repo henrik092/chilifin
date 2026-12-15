@@ -200,11 +200,16 @@ object LibraryRules {
         openable: Collection<String>? = null,
     ): LibraryRequest {
         val f = clean(filter, scope, openable)
-        val recursive = scope != LibraryScope.FOLDER || searching || narrows(f)
+        // Home video folders often represent channels. Listing their contents alongside them
+        // duplicates the same recordings at every level. Searches and filters still reach inside.
+        val hierarchical = scope == LibraryScope.FOLDER || scope == LibraryScope.HOME_VIDEOS
+        val recursive = !hierarchical || searching || narrows(f)
         val types = when {
             f.kind.isNotEmpty() -> listOf(f.kind)
-            else -> defaultTypes(scope)?.let { t -> if (openable == null) t else t.filter { it in openable } }
-                ?: openable?.toList()?.takeIf { recursive }
+            else -> defaultTypes(scope)?.filter { type ->
+                (openable == null || type in openable) &&
+                    !(scope == LibraryScope.HOME_VIDEOS && recursive && type == "Folder")
+            } ?: openable?.toList()?.takeIf { recursive }
         }
         val relevance = scope == LibraryScope.SEARCH && searching && f.sort == NAME && !f.descending
         val sorting = if (relevance) null else order(f.sort, f.descending, listedTypes(scope, f.kind))

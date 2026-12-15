@@ -2128,6 +2128,13 @@ test('home removal clears resume and remembers Next up across reloads', async ({
   await page.route(origin + '/Shows/NextUp**', (route) =>
     route.fulfill({ headers, json: { Items: [episode] } }),
   )
+  await page.route(origin + '/UserItems/m1/UserData**', (route) => {
+    const req = route.request()
+    if (req.method() !== 'POST') return route.fallback()
+    expect(req.postDataJSON()).toEqual({ PlaybackPositionTicks: 0 })
+    writes.push(req.method() + ' ' + new URL(req.url()).pathname)
+    return route.fulfill({ headers, json: { PlaybackPositionTicks: 0, Played: false } })
+  })
   await page.route(origin + '/UserPlayedItems/**', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fallback()
     writes.push(route.request().method() + ' ' + new URL(route.request().url()).pathname)
@@ -2149,7 +2156,7 @@ test('home removal clears resume and remembers Next up across reloads', async ({
   await expect(reset).toHaveCount(0)
   await hide.click()
   await expect(hide).toHaveCount(0)
-  expect(writes).toEqual(['DELETE /UserPlayedItems/m1', 'DELETE /UserPlayedItems/s0'])
+  expect(writes).toEqual(['POST /UserItems/m1/UserData', 'DELETE /UserPlayedItems/s0'])
   expect(prefs.get('ChiliFin/Alex')?.other).toBe('kept')
   expect(prefs.get('ChiliFin/Alex')?.removeNextUp).toContain('12345678-90ab-cdef-1234-567890abcdef')
   await page.reload()
@@ -2216,4 +2223,142 @@ test('playlist moves a specific occurrence only in original order', async ({ pag
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.locator('.chapter .entry')).toHaveCount(3)
   await expect(down).toHaveCount(0)
+})
+
+test('home list persists and a watched recording can be removed from another tab', async ({
+  page,
+  context,
+}, info) => {
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  let removed = false
+  const recording = {
+    ...movie,
+    Type: 'Video',
+    Name: 'Past stream',
+    UserData: { ...movie.UserData, Played: true, IsFavorite: true },
+  }
+  const remaining = { ...movie, Id: 'm2' }
+  async function setup(tab: Page) {
+    await mock(tab)
+    await tab.route(origin + '/UserItems/Resume**', (route) =>
+      route.fulfill({ headers, json: { Items: removed ? [remaining] : [recording, remaining] } }),
+    )
+    await tab.route(origin + '/UserItems/m1/UserData**', (route) => {
+      const req = route.request()
+      if (req.method() !== 'POST') return route.fallback()
+      expect(req.postDataJSON()).toEqual({ PlaybackPositionTicks: 0 })
+      removed = true
+      return route.fulfill({ headers, json: { ...recording.UserData, PlaybackPositionTicks: 0 } })
+    })
+  }
+  await setup(page)
+  await login(page, 'Alex', 'Past stream')
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  const cards = page.locator('.shelf-list').first().locator('.media-card')
+  await expect(cards).toHaveCount(2)
+  await cards.first().press('ArrowDown')
+  await expect(cards.last()).toBeFocused()
+  await expect(page.locator('.shelf .strip')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await info.attach('home-list', {
+    body: await page.screenshot({ fullPage: true }),
+    contentType: 'image/png',
+  })
+  const other = await context.newPage()
+  await setup(other)
+  await other.goto('/')
+  await expect(other.locator('.shelf-list').first()).toBeVisible()
+  await other.locator('.shelf').first().getByRole('button', { name: 'See all' }).click()
+  other.once('dialog', (d) => d.accept())
+  await other.getByRole('button', { name: /Remove from Continue watching · Past stream/ }).click()
+  await expect(other.getByText('Past stream')).toHaveCount(0)
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await page.getByRole('button', { name: 'Rows', exact: true }).click()
+  await expect(page.locator('.strip').first()).toBeVisible()
+})
+
+test('home videos show channels once and play a recording directly with details still accessible', async ({
+  page,
+}, info) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const channel = { Id: 'ch', Type: 'Folder', Name: 'Channel', IsFolder: true }
+  const video = { ...movie, Type: 'Video', Name: 'Stream' }
+  await page.route(origin + '/Items/lib*', (route) =>
+    route.fulfill({ headers, json: { ...library, CollectionType: 'homevideos' } }),
+  )
+  await page.route(origin + '/Items/ch*', (route) => route.fulfill({ headers, json: channel }))
+  await page.route(origin + '/Items?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const Items =
+      params.get('parentId') === 'ch' || !params.getAll('includeItemTypes').includes('Folder')
+        ? [video]
+        : params.get('recursive') === 'false'
+          ? [channel]
+          : [channel, video]
+    return route.fulfill({ headers, json: { Items, TotalRecordCount: Items.length } })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Libraries' }).first().click()
+  await page.locator('.grid .media-card').first().click()
+  await expect(page.locator('.grid .media-card')).toHaveText(['Channel'])
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  const watched = page.getByLabel('Watched state')
+  await watched.selectOption('no')
+  await expect(page.locator('.grid .media-card strong')).toHaveText(['Stream'])
+  await watched.selectOption('')
+  await page.getByRole('button', { name: 'Channel', exact: true }).click()
+  await expect(page.locator('.catalog h1')).toHaveText('Channel')
+  await page.getByLabel('Sort by').selectOption('DateCreated')
+  const play = page.getByRole('button', { name: 'Resume · Stream' })
+  await expect(play).toBeVisible()
+  await info.attach('channel', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  await play.click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(7.2)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Details · Stream' }).click()
+  await expect(page.locator('.summary h1')).toHaveText('River')
+})
+
+test('home in another tab picks up a late stop after its initial load', async ({ page, context }) => {
+  await mock(page)
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let stopped = false
+  await page.route(origin + '/Sessions/Playing/Stopped**', async (route) => {
+    if (route.request().method() === 'POST') {
+      await delayed
+      stopped = true
+    }
+    await route.fallback()
+  })
+  await login(page)
+  await page.locator('.feature .primary').click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(7.2)
+  const home = await context.newPage()
+  await mock(home)
+  await home.route(origin + '/UserItems/Resume**', (route) =>
+    stopped
+      ? route.fallback()
+      : route.fulfill({
+          headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+          json: { Items: [] },
+        }),
+  )
+  await home.goto('/')
+  await expect(home.locator('.feature small')).toHaveText('Recently added in Cinema')
+  const stop = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().includes('/Sessions/Playing/Stopped'),
+  )
+  await page.keyboard.press('Escape')
+  await stop
+  await home.bringToFront()
+  release()
+  await expect(home.locator('.feature small')).toHaveText('Continue watching')
 })

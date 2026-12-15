@@ -564,7 +564,13 @@ export function Detail({ ctx }: { ctx: Context }) {
           ))}
         </div>
       ) : (
-        <Row ctx={ctx} title={t('Titles', 'Titel')} items={rows} />
+        <Row
+          ctx={ctx}
+          title={t('Titles', 'Titel')}
+          items={rows}
+          wide={item.Type === 'Folder' && rows.every((entry) => entry.Type === 'Video')}
+          direct={item.Type === 'Folder'}
+        />
       )}
       <Row ctx={ctx} title={t('Extras', 'Extras')} items={extras} wide />
       <Row

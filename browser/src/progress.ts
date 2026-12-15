@@ -52,12 +52,18 @@ function ordered(s: Session, job: () => Promise<void>) {
   return tail
 }
 /** An explicit reset must follow pending uploads and must not erase a later playback checkpoint. */
-export function clearProgress(s: Session, itemId: string) {
+export function clearProgress(s: Session, itemId: string, mode: 'position' | 'unplayed') {
   const before = localPoint(s, itemId)
   const unchanged = () => !running.has(keyOf(s, itemId)) && before?.at === localPoint(s, itemId)?.at
   const job = (tails.get(s) ?? Promise.resolve()).then(async () => {
     if (!unchanged()) throw Error('Playback changed')
-    const { data } = await getUserDataApi(s.api).markUnplayedItem({ itemId, userId: s.userId })
+    const api = getUserDataApi(s.api)
+    const args = { itemId, userId: s.userId }
+    // A rewatch can be both resumable and watched. Preserve the mark and the play count.
+    const { data } =
+      mode === 'position'
+        ? await api.updateItemUserData({ ...args, updateUserItemDataDto: { PlaybackPositionTicks: 0 } })
+        : await api.markUnplayedItem(args)
     if (unchanged()) adopt(s, itemId, data ?? {})
   })
   tails.set(
@@ -68,6 +74,14 @@ export function clearProgress(s: Session, itemId: string) {
 }
 export function localPoint(s: Session, id: string) {
   return read<Point | null>(keyOf(s, id), null)
+}
+/** A different tab finished syncing a stop or reset. Ignore intermediate player updates. */
+export function confirmedProgress(s: Session, event: StorageEvent) {
+  return (
+    event.storageArea === localStorage &&
+    event.key?.startsWith(prefix(s)) &&
+    read<Point | null>(event.key, null)?.pending === false
+  )
 }
 function save(s: Session, p: Point) {
   localStorage.setItem(keyOf(s, p.itemId), JSON.stringify(p))

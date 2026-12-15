@@ -2,6 +2,27 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Browser home rows and home video folders
+
+Browse home videos one folder level at a time. A recursive query put a
+channel, its recordings and the library's backing folder side by side.
+Keep recursive search and filters for files so a recording can still be
+found by name. Open channels as grids to retain sorting and paging.
+In the library and inside a folder, a video tile starts playback.
+Its separate info button keeps track selection and other details available.
+
+Keep the featured title above both layouts. Store the choice of rows or
+a list with this browser's settings for the account, alongside hidden rows.
+On Continue watching, reset just the position after confirmation. A repeat
+viewing can be both watched and resumable. On an isolated Jellyfin 12.4
+server, setting only the position to zero preserved the watched flag,
+play count and favorite. Next up keeps its existing series removal policy.
+
+Another tab may become visible before the player finishes reporting its
+stop. Refresh a visible home or shelf after a confirmed position changes
+in the same account. Coalesce changes and skip pending playback updates.
+Jellyfin still decides which items qualify for Continue watching.
+
 ## 2026-12-15 – Make library changes explicit on desktop and web
 
 Keep playlist moves in the unfiltered server order. A locally sorted index

@@ -53,6 +53,7 @@ export type Settings = PlaybackPreferences & {
   captionEdge?: string
   captionBackground?: number
   hidden: string[]
+  homeList?: boolean
 }
 export type Route = {
   page:
@@ -70,6 +71,7 @@ export type Route = {
     | 'detail'
   id?: string
   parentId?: string
+  homeVideoFolder?: boolean
   query?: string
   title?: string
 }

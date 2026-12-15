@@ -43,7 +43,7 @@ import { useTheme } from './theme'
 import { usePlaybackSync } from './playbackSync'
 import { useProfileLanguages } from './profileLanguages'
 import { playbackChanges, playbackPreferences } from './preferences'
-import { pending, reconcile, resumeSeconds, sampleClock } from './progress'
+import { confirmedProgress, pending, reconcile, resumeSeconds, sampleClock } from './progress'
 import { Receiver } from './receiver'
 const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })))
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
@@ -283,6 +283,23 @@ function Shell({
     }
   }, [session, language, refresh, t])
   useEffect(() => {
+    if (route.page !== 'home' && route.page !== 'shelf') return
+    // A tab can become visible before the other tab's stop request reaches Jellyfin.
+    let timer: ReturnType<typeof setTimeout>
+    const changed = (event: StorageEvent) => {
+      if (!confirmedProgress(session, event)) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!document.hidden && navigator.onLine && !playerOpen.current) refresh()
+      }, 150)
+    }
+    window.addEventListener('storage', changed)
+    return () => {
+      window.removeEventListener('storage', changed)
+      clearTimeout(timer)
+    }
+  }, [session, route.page, refresh])
+  useEffect(() => {
     // Runs after the shell is no longer inert, so the opener can take the focus again.
     if (player) return
     const opener = playerOpener.current
@@ -315,10 +332,18 @@ function Shell({
         e.preventDefault()
         go({ page: 'search' })
       }
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const vertical = (e.target as Element).closest('.shelf-list')
+      if (
+        vertical
+          ? e.key === 'ArrowDown' || e.key === 'ArrowUp'
+          : e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+      ) {
         const el =
           (e.target as Element).closest('.media-tile') ?? (e.target as Element).closest('.media-card')
-        const sibling = e.key === 'ArrowRight' ? el?.nextElementSibling : el?.previousElementSibling
+        const sibling =
+          e.key === 'ArrowRight' || e.key === 'ArrowDown'
+            ? el?.nextElementSibling
+            : el?.previousElementSibling
         const next = sibling?.matches('.media-card') ? sibling : sibling?.querySelector('.media-card')
         if (next instanceof HTMLElement) {
           e.preventDefault()
