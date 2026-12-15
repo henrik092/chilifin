@@ -405,8 +405,23 @@ restored both the system audio clock and video playback with audio.
 
 For 20 key presses on the same row, SurfaceFlinger reported a median and
 90th percentile of 16.7 ms with the Image only backdrop, with 2% over 25 ms.
-Dynamic colors took 33.4 ms and 50.1 ms respectively. Use Image only for
-smooth scrolling on this stick.
+Dynamic colors took 33.4 ms and 50.1 ms respectively before the change below.
+
+### Dynamic colors on Fire TV (2026-12-15)
+
+On the bedroom Fire TV Stick (AFTKRT), compare minified release builds with
+the same test account, default dynamic colors and first tile of the latest
+movies row. Each SurfaceFlinger run measured 20 right key presses.
+Only the color layer changed. A visual check kept artwork and text sharp.
+
+| Build | Active frame intervals | Median | 90th percentile | Over 25 ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|
+| #68 (`47b0d84c`) | 847 | 33.3 ms | 50.0 ms | 100% | 21 |
+| Cached colors | 1,870 | 16.7 ms | 16.7 ms | 3% | 27 |
+| Cached colors, repeat | 1,897 | 16.7 ms | 16.7 ms | 2% | 14 |
+
+Typical scrolling now matches the previous Image only result. Occasional
+long frames remain. The test covered home row navigation.
 
 ### What still needs a device or external service
 

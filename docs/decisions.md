@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Keep dynamic colors while scrolling on Fire TV
+
+Drawing four full-screen gradients on every frame cost about half the
+display refresh rate on the bedroom stick. Draw the soft colors into one
+reusable bitmap with a 128-pixel long edge when colors change. Scale that
+layer behind the original artwork and text. This keeps the animation and
+the existing user setting. Switching everyone to Image only would lose both
+the colors and the choice. See the [device measurements](client-parity.md#dynamic-colors-on-fire-tv-2026-12-15).
+
 ## 2026-12-15 – Respect Seerr's setting for special episodes
 
 Read the public setting when loading a series with season zero. A login-time

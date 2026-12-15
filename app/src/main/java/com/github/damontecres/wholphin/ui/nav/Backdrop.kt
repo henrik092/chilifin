@@ -2,8 +2,6 @@
 
 package com.github.damontecres.wholphin.ui.nav
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,9 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -82,71 +78,7 @@ fun Backdrop(
     if (backdrop.hasColors &&
         (backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR || backdropStyle == BackdropStyle.UNRECOGNIZED)
     ) {
-        val animPrimary by animateColorAsState(
-            backdrop.primaryColor,
-            animationSpec = tween(1250),
-            label = "dynamic_backdrop_primary",
-        )
-        val animSecondary by animateColorAsState(
-            backdrop.secondaryColor,
-            animationSpec = tween(1250),
-            label = "dynamic_backdrop_secondary",
-        )
-        val animTertiary by animateColorAsState(
-            backdrop.tertiaryColor,
-            animationSpec = tween(1250),
-            label = "dynamic_backdrop_tertiary",
-        )
-        Box(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(color = baseBackgroundColor)
-                        val start = if (isRtl) size.width else 0f
-                        val end = if (isRtl) 0f else size.width
-                        // Top Left (Vibrant/Muted)
-                        drawRect(
-                            brush =
-                                Brush.radialGradient(
-                                    colors = listOf(animSecondary, Color.Transparent),
-                                    center = Offset(start, 0f),
-                                    radius = size.width * 0.8f,
-                                ),
-                        )
-                        // Bottom Right (DarkVibrant/DarkMuted)
-                        drawRect(
-                            brush =
-                                Brush.radialGradient(
-                                    colors = listOf(animPrimary, Color.Transparent),
-                                    center = Offset(end, size.height),
-                                    radius = size.width * 0.8f,
-                                ),
-                        )
-                        // Bottom Left (Dark / Bridge)
-                        drawRect(
-                            brush =
-                                Brush.radialGradient(
-                                    colors =
-                                        listOf(
-                                            baseBackgroundColor,
-                                            Color.Transparent,
-                                        ),
-                                    center = Offset(start, size.height),
-                                    radius = size.width * 0.8f,
-                                ),
-                        )
-                        // Top Right (Under Image - Vibrant/Bright)
-                        drawRect(
-                            brush =
-                                Brush.radialGradient(
-                                    colors = listOf(animTertiary, Color.Transparent),
-                                    center = Offset(end, 0f),
-                                    radius = size.width * 0.8f,
-                                ),
-                        )
-                    },
-        )
+        DynamicBackdrop(backdrop, baseBackgroundColor, modifier)
     }
     if (backdropStyle != BackdropStyle.BACKDROP_NONE) {
         Box(
