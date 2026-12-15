@@ -59,7 +59,7 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 |---|---|---|---|---|---|
 | Continue watching, Next up, Latest per library | ✅ | ✅ | ✅ | ✅ | Web and Desktop fall back to library tiles when all rows are empty. |
 | Customize home rows | ◐ | ◐ | ✅ | ✅ | Web and Desktop share `HomeRows` (reorder and hide per account locally). Android has full Wholphin home settings (presets, item limits, server save/load). |
-| Remove item from Continue watching or Next up | – | – | ✅ | ✅ | Open gap on Web and Desktop. |
+| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Web and Desktop ask before clearing the position. Hidden series return after later playback of an episode. |
 | Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. |
 | Sort | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryRules.SORTS` (name, date added, rating, release, runtime, last played, plays, last episode added for shows). Android keeps Wholphin's extra sorts (critic/parental rating, random) and shares name tie-breaking and `SeriesDatePlayed` via `ChiliLibraryRules`. |
 | Filters and saved filter persistence | ✅ | ✅ | ✅ | ✅ | Web saves per account and library in `localStorage` (`filters.<account>.<library>`), Desktop per account and top-level library in `settings.json` (`DesktopBrowseSettings`, not collections/subfolders/Favorites), Phone per user and grid in `SharedPreferences` (`handy_browse_ansicht`), TV per user and library in Room (`LibraryDisplayInfoDao`). Web and Desktop clean and prune saved filters via `LibraryRules`. |
@@ -67,16 +67,16 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 | Genre and studio browse views | ✅ | – | ✅ | ✅ | Desktop filters by genre inside a library but has no separate genre or studio tabs. |
 | Collections | ✅ | ✅ | ✅ | ✅ | Desktop includes collection shuffle (`CollectionShuffleButton`) in addition to browsing. |
 | Playlists: view, create, add, remove | ✅ | ✅ | ✅ | ✅ | Desktop opens video playlists from Libraries, Search or Favorites, filters and sorts locally, plays or shuffles, checks edit rights (`PlaylistAccess`) and asks before removing one entry. |
-| Playlists: reorder on server | – | – | ✅ | ✅ | Phone (`HandyBrowseDaten.kt`) and TV (`PlaylistDetails.kt`) call `moveItem`. Web has no reorder control. Desktop `PlaylistService` has view-only ordering (Original, Title, Reverse). |
+| Playlists: reorder on server | ✅ | ✅ | ✅ | ✅ | Web and Desktop move a unique playlist entry up or down in unfiltered Original order after checking edit rights. |
 | Favorites page | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryScope.FAVORITES` controls (sort, direction, watched, type, initial, resolution, minimum rating, year). |
 | History page | ✅ | ✅ | ✅ | ✅ | Grouped by date on Web and Android, flat most-recent list on Desktop. |
 | Movie and series pages, seasons, episodes | ✅ | ✅ | ✅ | ✅ | Desktop episode rows include an options button to open the single-episode detail page. |
-| Mark watched or unwatched | ✅ | ◐ | ✅ | ✅ | Desktop supports movies, videos and individual episodes (detail button and per-episode icon), not whole series or seasons. |
+| Mark watched or unwatched | ✅ | ✅ | ✅ | ✅ | Desktop asks for confirmation before changing a whole season or series. |
 | Toggle favorite | ✅ | ✅ | ✅ | ✅ | Includes person pages on Desktop. |
 | Cast and person page | ✅ | ✅ | ✅ | ✅ | Desktop provides `CastRow`, `PersonScreen` and parallel people search. |
 | Extras and local trailers | ✅ | ✅ | ✅ | ✅ | Desktop shows trailers and extras rows (`DetailExtrasRows`). Android also supports `CinemaMode` (pre-movie trailers). |
 | Similar titles | ✅ | ✅ | ✅ | ✅ | |
-| Media info on detail page | ✅ | – | ✅ | ✅ | Desktop shows media info inside the player options menu, not on detail pages. |
+| Media info on detail page | ✅ | ✅ | ✅ | ✅ | Desktop shows the selected version’s file, video, audio and subtitle information before playback. |
 | Choose version, audio, subtitle before playing | ✅ | ✅ | ✅ | ✅ | Web (`StartChoice.tsx`) and Desktop (`StartChoicePicker.kt`) offer version, audio and subtitle selectors before playback. |
 | "Play with" another player or transcoding | – | – | ✅ | ✅ | Android only (Phone hides "prefer MPV" and external player). |
 | Play from start, shuffle | ✅ | ◐ | ✅ | ✅ | Desktop offers play from start on details and shuffle on playlists and collections, not series shuffle. |
@@ -315,20 +315,18 @@ Sources: Web [worker.js](../browser/worker.js), [Settings.tsx](../browser/src/Se
 
 ### Desktop gaps compared with Web, Phone or TV
 
-- Playlists cannot be reordered on the server (view-only Original/Title/Reverse ordering).
-- No media-info dialog or online subtitle search on detail pages (both are inside the player only).
+- Online subtitle search is only available in the player.
 - Saved filters apply to top-level libraries only, not collections, subfolders or Favorites.
-- No genre or studio browse tabs, no series/season-level watched toggle, no series shuffle and no "Remove from Continue watching / Next up".
+- No genre or studio browse tabs and no series shuffle.
 - No feedback form, crash reports, OS media session (MPRIS / SMTC), picture-in-picture or in-app update check on Windows.
 - No server media deletion, music, Live TV or photos.
 
 ### Web gaps compared with Desktop, Phone or TV
 
-- Playlists cannot be reordered on the server (`moveItem` not wired).
 - No background downloads, no pause/resume of downloads and no HTTP Range resume for interrupted files (browser tab must stay open).
 - Converted MP4 downloads can include one burned-in subtitle. Switchable external text tracks are saved with originals only.
 - Subtitle delay shifts converted external text cues only. ASS/SSA and image subtitles require server burn-in.
-- No "Remove from Continue watching / Next up", no server media deletion (by design), no UDP server discovery (platform limit).
+- No server media deletion (by design) or UDP server discovery (platform limit).
 - No parental-rating, decade, studio or 3D/Blu-ray/DVD filters.
 
 ### Phone gaps compared with TV
@@ -406,6 +404,20 @@ restored both the system audio clock and video playback with audio.
 For 20 key presses on the same row, SurfaceFlinger reported a median and
 90th percentile of 16.7 ms with the Image only backdrop, with 2% over 25 ms.
 Dynamic colors took 33.4 ms and 50.1 ms respectively before the change below.
+
+### Browser and desktop checks (2026-12-15)
+
+Chromium desktop and touch tests use simulated responses. They covered
+opening a downloaded film offline at the saved position after adding its
+address back with the new PIN, moving a repeated playlist entry and
+recovering a hidden series after later playback. The worker tests use a
+local HTTP fixture in Chromium, Firefox and WebKit.
+
+On Linux, an isolated profile with a Jellyfin test account displayed the
+resume removal and season confirmation dialogs and the selected episode's
+media information. Both dialogs were cancelled. Tests with simulated
+responses cover the writes. Server-side ordering with entries the user
+cannot see remains unverified.
 
 ### Dynamic colors on Fire TV (2026-12-15)
 

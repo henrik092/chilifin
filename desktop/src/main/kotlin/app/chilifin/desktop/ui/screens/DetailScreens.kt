@@ -330,6 +330,7 @@ private fun ColumnScope.SeriesHeader(app: AppState, page: Page.Series, series: M
                     CircularProgressIndicator(Modifier.size(28.dp))
                 }
                 FavoriteButton(app, series)
+                GroupWatchedButton(app, series)
             }
         }
     }
@@ -380,7 +381,12 @@ private fun EpisodeColumn(
         }
         page.seasonId?.let { id ->
             app.session?.let { session ->
-                item(key = "download-$id") { SeasonDownloadButton(app.downloads, session, page.itemId, id) }
+                item(key = "download-$id") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SeasonDownloadButton(app.downloads, session, page.itemId, id)
+                        seasons.find { it.id == id }?.let { GroupWatchedButton(app, it) }
+                    }
+                }
             }
         }
         when (val st = episodes?.state) {

@@ -127,6 +127,7 @@ internal fun StartChoicePicker(app: AppState, item: MediaItem, state: StartChoic
     val showVersions = options.size > 1
     val showAudio = version.audio.size > 1
     val showSubtitles = version.subtitles.isNotEmpty()
+    MediaInfoButton(version, t.audio, t.subtitles, ::label)
     if (!showVersions && !showAudio && !showSubtitles) return
     Spacer(Modifier.height(14.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

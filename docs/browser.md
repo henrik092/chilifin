@@ -73,6 +73,13 @@ The [current comparison](client-parity.md) details the four interfaces. The
 | Seerr | Account-specific URL, separate sign-in, trending, search, details, season and 4K requests, availability and link to request management | Requires an existing Seerr browser session, credentialed CORS and cookies for in-app requests. Otherwise use the Seerr links. No in-app administration or editing existing requests. |
 | Support | Text feedback to Jellyfin's client log endpoint on explicit submit. A reload shows the current release when online. The worker keeps the latest shell for offline starts | No automatic crash uploads, screenshots, native update installer, TV launcher integration or display refresh switching. Live TV, books and photos are outside the phone baseline. |
 
+### Changing home rows and playlists
+
+Removing a title from Continue watching clears its playback position after
+confirmation. Removing a series from Next up also hides it until you watch
+an episode again. To move a playlist entry on the server, choose Original
+order and clear the filter. The arrows appear for editable entries only.
+
 ## Storage and progress
 
 - Use only a trusted browser and Jellyfin server. Passwords are never saved by the app.

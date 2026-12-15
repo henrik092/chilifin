@@ -26,6 +26,8 @@ internal data class VersionOption(
     /** The server's subtitle choice, null = none. */
     val defaultSubtitle: Int?,
     val streams: List<SourceTrack> = emptyList(),
+    val details: app.chilifin.shared.playback.StreamDetails? = null,
+    val sizeBytes: Long? = null,
 )
 
 /**
@@ -46,6 +48,8 @@ internal fun versionOptions(sources: List<MediaSourceInfo>, baseUrl: String): Li
             defaultAudio = source.defaultAudioStreamIndex,
             defaultSubtitle = source.defaultSubtitleStreamIndex?.takeIf { it >= 0 },
             streams = source.mediaStreams.orEmpty().sourceTracks(),
+            details = app.chilifin.shared.playback.streamDetailsOf(source),
+            sizeBytes = source.size?.takeIf { it > 0 },
         )
     }
 

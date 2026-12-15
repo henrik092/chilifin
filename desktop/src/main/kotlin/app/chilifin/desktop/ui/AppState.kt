@@ -388,17 +388,51 @@ class AppState(
             onConfirmed = { id, state -> stack.applyPlayed(id, state) },
             // Reconcile grids, home, history and next-up, also after an uncertain write.
             onSettled = { item, confirmed ->
+                if (item.kind == ItemKind.SERIES || item.kind == ItemKind.SEASON) {
+                    // Inactive seasons otherwise stay Ready even after the whole show changed.
+                    stack.filterIsInstance<Page.Series>().forEach { page ->
+                        if (page.itemId == item.id) page.episodes.clear()
+                        else if (item.kind == ItemKind.SEASON) page.episodes.remove(item.id)
+                    }
+                }
                 refreshRelated(item, confirmed)
                 refreshTick++
             },
         ).also { watched = it }
     }
 
-    internal fun watchedSave(itemId: String): WatchedSave? = watchedActions()?.state(itemId)
+    internal val failedHomeRemoval get() = watchedActions()?.failedRemoval
+    internal fun dismissRemovalError(item: MediaItem) { watchedActions()?.dismissRemovalError(item) }
+
+    internal fun watchedSave(itemId: String, group: Boolean = false): WatchedSave? = watchedActions()?.state(itemId, group)
 
     /** Mark [item] watched or unwatched, the opposite of what it shows. Only from a click. */
     internal fun toggleWatched(item: MediaItem) {
         watchedActions()?.toggle(item)
+    }
+
+    internal fun markGroup(item: MediaItem) {
+        val service = browse ?: return
+        val owner = session ?: return
+        val journal = downloads.journal(owner)
+        watchedActions()?.confirmedGroup(item) {
+            val send = suspend { service.setPlayed(item.id, !item.played) }
+            journal?.setGroupPlayed(item.id, item.kind == ItemKind.SERIES, send) ?: send()
+        }
+    }
+
+    internal fun removeFromHome(item: MediaItem, next: Boolean) {
+        val service = browse ?: return
+        val actions = watchedActions() ?: return
+        if (!next) {
+            actions.removeFromHome(item, null)
+        } else {
+            val series = item.seriesId ?: return
+            actions.removeFromHome(item) {
+                val now = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                service.hideFromNextUp(series, now)
+            }
+        }
     }
 
     internal val windowBack = WindowBack()

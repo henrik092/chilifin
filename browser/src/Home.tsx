@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
-import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
+import { nextUp, removeFromHome } from './HomeActions'
+import { X } from 'lucide-react'
 import { getUserViewApi } from '@jellyfin/sdk/lib/utils/api/user-view-api'
 import { ArrowDown, ArrowUp, Eye, EyeOff, Info, Play, SlidersHorizontal } from 'lucide-react'
 import type { Context, Item } from './contracts'
@@ -10,6 +11,47 @@ import { homeRowOrder, moveHomeRow, toggleHiddenRow } from './generated/player.m
 
 const rowIds = (input: unknown): string[] =>
   Array.isArray(input) ? input.filter((id) => typeof id === 'string') : []
+
+function HomeTile({ ctx, item, row }: { ctx: Context; item: Item; row: string }) {
+  const [busy, wait] = useState(false)
+  const { t } = ctx
+  const next = row === 'next'
+  const label = next
+    ? t('Remove series from Next up', 'Serie aus „Als Nächstes“ entfernen')
+    : t('Remove from Continue watching', 'Aus „Weiterschauen“ entfernen')
+  async function remove() {
+    const warning =
+      (item.UserData?.PlaybackPositionTicks ?? 0) > 0
+        ? '\n' + t('This resets the playback position.', 'Die Wiedergabeposition wird zurückgesetzt.')
+        : ''
+    if (busy || !confirm(label + '?\n' + (item.SeriesName || item.Name) + warning)) return
+    wait(true)
+    try {
+      await removeFromHome(ctx.session, item, next)
+    } catch {
+      ctx.notify(t('Could not confirm removal', 'Entfernen konnte nicht bestätigt werden'))
+    } finally {
+      wait(false)
+      ctx.refresh()
+    }
+  }
+  return (
+    <div className="media-tile wide">
+      <Card ctx={ctx} item={item} kind="Thumb" />
+      {item.Id && !item.UserData?.Played && (!next || (item.Type === 'Episode' && item.SeriesId)) && (
+        <button
+          className="card-remove"
+          disabled={busy}
+          title={label}
+          aria-label={label + ' · ' + (item.SeriesName || item.Name)}
+          onClick={() => void remove()}
+        >
+          <X size={17} />
+        </button>
+      )}
+    </div>
+  )
+}
 
 type Shelf = { id: string; items: Item[]; title: string; wide?: boolean }
 export function Home({ ctx }: { ctx: Context }) {
@@ -42,14 +84,12 @@ export function Home({ ctx }: { ctx: Context }) {
           items: r.data.Items ?? [],
           wide: true,
         }))
-      const nextTask: Promise<Shelf> = getShowApi(api)
-        .getNextUp(common, opts)
-        .then((r) => ({
-          id: 'next',
-          title: t('Next up', 'Als Nächstes'),
-          items: r.data.Items ?? [],
-          wide: true,
-        }))
+      const nextTask: Promise<Shelf> = nextUp(ctx.session, common, opts).then(({ items }) => ({
+        id: 'next',
+        title: t('Next up', 'Als Nächstes'),
+        items,
+        wide: true,
+      }))
       // Prevent unhandled rejections if getUserViews rejects before Promise.allSettled runs.
       void resumeTask.catch(() => {})
       void nextTask.catch(() => {})
@@ -227,6 +267,11 @@ export function Home({ ctx }: { ctx: Context }) {
           key={row.id}
           ctx={ctx}
           {...row}
+          render={
+            row.id === 'resume' || row.id === 'next'
+              ? (item) => <HomeTile ctx={ctx} item={item} row={row.id} key={item.Id} />
+              : undefined
+          }
           all={() => ctx.go({ page: 'shelf', title: row.title, id: row.id, parentId })}
         />
       ))}
@@ -240,6 +285,7 @@ export function ShelfPage({ ctx }: { ctx: Context }) {
     session: { api, userId },
     t,
   } = ctx
+  const [received, count] = useState(0)
   const wide = route.id === 'resume' || route.id === 'next'
   const [items, set] = useState<Item[]>([])
   const [limit, more] = useState(60)
@@ -255,7 +301,11 @@ export function ShelfPage({ ctx }: { ctx: Context }) {
     async function fetchItems() {
       if (route.id === 'resume')
         return (await library.getResumeItems({ ...common, mediaTypes: ['Video', 'Audio'] }, opts)).data.Items
-      if (route.id === 'next') return (await getShowApi(api).getNextUp(common, opts)).data.Items
+      if (route.id === 'next') {
+        const page = await nextUp(ctx.session, common, opts)
+        if (!abort.signal.aborted) count(page.count)
+        return page.items
+      }
       return (await library.getLatestMedia({ ...common, parentId: route.id, groupItems: true }, opts)).data
     }
     void fetchItems()
@@ -274,16 +324,22 @@ export function ShelfPage({ ctx }: { ctx: Context }) {
     <section>
       <h1>{route.title}</h1>
       <div className={wide ? 'grid landscape' : 'grid'}>
-        {items.map((item) => (
-          <Card ctx={ctx} item={item} key={item.Id} kind={wide ? 'Thumb' : 'Poster'} />
-        ))}
+        {items.map((item) =>
+          wide ? (
+            <HomeTile ctx={ctx} item={item} key={item.Id} row={route.id!} />
+          ) : (
+            <Card ctx={ctx} item={item} key={item.Id} />
+          ),
+        )}
       </div>
       {loading ? (
         <p>{t('Loading…', 'Laden…')}</p>
       ) : error ? (
         <button onClick={ctx.refresh}>{t('Retry', 'Erneut versuchen')}</button>
       ) : (
-        items.length >= limit && <button onClick={() => more(limit + 60)}>{t('More', 'Mehr')}</button>
+        (route.id === 'next' ? received : items.length) >= limit && (
+          <button onClick={() => more(limit + 60)}>{t('More', 'Mehr')}</button>
+        )
       )}
     </section>
   )

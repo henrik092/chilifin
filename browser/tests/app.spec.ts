@@ -2109,6 +2109,65 @@ test('another address can recover its offline film and position with the new PIN
     .toBeGreaterThan(7.1)
 })
 
+test('home removal clears resume and remembers Next up across reloads', async ({ page }, info) => {
+  const prefs: Accounts = new Map([['ChiliFin/Alex', { other: 'kept' }]])
+  await mock(page, false, prefs)
+  const writes: string[] = []
+  const episode = {
+    ...movie,
+    Id: 's0',
+    Type: 'Episode',
+    SeriesName: 'Rivers',
+    SeriesId: '1234567890abcdef1234567890abcdef',
+  }
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS,DELETE,PUT',
+  }
+  await page.route(origin + '/Shows/NextUp**', (route) =>
+    route.fulfill({ headers, json: { Items: [episode] } }),
+  )
+  await page.route(origin + '/UserPlayedItems/**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    writes.push(route.request().method() + ' ' + new URL(route.request().url()).pathname)
+    return route.fulfill({ headers, json: { PlaybackPositionTicks: 0, Played: false } })
+  })
+  await page.route(origin + '/UserItems/Resume**', (route) =>
+    writes.length ? route.fulfill({ headers, json: { Items: [] } }) : route.fallback(),
+  )
+  await login(page)
+  const reset = page.getByRole('button', { name: /Remove from Continue watching/ })
+  const hide = page.getByRole('button', { name: /Remove series from Next up/ })
+  await expect(hide).toBeVisible()
+  await info.attach('rows', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  page.once('dialog', (d) => d.dismiss())
+  await reset.click()
+  expect(writes).toEqual([])
+  page.on('dialog', (d) => d.accept())
+  await reset.click()
+  await expect(reset).toHaveCount(0)
+  await hide.click()
+  await expect(hide).toHaveCount(0)
+  expect(writes).toEqual(['DELETE /UserPlayedItems/m1', 'DELETE /UserPlayedItems/s0'])
+  expect(prefs.get('ChiliFin/Alex')?.other).toBe('kept')
+  expect(prefs.get('ChiliFin/Alex')?.removeNextUp).toContain('12345678-90ab-cdef-1234-567890abcdef')
+  await page.reload()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await expect(hide).toHaveCount(0)
+  // Another episode was watched. The new next episode still has no last-played date.
+  await page.route(origin + '/Items?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('parentId') !== episode.SeriesId)
+      return route.fallback()
+    return route.fulfill({
+      headers,
+      json: { Items: [{ Id: 'previous', UserData: { LastPlayedDate: '2099-01-01T10:00:00Z' } }] },
+    })
+  })
+  await page.reload()
+  await expect(hide).toBeVisible()
+})
+
 test('playlist moves a specific occurrence only in original order', async ({ page }, info) => {
   await mock(page)
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }

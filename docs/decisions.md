@@ -2,6 +2,25 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-15 – Make library changes explicit on desktop and web
+
+Keep playlist moves in the unfiltered server order. A locally sorted index
+can point at a different entry. Share the adjacent move and unique entry
+rules in `player-core` and send Jellyfin the occurrence ID so repeated
+titles stay distinct. Refresh the list after each write.
+
+Confirm removal from Continue watching and Next up. Clear the resume point
+before reading and changing Android's `removeNextUp` preference. A new
+episode often has no playback date, so check the most recently played
+episode of a hidden series before excluding it. This lets a series return
+without a background task on another device.
+
+On desktop, confirm the scope before marking a season or series. Keep
+individual episode writes out of that operation and invalidate cached
+seasons afterwards. Preserve a new offline checkpoint written while the
+request was in flight. Show media details for the selected version before
+playback using the same stream information as the player.
+
 ## 2026-12-15 – Keep access to offline titles across browser PIN changes
 
 A saved server address owns its downloads and progress. When the same user

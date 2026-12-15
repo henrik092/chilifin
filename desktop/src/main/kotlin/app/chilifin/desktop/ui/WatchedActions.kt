@@ -1,11 +1,16 @@
 package app.chilifin.desktop.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.chilifin.shared.browse.DetailExtras
 import app.chilifin.shared.browse.PlayedState
 import app.chilifin.shared.browse.canMarkPlayed
 import app.chilifin.shared.browse.withPlayed
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.runCatchingCancellable
 
 internal enum class WatchedSave { SAVING, FAILED }
@@ -35,9 +40,16 @@ internal class WatchedActions(
     private val onConfirmed: (itemId: String, state: PlayedState) -> Unit,
     private val onSettled: (MediaItem, confirmed: Boolean) -> Unit,
 ) {
+    private var groupSaving by mutableStateOf(false)
+    // A refresh can remove the card even when only the first of two requests succeeded.
+    private val removalErrors = mutableStateListOf<MediaItem>()
+    val failedRemoval get() = removalErrors.firstOrNull()
+    fun dismissRemovalError(item: MediaItem) { removalErrors.remove(item) }
+
     private val saves = mutableStateMapOf<String, WatchedSave>()
 
-    fun state(itemId: String): WatchedSave? = saves[itemId]
+    fun state(itemId: String, group: Boolean = false): WatchedSave? =
+        if (groupSaving || (group && WatchedSave.SAVING in saves.values)) WatchedSave.SAVING else saves[itemId]
 
     /**
      * Ask Jellyfin to set the opposite of what [item] shows. Returns false when nothing was sent
@@ -45,26 +57,51 @@ internal class WatchedActions(
      */
     fun toggle(item: MediaItem): Boolean {
         if (!item.canMarkPlayed) return false
-        if (saves[item.id] == WatchedSave.SAVING) return false
+        return save(item) { write(item.id, !item.played) }
+    }
+
+    /** Separate from the single-click toggle. Only the confirmation dialog calls this. */
+    fun confirmedGroup(item: MediaItem, send: suspend () -> PlayedState): Boolean {
+        if (item.kind != ItemKind.SEASON && item.kind != ItemKind.SERIES) return false
+        return save(item, send = send)
+    }
+
+    fun removeFromHome(item: MediaItem, hideSeries: (suspend () -> Unit)?): Boolean {
+        if (!item.canMarkPlayed || item.played) return false
+        if (hideSeries == null && !item.isResumable) return false
+        if (hideSeries != null && (item.kind != ItemKind.EPISODE || item.seriesId == null)) return false
+        return save(item, removal = true) {
+            val state = write(item.id, false)
+            hideSeries?.invoke()
+            state
+        }
+    }
+
+    private fun save(item: MediaItem, removal: Boolean = false, send: suspend () -> PlayedState): Boolean {
+        val group = item.kind == ItemKind.SERIES || item.kind == ItemKind.SEASON
+        if (!isCurrent() || groupSaving || saves[item.id] == WatchedSave.SAVING) return false
+        if (group && WatchedSave.SAVING in saves.values) return false
+        groupSaving = group
         val id = item.id
-        val target = !item.played
         saves[id] = WatchedSave.SAVING
         runInBackground {
             var result: Result<PlayedState>? = null
             try {
-                result = runCatchingCancellable { write(id, target) }
+                result = runCatchingCancellable { send() }
             } finally {
                 val completed = result
-                onUiThread { settle(item, completed) }
+                onUiThread { settle(item, completed, removal) }
             }
         }
         return true
     }
 
-    private fun settle(item: MediaItem, result: Result<PlayedState>?) {
+    private fun settle(item: MediaItem, result: Result<PlayedState>?, removal: Boolean) {
         val id = item.id
         if (!isCurrent()) return
-        if (result?.isFailure == true) saves[id] = WatchedSave.FAILED else saves.remove(id)
+        groupSaving = false
+        if (removal && result?.isFailure == true) removalErrors += item
+        if (!removal && result?.isFailure == true) saves[id] = WatchedSave.FAILED else saves.remove(id)
         result?.getOrNull()?.let { onConfirmed(id, it) }
         onSettled(item, result?.isSuccess == true)
     }

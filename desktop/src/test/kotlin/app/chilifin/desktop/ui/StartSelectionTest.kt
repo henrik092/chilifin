@@ -78,6 +78,7 @@ class StartSelectionTest {
         val source = ApiSerializer.decodeResponseBody<MediaSourceInfo>(
             """
             {"Protocol":"File","Id":"src1","Name":"Director's cut","Type":"Default","IsRemote":false,
+             "Size":123456789,"Container":"mkv","Bitrate":5000000,
              "ReadAtNativeFramerate":false,"IgnoreDts":false,"IgnoreIndex":false,"GenPtsInput":false,
              "SupportsTranscoding":true,"SupportsDirectStream":true,"SupportsDirectPlay":true,
              "IsInfiniteStream":false,"RequiresOpening":false,"RequiresClosing":false,"RequiresLooping":false,
@@ -92,6 +93,9 @@ class StartSelectionTest {
         )
         val v = versionOptions(listOf(source, source.copy(id = null)), "http://jellyfin.test").single()
         assertEquals("Director's cut", v.name)
+        assertEquals(123456789L, v.sizeBytes)
+        assertEquals("mkv", v.details?.container)
+        assertEquals(5000000, v.details?.bitrate)
         assertEquals(listOf(1, 2), v.audio.map { it.mpvId })
         assertEquals(2, v.defaultAudio)
         assertNull(v.defaultSubtitle)

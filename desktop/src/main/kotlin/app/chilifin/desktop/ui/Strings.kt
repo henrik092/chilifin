@@ -24,6 +24,16 @@ sealed class Strings(lang: UiLanguage) {
     val nothingHere = lang.text("Nothing here.", "Hier ist nichts.")
     val moveUp = lang.text("Move up in playlist", "In der Playlist nach oben")
     val moveDown = lang.text("Move down in playlist", "In der Playlist nach unten")
+    val hideNext = lang.text("Remove series from Next up", "Serie aus „Als Nächstes“ entfernen")
+    val clearResume = lang.text("Remove from Continue watching", "Aus „Weiterschauen“ entfernen")
+    val removalFailed = lang.text(
+        "Could not confirm removal. The playback position may already have been reset.",
+        "Entfernen konnte nicht bestätigt werden. Die Wiedergabeposition wurde möglicherweise schon zurückgesetzt.",
+    )
+    val resetPosition = lang.text("This also resets the playback position.", "Dabei wird die Wiedergabeposition zurückgesetzt.")
+    val wholeSeries = lang.text("All episodes of this series", "Alle Folgen dieser Serie")
+    val wholeSeason = lang.text("All episodes of this season", "Alle Folgen dieser Staffel")
+    val fileInfo = lang.text("Media information", "Medieninformationen")
     val continueWatching = lang.text("Continue watching", "Weiterschauen")
     val nextUp = lang.text("Next up", "Als Nächstes")
     abstract fun latestIn(library: String): String

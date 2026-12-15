@@ -205,6 +205,57 @@ class WatchedActionsTest {
     }
 
     @Test
+    fun `only confirmation starts a group change and episode writes cannot overlap it`() = runBlocking {
+        val api = movieApi().apply { routes["POST $playedPath"] = { TestItems.userData(TestItems.SERIES, played = true) } }
+        val h = Harness(api)
+        val show = MediaItem(TestItems.SERIES, "Test Show", ItemKind.SERIES)
+        val episode = MediaItem(TestItems.EP1, "Episode 1", ItemKind.EPISODE)
+        assertTrue(h.actions.confirmedGroup(show) { h.browse.setPlayed(show.id, true) })
+        assertFalse(h.actions.toggle(episode))
+        assertEquals(WatchedSave.SAVING, h.actions.state(episode.id))
+        h.runBackground()
+        h.runUi()
+        assertEquals(show.id, api.writes.single().pathParameters["itemId"].toString())
+        assertNull(h.actions.state(show.id))
+        assertNull(h.actions.state(episode.id))
+        assertTrue(h.actions.toggle(episode))
+        assertEquals(WatchedSave.SAVING, h.actions.state(show.id, group = true))
+        assertFalse(h.actions.confirmedGroup(show) { error("must wait for episode") })
+    }
+
+    @Test
+    fun `removal explicitly clears a resume point only once`() = runBlocking {
+        val api = movieApi().apply { routes["DELETE $playedPath"] = { TestItems.userData(TestItems.MOVIE, played = false) } }
+        val h = Harness(api)
+        val item = MediaItem(TestItems.MOVIE, "Test", ItemKind.MOVIE, positionTicks = 500)
+        assertTrue(h.actions.removeFromHome(item, null))
+        assertFalse(h.actions.removeFromHome(item, null))
+        h.runBackground()
+        h.runUi()
+        assertEquals("DELETE", api.writes.single().method.toString())
+        assertNull(h.actions.state(item.id))
+    }
+
+    @Test
+    fun `a failed Next up preference write stays visible after clearing the episode`() = runBlocking {
+        val api = movieApi().apply { routes["DELETE $playedPath"] = { TestItems.userData(TestItems.EP1) } }
+        val h = Harness(api)
+        val item = MediaItem(TestItems.EP1, "One", ItemKind.EPISODE, seriesId = TestItems.SERIES)
+        var cleared = false
+        assertTrue(h.actions.removeFromHome(item) {
+            cleared = api.writes.single().method.toString() == "DELETE"
+            error("preferences unavailable")
+        })
+        h.runBackground()
+        h.runUi()
+        assertTrue(cleared)
+        assertEquals(item, h.actions.failedRemoval)
+        assertNull(h.actions.state(item.id))
+        h.actions.dismissRemovalError(item)
+        assertNull(h.actions.failedRemoval)
+    }
+
+    @Test
     fun `different items save independently`() = runBlocking {
         val api = movieApi().apply { routes["POST $playedPath"] = { TestItems.userData(TestItems.MOVIE, played = true) } }
         val h = Harness(api)
