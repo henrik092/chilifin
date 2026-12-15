@@ -67,6 +67,8 @@ object LibraryRules {
     private const val AUDIO = "Audio"
     private const val PLAYLIST = "Playlist"
     private const val PERSON = "Person"
+    // Jellyfin can classify a folder with both photos and videos as a photo album.
+    private val HOME_VIDEO_FOLDERS = listOf("Folder", "PhotoAlbum")
     private val VIDEO_TYPES = setOf(MOVIE, SERIES, EPISODE, VIDEO, MUSIC_VIDEO)
 
     /** What a search lists when no type is chosen (the web search page). */
@@ -83,7 +85,7 @@ object LibraryRules {
         LibraryScope.MUSIC_VIDEOS -> listOf(MUSIC_VIDEO)
         LibraryScope.COLLECTIONS -> listOf(BOX_SET)
         LibraryScope.PLAYLISTS -> listOf(PLAYLIST)
-        LibraryScope.HOME_VIDEOS -> listOf(VIDEO, "Photo", "Folder")
+        LibraryScope.HOME_VIDEOS -> listOf(VIDEO, "Photo") + HOME_VIDEO_FOLDERS
         LibraryScope.SEARCH -> SEARCH_TYPES
         LibraryScope.FOLDER, LibraryScope.FAVORITES -> null
     }
@@ -208,7 +210,7 @@ object LibraryRules {
             f.kind.isNotEmpty() -> listOf(f.kind)
             else -> defaultTypes(scope)?.filter { type ->
                 (openable == null || type in openable) &&
-                    !(scope == LibraryScope.HOME_VIDEOS && recursive && type == "Folder")
+                    !(scope == LibraryScope.HOME_VIDEOS && recursive && type in HOME_VIDEO_FOLDERS)
             } ?: openable?.toList()?.takeIf { recursive }
         }
         val relevance = scope == LibraryScope.SEARCH && searching && f.sort == NAME && !f.descending

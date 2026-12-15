@@ -6,7 +6,7 @@ import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api'
 import { ArrowUp, ArrowDown, Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
 import type { Context, Item } from '../contracts'
 import { SubtitleSearch } from './SubtitleSearch'
-import { Art, Row, episode, Progress } from '../ui'
+import { Art, Row, episode, isVideoFolder, Progress } from '../ui'
 import { DownloadButton, SeasonDownloadButton } from '../downloads'
 import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
@@ -168,12 +168,12 @@ export function Detail({ ctx }: { ctx: Context }) {
       .catch(() => {})
     return () => controller.abort()
   }, [ctx.session, itemId, playlist, ctx.revision])
+  const videoFolder = !!item && isVideoFolder(item)
   const collection =
     !!item &&
     (playlist ||
-      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Folder', 'Genre', 'Studio'].includes(
-        item.Type ?? '',
-      ))
+      videoFolder ||
+      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Genre', 'Studio'].includes(item.Type ?? ''))
   useEffect(() => {
     const controller = new AbortController()
     const opts = { signal: controller.signal }
@@ -568,8 +568,8 @@ export function Detail({ ctx }: { ctx: Context }) {
           ctx={ctx}
           title={t('Titles', 'Titel')}
           items={rows}
-          wide={item.Type === 'Folder' && rows.every((entry) => entry.Type === 'Video')}
-          direct={item.Type === 'Folder'}
+          wide={videoFolder && rows.every((entry) => entry.Type === 'Video')}
+          direct={videoFolder}
         />
       )}
       <Row ctx={ctx} title={t('Extras', 'Extras')} items={extras} wide />

@@ -116,7 +116,7 @@
       "expect": { "recursive": true, "includeItemTypes": ["Movie"], "sortBy": ["PremiereDate", "SortName"], "sortOrder": ["Descending", "Ascending"] } },
     { "name": "home videos list only the current level",
       "scope": "homevideos", "searching": false, "input": {},
-      "expect": { "recursive": false, "includeItemTypes": ["Video", "Photo", "Folder"], "sortBy": ["SortName"], "sortOrder": ["Ascending"] } },
+      "expect": { "recursive": false, "includeItemTypes": ["Video", "Photo", "Folder", "PhotoAlbum"], "sortBy": ["SortName"], "sortOrder": ["Ascending"] } },
     { "name": "a home video search reaches recordings inside channels",
       "scope": "homevideos", "searching": true, "input": {},
       "expect": { "recursive": true, "includeItemTypes": ["Video", "Photo"], "sortBy": ["SortName"], "sortOrder": ["Ascending"] } },

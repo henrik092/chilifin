@@ -124,6 +124,11 @@ export function Progress({ item }: { item: Item }) {
     </span>
   ) : null
 }
+
+export function isVideoFolder(item: Item) {
+  return item.Type === 'Folder' || item.Type === 'PhotoAlbum'
+}
+
 // Memoized: grids re-render on every keystroke of a filter while the loaded items stay the same.
 export const Card = memo(function Card({
   ctx,
@@ -157,7 +162,7 @@ export const Card = memo(function Card({
         (position ? ctx.t(' min left', ' Min. übrig') : ' min')
       : ''
   const playVideo = (homeVideos || direct) && item.Type === 'Video' && !!item.Id && !item.IsFolder
-  const folder = homeVideos && item.Type === 'Folder' && !!item.Id
+  const folder = homeVideos && isVideoFolder(item) && !!item.Id
   const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
   const open = () => {
     if (playVideo) ctx.play({ item })

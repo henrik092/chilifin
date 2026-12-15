@@ -6,8 +6,10 @@ Newest at the top. Every decision with date, reason and rejected alternatives.
 
 Browse home videos one folder level at a time. A recursive query put a
 channel, its recordings and the library's backing folder side by side.
-Keep recursive search and filters for files so a recording can still be
-found by name. Open channels as grids to retain sorting and paging.
+Jellyfin can classify a mixed folder as a photo album. Include both folder
+types when browsing so videos inside albums remain accessible. Keep recursive
+search and filters for files so a recording can still be found by name.
+Open channels and albums as grids to retain sorting and paging.
 In the library and inside a folder, a video tile starts playback.
 Its separate info button keeps track selection and other details available.
 
