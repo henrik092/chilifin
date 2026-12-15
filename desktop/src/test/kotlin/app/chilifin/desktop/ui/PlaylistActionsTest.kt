@@ -83,6 +83,32 @@ class PlaylistActionsTest {
     }
 
     @Test
+    fun `moves the selected copy exactly once in server order`() = runBlocking {
+        val h = Harness(playlistApi())
+        val path = "$items/{itemId}/Move/{newIndex}"
+        h.api.routes["POST $path"] = 204
+        val page = h.page()
+        val second = page.entries.value!!.last()
+        assertFalse(page.actions.move(page, second, 1))
+        page.filter = "Apollo"
+        assertFalse(page.actions.move(page, second, -1))
+        page.filter = ""
+        page.order = PlaylistOrder.TITLE
+        assertFalse(page.actions.move(page, second, -1))
+        page.order = PlaylistOrder.ORIGINAL
+        assertTrue(page.actions.move(page, second, -1))
+        assertFalse(page.actions.move(page, second, -1))
+        h.settle()
+        val call = h.api.writes.single()
+        assertEquals(path, call.path)
+        assertEquals("e3", call.pathParameters["itemId"])
+        assertEquals("1", call.pathParameters["newIndex"].toString())
+        assertEquals(listOf("e1", "e3", "e2"), page.entries.value!!.map { it.entryId })
+        page.access.updateValue { PlaylistAccess.READ_ONLY }
+        assertFalse(page.actions.move(page, second, 1))
+    }
+
+    @Test
     fun `a double click removes exactly the clicked copy and nothing else`() = runBlocking {
         val h = Harness(playlistApi())
         val page = h.page()

@@ -357,6 +357,9 @@ fun PlaylistScreen(app: AppState, page: PlaylistPage, playQueue: (PlayQueue) -> 
                                 canRemove = page.mayChange && entry.canRemove, busy = actions.busy,
                                 onPlay = { start(page.queueFrom(entry)) },
                                 onRemove = { page.confirmRemove = entry },
+                                onMove = { delta -> actions.move(page, entry, delta) },
+                                up = page.destination(entry, -1) != null,
+                                down = page.destination(entry, 1) != null,
                             )
                         }
                     }
@@ -378,6 +381,9 @@ private fun EntryRow(
     busy: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
+    onMove: (Int) -> Unit,
+    up: Boolean,
+    down: Boolean,
 ) {
     val s = LocalStrings.current
     val item = entry.item
@@ -415,6 +421,14 @@ private fun EntryRow(
         if (item.isPlayable) {
             IconButton(onClick = onPlay, modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)) {
                 Icon(ChillIcons.Play, t.playFrom(item.name))
+            }
+        }
+        if (up || down) {
+            IconButton(onClick = { onMove(-1) }, enabled = up && !busy, modifier = Modifier.semantics { contentDescription = s.moveUp }) {
+                Text("↑", fontSize = 21.sp)
+            }
+            IconButton(onClick = { onMove(1) }, enabled = down && !busy, modifier = Modifier.semantics { contentDescription = s.moveDown }) {
+                Text("↓", fontSize = 21.sp)
             }
         }
         if (canRemove) {

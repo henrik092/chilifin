@@ -136,6 +136,12 @@ dialog::backdrop {
     font-size: 0.84rem;
     padding: 8px 11px;
   }
+  .playlist-entry .entry {
+    flex-basis: 100%;
+  }
+  .playlist-entry {
+    justify-content: flex-end;
+  }
   .chapter {
     flex-wrap: wrap;
   }

@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalJsExport::class)
 
 import app.chilifin.player.browse.HomeRows
+import app.chilifin.player.browse.PlaylistMoves
 
 @JsExport
 fun homeRowOrder(available: Array<String>, saved: Array<String>): Array<String> =
@@ -13,3 +14,10 @@ fun moveHomeRow(order: Array<String>, id: String, delta: Int): Array<String> =
 @JsExport
 fun toggleHiddenRow(hidden: Array<String>, id: String): Array<String> =
     HomeRows.toggle(hidden.toList(), id).toTypedArray()
+
+@JsExport
+fun moveDestination(index: Int, delta: Int, count: Int, original: Boolean, filter: String): Int? =
+    PlaylistMoves.destination(index, delta, count, original, filter)
+
+@JsExport
+fun uniquePlaylistIds(ids: Array<String?>): Array<String> = PlaylistMoves.uniqueIds(ids.toList()).toTypedArray()

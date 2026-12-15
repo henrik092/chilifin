@@ -22,6 +22,8 @@ sealed class Strings(lang: UiLanguage) {
     val playFromStart = lang.text("Play from start", "Von vorn")
     val all = lang.text("All", "Alle")
     val nothingHere = lang.text("Nothing here.", "Hier ist nichts.")
+    val moveUp = lang.text("Move up in playlist", "In der Playlist nach oben")
+    val moveDown = lang.text("Move down in playlist", "In der Playlist nach unten")
     val continueWatching = lang.text("Continue watching", "Weiterschauen")
     val nextUp = lang.text("Next up", "Als Nächstes")
     abstract fun latestIn(library: String): String

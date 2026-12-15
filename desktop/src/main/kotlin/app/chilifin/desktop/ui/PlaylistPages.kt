@@ -12,6 +12,7 @@ import app.chilifin.shared.browse.PlaylistAccess
 import app.chilifin.shared.browse.PlaylistEntry
 import app.chilifin.shared.browse.PlaylistFailure
 import app.chilifin.shared.browse.PlaylistOrder
+import app.chilifin.player.browse.PlaylistMoves
 import app.chilifin.shared.browse.PlaylistService
 import app.chilifin.shared.browse.cleanPlaylistName
 import app.chilifin.shared.browse.playlistFailureOf
@@ -78,6 +79,12 @@ class PlaylistPage internal constructor(
     /** Adding and removing are offered: the server did not say the playlist is read only. */
     val mayChange: Boolean get() = access.value?.mayChange ?: true
 
+    internal fun destination(entry: PlaylistEntry, delta: Int): Int? {
+        val all = entries.value ?: return null
+        if (!entry.canMove || access.value !in setOf(PlaylistAccess.OWNER, PlaylistAccess.EDITOR)) return null
+        return PlaylistMoves.destination(all.indexOf(entry), delta, all.size, order == PlaylistOrder.ORIGINAL, filter)
+    }
+
     /** What the page shows, in the chosen order. */
     fun visible(): List<PlaylistEntry> = visibleEntries(entries.value.orEmpty(), filter, order)
 
@@ -141,6 +148,24 @@ internal class PlaylistActions(
             }
         }
         return true
+    }
+
+    fun move(page: PlaylistPage, entry: PlaylistEntry, delta: Int): Boolean {
+        if (page.service !== service) return false
+        val target = page.destination(entry, delta) ?: return false
+        val before = page.entries.value ?: return false
+        return launch({ service.moveEntry(page.playlistId, checkNotNull(entry.entryId), target) }) { result ->
+            if (result?.isSuccess == true) {
+                page.entries.updateValue { list ->
+                    if (list != before) list else list.toMutableList().apply { remove(entry); add(target, entry) }
+                }
+            } else if (result != null) {
+                val failure = playlistFailureOf(result.exceptionOrNull()!!)
+                notice = PlaylistNotice.Failed(failure)
+                if (failure == PlaylistFailure.FORBIDDEN) page.access.updateValue { PlaylistAccess.READ_ONLY }
+            }
+            page.reloads++
+        }
     }
 
     /** Removes the single entry [entry] from [page], after the user confirmed it. */

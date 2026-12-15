@@ -2108,3 +2108,53 @@ test('another address can recover its offline film and position with the new PIN
     .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(7.1)
 })
+
+test('playlist moves a specific occurrence only in original order', async ({ page }, info) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const entries = ['Stream', 'Stream', 'Lake'].map((Name, i) => ({
+    ...movie,
+    Id: i === 2 ? 'last' : 'twice',
+    Name,
+    PlaylistItemId: 'entry' + i,
+  }))
+  const writes: string[] = []
+  await page.route(origin + '/Items/m1*', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : route.fulfill({
+          headers,
+          json: { ...movie, Type: 'Playlist', Name: 'Repeats', MediaType: undefined },
+        }),
+  )
+  await page.route(origin + '/Playlists/m1/Items**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    if (req.method() === 'POST') {
+      writes.push(new URL(req.url()).pathname)
+      entries.push(entries.splice(1, 1)[0])
+      return route.fulfill({ headers, status: 204 })
+    }
+    await route.fulfill({ headers, json: { Items: entries, TotalRecordCount: 3 } })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const down = page.getByRole('button', { name: 'Move down · Stream' })
+  await expect(down).toHaveCount(2)
+  await info.attach('playlist', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  const filter = page.getByPlaceholder('Filter playlist')
+  await filter.fill('Stream')
+  await expect(down).toHaveCount(0)
+  await filter.fill('')
+  await page.locator('.detail select').last().selectOption('reverse')
+  await expect(down).toHaveCount(0)
+  await page.locator('.detail select').last().selectOption('original')
+  await down.last().click()
+  await expect(page.locator('.chapter .entry').nth(1)).toContainText('Lake')
+  expect(writes).toEqual(['/Playlists/m1/Items/entry1/Move/2'])
+  entries[0].PlaylistItemId = entries[2].PlaylistItemId
+  await page.reload()
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await expect(page.locator('.chapter .entry')).toHaveCount(3)
+  await expect(down).toHaveCount(0)
+})

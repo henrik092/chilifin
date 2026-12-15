@@ -19,7 +19,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * within the loaded list (the entry id, or the original position when the server sent none) and
  * stays the same when the view is sorted or filtered.
  */
-data class PlaylistEntry(val key: String, val entryId: String?, val item: MediaItem) {
+data class PlaylistEntry(val key: String, val entryId: String?, val item: MediaItem, val canMove: Boolean = entryId != null) {
     val canRemove: Boolean get() = entryId != null
 }
 
@@ -168,6 +168,12 @@ class PlaylistService(private val session: Session) {
         api.playlistsApi.removeItemFromPlaylist(playlistId = playlistId, entryIds = listOf(entryId))
     }
 
+    /** Move one occurrence, never the first matching media title. */
+    suspend fun moveEntry(playlistId: String, entryId: String, index: Int) {
+        require(entryId.isNotBlank() && index >= 0)
+        api.playlistsApi.moveItem(playlistId = playlistId, itemId = entryId, newIndex = index)
+    }
+
     /** Null when [block] succeeded, else the HTTP status, or -1 for an error without one. */
     private suspend fun statusOf(block: suspend () -> Unit): Int? =
         try {
@@ -189,7 +195,9 @@ class PlaylistService(private val session: Session) {
 /** Keeps every key unique, also when a server sends the same entry id twice. */
 internal fun distinctKeys(entries: List<PlaylistEntry>): List<PlaylistEntry> {
     val seen = HashSet<String>()
-    return entries.mapIndexed { i, e ->
+    val unique = app.chilifin.player.browse.PlaylistMoves.uniqueIds(entries.map { it.entryId })
+    return entries.mapIndexed { i, entry ->
+        val e = entry.copy(canMove = entry.entryId?.lowercase() in unique)
         if (seen.add(e.key)) e else e.copy(key = "#$i:${e.key}", entryId = null).also { seen.add(it.key) }
     }
 }
