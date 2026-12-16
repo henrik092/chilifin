@@ -9,6 +9,9 @@ picture. Use a landscape card for standalone Jellyfin `Video` items, including i
 mixed rows. The [shared rule](../player-core/src/commonMain/kotlin/app/chilifin/player/VideoThumbnails.kt)
 uses the item type so it works before the image loads and when its dimensions are
 missing. Checking the media type would also change movie and episode posters.
+On desktop, Continue watching keeps its wide cards. When a movie has only
+a portrait poster, fit the whole poster inside that card so the title and
+artwork remain visible. Regular movie cards keep their 2:3 shape.
 The browser shows a plain heading for folders without artwork so two empty
 placeholders no longer push the first video down the page.
 
