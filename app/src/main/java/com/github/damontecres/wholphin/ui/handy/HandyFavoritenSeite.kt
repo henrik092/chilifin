@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import app.chilifin.player.usesVideoThumbnail
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.DefaultForFavoritesFilterOptions
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
@@ -146,7 +147,7 @@ private fun HandyFavoritenSeite() {
                         val modell = rememberHandyRaster(favoritenQuelle(typ))
                         HandyRasterInhalt(
                             modell = modell,
-                            breit = typ == BaseItemKind.EPISODE || typ == BaseItemKind.VIDEO,
+                            breit = typ == BaseItemKind.EPISODE || usesVideoThumbnail(typ.name),
                             sammlungsTyp = if (typ == BaseItemKind.MOVIE) CollectionType.MOVIES else null,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             zufallErlaubt = typ != BaseItemKind.PERSON,

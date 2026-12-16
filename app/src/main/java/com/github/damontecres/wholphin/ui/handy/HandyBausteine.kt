@@ -59,12 +59,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.PosterUrl
 import com.github.damontecres.wholphin.ui.posterUrl
+import com.github.damontecres.wholphin.util.RequestPager
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.extensions.ticks
@@ -295,15 +297,16 @@ fun HandyKachel(
     /** Lines of [untertitel], e.g. two for "S1 · E3 · episode title" below a narrow poster. */
     untertitelZeilen: Int = 1,
 ) {
-    val poster = if (breit) null else posterKachelBild(item)
+    val wide = breit || usesVideoThumbnail(item?.type?.name)
+    val poster = if (wide) null else posterKachelBild(item)
     val bild =
         when {
             item == null -> null
-            breit -> breitesBild(item)
+            wide -> breitesBild(item)
             else -> poster?.url
         }
     val bildAnfrage =
-        if (breit) {
+        if (wide) {
             handyBildAnfrage(bild, 480, 270)
         } else {
             handyBildAnfrage(bild, 300, 450)
@@ -314,7 +317,7 @@ fun HandyKachel(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
+                .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
                 .clip(HandyKachelForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .then(
@@ -333,7 +336,7 @@ fun HandyKachel(
                     model = bildAnfrage,
                     contentDescription = item.title ?: item.name,
                     // Landscape pictures in a poster tile stay whole (PosterArt.kt).
-                    contentScale = if (poster?.wide == true) ContentScale.Fit else ContentScale.Crop,
+                    contentScale = if (poster?.wide == true || usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
                 fortschritt(item)?.let {
@@ -463,15 +466,16 @@ fun HandyListenZeile(
     rechts: @Composable RowScope.() -> Unit = {},
 ) {
     val aktionen = handyAktionen()
-    val poster = if (breit) null else posterKachelBild(item, 160)
+    val wide = breit || usesVideoThumbnail(item?.type?.name)
+    val poster = if (wide) null else posterKachelBild(item, 160)
     val bild =
         when {
             item == null -> null
-            breit -> breitesBild(item, 320)
+            wide -> breitesBild(item, 320)
             else -> poster?.url
         }
     val bildAnfrage =
-        if (breit) {
+        if (wide) {
             handyBildAnfrage(bild, 320, 180)
         } else {
             handyBildAnfrage(bild, 160, 240)
@@ -496,8 +500,8 @@ fun HandyListenZeile(
     ) {
         Box(
             Modifier
-                .width(if (breit) 112.dp else 56.dp)
-                .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
+                .width(if (wide) 112.dp else 56.dp)
+                .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
                 .clip(HandyKleineForm)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
@@ -505,7 +509,7 @@ fun HandyListenZeile(
                 AsyncImage(
                     model = bildAnfrage,
                     contentDescription = null,
-                    contentScale = if (poster?.wide == true) ContentScale.Fit else ContentScale.Crop,
+                    contentScale = if (poster?.wide == true || usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
                 fortschritt(item)?.let {
@@ -547,6 +551,27 @@ fun HandyListenZeile(
         if (item != null) KachelMarke(item)
         rechts()
     }
+}
+
+/**
+ * True when the already-loaded start of [items] contains only standalone videos.
+ * Caps the scan below [RequestPager]'s prefetch threshold so later pages are not fetched early.
+ */
+internal fun isVideoOnlyGrid(items: List<BaseItem?>): Boolean {
+    if (items.isEmpty()) return false
+    val limit =
+        if (items is RequestPager<*>) {
+            minOf(items.size, (items.pageSize / 2).coerceAtLeast(1), 12)
+        } else {
+            minOf(items.size, 12)
+        }
+    var seen = false
+    for (i in 0 until limit) {
+        val item = items[i] ?: continue
+        seen = true
+        if (!usesVideoThumbnail(item.type.name)) return false
+    }
+    return seen
 }
 
 /** A visit already refreshes changes made while away. Only later changes need another refresh. */

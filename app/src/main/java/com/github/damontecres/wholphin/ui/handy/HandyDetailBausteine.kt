@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
@@ -482,14 +483,17 @@ fun ItemZeile(
         items(
             items.size,
             key = { i -> if (istPager) i else items[i]?.id?.let { "i-$it" } ?: "leer-$i" },
-            contentType = { if (breit) "breit" else "poster" },
+            contentType = { i ->
+                if (breit || (!istPager && usesVideoThumbnail(items[i]?.type?.name))) "breit" else "poster"
+            },
         ) { i ->
             val item = items[i]
+            val wide = breit || usesVideoThumbnail(item?.type?.name)
             HandyKachel(
                 item = item,
-                breit = breit,
+                breit = wide,
                 onClick = { navigator.oeffnen(it) },
-                modifier = Modifier.width(if (breit) 180.dp else 110.dp),
+                modifier = Modifier.width(if (wide) 180.dp else 110.dp),
                 untertitel = item?.let { if (it.type == BaseItemKind.EPISODE) it.name else it.data.productionYear?.toString() },
             )
         }

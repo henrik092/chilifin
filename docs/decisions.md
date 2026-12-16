@@ -2,6 +2,16 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-16 – Video thumbnails
+
+A 16:9 recording in a 2:3 poster frame used less than half the frame for the actual
+picture. Use a landscape card for standalone Jellyfin `Video` items, including in
+mixed rows. The [shared rule](../player-core/src/commonMain/kotlin/app/chilifin/player/VideoThumbnails.kt)
+uses the item type so it works before the image loads and when its dimensions are
+missing. Checking the media type would also change movie and episode posters.
+The browser shows a plain heading for folders without artwork so two empty
+placeholders no longer push the first video down the page.
+
 ## 2026-12-15 – Make library changes explicit on desktop and web
 
 Keep playlist moves in the unfiltered server order. A locally sorted index

@@ -1,5 +1,6 @@
 package app.chilifin.shared.model
 
+import app.chilifin.player.usesVideoThumbnail
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.ImageType
@@ -29,8 +30,8 @@ class ImageUrls(private val api: ApiClient) {
     }
 
     /**
-     * Landscape image: an episode's own image, else thumb, backdrop, the parent's thumb or
-     * backdrop, and as a last resort the primary image.
+     * Landscape image: an episode's own image, else thumb, a standalone video's own image,
+     * backdrop, the parent's thumb or backdrop, and as a last resort the primary image.
      */
     fun landscape(item: MediaItem, width: Int = 640): String? = landscapeImage(item)?.let { url(it, width) }
 
@@ -70,9 +71,9 @@ private const val WIDE_RATIO = 1.2
 
 /** Whether the item's own primary image is landscape, judged by the ratio Jellyfin reports. */
 val MediaItem.hasWidePrimary: Boolean
-    get() = when (kind) {
-        ItemKind.EPISODE -> true
-        else -> primaryAspectRatio?.let { it > WIDE_RATIO } ?: (kind == ItemKind.FOLDER)
+    get() = when {
+        kind == ItemKind.EPISODE -> true
+        else -> primaryAspectRatio?.let { it > WIDE_RATIO } ?: (kind == ItemKind.FOLDER || usesVideoThumbnail(kind.name))
     }
 
 /** See [ImageUrls.landscape]. */
@@ -81,6 +82,7 @@ fun landscapeImage(item: MediaItem): ImageRef? {
     return when {
         item.kind == ItemKind.EPISODE && i.primaryTag != null -> ImageRef(item.id, ImageType.PRIMARY, i.primaryTag, true)
         i.thumbTag != null -> ImageRef(item.id, ImageType.THUMB, i.thumbTag, true)
+        usesVideoThumbnail(item.kind.name) && i.primaryTag != null -> ImageRef(item.id, ImageType.PRIMARY, i.primaryTag, item.hasWidePrimary)
         i.backdropTag != null -> ImageRef(item.id, ImageType.BACKDROP, i.backdropTag, true)
         i.parentThumbItemId != null && i.parentThumbTag != null -> ImageRef(i.parentThumbItemId, ImageType.THUMB, i.parentThumbTag, true)
         i.parentBackdropItemId != null && i.parentBackdropTag != null -> ImageRef(i.parentBackdropItemId, ImageType.BACKDROP, i.parentBackdropTag, true)
@@ -104,9 +106,10 @@ fun cardImage(item: MediaItem): ImageRef? {
     } else {
         null
     }
-    return when (item.kind) {
-        ItemKind.EPISODE -> series ?: parent ?: landscapeImage(item)
-        ItemKind.SEASON -> own ?: series ?: parent
+    return when {
+        item.kind == ItemKind.EPISODE -> series ?: parent ?: landscapeImage(item)
+        item.kind == ItemKind.SEASON -> own ?: series ?: parent
+        usesVideoThumbnail(item.kind.name) -> landscapeImage(item)
         else -> own ?: landscapeImage(item)
     }
 }

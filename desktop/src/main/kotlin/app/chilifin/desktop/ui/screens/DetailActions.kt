@@ -42,6 +42,8 @@ import app.chilifin.desktop.ui.components.PosterCard
 import app.chilifin.desktop.ui.components.ShelfRow
 import app.chilifin.desktop.ui.components.WideCard
 import app.chilifin.desktop.ui.components.duration
+import app.chilifin.desktop.ui.components.metaLine
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.browse.DetailExtras
 import app.chilifin.shared.browse.canMarkPlayed
 import app.chilifin.shared.model.ImageUrls
@@ -182,10 +184,19 @@ private fun ExtrasContent(
     if (value.similar.isNotEmpty()) {
         ShelfRow(b.similar, contentPadding = margin) {
             items(value.similar, key = { it.id }) { item ->
-                PosterCard(
-                    item, urls.card(item, 400), poster,
-                    onOpen = { app.open(item) }, onPlay = if (item.isPlayable) ({ app.play(item) }) else null,
-                )
+                val onPlay = if (item.isPlayable) ({ app.play(item) }) else null
+                if (usesVideoThumbnail(item.kind.name)) {
+                    val image = urls.card(item, 640)
+                    WideCard(
+                        item, image?.url, wide, item.name, s.metaLine(item),
+                        onOpen = { app.open(item) }, onPlay = onPlay, fitImage = image != null && !image.wide,
+                    )
+                } else {
+                    PosterCard(
+                        item, urls.card(item, 400), poster,
+                        onOpen = { app.open(item) }, onPlay = onPlay,
+                    )
+                }
             }
         }
     }

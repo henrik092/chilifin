@@ -66,6 +66,7 @@ import app.chilifin.desktop.ui.Loader
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.components.ArtImage
 import app.chilifin.desktop.ui.components.Chip
 import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.ErrorBox
@@ -78,6 +79,7 @@ import app.chilifin.desktop.ui.components.bottomScrim
 import app.chilifin.desktop.ui.components.duration
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.browse.firstRegularSeason
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
@@ -136,17 +138,34 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
             val item = st.value
             val urls = app.images ?: return@BoxWithConstraints
             val wide = maxWidth >= 900.dp
+            val backdrop = urls.backdrop(item, 1920)
+            val videoThumb = usesVideoThumbnail(item.kind.name)
             Column(Modifier.fillMaxSize().verticalScroll(page.scroll)) {
                 Box {
-                    Backdrop(urls.backdrop(item, 1920), if (wide) 420.dp else 260.dp)
+                    Backdrop(backdrop, if (wide) 420.dp else 260.dp)
                     Row(
-                        Modifier.padding(start = m.margin, end = m.margin, top = if (urls.backdrop(item) != null) (if (wide) 220.dp else 140.dp) else 72.dp),
+                        Modifier.padding(start = m.margin, end = m.margin, top = if (backdrop != null) (if (wide) 220.dp else 140.dp) else 72.dp),
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
                     ) {
-                        if (item.kind != ItemKind.EPISODE) {
+                        if (videoThumb) {
+                            val image = urls.card(item, 720)
+                            ArtImage(
+                                image?.url,
+                                fit = image != null && !image.wide,
+                                modifier = Modifier.width(if (wide) 360.dp else 240.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),
+                            )
+                        } else if (item.kind != ItemKind.EPISODE) {
                             NetImage(urls.poster(item, 500), Modifier.width(if (wide) 240.dp else 160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)))
                         }
-                        Column(Modifier.weight(1f).padding(top = if (wide) 120.dp else 60.dp)) {
+                        Column(
+                            Modifier.weight(1f).padding(
+                                top = when {
+                                    videoThumb && backdrop == null -> 0.dp
+                                    wide -> 120.dp
+                                    else -> 60.dp
+                                },
+                            ),
+                        ) {
                             if (item.kind == ItemKind.EPISODE) {
                                 Text(listOfNotNull(item.seriesName, s.metaLine(item)).joinToString(" · "), color = ChillColors.accent)
                             }

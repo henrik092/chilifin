@@ -66,6 +66,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.CurrentUser
@@ -280,6 +281,7 @@ private fun DownloadZeile(
     val context = LocalContext.current
     val fertig = d.zustand == DownloadZustand.FERTIG
     val episode = d.serienId != null
+    val wide = episode || usesVideoThumbnail(d.typ.name)
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -292,8 +294,8 @@ private fun DownloadZeile(
         ) {
             Box(
                 Modifier
-                    .width(if (episode) 112.dp else 56.dp)
-                    .aspectRatio(if (episode) 16f / 9f else 2f / 3f)
+                    .width(if (wide) 112.dp else 56.dp)
+                    .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {

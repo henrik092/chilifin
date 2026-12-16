@@ -407,6 +407,7 @@ nav button.current {
 }
 .strip {
   display: flex;
+  align-items: flex-start;
   gap: 16px;
 }
 .grid {

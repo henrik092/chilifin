@@ -56,6 +56,7 @@ import app.chilifin.desktop.ui.components.ProgressLine
 import app.chilifin.desktop.ui.components.cardLines
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.runCatchingCancellable
 import kotlinx.coroutines.launch
@@ -143,11 +144,21 @@ private fun HistoryEntry(app: AppState, item: MediaItem) {
             .hoverable(hover).clickable { app.open(item) }.pointerHoverIcon(PointerIcon.Hand).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Poster like in the libraries: episodes show their series (or season) poster, a wide
-        // picture only when there is none, fitted instead of cropped.
-        val image = urls.card(item, 200)
-        Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))) {
-            ArtImage(image?.url, fit = image?.wide == true, modifier = Modifier.fillMaxSize())
+        // Standalone videos use a 16:9 thumbnail; movies and episodes keep their 2:3 poster
+        // (episodes show their series or season poster, fitting a wide fallback instead of cropping).
+        val videoThumb = usesVideoThumbnail(item.kind.name)
+        val image = urls.card(item, if (videoThumb) 320 else 200)
+        val thumbModifier = if (videoThumb) {
+            Modifier.width(120.dp).aspectRatio(16f / 9f)
+        } else {
+            Modifier.width(64.dp).aspectRatio(2f / 3f)
+        }
+        Box(thumbModifier.clip(RoundedCornerShape(8.dp))) {
+            ArtImage(
+                image?.url,
+                fit = if (videoThumb) image != null && !image.wide else image?.wide == true,
+                modifier = Modifier.fillMaxSize(),
+            )
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(4.dp)) }
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {

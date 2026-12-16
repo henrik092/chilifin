@@ -5,6 +5,9 @@ import app.chilifin.player.browse.NextUpVisibility
 import app.chilifin.player.browse.PlaylistMoves
 
 @JsExport
+fun usesVideoThumbnail(type: String?): Boolean = app.chilifin.player.usesVideoThumbnail(type)
+
+@JsExport
 fun homeRowOrder(available: Array<String>, saved: Array<String>): Array<String> =
     HomeRows.order(available.toList(), saved.toList()).toTypedArray()
 
