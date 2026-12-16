@@ -6,6 +6,7 @@ import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api'
 import { getFilterApi } from '@jellyfin/sdk/lib/utils/api/filter-api'
 import type { QueryFilters } from '@jellyfin/sdk/lib/generated-client/models'
 import { ArrowDown, ArrowUp, SlidersHorizontal, X } from 'lucide-react'
+import { usesVideoThumbnail } from '../generated/player.mjs'
 import type { Context, Item } from '../contracts'
 import { Card } from '../ui'
 import { read } from '../session'
@@ -254,7 +255,9 @@ function Browse({ ctx }: { ctx: Context }) {
           item.Type !== 'Episode' &&
           (item.PrimaryImageAspectRatio != null
             ? item.PrimaryImageAspectRatio >= 1.2
-            : item.Type === 'Folder' || item.Type === 'CollectionFolder'),
+            : item.Type === 'Folder' ||
+              item.Type === 'CollectionFolder' ||
+              usesVideoThumbnail(item.Type ?? null)),
       )
   const cardArt = page === 'libraries' ? 'Library' : landscape ? 'Landscape' : 'Poster'
   const dateFormat = historyPage

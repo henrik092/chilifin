@@ -60,8 +60,10 @@ import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.shared.browse.HomeRow
 import app.chilifin.player.browse.HomeRows
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.model.landscapeImage
 import kotlinx.coroutines.launch
 
 /**
@@ -186,18 +188,26 @@ fun HomeScreen(app: AppState, page: Page.Home) {
     }
 }
 
+/** True when a card in a home row should use a landscape 16:9 frame instead of a 2:3 poster. */
+internal fun homeCardIsWide(rowKind: HomeRow.Kind, item: MediaItem): Boolean =
+    rowKind != HomeRow.Kind.LATEST || item.kind == ItemKind.EPISODE || usesVideoThumbnail(item.kind.name)
+
 @Composable
 private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metrics) {
     val s = LocalStrings.current
     val urls = app.images ?: return
     val playable = item.isPlayable
-    if (kind == HomeRow.Kind.LATEST && item.kind != ItemKind.EPISODE) {
+    if (!homeCardIsWide(kind, item)) {
         PosterCard(item, urls.card(item, 400), m.poster, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
     } else {
         val title = if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
         val sub = if (item.kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item)
+        val fitImage = landscapeImage(item)?.wide == false
         Box {
-            WideCard(item, urls.landscape(item, 640), m.wide, title, sub, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+            WideCard(
+                item, urls.landscape(item, 640), m.wide, title, sub,
+                onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null, fitImage = fitImage,
+            )
             if (kind != HomeRow.Kind.LATEST) {
                 HomeRemoveButton(app, item, kind == HomeRow.Kind.NEXT_UP, Modifier.align(Alignment.TopEnd))
             }

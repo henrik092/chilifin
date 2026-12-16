@@ -1,5 +1,6 @@
 import { memo, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
+import { usesVideoThumbnail } from './generated/player.mjs'
 import type { Context, Item, Session } from './contracts'
 
 type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
@@ -64,7 +65,11 @@ export function Art({
       : undefined
   let sources = [primary, back]
   if (kind === 'Backdrop') sources = [back, thumb, primary]
-  if (kind === 'Thumb') sources = item.Type === 'Episode' ? [thumb, primary, back] : [thumb, back, primary]
+  if (kind === 'Thumb')
+    sources =
+      item.Type === 'Episode' || usesVideoThumbnail(item.Type ?? null)
+        ? [thumb, primary, back]
+        : [thumb, back, primary]
   if (kind === 'Library' || kind === 'Landscape') sources = [primary, thumb, back]
   if (kind === 'Poster' && item.Type === 'Episode') {
     // Episode Primary is a still. Jellyfin supplies the poster owners and tags on the episode.
@@ -128,12 +133,14 @@ export function Progress({ item }: { item: Item }) {
 export const Card = memo(function Card({
   ctx,
   item,
-  kind = 'Poster',
+  kind: requested = 'Poster',
 }: {
   ctx: Context
   item: Item
   kind?: CardArt
 }) {
+  // Jellyfin's standalone videos use a scene as Primary, even in a mixed poster row.
+  const kind = requested === 'Poster' && usesVideoThumbnail(item.Type ?? null) ? 'Landscape' : requested
   const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
   const number = episode(item, ctx.t)
   const series = item.Type === 'Episode' && item.SeriesName?.trim()

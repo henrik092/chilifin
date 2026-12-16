@@ -1,5 +1,6 @@
 package app.chilifin.player.browse
 
+import app.chilifin.player.usesVideoThumbnail
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,6 +21,15 @@ import org.junit.Test
 
 /** Run by Android and desktop. The browser checks the same scenario file through the JS exports. */
 class LibraryRulesTest {
+    @Test
+    fun `only standalone video items replace poster cards with thumbnails`() {
+        assertTrue(usesVideoThumbnail("Video"))
+        assertTrue(usesVideoThumbnail("VIDEO"))
+        assertFalse(usesVideoThumbnail("MOVIE"))
+        assertFalse(usesVideoThumbnail("Episode"))
+        assertFalse(usesVideoThumbnail(null))
+    }
+
     private val cases = Json.parseToJsonElement(
         requireNotNull(javaClass.getResourceAsStream("/library-scenarios.json")).bufferedReader().use { it.readText() },
     ).jsonObject

@@ -477,8 +477,9 @@ private fun RasterListe(
                 }
             }
         } else {
+            val wideGrid = breit || remember(liste) { isVideoOnlyGrid(liste) }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(if (breit) 160.dp else 104.dp),
+                columns = GridCells.Adaptive(if (wideGrid) 160.dp else 104.dp),
                 state = gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = rechts, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -490,7 +491,7 @@ private fun RasterListe(
                     val item = liste[index]
                     HandyKachel(
                         item = item,
-                        breit = breit,
+                        breit = if (item == null) wideGrid else breit,
                         onClick = onItem,
                         untertitel = item?.let { rasterUntertitel(it) },
                         // Room for the episode title below a narrow poster.

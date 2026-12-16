@@ -1347,6 +1347,63 @@ test('PIN locks saved credentials across restarts', async ({ page }) => {
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.locator('.feature h1')).toHaveText('River')
 })
+test('continue watching prefers the video scene to the folder backdrop', async ({ page }) => {
+  await mock(page)
+  const recording = {
+    ...movie,
+    Type: 'Video',
+    ImageTags: { Primary: 'scene' },
+    ParentBackdropItemId: 'folder',
+    ParentBackdropImageTags: ['background'],
+  }
+  await page.route(origin + '/UserItems/Resume**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      json: { Items: [recording], TotalRecordCount: 1 },
+    }),
+  )
+  await login(page)
+  await expect(page.locator('.media-tile .cover img').first()).toHaveAttribute(
+    'src',
+    /\/m1\/Images\/Primary\?.*tag=scene/,
+  )
+})
+test('a folder without artwork shows its videos in landscape', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const folder = { Id: 'm1', Type: 'Folder', IsFolder: true, Name: 'Recordings', ImageTags: {} }
+  const video = {
+    Id: 'v1',
+    Type: 'Video',
+    Name: 'Live session',
+    MediaType: 'Video',
+    ImageTags: { Primary: 'scene' },
+  }
+  await page.route(origin + '/Items/m1*', (route) => route.fulfill({ headers, json: folder }))
+  await page.route(origin + '/Items?**', (route) => route.fulfill({ headers, json: { Items: [video] } }))
+  await page.route(origin + '/Items/v1*', (route) => route.fulfill({ headers, json: video }))
+  await page.route(origin + '/Items/v1/Images/**', (route) =>
+    route.fulfill({
+      headers,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#125772"/></svg>',
+    }),
+  )
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const card = page.getByRole('button', { name: 'Live session' })
+  await expect(card.locator('.cover')).toHaveCSS('aspect-ratio', '16 / 9')
+  await expect(card.locator('img')).toHaveAttribute('src', /\/v1\/Images\/Primary\?.*tag=scene/)
+  await expect(page.locator('.detail h1')).toHaveText('Recordings')
+  await expect(page.locator('.detail .poster')).toHaveCount(0)
+  await card.click()
+  await expect(page.locator('.detail h1')).toHaveText('Live session')
+  const preview = page.locator('.detail .poster')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveCSS('aspect-ratio', '16 / 9')
+  const box = await preview.boundingBox()
+  expect(box!.width / box!.height).toBeCloseTo(16 / 9, 2)
+})
 test('history and library keep poster owners separate from playback items', async ({ page }) => {
   await mock(page)
   await login(page)
@@ -1370,6 +1427,7 @@ test('history and library keep poster owners separate from playback items', asyn
     { ...episode, Id: 'ep2', SeriesId: 'missing', IndexNumber: 4 },
     { ...episode, Id: 'ep3', SeriesId: null, SeriesName: null, ParentPrimaryImageTag: null },
     { ...movie, UserData: episode.UserData },
+    { ...movie, Id: 'recording', Type: 'Video', UserData: episode.UserData },
   ]
   await page.route(origin + '/Items?**', (route) =>
     route.fulfill({ json: { Items: items }, headers: { 'Access-Control-Allow-Origin': '*' } }),
@@ -1394,6 +1452,8 @@ test('history and library keep poster owners separate from playback items', asyn
   await expect(cards.nth(2).locator('img:not(.matte)')).toHaveCSS('object-fit', 'contain')
   await expect(cards.nth(2).locator('small')).toHaveText('S1 · E3')
   await expect(cards.nth(3).locator('img:not(.matte)')).toHaveAttribute('src', /\/m1\/Images\/Primary/)
+  await expect(cards.nth(3).locator('.cover')).toHaveCSS('aspect-ratio', '2 / 3')
+  await expect(cards.nth(4).locator('.cover')).toHaveCSS('aspect-ratio', '16 / 9')
   await expect(first.locator('.cover')).toHaveCSS('aspect-ratio', '2 / 3')
   const detail = page.waitForRequest((req) => new URL(req.url()).pathname === '/Items/ep')
   await first.click()

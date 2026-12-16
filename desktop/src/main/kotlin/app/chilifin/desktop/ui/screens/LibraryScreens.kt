@@ -69,6 +69,7 @@ import app.chilifin.player.browse.LibraryFilterOptions
 import app.chilifin.player.browse.LibraryOption
 import app.chilifin.player.browse.LibraryRules
 import app.chilifin.player.browse.LibraryScope
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.browse.BrowseService
 import app.chilifin.shared.browse.LibraryQuery
 import app.chilifin.shared.browse.scope
@@ -136,14 +137,20 @@ internal fun LibraryTile(app: AppState, lib: Library, modifier: Modifier = Modif
 private const val TILE_SAMPLE = 24
 
 /**
- * True when the first items of a grid all have landscape pictures, for example the folders of a
- * folder library: they get 16:9 tiles instead of being squeezed into posters. A grid with any
- * poster keeps poster cells and fits its few wide pictures into them.
+ * True when the first items of a grid all use landscape tiles, for example folders or standalone
+ * videos: they get 16:9 tiles instead of being squeezed into posters. A mixed grid with posters
+ * keeps poster column sizing, while standalone videos still render in a 16:9 frame.
  */
 fun prefersWideTiles(items: List<MediaItem>): Boolean {
     val sample = items.take(TILE_SAMPLE)
-    return sample.isNotEmpty() && sample.all { cardImage(it)?.wide ?: (it.kind == ItemKind.FOLDER) }
+    return sample.isNotEmpty() && sample.all {
+        usesVideoThumbnail(it.kind.name) || (cardImage(it)?.wide ?: (it.kind == ItemKind.FOLDER))
+    }
 }
+
+/** True when a grid cell should use a landscape 16:9 frame instead of a 2:3 poster. */
+internal fun gridItemIsWide(wideTiles: Boolean, item: MediaItem): Boolean =
+    wideTiles || usesVideoThumbnail(item.kind.name)
 
 /**
  * A library, collection or folder as a poster grid, or as 16:9 tiles when its items have only
@@ -245,7 +252,7 @@ internal fun ResultsGrid(
                     ) {
                         items(results.items, key = { it.id }) { item ->
                             val onPlay = if (item.isPlayable) ({ app.play(item) }) else null
-                            if (wideTiles) {
+                            if (gridItemIsWide(wideTiles, item)) {
                                 val image = app.images?.card(item, 640)
                                 val (title, second) = s.cardLines(item)
                                 WideCard(

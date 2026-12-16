@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.player.usesVideoThumbnail
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
@@ -381,7 +382,11 @@ private fun Ergebnisse(
                                     stringResource(R.string.handy_group_count, stringResource(name), items.size),
                                     sucht = false,
                                 )
-                                ErgebnisReihe(items, breit = art == BaseItemKind.EPISODE, onClick = onClick)
+                                ErgebnisReihe(
+                                    items,
+                                    breit = art == BaseItemKind.EPISODE || usesVideoThumbnail(art.name),
+                                    onClick = onClick,
+                                )
                             }
                         }
                     }
@@ -480,14 +485,15 @@ private fun ErgebnisReihe(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(items, key = { it.id }, contentType = { if (breit) "breit" else "poster" }) { item ->
+        items(items, key = { it.id }, contentType = { if (breit || usesVideoThumbnail(it.type.name)) "breit" else "poster" }) { item ->
+            val wide = breit || usesVideoThumbnail(item.type.name)
             HandyKachel(
                 item = item,
-                breit = breit,
+                breit = wide,
                 onClick = onClick,
-                modifier = Modifier.width(if (breit) 200.dp else 112.dp),
+                modifier = Modifier.width(if (wide) 200.dp else 112.dp),
                 untertitel =
-                    if (breit) {
+                    if (item.type == BaseItemKind.EPISODE) {
                         listOfNotNull(
                             item.data.parentIndexNumber?.let { s ->
                                 item.indexNumber?.let { stringResource(R.string.handy_season_episode_short, s, it) }

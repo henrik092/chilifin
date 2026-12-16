@@ -33,6 +33,7 @@ import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.episodePosterArt
 import com.github.damontecres.wholphin.ui.hasWidePrimary
+import com.github.damontecres.wholphin.ui.thumbnailRatio
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.BaseItemKind
 
@@ -54,6 +55,7 @@ fun GridCard(
     fillHeight: Int? = null,
 ) {
     val dto = item?.data
+    val ratio = item.thumbnailRatio(imageAspectRatio)
     // A wide fallback still must not be stretched into a tall poster.
     val fitLandscape =
         remember(item, imageAspectRatio, imageType, imageContentScale) {
@@ -110,13 +112,13 @@ fun GridCard(
                 watchedPercent = dto?.userData?.playedPercentage,
                 numberOfVersions = dto?.mediaSourceCount ?: 0,
                 useFallbackText = false,
-                contentScale = if (fitLandscape) ContentScale.Fit else imageContentScale,
+                contentScale = if (fitLandscape || ratio != imageAspectRatio) ContentScale.Fit else imageContentScale,
                 fillWidth = fillWidth,
                 fillHeight = fillHeight,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(imageAspectRatio.coerceAtLeast(AspectRatios.MIN))
+                        .aspectRatio(ratio.coerceAtLeast(AspectRatios.MIN))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }

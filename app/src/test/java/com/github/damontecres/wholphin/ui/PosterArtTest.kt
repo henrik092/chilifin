@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui
 // ChiliFin: own file, not from Wholphin. The picture a poster tile shows for an episode in the
 // history and in poster grids (PosterArt.kt): series poster, season poster, own still.
 
+import com.github.damontecres.wholphin.data.model.BaseItem
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
@@ -75,6 +76,10 @@ class PosterArtTest {
             ratio: Double? = null,
         ) = BaseItemDto(id = UUID.randomUUID(), type = type, primaryImageAspectRatio = ratio)
 
+        val video = BaseItem(item(BaseItemKind.VIDEO))
+        assertEquals(AspectRatios.WIDE, video.thumbnailRatio(AspectRatios.TALL))
+        assertEquals(AspectRatios.SQUARE, video.thumbnailRatio(AspectRatios.SQUARE))
+        assertEquals(AspectRatios.TALL, BaseItem(item(BaseItemKind.MOVIE)).thumbnailRatio(AspectRatios.TALL))
         assertTrue(hasWidePrimary(item(BaseItemKind.COLLECTION_FOLDER)))
         assertTrue(hasWidePrimary(item(BaseItemKind.VIDEO)))
         assertFalse(hasWidePrimary(item(BaseItemKind.MOVIE)))

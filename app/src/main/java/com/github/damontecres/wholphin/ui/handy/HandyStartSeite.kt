@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.CurrentUser
@@ -698,7 +699,7 @@ fun PosterReihe(
                         "name"
                     }
 
-                    (if (item.type == BaseItemKind.EPISODE) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE -> {
+                    isWidePosterRowItem(item, optionen) -> {
                         "breit"
                     }
 
@@ -717,7 +718,7 @@ fun PosterReihe(
                 return@itemsIndexed
             }
             val folge = item.type == BaseItemKind.EPISODE
-            val breit = (if (folge) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE
+            val breit = isWidePosterRowItem(item, optionen)
             val bild =
                 if (breit) {
                     breitesBild(item)
@@ -764,6 +765,13 @@ fun PosterReihe(
         }
     }
 }
+
+private fun isWidePosterRowItem(
+    item: BaseItem,
+    optionen: HomeRowViewOptions,
+): Boolean =
+    usesVideoThumbnail(item.type.name) ||
+        (if (item.type == BaseItemKind.EPISODE) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE
 
 /** Items shown as name cards instead of posters. */
 private val namensKartenTypen = setOf(BaseItemKind.GENRE, BaseItemKind.MUSIC_GENRE, BaseItemKind.STUDIO)

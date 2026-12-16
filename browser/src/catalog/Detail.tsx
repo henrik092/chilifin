@@ -11,7 +11,7 @@ import { DownloadButton, SeasonDownloadButton } from '../downloads'
 import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
 import { playlistAccess } from './playlist'
-import { moveDestination, uniquePlaylistIds } from '../generated/player.mjs'
+import { moveDestination, uniquePlaylistIds, usesVideoThumbnail } from '../generated/player.mjs'
 import { StartChoice } from './StartChoice'
 import { playChoice, validIn, versionOf, type StartSelection } from './startChoice'
 
@@ -306,6 +306,13 @@ export function Detail({ ctx }: { ctx: Context }) {
       ...(playlist || item.Type === 'BoxSet' ? { playlist: true, seconds: seconds ?? 0 } : {}),
     })
   }
+  const plainFolder =
+    item.Type === 'Folder' &&
+    !item.ImageTags?.Primary &&
+    !item.ImageTags?.Thumb &&
+    !item.BackdropImageTags?.length &&
+    !item.ParentBackdropImageTags?.length
+  const video = usesVideoThumbnail(item.Type ?? null)
   const meta = [
     episode(item, t),
     item.ProductionYear,
@@ -343,9 +350,13 @@ export function Detail({ ctx }: { ctx: Context }) {
   }
   return (
     <section className="detail">
-      <div className="summary">
-        <Art ctx={ctx} item={item} kind="Backdrop" className="backdrop" />
-        <Art ctx={ctx} item={item} className={'poster' + (item.Type === 'Episode' ? ' still' : '')} />
+      <div className={plainFolder ? undefined : video ? 'summary video' : 'summary'}>
+        {!plainFolder && (
+          <>
+            <Art ctx={ctx} item={item} kind="Backdrop" className="backdrop" />
+            <Art ctx={ctx} item={item} className={item.Type === 'Episode' ? 'poster still' : 'poster'} />
+          </>
+        )}
         <div>
           {item.SeriesId && (
             <button onClick={() => ctx.go({ page: 'detail', id: item.SeriesId! })}>{item.SeriesName}</button>

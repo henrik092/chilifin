@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -308,16 +309,17 @@ fun FernBedienung(
                     .clickable { offen = !offen }
                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         ) {
+            val wide = usesVideoThumbnail(item?.type?.name)
             Box(
                 Modifier
-                    .width(32.dp)
-                    .aspectRatio(2f / 3f)
+                    .width(if (wide) 64.dp else 32.dp)
+                    .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
                     .clip(RoundedCornerShape(4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item != null) {
-                    val bild = posterBild(item.copy(useSeriesForPrimary = true), 120)
+                    val bild = if (wide) breitesBild(item, 240) else posterBild(item.copy(useSeriesForPrimary = true), 120)
                     AsyncImage(
                         model = bild,
                         contentDescription = null,

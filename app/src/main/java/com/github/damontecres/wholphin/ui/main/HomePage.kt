@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.playback.scale
 import com.github.damontecres.wholphin.ui.rememberPosition
+import com.github.damontecres.wholphin.ui.thumbnailRatio
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.ScrollToTopBringIntoViewSpec
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
@@ -679,13 +681,15 @@ fun HomePageCardContent(
                     if (item?.type == BaseItemKind.EPISODE) {
                         viewOptions.episodeAspectRatio.ratio
                     } else {
-                        viewOptions.aspectRatio.ratio
+                        item.thumbnailRatio(viewOptions.aspectRatio.ratio)
                     }
                 }
             val scale =
                 remember(item, viewOptions) {
                     if (item?.type == BaseItemKind.EPISODE) {
                         viewOptions.episodeContentScale.scale
+                    } else if (ratio != viewOptions.aspectRatio.ratio) {
+                        ContentScale.Fit
                     } else {
                         viewOptions.contentScale.scale
                     }

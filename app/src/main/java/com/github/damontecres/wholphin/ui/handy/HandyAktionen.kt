@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.player.usesVideoThumbnail
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
@@ -678,7 +679,7 @@ private fun BlattKopf(item: BaseItem) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        val breit = item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.VIDEO
+        val breit = item.type == BaseItemKind.EPISODE || usesVideoThumbnail(item.type.name)
         AsyncImage(
             model = if (breit) breitesBild(item, 300) else posterBild(item, 200),
             contentDescription = null,
