@@ -9,7 +9,7 @@ This row records what we have **reviewed**. The app's integrated release is
 
 ## Weekly and before a ChiliFin release
 
-1. On the first working session after seven days and before preparing a release, run
+1. During dedicated weekly maintenance in active development and before preparing a release, run
    `python3 tools/check-wholphin.py`. It reads public GitHub data for
    [main](https://github.com/damontecres/Wholphin/commits/main/) and the
    [latest stable release](https://github.com/damontecres/Wholphin/releases/latest)
