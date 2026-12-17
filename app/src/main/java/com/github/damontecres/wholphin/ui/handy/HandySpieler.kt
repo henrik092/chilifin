@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -782,7 +783,8 @@ internal fun SpielerFlaeche(
     var menue by remember { mutableStateOf<Menue?>(null) }
     var ziehen by remember { mutableStateOf<Float?>(null) }
     var swipe by remember(player) { mutableStateOf<SwipeSeek?>(null) }
-    val levels = rememberPlayerLevels(popOut)
+    val volume = remember(player) { PhoneVolume(player) }
+    val levels = rememberPlayerLevels(popOut, volume)
     var level by remember(player) { mutableStateOf<PlayerLevel?>(null) }
     val interaktion = {
         beruehrt++
@@ -883,7 +885,16 @@ internal fun SpielerFlaeche(
                 },
                 onDoubleTap = ::jump,
             )
+            .onPreviewKeyEvent { key ->
+                // Keep Android in charge of the key, even when its stream is already at maximum.
+                val event = key.nativeKeyEvent
+                if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP && event.action == android.view.KeyEvent.ACTION_DOWN) {
+                    volume.clearAdjustment()
+                }
+                false
+            }
             .playerKeyboard(inputEnabled, television = false, bindings = shortcuts) { action ->
+                if (action == "louder") volume.clearAdjustment()
                 sichtbar = true
                 when (action) {
                     "toggle" -> togglePlayback()
