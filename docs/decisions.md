@@ -2,6 +2,15 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-17 – Five-percent volume steps on phones
+
+A phone with 15 media volume steps alternates between six and seven percentage
+points per step. Rounding just the label would leave some swipes silent. Use
+20 steps for the right-hand swipe. Set Android media volume to the next
+available level at or above the target and use player gain for the fraction
+in between. Each swipe reads both controls so it starts at the previous
+setting and picks up changes made with the hardware buttons.
+
 ## 2026-12-17 – Match TV checks and maintenance to the task
 
 The TV emulator shows layout and focus changes without taking over the household TV.

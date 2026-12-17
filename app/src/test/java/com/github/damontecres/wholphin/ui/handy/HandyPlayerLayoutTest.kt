@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 import android.app.Application
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
@@ -131,6 +132,27 @@ class HandyPlayerLayoutTest {
         verify(exactly = 1) { player.seekTo(42_000L) }
         verify(exactly = 2) { player.seekTo(any<Long>()) }
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+    }
+
+    @Test
+    fun `right swipe shows consecutive five percent steps and reverses without seeking`() {
+        lateinit var audio: AudioManager
+        val player = showPlayer(onActivity = { audio = it.getSystemService(AudioManager::class.java)!! })
+        every { player.volume } returns 1f
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(percentOffset(0.85f, 0.4f))
+            moveBy(Offset(0f, -18f)) // Just over the 16 px touch slop on a 360 px player.
+        }
+        compose.onNodeWithText("5%").assertIsDisplayed()
+        picture.performTouchInput { moveBy(Offset(0f, -height / 40f)) }
+        compose.onNodeWithText("10%").assertIsDisplayed()
+        picture.performTouchInput { moveBy(Offset(0f, height / 40f)) }
+        compose.onNodeWithText("5%").assertIsDisplayed()
+        picture.performTouchInput { up() }
+        compose.onNodeWithText("5%").assertDoesNotExist()
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
     }
 
     @Test
