@@ -38,8 +38,9 @@ is written in English; the phone UI has German translations in values-de. Goal a
 The benchmark is Wholphin on the Fire TV Stick: 60 frames per second when scrolling through a
 row. Verify normal TV layout, labels, focus and navigation in the TV emulator.
 Use the real stick when a change can affect scrolling or performance, playback,
-decoders or device-specific behavior, and for TV release acceptance. Measure
-performance on the stick when relevant. The measuring method (SurfaceFlinger latency
+decoders or device-specific behavior, and for TV release acceptance. This
+includes visual changes that add work while scrolling, such as thumbnail
+loading or dynamic background colors. Measure performance on the stick when relevant. The measuring method (SurfaceFlinger latency
 per key press) and the reference values of Wholphin and
 Moonfin are in the homelab repo `prox-controll` under
 `services/jellyfin/README.md` → „Fire TV: Moonfin im Test“, the short version in
