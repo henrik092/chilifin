@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.handy
 
 import android.app.Application
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -31,9 +33,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -131,6 +135,32 @@ class HandyPlayerLayoutTest {
         verify(exactly = 1) { player.seekTo(42_000L) }
         verify(exactly = 2) { player.seekTo(any<Long>()) }
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun `right swipe shows consecutive five percent steps and reverses without seeking`() {
+        lateinit var audio: AudioManager
+        val player = showPlayer(onActivity = { audio = it.getSystemService(AudioManager::class.java)!! })
+        var gain = 1f
+        every { player.volume = any() } answers { gain = firstArg() }
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        val picture = compose.onNodeWithTag("picture")
+        picture.performTouchInput {
+            down(percentOffset(0.85f, 0.4f))
+            moveBy(Offset(0f, -18f)) // Just over the 16 px touch slop on a 360 px player.
+        }
+        compose.onNodeWithText("5%").assertIsDisplayed()
+        picture.performTouchInput { moveBy(Offset(0f, -height / 40f)) }
+        compose.onNodeWithText("10%").assertIsDisplayed()
+        picture.performTouchInput { moveBy(Offset(0f, height / 40f)) }
+        compose.onNodeWithText("5%").assertIsDisplayed()
+        picture.performTouchInput { up() }
+        compose.onNodeWithText("5%").assertDoesNotExist()
+        assertTrue(gain < 1f)
+        picture.performKeyInput { pressKey(Key.VolumeUp) }
+        assertEquals(1f, gain)
+        verify(exactly = 0) { player.seekTo(any<Long>()) }
     }
 
     @Test

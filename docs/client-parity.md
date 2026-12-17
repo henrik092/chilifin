@@ -123,7 +123,7 @@ All four clients share the same 8 rebindable single-letter shortcuts synced in `
 | Leave player or panel | `Escape`, `Backspace` | `Escape`, `Backspace` | Back, `Escape`, `Backspace` | Back, `Escape`, `Backspace` (see [controls](player.md#controls) for TV and browser exceptions) |
 | Edit shortcuts UI | ✅ Settings dropdowns + reset | ✅ Account page key-capture + reset | ✅ Playback settings `ShortcutDialog` + reset | ✅ Basic Playback `ShortcutDialog` + reset |
 | Pointer (mouse) | Click play/pause (500 ms window), double-click fullscreen | Click play/pause (500 ms window), double-click fullscreen, mouse Back button in browse | Click play/pause (500 ms window), double-click fullscreen (`playerTaps`) | Click play/pause (`playerTaps`, no double-click) |
-| Touch | Tap controls, double-tap left/right edges seek | n/a | Tap, double-tap seek, horizontal swipe seek, left/right vertical swipe brightness/volume, pinch zoom, long-press item menu | Tap shows controls (`playerTaps`) |
+| Touch | Tap controls, double-tap left/right edges seek | n/a | Tap, double-tap seek, horizontal swipe seek, vertical swipe for brightness (left) or volume in 5% steps (right), pinch zoom, long-press item menu | Tap shows controls (`playerTaps`) |
 | Browse navigation | `/` search, `←`/`→` in rows, `Escape` / browser Back | Mouse, keyboard focus, `Alt+←` / `Escape` / mouse Back | Touch, edge back gesture | D-pad, nav drawer |
 | Feedback shortcut | – | – | Shake or Settings | Menu key |
 

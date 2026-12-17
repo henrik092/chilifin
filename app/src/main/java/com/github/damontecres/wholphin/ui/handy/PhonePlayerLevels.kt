@@ -23,8 +23,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
 import com.github.damontecres.wholphin.R
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 internal data class PlayerLevel(val brightness: Boolean, val percent: Int)
 
@@ -33,16 +36,16 @@ internal fun draggedLevel(start: Int, range: IntRange, dy: Float, height: Int): 
     (start - 2f * dy / height.coerceAtLeast(1) * (range.last - range.first)).roundToInt().coerceIn(range)
 
 @Composable
-internal fun rememberPlayerLevels(popOut: Boolean): PlayerLevels? {
+internal fun rememberPlayerLevels(popOut: Boolean, volume: PhoneVolume): PlayerLevels? {
     val window = LocalActivity.current?.window?.takeUnless { popOut }
-    val levels = remember(window) { window?.let(::PlayerLevels) }
+    val levels = remember(window, volume) { window?.let { PlayerLevels(it, volume) } }
     DisposableEffect(levels) {
         onDispose { levels?.restore() }
     }
     return levels
 }
 
-internal class PlayerLevels(private val window: Window) {
+internal class PlayerLevels(private val window: Window, private val volume: PhoneVolume) {
     private val audio = requireNotNull(window.context.getSystemService(AudioManager::class.java))
     private var original: Float? = null
 
@@ -51,7 +54,7 @@ internal class PlayerLevels(private val window: Window) {
         original = null
     }
 
-    fun begin(brightness: Boolean, height: Int): (Float) -> PlayerLevel {
+    fun begin(brightness: Boolean, height: Int, touchSlop: Float): (Float) -> PlayerLevel {
         if (brightness) {
             val current = window.attributes.screenBrightness
             val start = if (current >= 0f) {
@@ -72,21 +75,79 @@ internal class PlayerLevels(private val window: Window) {
         }
 
         val min = if (Build.VERSION.SDK_INT >= 28) audio.getStreamMinVolume(STREAM_MUSIC) else 0
+        return volume.drag(audio, min, height, touchSlop)
+    }
+}
+
+private const val VOLUME_STEPS = 20
+
+internal class PhoneVolume(private val player: Player) {
+    // MPV applies gain asynchronously, so reading it back immediately can return the old value.
+    private data class Adjustment(val index: Int, val step: Int)
+    private var adjustment: Adjustment? = null
+
+    fun clearAdjustment() {
+        if (adjustment == null) return
+        adjustment = null
+        player.volume = 1f
+    }
+
+    fun drag(
+        audio: AudioManager,
+        min: Int,
+        height: Int,
+        touchSlop: Float = 0f,
+    ): (Float) -> PlayerLevel {
         val max = audio.getStreamMaxVolume(STREAM_MUSIC)
-        val start = audio.getStreamVolume(STREAM_MUSIC)
+        fun currentStep(index: Int): Int {
+            adjustment?.let { if (index == it.index) return it.step }
+            // On fine-grained devices, rounding alone can make mute or full volume unreachable.
+            return when {
+                index <= 0 -> 0
+                index >= max -> VOLUME_STEPS
+                else -> (index.toFloat() * VOLUME_STEPS / max).roundToInt().coerceIn(1, VOLUME_STEPS - 1)
+            }
+        }
+
+        // Keep a nonzero device minimum audible so hardware keys can still raise the volume.
+        val minimum = if (min == 0) 0 else (min.toFloat() * VOLUME_STEPS / max).roundToInt().coerceIn(1, VOLUME_STEPS)
+        val initialIndex = audio.getStreamVolume(STREAM_MUSIC)
+        // An external control (e.g. the system slider) can bypass the player's key handler.
+        if (initialIndex != adjustment?.index) clearAdjustment()
+        val start = currentStep(initialIndex)
+        // A short landscape player can fit multiple steps inside Android's touch slop.
+        // Start the first step at the threshold and keep full travel at half the height.
+        val deadZone = (touchSlop - height / (4f * VOLUME_STEPS)).coerceAtLeast(0f)
+        val travelHeight = (height - 2 * deadZone).roundToInt()
         var requested = start
+        var applied = start
         return { dy ->
-            val target = draggedLevel(start, min..max, dy, height)
-            if (target != requested && !audio.isVolumeFixed) {
-                requested = target
-                try {
-                    audio.setStreamVolume(STREAM_MUSIC, target, 0)
-                } catch (_: SecurityException) {
-                    // Device policy may disallow a change. Show the effective level below.
+            val distance = (abs(dy) - deadZone).coerceAtLeast(0f) * dy.sign
+            val step = draggedLevel(start, minimum..VOLUME_STEPS, distance, travelHeight)
+            if (step != requested && max > min && !audio.isVolumeFixed) {
+                requested = step
+                // Round up to the first Android index that can reach the target, then attenuate
+                // only the player for the fraction between indices (e.g. 15 steps on Android).
+                val target = step * max
+                val index = ((target + VOLUME_STEPS - 1) / VOLUME_STEPS).coerceAtLeast(min)
+                if (audio.getStreamVolume(STREAM_MUSIC) != index) {
+                    try {
+                        audio.setStreamVolume(STREAM_MUSIC, index, 0)
+                    } catch (_: SecurityException) {
+                        // Device policy may disallow a change. Check the actual index below.
+                    }
+                }
+                val actual = audio.getStreamVolume(STREAM_MUSIC)
+                if (actual == index) {
+                    val gain = if (index == 0) 1f else target.toFloat() / (index * VOLUME_STEPS)
+                    player.volume = gain
+                    adjustment = if (gain < 1f) Adjustment(index, step) else null
+                    applied = step
+                } else {
+                    applied = currentStep(actual)
                 }
             }
-            val actual = audio.getStreamVolume(STREAM_MUSIC)
-            PlayerLevel(false, (actual * 100f / max.coerceAtLeast(1)).roundToInt())
+            PlayerLevel(false, applied * (100 / VOLUME_STEPS))
         }
     }
 }
