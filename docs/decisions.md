@@ -2,6 +2,14 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-17 – Match TV checks and maintenance to the task
+
+The TV emulator shows layout and focus changes without taking over the household TV.
+Its software renderer cannot predict scroll performance or decoder behavior. Keep the
+[hardware checks](../AGENTS.md#performance) for those risks and TV releases.
+Weekly upstream reviews and general feedback triage belong in separate maintenance
+work so unrelated fixes stay focused. The pre-release upstream review still applies.
+
 ## 2026-12-16 – Video thumbnails
 
 A 16:9 recording in a 2:3 poster frame used less than half the frame for the actual

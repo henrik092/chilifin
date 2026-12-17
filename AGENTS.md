@@ -13,8 +13,9 @@ is written in English; the phone UI has German translations in values-de. Goal a
   New Wholphin versions are merged in with `git merge`. Therefore: the folder `app/` and the
   Kotlin package `com.github.damontecres.wholphin` stay; do not move, rename or reformat Wholphin
   files without need; own code goes into own files. Externally the app is called `app.chilifin`.
-- Review Wholphin on the first development session after seven days and before a ChiliFin
-  release. Follow `docs/wholphin-review.md` and run `python3 tools/check-wholphin.py`.
+- Review Wholphin as separate weekly maintenance during active development and before
+  a ChiliFin release. If overdue during unrelated work, flag it briefly and continue.
+  Follow `docs/wholphin-review.md` and run `python3 tools/check-wholphin.py`.
   Independent, tested fixes may be backported before a release. Record the source commit
   and preserve the full merge for released versions.
 - Kotlin Multiplatform with Compose. Android UI for TV with `androidx.tv`
@@ -35,14 +36,18 @@ is written in English; the phone UI has German translations in values-de. Goal a
 ## Performance
 
 The benchmark is Wholphin on the Fire TV Stick: 60 frames per second when scrolling through a
-row. Check every visible change to the TV UI on the real stick, not only in the emulator. The
-measuring method (SurfaceFlinger latency per key press) and the reference values of Wholphin and
+row. Verify normal TV layout, labels, focus and navigation in the TV emulator.
+Use the real stick when a change can affect scrolling or performance, playback,
+decoders or device-specific behavior, and for TV release acceptance. This
+includes visual changes that add work while scrolling, such as thumbnail
+loading or dynamic background colors. Measure performance on the stick when relevant. The measuring method (SurfaceFlinger latency
+per key press) and the reference values of Wholphin and
 Moonfin are in the homelab repo `prox-controll` under
 `services/jellyfin/README.md` → „Fire TV: Moonfin im Test“, the short version in
 `docs/development.md`.
 
-Check operation and flows in the emulator first (`docs/development.md`), so the stick is only
-needed for measuring and playback.
+If a required hardware check is blocked, finish independent checks and report what
+remains unverified. Emulator frame rates cannot establish stick performance.
 
 ## Environment
 
@@ -58,7 +63,7 @@ needed for measuring and playback.
 | Measuring on the stick | `tools/firetv-messen.sh <package>`; only presses keys when the stick is awake, the right app is in the foreground and nothing is playing |
 | TV emulator | device `chillfin-tv` on the T3 Box, without a window; do not start it at the same time as a build |
 | Credentials for tests | API key in `~/.config/jellyfin-agent/credentials` on the T3 Box; never print, never commit |
-| Feedback from the app | Henrik's feedback and crash reports land in `~/chilifin-feedback/` on the T3 Box (`docs/development.md` → "Feedback and crash reports"); turn new ones into wishes |
+| Feedback from the app | Henrik's feedback and crash reports land in `~/chilifin-feedback/` on the T3 Box (`docs/development.md` → "Feedback and crash reports"); triage new entries during weekly maintenance or on request |
 | Test account | `chillfin-test` in Jellyfin (hidden, no admin, since 2026-12-06). Credentials in `~/.config/jellyfin-agent/chillfin-test` on the T3 Box. Everything that plays runs under this account, not under Henrik's |
 
 - On the Fire TV, Wholphin is the main app and is updated automatically. Do not uninstall it
