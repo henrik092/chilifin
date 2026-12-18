@@ -122,13 +122,13 @@ export async function nextUp(
 
 // Each write includes all display preferences, so read after the previous write has settled.
 export function removeFromHome(s: Session, item: Item, next: boolean) {
-  if (!item.Id || item.UserData?.Played) throw Error('Invalid item')
+  if (!item.Id || (next && item.UserData?.Played)) throw Error('Invalid item')
   const id = item.Id
-  if (!next) return clearProgress(s, id)
+  if (!next) return clearProgress(s, id, 'position')
   const series = item.SeriesId
   if (!series || item.Type !== 'Episode') throw Error('Invalid episode')
   const job = (nextUpQueues.get(s) ?? Promise.resolve()).then(async () => {
-    await clearProgress(s, id)
+    await clearProgress(s, id, 'unplayed')
     const api = getDisplayPreferenceApi(s.api)
     const { data } = await api.getDisplayPreferences(params(s))
     if (!isObject(data) || (data.CustomPrefs != null && !isObject(data.CustomPrefs)))

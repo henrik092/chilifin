@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { nextUp, removeFromHome } from './HomeActions'
-import { X } from 'lucide-react'
 import { getUserViewApi } from '@jellyfin/sdk/lib/utils/api/user-view-api'
-import { ArrowDown, ArrowUp, Eye, EyeOff, Info, Play, SlidersHorizontal } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  GalleryHorizontal,
+  Info,
+  List,
+  Play,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import type { Context, Item } from './contracts'
 import { Card, Art, Row, episode, Progress } from './ui'
 import { read } from './session'
@@ -12,19 +22,30 @@ import { homeRowOrder, moveHomeRow, toggleHiddenRow } from './generated/player.m
 const rowIds = (input: unknown): string[] =>
   Array.isArray(input) ? input.filter((id) => typeof id === 'string') : []
 
-function HomeTile({ ctx, item, row }: { ctx: Context; item: Item; row: string }) {
+function HomeTile({
+  ctx,
+  item,
+  row,
+  list = false,
+}: {
+  ctx: Context
+  item: Item
+  row: string
+  list?: boolean
+}) {
   const [busy, wait] = useState(false)
   const { t } = ctx
   const next = row === 'next'
   const label = next
     ? t('Remove series from Next up', 'Serie aus „Als Nächstes“ entfernen')
     : t('Remove from Continue watching', 'Aus „Weiterschauen“ entfernen')
+  const title = [item.SeriesName, episode(item, t), item.Name].filter(Boolean).join(' · ')
   async function remove() {
     const warning =
-      (item.UserData?.PlaybackPositionTicks ?? 0) > 0
+      !next || (item.UserData?.PlaybackPositionTicks ?? 0) > 0
         ? '\n' + t('This resets the playback position.', 'Die Wiedergabeposition wird zurückgesetzt.')
         : ''
-    if (busy || !confirm(label + '?\n' + (item.SeriesName || item.Name) + warning)) return
+    if (busy || !confirm(label + '?\n' + title + warning)) return
     wait(true)
     try {
       await removeFromHome(ctx.session, item, next)
@@ -37,13 +58,13 @@ function HomeTile({ ctx, item, row }: { ctx: Context; item: Item; row: string })
   }
   return (
     <div className="media-tile wide">
-      <Card ctx={ctx} item={item} kind="Thumb" />
-      {item.Id && !item.UserData?.Played && (!next || (item.Type === 'Episode' && item.SeriesId)) && (
+      <Card ctx={ctx} item={item} kind="Thumb" list={list} />
+      {item.Id && (!next || (!item.UserData?.Played && item.Type === 'Episode' && item.SeriesId)) && (
         <button
           className="card-remove"
           disabled={busy}
           title={label}
-          aria-label={label + ' · ' + (item.SeriesName || item.Name)}
+          aria-label={label + ' · ' + title}
           onClick={() => void remove()}
         >
           <X size={17} />
@@ -68,6 +89,12 @@ export function Home({ ctx }: { ctx: Context }) {
   const [edit, customize] = useState(false)
   const [order, reorder] = useState<string[]>(() => read('order.' + key, []))
   const parentId = route.id
+  const layoutKey = 'homeList.' + key
+  const [list, setList] = useState(() => read<boolean>(layoutKey, false) === true)
+  function changeLayout(value: boolean) {
+    setList(value)
+    localStorage.setItem(layoutKey, JSON.stringify(value))
+  }
   useEffect(() => {
     const controller = new AbortController()
     const opts = { signal: controller.signal }
@@ -139,19 +166,29 @@ export function Home({ ctx }: { ctx: Context }) {
   }
   return (
     <>
-      <div className="chips">
-        <button className={!parentId ? 'primary' : ''} onClick={() => ctx.go({ page: 'home' })}>
-          {t('All', 'Alle')}
-        </button>
-        {libraries.map((lib) => (
-          <button
-            key={lib.Id}
-            className={lib.Id === parentId ? 'primary' : ''}
-            onClick={() => ctx.go({ page: 'home', id: lib.Id })}
-          >
-            {lib.Name}
+      <div className="home-tools">
+        <div className="chips">
+          <button className={!parentId ? 'primary' : ''} onClick={() => ctx.go({ page: 'home' })}>
+            {t('All', 'Alle')}
           </button>
-        ))}
+          {libraries.map((lib) => (
+            <button
+              key={lib.Id}
+              className={lib.Id === parentId ? 'primary' : ''}
+              onClick={() => ctx.go({ page: 'home', id: lib.Id })}
+            >
+              {lib.Name}
+            </button>
+          ))}
+        </div>
+        <div className="home-layout" role="group" aria-label={t('Home layout', 'Startansicht')}>
+          <button aria-pressed={!list} title={t('Rows', 'Reihen')} onClick={() => changeLayout(false)}>
+            <GalleryHorizontal size={18} />
+          </button>
+          <button aria-pressed={list} title={t('List', 'Liste')} onClick={() => changeLayout(true)}>
+            <List size={18} />
+          </button>
+        </div>
         <button
           aria-pressed={edit}
           aria-label={t('Customize home', 'Startseite anpassen')}
@@ -267,9 +304,10 @@ export function Home({ ctx }: { ctx: Context }) {
           key={row.id}
           ctx={ctx}
           {...row}
+          list={list}
           render={
             row.id === 'resume' || row.id === 'next'
-              ? (item) => <HomeTile ctx={ctx} item={item} row={row.id} key={item.Id} />
+              ? (item) => <HomeTile ctx={ctx} item={item} row={row.id} list={list} key={item.Id} />
               : undefined
           }
           all={() => ctx.go({ page: 'shelf', title: row.title, id: row.id, parentId })}

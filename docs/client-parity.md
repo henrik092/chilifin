@@ -59,7 +59,8 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 |---|---|---|---|---|---|
 | Continue watching, Next up, Latest per library | ✅ | ✅ | ✅ | ✅ | Web and Desktop fall back to library tiles when all rows are empty. |
 | Customize home rows | ◐ | ◐ | ✅ | ✅ | Web and Desktop share `HomeRows` (reorder and hide per account locally). Android has full Wholphin home settings (presets, item limits, server save/load). |
-| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Web and Desktop ask before clearing the position. Hidden series return after later playback of an episode. |
+| Home list layout | ✅ | – | – | – | Web remembers the layout per account in this browser. |
+| Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Both Web and Desktop ask for confirmation. Web can also clear the position of a rewatch while preserving the watched flag. Desktop offers removal only for unwatched items. Hidden series return after later playback of an episode. |
 | Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. |
 | Standalone video thumbnails | ✅ | ✅ | ✅ | ✅ | A Jellyfin `Video` uses a 16:9 card in poster views. Movies and series retain their posters. |
 | Home video folders | ✅ | ✅ | ✅ | ✅ | Browse one level at a time, including mixed photo albums. Filters reach videos in subfolders. Desktop and phone skip individual photos. |

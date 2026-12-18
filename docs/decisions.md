@@ -2,6 +2,21 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-18 – Browser home layout and resume updates
+
+Keep the featured title above both layouts. Store the choice of rows or
+a list per account in a separate browser key so a settings change in another
+tab cannot overwrite the layout.
+On Continue watching, reset just the position after confirmation. A repeat
+viewing can be both watched and resumable. On an isolated Jellyfin 12.4
+server, setting only the position to zero preserved the watched flag,
+play count and favorite. Next up keeps its existing series removal policy.
+
+Another tab may become visible before the player finishes reporting its
+stop. Refresh a visible home or shelf after a confirmed position changes
+in the same account. Coalesce changes and skip pending playback updates.
+Jellyfin still decides which items qualify for Continue watching.
+
 ## 2026-12-18 – Home videos
 
 Use Jellyfin's home video library type for browsing and the standalone video

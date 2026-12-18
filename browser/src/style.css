@@ -824,3 +824,97 @@ nav button.current {
 .keyboard-settings > button {
   margin-top: 14px;
 }
+
+.home-tools,
+.home-layout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-tools .chips {
+  flex: 1;
+  min-width: 0;
+  margin-right: 0;
+}
+.home-layout {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 24px;
+  background: var(--panel);
+}
+.home-tools > button,
+.home-layout button {
+  width: 40px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 24px;
+  background: transparent;
+}
+.home-tools > button {
+  border-color: var(--line);
+}
+.home-tools button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.shelf-list .media-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 3px 14px;
+  padding: 9px 5px;
+  border-radius: 8px;
+}
+.shelf-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.shelf-list .media-card:hover,
+.shelf-list .media-card:focus-visible {
+  background: var(--panel);
+}
+.shelf-list .cover {
+  grid-row: 1 / 3;
+  height: 76px;
+  margin: 0;
+  border-radius: 7px;
+}
+.shelf-list strong {
+  align-self: end;
+}
+.shelf-list small {
+  margin: 0;
+  align-self: start;
+}
+.shelf-list .media-tile .media-card {
+  padding-right: 50px;
+}
+.shelf-list .card-remove {
+  top: calc(50% - 19px);
+  background: var(--panel);
+}
+.media-tile:has(.card-remove) .watched {
+  right: 48px;
+}
+.shelf-list .media-tile .watched {
+  right: 7px;
+}
+/* A portrait thumbnail can be only 37px wide. Stack both badges above the progress bar. */
+.shelf-list .media-card:not(.wide) .watched:has(+ .liked),
+.shelf-list .media-card:not(.wide) .watched + .liked {
+  top: 4px;
+  right: 4px;
+  left: auto;
+  padding: 2px;
+}
+.shelf-list .media-card:not(.wide) .watched + .liked {
+  top: 27px;
+}
+@media (max-width: 760px) {
+  .shelf-list .cover {
+    height: 56px;
+  }
+  .shelf-list .media-card {
+    column-gap: 10px;
+  }
+}

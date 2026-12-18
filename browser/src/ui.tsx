@@ -136,11 +136,13 @@ export const Card = memo(function Card({
   item,
   kind: requested = 'Poster',
   homeVideos = false,
+  list = false,
 }: {
   ctx: Context
   item: Item
   kind?: CardArt
   homeVideos?: boolean
+  list?: boolean
 }) {
   // Jellyfin's standalone videos use a scene as Primary, even in a mixed poster row.
   const kind = requested === 'Poster' && usesVideoThumbnail(item.Type ?? null) ? 'Landscape' : requested
@@ -154,6 +156,12 @@ export const Card = memo(function Card({
           .filter(Boolean)
           .join(' · ')
       : (item.ProductionYear ?? item.AlbumArtist ?? '')
+  const position = item.UserData?.PlaybackPositionTicks ?? 0
+  const duration =
+    list && item.RunTimeTicks && !item.IsFolder
+      ? Math.ceil(Math.max(0, item.RunTimeTicks - position) / 6e8) +
+        (position ? ctx.t(' min left', ' Min. übrig') : ' min')
+      : ''
   const folder = homeVideos && (item.Type === 'Folder' || item.Type === 'PhotoAlbum')
   const recording = homeVideos && item.Type === 'Video' && item.Id && !item.IsFolder
   const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
@@ -194,7 +202,13 @@ export const Card = memo(function Card({
       </span>
       <strong>{title}</strong>
       {kind !== 'Library' && !folder && (
-        <small>{recording && item.RunTimeTicks ? formatTime(seconds(item.RunTimeTicks)) : subtitle}</small>
+        <small>
+          {recording && item.RunTimeTicks
+            ? formatTime(seconds(item.RunTimeTicks))
+            : list
+              ? [subtitle, duration].filter(Boolean).join(' · ')
+              : subtitle}
+        </small>
       )}
     </button>
   )
@@ -217,6 +231,7 @@ export function Row({
   title,
   items,
   wide = false,
+  list = false,
   render,
   all,
 }: {
@@ -224,6 +239,7 @@ export function Row({
   title: string
   items: Item[]
   wide?: boolean
+  list?: boolean
   render?: (item: Item) => React.ReactNode
   all?: () => void
 }) {
@@ -242,19 +258,29 @@ export function Row({
             {ctx.t('See all', 'Alle anzeigen')}
           </button>
         )}
-        <button aria-label={ctx.t('Previous', 'Zurück')} onClick={() => slide(-1)}>
-          <ChevronLeft />
-        </button>
-        <button aria-label={ctx.t('Next', 'Weiter')} onClick={() => slide(1)}>
-          <ChevronRight />
-        </button>
+        {!list && (
+          <>
+            <button aria-label={ctx.t('Previous', 'Zurück')} onClick={() => slide(-1)}>
+              <ChevronLeft />
+            </button>
+            <button aria-label={ctx.t('Next', 'Weiter')} onClick={() => slide(1)}>
+              <ChevronRight />
+            </button>
+          </>
+        )}
       </header>
-      <div ref={ref} className="strip">
+      <div ref={ref} className={list ? 'shelf-list' : 'strip'}>
         {items.map((item, i) =>
           render ? (
             render(item)
           ) : (
-            <Card key={item.Id + ':' + i} ctx={ctx} item={item} kind={wide ? 'Thumb' : 'Poster'} />
+            <Card
+              key={item.Id + ':' + i}
+              ctx={ctx}
+              item={item}
+              list={list}
+              kind={wide ? 'Thumb' : 'Poster'}
+            />
           ),
         )}
       </div>

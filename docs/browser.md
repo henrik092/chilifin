@@ -38,8 +38,16 @@ may also ask for local-network access. No public host, certificate or proxy was 
 ## Controls
 
 Use the side rail on desktop and the bottom bar and **More** on phones. Home has library
-chips, a featured title and a row editor. Swipe a row, use the arrows or tab to a card and
-use Left/Right. Press `/` to search. Browser Back and Escape return to the previous page.
+chips, a featured title and a row editor. Choose **Rows** or **List** next to the editor.
+The choice stays with this account in this browser. Swipe a row or use Left/Right on a
+card. In a list use Up/Down. The **×** on a Continue watching entry resets its position
+after confirmation, including under **See all**. It preserves the watched flag and the
+media file. Jellyfin decides which positions qualify. For example, with server
+thresholds of 5% and 90%, a five-hour recording needs 15 minutes of progress
+to appear and can leave the list near the end. Select **All** to see entries
+from every library.
+
+Press `/` to search. Browser Back and Escape return to the previous page.
 Click the picture to play or pause. Double-click to enter or leave fullscreen while
 keeping the current playback state. On touchscreens tap for controls or double-tap
 near either edge to seek. Use Space or K for play/pause. Left or J goes back 10 seconds
