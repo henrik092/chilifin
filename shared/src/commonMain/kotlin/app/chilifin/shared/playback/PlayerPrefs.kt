@@ -28,6 +28,8 @@ data class PlayerPrefs(
     /** When the next title is offered: [NextUpTiming.END], [NextUpTiming.CREDITS] or [NextUpTiming.NEVER]. */
     val nextWhen: String = NextUpTiming.END,
     val profileLanguages: ProfileLanguages = ProfileLanguages(),
+    /** "" (none) or the second audio language, for files that lack [audio]. */
+    val audioFallback: String = "",
 ) {
     /** The mode for a Jellyfin segment type name such as "Intro" or "OUTRO"; unknown types are ignored. */
     fun modeFor(segmentType: String): String =
@@ -76,6 +78,7 @@ data class PlayerPrefs(
                 subtitles = value("subtitles"),
                 shortcuts = value("shortcuts"),
                 nextWhen = value(NextUpTiming.KEY),
+                audioFallback = value("audioFallback"),
             )
         }
     }

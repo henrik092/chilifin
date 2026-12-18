@@ -17,6 +17,8 @@ object PlayerPolicy {
         "delay" to "10", "intro" to "5", "skip" to "ask", "outro" to "ask",
         "recap" to "ask", "preview" to "off", "commercial" to "ask",
         "audio" to "", "subtitle" to "", "subtitles" to "auto", "shortcuts" to DEFAULT_SHORTCUTS,
+        // Second audio language, used when "audio" names a language this file does not have.
+        "audioFallback" to "",
     )
 
     private val jumps = (5..60 step 5).toList()
@@ -45,12 +47,16 @@ object PlayerPolicy {
         NextUpTiming.KEY -> value in NextUpTiming.choices
         "skip", "outro", "recap", "preview", "commercial" -> value == "ask" || value == "auto" || value == "off"
         "audio", "subtitle" -> value.isEmpty() || value == "any" || (key == "audio" && value == "original") ||
-            (value.length in 2..3 && value.all { it in 'a'..'z' })
+            languageCode(value)
+        // "" = none. A keyword is no language: "any" and "original" already are their own fallback.
+        "audioFallback" -> value.isEmpty() || (languageCode(value) && value != "any")
         "subtitles" -> value in subtitleModes
         "shortcuts" -> value.length == shortcutActions.size && value.all { it in 'a'..'z' } &&
             value.toSet().size == value.length
         else -> false
     }
+
+    private fun languageCode(value: String) = value.length in 2..3 && value.all { it in 'a'..'z' }
 
     /** Change one binding atomically. Swap two letters if the requested one was already in use. */
     fun rebind(shortcuts: String, action: String, letter: String): String {

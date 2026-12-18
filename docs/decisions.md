@@ -2,6 +2,30 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-18 – Second audio language
+
+The account had one audio language. A file without it played the server's
+choice, usually the file's default track. In a sample of 500 episodes on
+Henrik's server, 92 of the 249 with English but no German audio would have
+started in another language, mostly Japanese.
+
+Add `audioFallback` to `ChiliFin.Playback` as a second language. The order is:
+a choice for the title or series, the audio language, the second language,
+then the server's choice. It only follows a language. Server default, any
+language and original already name their own fallback, so the setting is
+hidden for them.
+
+Rejected: a list inside `audio`. Installed clients reject an unknown value and
+keep whatever they used before, so they would ignore the first language too.
+A separate field keeps the first language working on every client that has
+not been updated. Also rejected: a Room column on
+Android. Wholphin owns that schema and its migrations. The value is read from
+the cached account profile instead.
+
+Jellyfin's own profile cannot express this. It has one audio language, and
+"Play default audio track regardless of language" lets the file's default
+track win over it.
+
 ## 2026-12-18 – Browser home layout and resume updates
 
 Keep the featured title above both layouts. Store the choice of rows or

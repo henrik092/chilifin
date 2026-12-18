@@ -39,14 +39,16 @@ data class TrackWishes(
     val profileSubtitle: String? = null,
     /** Jellyfin profile subtitle mode as a wire value ("default", "smart", "forced", "always", "off"). */
     val profileMode: String? = null,
+    /** "" (none) or the second audio language, tried when [audio] names a language the file lacks. */
+    val audioFallback: String = "",
 )
 
 /**
  * An automatic audio choice. [reason] says why, so a UI never claims an original language it did
- * not find: "language" (wished language found), "original" (flagged by the server), "file" (the
- * file's default track or its first one), "server" (the server's or profile's choice was kept),
- * "missing" (the wished language or original is not in this file, [index] is the fallback),
- * "none" (no tracks).
+ * not find: "language" (the wished or the second language found), "original" (flagged by the
+ * server), "file" (the file's default track or its first one), "server" (the server's or profile's
+ * choice was kept), "missing" (neither wished language nor original is in this file, [index] is
+ * the fallback), "none" (no tracks).
  */
 data class TrackPick(val index: Int?, val reason: String)
 
@@ -113,7 +115,8 @@ object TrackPolicy {
     /**
      * The audio track for the account wish. [serverIndex] is the server's choice (it already
      * follows the Jellyfin profile); null if the host has none, then [TrackWishes.profileAudio]
-     * stands in for the empty wish.
+     * stands in for the empty wish. A wished language that is missing falls back to
+     * [TrackWishes.audioFallback], then to the server's choice or the file's default track.
      */
     fun audio(
         tracks: List<TrackFacts>,
@@ -140,7 +143,8 @@ object TrackPolicy {
             // track and say so; never guess an original language from metadata.
             "original" -> tracks.firstOrNull { it.isOriginal == true }?.let { TrackPick(it.index, "original") }
                 ?: TrackPick(fileDefault(tracks).index, if (originalKnown(tracks)) "missing" else "file")
-            else -> bestAudio(tracks, wish)?.let { TrackPick(it.index, "language") } ?: fallback("missing")
+            else -> (bestAudio(tracks, wish) ?: seriesLanguage(wishes.audioFallback)?.let { bestAudio(tracks, it) })
+                ?.let { TrackPick(it.index, "language") } ?: fallback("missing")
         }
     }
 

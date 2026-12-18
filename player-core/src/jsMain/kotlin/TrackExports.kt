@@ -44,7 +44,10 @@ fun seriesLanguage(language: String?): String? = TrackPolicy.seriesLanguage(lang
 fun queueAudioLanguage(languages: Array<String?>, playing: String?): String? =
     TrackPolicy.queueAudioLanguage(languages.asList(), playing)
 
-/** [audio] is the account wire value; [serverIndex] the server's default audio stream, if any. */
+/**
+ * [audio] and [audioFallback] are the account wire values; [serverIndex] the server's default
+ * audio stream, if any.
+ */
 @JsExport
 fun pickAudioTrack(
     tracks: Array<TrackInput>,
@@ -52,9 +55,14 @@ fun pickAudioTrack(
     serverIndex: Int?,
     profileAudio: String? = null,
     episodeLanguage: String? = null,
+    audioFallback: String = "",
 ): TrackChoice =
-    TrackPolicy.audio(facts(tracks), TrackWishes(audio = audio, profileAudio = profileAudio), serverIndex, episodeLanguage)
-        .let { TrackChoice(it.index, it.reason) }
+    TrackPolicy.audio(
+        facts(tracks),
+        TrackWishes(audio = audio, profileAudio = profileAudio, audioFallback = audioFallback),
+        serverIndex,
+        episodeLanguage,
+    ).let { TrackChoice(it.index, it.reason) }
 
 /**
  * Subtitle index for the account wishes, null = off. [serverIndex] is the server's default

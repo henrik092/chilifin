@@ -33,6 +33,10 @@ class PlaybackPreferencesTest {
         assertTrue("fil" in languageOptions("subtitle", "fil"))
         assertEquals(PlayerPolicy.languageCodes, subtitle.drop(2).toSet())
         assertEquals(PlayerPolicy.languageCodes, audio.drop(3).toSet())
+        // The second audio language offers "none" and languages, no keywords.
+        val second = languageOptions("audioFallback", "")
+        assertEquals("", second.first())
+        assertEquals(PlayerPolicy.languageCodes, second.drop(1).toSet())
         val choices = app.chilifin.desktop.ui.screens.languageRows("audio", "", GermanStrings)
         assertEquals(listOf("ja"), choices.filter { it.matches("jpn") }.map { it.code })
         assertEquals(listOf("fr"), choices.filter { it.matches("Französisch") }.map { it.code })
@@ -44,6 +48,7 @@ class PlaybackPreferencesTest {
         assertEquals("Deutsch", GermanStrings.languageChoice("de"))
         assertEquals("German", EnglishStrings.languageChoice("de"))
         assertEquals("Wie im Jellyfin-Profil", GermanStrings.languageChoice(""))
+        assertEquals("Keine", GermanStrings.languageChoice("", "audioFallback"))
         assertEquals("Original language or file default", EnglishStrings.languageChoice("original"))
         assertEquals("Automatisch überspringen", GermanStrings.segmentMode("auto"))
         assertEquals("Only forced", EnglishStrings.subtitleModeName("forced"))

@@ -42,12 +42,12 @@ export function Settings({
     const names = new Intl.DisplayNames(s.language, { type: 'language' })
     const codes = new Set(languageCodes())
     // Jellyfin also supports languages that exist only as ISO 639-2 codes.
-    for (const active of [s.audio, s.subtitle]) {
+    for (const active of [s.audio, s.audioFallback, s.subtitle]) {
       if (active && active !== 'any' && active !== 'original') codes.add(active)
     }
     const labels = [...codes].map((code) => [code, names.of(code) ?? code])
     return Object.fromEntries(labels.sort((a, b) => a[1].localeCompare(b[1], s.language)))
-  }, [s.language, s.audio, s.subtitle])
+  }, [s.language, s.audio, s.audioFallback, s.subtitle])
   const langs = {
     '': t('Server default', 'Serverstandard'),
     any: t('Any language', 'Beliebige Sprache'),
@@ -244,6 +244,12 @@ export function Settings({
         choice('intro', t('Show skip button for', 'Überspringen anzeigen für'), secondsChoices('intro'))}
       <h3>{t('Preferred tracks', 'Bevorzugte Spuren')}</h3>
       {choice('audio', t('Audio language', 'Tonsprache'), { ...langs, original: 'Original' })}
+      {/* Only a language can be missing from a file; the other choices are their own fallback. */}
+      {s.audio in languages &&
+        choice('audioFallback', t('Second audio language', 'Zweite Tonsprache'), {
+          '': t('None', 'Keine'),
+          ...languages,
+        })}
       {choice('subtitles', t('Subtitles', 'Untertitel'), {
         auto: t('Server default', 'Serverstandard'),
         default: t('Default and forced tracks', 'Standard und erzwungene Spuren'),

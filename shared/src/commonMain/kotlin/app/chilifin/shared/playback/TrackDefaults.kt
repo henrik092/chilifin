@@ -36,6 +36,7 @@ object TrackDefaults {
             audio = p.audio, subtitle = p.subtitle, subtitles = p.subtitles,
             profileAudio = p.profileLanguages.audio, profileSubtitle = p.profileLanguages.subtitle,
             profileMode = if (p.profileLanguages.smartSubtitles) "smart" else null,
+            audioFallback = p.audioFallback,
         )
         val audioIndex = chosenAudio(plan, chosen) ?: audioIndex(plan, wishes)
         val subtitleIndex = when {

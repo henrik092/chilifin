@@ -188,7 +188,8 @@ class PlaybackProfileMappingTest {
         val actual =
             PlaybackProfileMapping.deviceKeys.associateWith { PlaybackProfileMapping.read(fresh, it) } +
                 PlaybackProfileMapping.languageKeys.associateWith { PlaybackProfileMapping.read(languages, it) } +
-                ("shortcuts" to PlayerPolicy.DEFAULT_SHORTCUTS)
+                ("shortcuts" to PlayerPolicy.DEFAULT_SHORTCUTS) +
+                (AudioFallbackLanguage.KEY to AudioFallbackLanguage.wire(emptyMap()))
         assertEquals(PlayerPolicy.defaults, actual)
     }
 

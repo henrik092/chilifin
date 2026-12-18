@@ -16,6 +16,7 @@ function fromWire(key: keyof PlaybackPreferences, text: string) {
     case 'autoplay':
       return text === 'true'
     case 'audio':
+    case 'audioFallback':
     case 'subtitle':
       return languageKey(text)
     default:

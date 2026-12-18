@@ -240,6 +240,7 @@ export async function resolveStream(
       source.DefaultAudioStreamIndex,
       settings.profileLanguages?.audio,
       episodeAudio(request, settings),
+      settings.audioFallback,
     )
   const sourceHint = request.item.MediaSources?.find((candidate) => candidate.Id === source.Id)
   const manualSubtitle =

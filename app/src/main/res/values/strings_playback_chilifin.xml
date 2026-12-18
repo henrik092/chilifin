@@ -48,4 +48,6 @@
     <string name="chili_profile_status_offline_pending">Saved on this device, uploads when the server is reachable. Select to retry now.</string>
     <string name="chili_profile_status_device">Sign in to share these settings across devices</string>
     <string name="chili_original_language">Original language or file default</string>
+    <string name="chili_audio_fallback_language">Second audio language</string>
+    <string name="chili_audio_fallback_none">None</string>
 </resources>

@@ -98,7 +98,10 @@ export function trackInputs(tracks: Track[]): TrackInput[] {
   )
 }
 
-export function episodeAudio(request: Play, settings: Settings): string | undefined {
+export function episodeAudio(
+  request: Pick<Play, 'item' | 'offline' | 'queueAudio'>,
+  settings: Pick<Settings, 'audio' | 'seriesAudio'>,
+): string | undefined {
   const { item } = request
   if (request.offline || item.Type !== 'Episode' || !item.SeriesId) return undefined
   const saved = settings.seriesAudio?.[item.SeriesId]
@@ -112,6 +115,8 @@ export function selectAudio(
   defaultIndex?: number | null,
   profileAudio?: string,
   episodeLanguage?: string,
+  /** The account's second language, tried when `preference` names a language the file lacks. */
+  fallback?: string,
 ): Track | undefined {
   const { index } = pickAudioTrack(
     trackInputs(tracks),
@@ -119,6 +124,7 @@ export function selectAudio(
     defaultIndex ?? null,
     profileAudio ?? null,
     episodeLanguage ?? null,
+    fallback ?? '',
   )
   return tracks.find((track) => track.Index === index)
 }

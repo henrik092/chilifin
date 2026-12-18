@@ -48,6 +48,8 @@ import com.github.damontecres.wholphin.preferences.AppChoicePreference
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.SubtitleModePreference
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
+import com.github.damontecres.wholphin.ui.chili.AudioFallbackLanguage
+import com.github.damontecres.wholphin.ui.chili.LocalPlaybackProfile
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.ifElse
@@ -94,6 +96,14 @@ fun UserProfilePreferencesContent(
     val audioLanguagePref by viewModel.audioLanguage.collectAsState()
     val subtitleLanguagePref by viewModel.subtitleLanguage.collectAsState()
     var showPreferredLanguageDialog by remember { mutableStateOf<Boolean?>(null) }
+    // ChiliFin: the account's second audio language, for files without the preferred one
+    val playbackProfile = LocalPlaybackProfile.current
+    val noLanguage = stringResource(R.string.chili_audio_fallback_none)
+    val audioFallbackPref =
+        remember(audioLanguagePref, playbackProfile.values, noLanguage) {
+            AudioFallbackLanguage.choice(audioLanguagePref, playbackProfile.values, noLanguage)
+        }
+    var showAudioFallbackDialog by remember { mutableStateOf(false) }
 
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -179,6 +189,13 @@ fun UserProfilePreferencesContent(
                                         interactionSource = interactionSource,
                                         modifier = modifier,
                                     )
+                                    if (AudioFallbackLanguage.applies(playbackProfile, audioLanguagePref)) {
+                                        ClickPreference(
+                                            title = stringResource(R.string.chili_audio_fallback_language),
+                                            onClick = { showAudioFallbackDialog = true },
+                                            summary = audioFallbackPref.selected.displayString.getString(),
+                                        )
+                                    }
                                 }
 
                                 UserProfileSettings.PreferredSubtitleLang -> {
@@ -274,6 +291,13 @@ fun UserProfilePreferencesContent(
             }
         }
     }
+    if (showAudioFallbackDialog) {
+        AudioFallbackDialog(
+            language = audioFallbackPref,
+            onSelect = playbackProfile::select,
+            onDismissRequest = { showAudioFallbackDialog = false },
+        )
+    }
     showPreferredLanguageDialog?.let { isAudio ->
         BasicDialog(
             onDismissRequest = { showPreferredLanguageDialog = null },
@@ -310,6 +334,31 @@ fun UserProfilePreferencesContent(
             )
         }
     }
+}
+
+/** ChiliFin: picker for the account's second audio language ([AudioFallbackLanguage]) */
+@Composable
+private fun AudioFallbackDialog(
+    language: PreferredLanguage,
+    onSelect: (Map<String, String>) -> Unit,
+    onDismissRequest: () -> Unit,
+) = BasicDialog(
+    onDismissRequest = onDismissRequest,
+    elevation = 3.dp,
+) {
+    FilterableLanguagePreference(
+        title = R.string.chili_audio_fallback_language,
+        selectedOption = language.selected,
+        options = language.options,
+        onClickOption = { option ->
+            AudioFallbackLanguage.change(option)?.let(onSelect)
+            onDismissRequest()
+        },
+        modifier =
+            Modifier
+                .padding(16.dp)
+                .fillMaxSize(),
+    )
 }
 
 val SubtitlePlaybackMode.stringRes: Int

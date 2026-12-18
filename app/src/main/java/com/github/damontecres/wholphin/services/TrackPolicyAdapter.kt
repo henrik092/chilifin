@@ -11,6 +11,7 @@ import app.chilifin.player.TrackWishes
 import com.github.damontecres.wholphin.preferences.SubtitleModePreference
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
+import com.github.damontecres.wholphin.ui.chili.AudioFallbackLanguage
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import org.jellyfin.sdk.model.api.UserConfiguration
@@ -51,6 +52,8 @@ internal object TrackPolicyAdapter {
             profileAudio = userConfig?.audioLanguagePreference,
             profileSubtitle = userConfig?.subtitleLanguagePreference,
             profileMode = userConfig?.subtitleMode?.let(::wireMode),
+            // Only in the account profile, see AudioFallbackLanguage.
+            audioFallback = AudioFallbackLanguage.wire(prefs.playbackProfile),
         )
     }
 

@@ -15,6 +15,9 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.SubtitleModePreference
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
+import com.github.damontecres.wholphin.ui.chili.AudioFallbackLanguage
+import com.github.damontecres.wholphin.ui.preferences.user.PreferredLanguage
+import com.github.damontecres.wholphin.ui.preferences.user.PreferredLanguageType
 import io.mockk.mockk
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.MediaStream
@@ -73,6 +76,26 @@ class TrackPolicyAdapterTest {
             choices.chooseSubtitleStream(audio, subs, null, emptyList(), prefs(), serverIndex = -1, serverAudioLanguage = "ger")
         assertNull(choice("deu").stream)
         assertEquals(0, choice("jpn").stream?.index)
+    }
+
+    @Test
+    fun `a file without the account audio language plays the account's second language`() {
+        val japanese = audio(0, "jpn", default = true)
+        val account = prefs(audio = "ger").copy(playbackProfile = mapOf("audioFallback" to "en"))
+        assertEquals(1, audioChoice(service(), account, japanese, audio(1, "eng")))
+        assertEquals(2, audioChoice(service(), account, japanese, audio(1, "eng"), audio(2, "deu")))
+        assertEquals(0, audioChoice(service(), account, japanese, audio(1, "fra")))
+        // The picker stores the short code for the server's three-letter one and "" for none.
+        val english = PreferredLanguageType.Language("eng", "English")
+        assertEquals(mapOf("audioFallback" to "en"), AudioFallbackLanguage.change(english))
+        assertEquals(mapOf("audioFallback" to ""), AudioFallbackLanguage.change(PreferredLanguageType.Language("", "None")))
+        assertNull(AudioFallbackLanguage.change(PreferredLanguageType.AnyLanguage))
+        val picker = PreferredLanguage(english, listOf(PreferredLanguageType.AnyLanguage, PreferredLanguageType.Divider, english))
+        val choice = AudioFallbackLanguage.choice(picker, account.playbackProfile, "None")
+        assertEquals(english, choice.selected)
+        assertEquals(listOf("", "eng"), choice.options.filterIsInstance<PreferredLanguageType.Language>().map { it.iso })
+        // An invalid synced value counts as none.
+        assertEquals("None", (AudioFallbackLanguage.choice(picker, mapOf("audioFallback" to "any"), "None").selected as PreferredLanguageType.Language).name)
     }
 
     @Test

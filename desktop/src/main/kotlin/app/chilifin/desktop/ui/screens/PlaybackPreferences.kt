@@ -134,6 +134,10 @@ private fun AccountPlayback(app: AppState, account: DesktopPlaybackSettings, s: 
 
     SectionTitle(s.audio + " · " + s.subtitles)
     LanguagePreference("audio", s.audioLanguage, p.audio, s) { set("audio", it) }
+    // Only a language can be missing from a file; the other choices are their own fallback.
+    if (p.audio !in setOf("", "any", "original")) {
+        LanguagePreference("audioFallback", s.audioFallbackLanguage, p.audioFallback, s) { set("audioFallback", it) }
+    }
     ChoiceRow(s.subtitleMode, p.subtitles, SUBTITLE_MODES.filter { PlayerPolicy.valid("subtitles", it) }, s::subtitleModeName) { set("subtitles", it) }
     if (p.subtitles != "off") {
         LanguagePreference("subtitle", s.subtitleLanguage, p.subtitle, s) { set("subtitle", it) }

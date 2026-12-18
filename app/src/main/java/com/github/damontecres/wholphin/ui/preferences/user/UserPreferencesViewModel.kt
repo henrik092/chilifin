@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.player.TrackPolicy
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUserPreferences
@@ -113,8 +114,9 @@ class UserPreferencesViewModel
                             }
 
                             else -> {
+                                // ChiliFin: the account stores ger, the server may list deu
                                 languages
-                                    .firstOrNull { it.threeLetterIsoLanguageName == prefLang }
+                                    .firstOrNull { TrackPolicy.sameLanguage(it.threeLetterIsoLanguageName, prefLang) }
                                     ?.let {
                                         PreferredLanguageType.Language(
                                             it.threeLetterIsoLanguageName!!,
