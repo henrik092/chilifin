@@ -3,7 +3,7 @@
 Henrik's Jellyfin client for Fire TV, Android phones, PCs and browsers. Your server holds the library,
 accounts and viewing history. ChiliFin provides the interface and player.
 
-## Status on 2026-12-14
+## Status on 2026-12-18
 
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
   second when scrolling on the Stick. In builds after 2197, go to Settings → About →
@@ -34,6 +34,13 @@ accounts and viewing history. ChiliFin provides the interface and player.
   [client comparison](docs/client-parity.md) lists which features each interface exposes.
 
 For installable builds see the [latest release](https://github.com/henrik092/chilifin/releases/latest).
+
+Version 1.2.0 adds folder browsing and chapter playback for home videos across all four
+clients. Standalone recordings keep their wide thumbnails alongside movie posters.
+In the browser, choose rows or a list on Home and clear a rewatch from Continue watching
+without losing its watched status. On phones, swipe on the right side of the player to
+adjust volume in five-percent steps.
+
 Version 1.1.1 keeps saved sign-ins out of new Android backups, protects
 PIN-locked accounts in recovery copies on desktop and in the browser,
 and checks the source commit of all six release packages.
