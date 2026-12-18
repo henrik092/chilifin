@@ -58,6 +58,7 @@ import app.chilifin.desktop.offline.SeasonDownloadButton
 import app.chilifin.desktop.remote.PlayOnTargetButton
 import app.chilifin.desktop.ui.Tab
 import app.chilifin.desktop.ui.AppState
+import app.chilifin.desktop.ui.BrowseIcons
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.FavoriteSave
@@ -66,17 +67,20 @@ import app.chilifin.desktop.ui.Loader
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.browse
 import app.chilifin.desktop.ui.components.ArtImage
 import app.chilifin.desktop.ui.components.Chip
 import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.ErrorBox
 import app.chilifin.desktop.ui.components.HoverPlayButton
+import app.chilifin.desktop.ui.components.ImageFallback
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.ProgressLine
 import app.chilifin.desktop.ui.components.WatchedBadge
 import app.chilifin.desktop.ui.components.bottomScrim
 import app.chilifin.desktop.ui.components.duration
+import app.chilifin.desktop.ui.components.fallbackIcon
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.player.usesVideoThumbnail
@@ -120,18 +124,23 @@ private fun Strings.movieMeta(item: MediaItem): String = listOfNotNull(
 internal fun shortRating(rating: String?): String? =
     rating?.split('/')?.firstOrNull()?.trim()?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() }
 
-/** Movie (or other single video): backdrop, poster, facts, play/resume, description. */
+/** Movie (or other single video): backdrop, poster/thumbnail, facts, play/resume, chapters or extras. */
 @Composable
 fun MovieScreen(app: AppState, page: Page.Movie) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    // Reload the title even after an uncertain write. Its other rows have their own refresh rules.
+    val knownKind = page.item.value?.kind ?: page.kind
+    val standaloneVideo = usesVideoThumbnail(knownKind?.name)
+    // Reload the title even after an uncertain write. Standalone videos skip movie extras and cast.
     LaunchedEffect(page, app.refreshTick) { page.item.refresh() }
-    LaunchedEffect(page, app.refreshTick) { page.refreshExtras(app.playbackTick) }
+    LaunchedEffect(page, standaloneVideo, app.refreshTick) {
+        if (!standaloneVideo) page.refreshExtras(app.playbackTick)
+    }
     when (val st = page.item.state) {
         Load.Loading -> Box(Modifier.fillMaxSize()) { Loading(); BackButton(app) }
         is Load.Failed -> Box(Modifier.fillMaxSize()) {
-            ErrorBox(s.errorMovie, st.error, onRetry = { scope.launch { page.item.reload() } }); BackButton(app)
+            val errorLabel = if (standaloneVideo) s.browse.errorVideo else s.errorMovie
+            ErrorBox(errorLabel, st.error, onRetry = { scope.launch { page.item.reload() } }); BackButton(app)
         }
         is Load.Ready -> BoxWithConstraints(Modifier.fillMaxSize()) {
             val m = metricsFor(maxWidth)
@@ -140,64 +149,152 @@ fun MovieScreen(app: AppState, page: Page.Movie) {
             val wide = maxWidth >= 900.dp
             val backdrop = urls.backdrop(item, 1920)
             val videoThumb = usesVideoThumbnail(item.kind.name)
+            val choice = rememberStartChoice(app, page)
             Column(Modifier.fillMaxSize().verticalScroll(page.scroll)) {
-                Box {
-                    Backdrop(backdrop, if (wide) 420.dp else 260.dp)
-                    Row(
-                        Modifier.padding(start = m.margin, end = m.margin, top = if (backdrop != null) (if (wide) 220.dp else 140.dp) else 72.dp),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    ) {
-                        if (videoThumb) {
-                            val image = urls.card(item, 720)
-                            ArtImage(
-                                image?.url,
-                                fit = image != null && !image.wide,
-                                modifier = Modifier.width(if (wide) 360.dp else 240.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),
-                            )
-                        } else if (item.kind != ItemKind.EPISODE) {
-                            NetImage(urls.poster(item, 500), Modifier.width(if (wide) 240.dp else 160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)))
-                        }
-                        Column(
-                            Modifier.weight(1f).padding(
-                                top = when {
-                                    videoThumb && backdrop == null -> 0.dp
-                                    wide -> 120.dp
-                                    else -> 60.dp
-                                },
-                            ),
-                        ) {
-                            if (item.kind == ItemKind.EPISODE) {
-                                Text(listOfNotNull(item.seriesName, s.metaLine(item)).joinToString(" · "), color = ChillColors.accent)
-                            }
-                            Text(item.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(6.dp))
-                            Text(s.movieMeta(item), color = ChillColors.text2)
-                            if (item.genres.isNotEmpty()) Text(item.genres.joinToString(" · "), color = ChillColors.text2, fontSize = 13.sp)
-                            Spacer(Modifier.height(18.dp))
-                            val choice = rememberStartChoice(app, page)
-                            PlayButtons(app, item, choice)
-                            choice?.let { StartChoicePicker(app, item, it) }
-                        }
+                if (videoThumb) {
+                    StandaloneVideoHeader(app, item, choice, backdrop, m.margin, this@BoxWithConstraints.maxWidth)
+                    item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                        Text(
+                            overview,
+                            color = ChillColors.text,
+                            lineHeight = 22.sp,
+                            modifier = Modifier.padding(start = m.margin, end = m.margin, top = 20.dp).widthIn(max = 900.dp),
+                        )
                     }
-                    BackButton(app)
+                    VideoChaptersSection(app, item, choice, m.margin)
+                } else {
+                    Box {
+                        Backdrop(backdrop, if (wide) 420.dp else 260.dp)
+                        Row(
+                            Modifier.padding(start = m.margin, end = m.margin, top = if (backdrop != null) (if (wide) 220.dp else 140.dp) else 72.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        ) {
+                            if (item.kind != ItemKind.EPISODE) {
+                                NetImage(
+                                    urls.poster(item, 500),
+                                    Modifier.width(if (wide) 240.dp else 160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)),
+                                    fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize(), iconSize = 48.dp) },
+                                )
+                            }
+                            Column(Modifier.weight(1f).padding(top = if (wide) 120.dp else 60.dp)) {
+                                if (item.kind == ItemKind.EPISODE) {
+                                    Text(listOfNotNull(item.seriesName, s.metaLine(item)).joinToString(" · "), color = ChillColors.accent)
+                                }
+                                Text(item.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(6.dp))
+                                val meta = s.movieMeta(item)
+                                if (meta.isNotEmpty()) Text(meta, color = ChillColors.text2)
+                                if (item.genres.isNotEmpty()) Text(item.genres.joinToString(" · "), color = ChillColors.text2, fontSize = 13.sp)
+                                Spacer(Modifier.height(18.dp))
+                                PlayButtons(app, item, choice)
+                                choice?.let { StartChoicePicker(app, item, it) }
+                            }
+                        }
+                        BackButton(app)
+                    }
+                    Text(
+                        item.overview ?: s.noDescription,
+                        color = if (item.overview != null) ChillColors.text else ChillColors.text2,
+                        lineHeight = 22.sp,
+                        modifier = Modifier.padding(horizontal = m.margin, vertical = 24.dp).widthIn(max = 900.dp),
+                    )
+                    CastRow(app, page.cast, page.itemId, m.margin, m.poster * 0.8f)
+                    DetailExtrasRows(app, page, m.margin, m.poster, m.wide)
                 }
-                Text(
-                    item.overview ?: s.noDescription,
-                    color = if (item.overview != null) ChillColors.text else ChillColors.text2,
-                    lineHeight = 22.sp,
-                    modifier = Modifier.padding(horizontal = m.margin, vertical = 24.dp).widthIn(max = 900.dp),
-                )
-                CastRow(app, page.cast, page.itemId, m.margin, m.poster * 0.8f)
-                DetailExtrasRows(app, page, m.margin, m.poster, m.wide)
                 Spacer(Modifier.height(32.dp))
             }
         }
     }
 }
 
+/** Lean header for standalone videos: 16:9 preview with progress/fallback, facts and play actions. */
+@Composable
+private fun StandaloneVideoHeader(
+    app: AppState,
+    item: MediaItem,
+    choice: StartChoiceState?,
+    backdrop: String?,
+    margin: Dp,
+    maxWidth: Dp,
+) {
+    val s = LocalStrings.current
+    val urls = app.images ?: return
+    val wide = maxWidth >= 900.dp
+    val sideBySide = maxWidth >= 700.dp
+    val image = urls.card(item, 720)
+    val preview: @Composable (Modifier) -> Unit = { modifier ->
+        val hover = remember { MutableInteractionSource() }
+        val hovered by hover.collectIsHoveredAsState()
+        val play = { app.play(item, choice = choice?.choice) }
+        Box(
+            modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                .hoverable(hover).clickable(onClick = play).pointerHoverIcon(PointerIcon.Hand),
+        ) {
+            ArtImage(
+                image?.url,
+                fit = image != null && !image.wide,
+                modifier = Modifier.fillMaxSize(),
+                fallback = { ImageFallback(BrowseIcons.Video, Modifier.fillMaxSize(), iconSize = 48.dp) },
+            )
+            WatchedBadge(item)
+            progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
+            HoverPlayButton(hovered, play, Modifier.align(Alignment.Center), size = 52.dp)
+        }
+    }
+    val details: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            Text(
+                item.name,
+                style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = s.videoMeta(item)
+            if (meta.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(meta, color = ChillColors.text2)
+            }
+            if (item.genres.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(item.genres.joinToString(" · "), color = ChillColors.text2, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            PlayButtons(app, item, choice, showProgressLine = false)
+            choice?.let { StartChoicePicker(app, item, it) }
+        }
+    }
+    Box {
+        Backdrop(backdrop, if (wide) 240.dp else 180.dp)
+        if (sideBySide) {
+            Row(
+                Modifier.padding(start = margin, end = margin, top = 72.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                preview(Modifier.width(if (wide) 380.dp else 260.dp))
+                details(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                Modifier.padding(start = margin, end = margin, top = 72.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                preview(Modifier.widthIn(max = 420.dp).fillMaxWidth())
+                details(Modifier.fillMaxWidth())
+            }
+        }
+        BackButton(app)
+    }
+}
+
 /** "Resume" (with the remaining time) plus "Play from start", or just "Play". */
 @Composable
-private fun PlayButtons(app: AppState, item: MediaItem, choice: StartChoiceState? = null) {
+private fun PlayButtons(
+    app: AppState,
+    item: MediaItem,
+    choice: StartChoiceState? = null,
+    showProgressLine: Boolean = true,
+) {
     val s = LocalStrings.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { app.play(item, choice = choice?.choice) }, modifier = Modifier.height(48.dp).pointerHoverIcon(PointerIcon.Hand)) {
@@ -212,7 +309,7 @@ private fun PlayButtons(app: AppState, item: MediaItem, choice: StartChoiceState
             }
         }
         PlayOnTargetButton(LocalDesktopRemote.current, item)
-        if (item.kind == ItemKind.MOVIE || item.kind == ItemKind.EPISODE) FavoriteButton(app, item)
+        if (item.isPlayable) FavoriteButton(app, item)
         WatchedButton(app, item)
         AddToPlaylistButton(app, item)
         app.session?.let { session ->
@@ -224,7 +321,9 @@ private fun PlayButtons(app: AppState, item: MediaItem, choice: StartChoiceState
             ) { app.selectTab(Tab.DOWNLOADS) }
         }
     }
-    progressOf(item)?.let { Spacer(Modifier.height(12.dp)); ProgressLine(it, Modifier.width(300.dp)) }
+    if (showProgressLine) {
+        progressOf(item)?.let { Spacer(Modifier.height(12.dp)); ProgressLine(it, Modifier.width(300.dp)) }
+    }
 }
 
 @Composable
@@ -442,7 +541,11 @@ private fun EpisodeRow(app: AppState, ep: MediaItem) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-            NetImage(urls.landscape(ep, 480), Modifier.fillMaxSize())
+            NetImage(
+                urls.landscape(ep, 480),
+                Modifier.fillMaxSize(),
+                fallback = { ImageFallback(fallbackIcon(ep.kind), Modifier.fillMaxSize(), iconSize = 32.dp) },
+            )
             WatchedBadge(ep)
             progressOf(ep)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(6.dp)) }
             HoverPlayButton(hovered, { app.play(ep) }, Modifier.align(Alignment.Center))

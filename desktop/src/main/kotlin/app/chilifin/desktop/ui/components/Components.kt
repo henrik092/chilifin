@@ -43,14 +43,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.chilifin.desktop.ui.BrowseIcons
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.LocalStrings
@@ -72,12 +76,58 @@ import coil3.compose.AsyncImage
 import coil3.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.launch
 
-/** Image from the server with a dark placeholder; [url] null shows only the placeholder. */
+/** Icon shown when an item of [kind] has no image or its image fails to load. */
+internal fun fallbackIcon(kind: ItemKind): ImageVector = when (kind) {
+    ItemKind.FOLDER -> BrowseIcons.Folder
+    ItemKind.COLLECTION, ItemKind.PLAYLIST -> ChillIcons.Library
+    else -> BrowseIcons.Video
+}
+
+/**
+ * Subtle fallback artwork when an item has no image (or loading fails): a soft diagonal tint
+ * over [ChillColors.surface2] with a centered icon in a translucent circle.
+ */
 @Composable
-fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
+fun ImageFallback(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 36.dp,
+    tint: Color = ChillColors.text2,
+) {
+    val accent = ChillColors.accent
+    val gradient = remember(accent) {
+        Brush.linearGradient(listOf(ChillColors.surface2, accent.copy(alpha = 0.14f), ChillColors.surface))
+    }
+    Box(modifier.background(gradient), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(iconSize * 1.65f).background(Color.White.copy(alpha = 0.06f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(iconSize), tint = tint)
+        }
+    }
+}
+
+/** Image from the server with a dark placeholder or [fallback] when missing or failed. */
+@Composable
+fun NetImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    fallback: (@Composable () -> Unit)? = null,
+) {
+    var failed by remember(url) { mutableStateOf(false) }
     Box(modifier.background(ChillColors.surface2)) {
-        if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize())
+        if (url == null || failed) {
+            fallback?.invoke()
+        } else {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = contentScale,
+                onError = { failed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -88,16 +138,26 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentS
  * copy of itself, so nothing important is cut off and the box has no empty bars.
  */
 @Composable
-fun ArtImage(url: String?, fit: Boolean, modifier: Modifier = Modifier) {
+fun ArtImage(
+    url: String?,
+    fit: Boolean,
+    modifier: Modifier = Modifier,
+    fallback: (@Composable () -> Unit)? = null,
+) {
     if (url == null || !fit) {
-        NetImage(url, modifier)
+        NetImage(url, modifier, fallback = fallback)
         return
     }
+    var failed by remember(url) { mutableStateOf(false) }
     Box(modifier.background(ChillColors.surface2)) {
-        val painter = rememberAsyncImagePainter(url)
-        Image(painter, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(18.dp))
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
-        Image(painter, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (failed) {
+            fallback?.invoke()
+        } else {
+            val painter = rememberAsyncImagePainter(model = url, onError = { failed = true })
+            Image(painter, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(18.dp))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            Image(painter, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -217,7 +277,12 @@ fun PosterCard(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
                 .then(if (hovered) Modifier.border(2.dp, ChillColors.accent, RoundedCornerShape(10.dp)) else Modifier),
         ) {
-            ArtImage(image?.url, fit = image?.wide == true, modifier = Modifier.fillMaxSize())
+            ArtImage(
+                image?.url,
+                fit = image?.wide == true,
+                modifier = Modifier.fillMaxSize(),
+                fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize()) },
+            )
             WatchedBadge(item)
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(6.dp)) }
             if (onPlay != null) HoverPlayButton(hovered, onPlay, Modifier.align(Alignment.Center))
@@ -255,7 +320,21 @@ fun WideCard(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
                 .then(if (hovered) Modifier.border(2.dp, ChillColors.accent, RoundedCornerShape(10.dp)) else Modifier),
         ) {
-            ArtImage(imageUrl, fit = fitImage, modifier = Modifier.fillMaxSize())
+            ArtImage(
+                imageUrl,
+                fit = fitImage,
+                modifier = Modifier.fillMaxSize(),
+                fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize()) },
+            )
+            if (item.kind == ItemKind.FOLDER && imageUrl != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp)
+                        .background(Color(0xCC171A1F), RoundedCornerShape(7.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(BrowseIcons.Folder, null, tint = ChillColors.text, modifier = Modifier.size(16.dp))
+                }
+            }
             WatchedBadge(item)
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(8.dp)) }
             if (onPlay != null) HoverPlayButton(hovered, onPlay, Modifier.align(Alignment.Center))

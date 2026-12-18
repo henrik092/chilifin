@@ -6,6 +6,7 @@ import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.cardImage
 import app.chilifin.shared.model.toMediaItem
+import app.chilifin.shared.playback.Chapter
 import org.jellyfin.sdk.api.client.util.ApiSerializer
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
@@ -110,5 +111,36 @@ class MediaItemTest {
         // A season without its own poster borrows the series poster.
         val season = item(ItemKind.SEASON, null, ItemImages(seriesPrimaryTag = "sp")).copy(seriesId = Ids.SERIES)
         assertEquals(Ids.SERIES, cardImage(season)!!.itemId)
+    }
+
+    @Test
+    fun `photo albums map to folders and item chapters map with image urls`() {
+        val album = decode(
+            """{"Name":"Trip","Id":"66666666-6666-6666-6666-666666666602","Type":"PhotoAlbum","IsFolder":true}""",
+        ).toMediaItem()
+        assertEquals(ItemKind.FOLDER, album.kind)
+
+        val video = decode(
+            """
+            {"Name":"Clip","Id":"${Ids.MOVIE}","Type":"Video","RunTimeTicks":36000000000,"MediaType":"Video",
+             "Chapters":[
+               {"StartPositionTicks":12000000000,"Name":"Part 2","ImageTag":"ct2","ImageDateModified":"2026-12-06T10:00:00Z"},
+               {"StartPositionTicks":0,"Name":"Intro","ImageDateModified":"2026-12-06T10:00:00Z"}
+             ]}
+            """.trimIndent(),
+        ).toMediaItem()
+        assertEquals(
+            listOf(
+                Chapter("Intro", 0.0),
+                Chapter("Part 2", 1200.0, imageIndex = 0, imageTag = "ct2"),
+            ),
+            video.chapters,
+        )
+        val urls = ImageUrls(FakeApiClient())
+        assertNull(urls.chapter(video.id, video.chapters[0]))
+        val chapterUrl = assertNotNull(urls.chapter(video.id, video.chapters[1], width = 360))
+        assertTrue(chapterUrl.contains("/Items/${Ids.MOVIE}/Images/Chapter/0"), chapterUrl)
+        assertTrue(chapterUrl.contains("tag=ct2"), chapterUrl)
+        assertFalse(chapterUrl.contains("test-token"), chapterUrl)
     }
 }

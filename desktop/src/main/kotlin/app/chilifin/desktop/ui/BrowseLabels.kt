@@ -30,6 +30,8 @@ sealed class BrowseLabels(lang: UiLanguage) {
         "Some extras couldn't be loaded",
         "Einige Extras konnten nicht geladen werden",
     )
+    val folder = lang.text("Folder", "Ordner")
+    val errorVideo = lang.text("Couldn't load the video", "Video konnte nicht geladen werden")
 }
 
 object EnglishBrowseLabels : BrowseLabels(UiLanguage.ENGLISH)

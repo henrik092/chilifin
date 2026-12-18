@@ -29,11 +29,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaybackExtrasTest {
-    private fun chapter(seconds: Double, name: String? = null) =
+    private fun chapter(seconds: Double, name: String? = null, imageTag: String? = null) =
         ChapterInfo(
             startPositionTicks = (seconds * 10_000_000).toLong(),
             name = name,
             imageDateModified = LocalDateTime.of(2026, 1, 1, 0, 0),
+            imageTag = imageTag,
         )
 
     @Test
@@ -55,6 +56,25 @@ class PlaybackExtrasTest {
         assertEquals(emptyList(), chaptersOf(null, null))
         // Without a known duration nothing is cut at the end.
         assertEquals(2, chaptersOf(listOf(chapter(0.0), chapter(9_000.0)), null).size)
+
+        // Original Jellyfin chapter indices stay attached to chapter image tags after filtering and sorting.
+        val withImages = chaptersOf(
+            listOf(
+                chapter(-1.0, "Invalid", imageTag = "bad"),
+                chapter(300.0, "Second", imageTag = "tag-1"),
+                chapter(0.0, "First", imageTag = "  "),
+                chapter(600.0, "Third", imageTag = "tag-3"),
+            ),
+            durationSeconds = 1200.0,
+        )
+        assertEquals(
+            listOf(
+                Chapter("First", 0.0),
+                Chapter("Second", 300.0, imageIndex = 1, imageTag = "tag-1"),
+                Chapter("Third", 600.0, imageIndex = 3, imageTag = "tag-3"),
+            ),
+            withImages,
+        )
     }
 
     @Test

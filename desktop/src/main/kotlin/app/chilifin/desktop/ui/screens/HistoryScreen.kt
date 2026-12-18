@@ -50,10 +50,12 @@ import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
 import app.chilifin.desktop.ui.components.ArtImage
 import app.chilifin.desktop.ui.components.ErrorBox
+import app.chilifin.desktop.ui.components.ImageFallback
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.ProgressLine
 import app.chilifin.desktop.ui.components.cardLines
+import app.chilifin.desktop.ui.components.fallbackIcon
 import app.chilifin.desktop.ui.components.minutesOf
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.player.usesVideoThumbnail
@@ -158,6 +160,7 @@ private fun HistoryEntry(app: AppState, item: MediaItem) {
                 image?.url,
                 fit = if (videoThumb) image != null && !image.wide else image?.wide == true,
                 modifier = Modifier.fillMaxSize(),
+                fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize(), iconSize = 24.dp) },
             )
             progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(4.dp)) }
         }

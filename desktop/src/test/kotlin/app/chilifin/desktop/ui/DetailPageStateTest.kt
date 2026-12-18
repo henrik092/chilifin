@@ -1,8 +1,13 @@
 package app.chilifin.desktop.ui
 
 import app.chilifin.desktop.ui.screens.StartChoiceState
+import app.chilifin.desktop.ui.screens.activeChapterIndex
+import app.chilifin.desktop.ui.screens.videoMeta
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.browse.PlayedState
+import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.playback.Chapter
 import app.chilifin.shared.store.StoredServer
 import app.chilifin.shared.store.StoredUser
 import kotlinx.coroutines.runBlocking
@@ -201,5 +206,36 @@ class DetailPageStateTest {
         assertNotSame(first, other, "another account gets its own state")
         assertSame(other, page.startChoice.of(other.session) { error("made again") })
         assertTrue(api.calls.isEmpty(), "making the state sends nothing")
+    }
+
+    @Test
+    fun `standalone video details map chapters from item response and format exact duration and active chapter`() = runBlocking {
+        val api = FakeBrowseApi().apply {
+            routes["GET /Items/{itemId}"] = """
+                {"Name":"Vacation","Id":"${TestItems.MOVIE}","Type":"Video","ProductionYear":2026,
+                 "RunTimeTicks":37230000000,"MediaType":"Video",
+                 "UserData":${TestItems.userData(TestItems.MOVIE, position = 6_500_000_000)},
+                 "Chapters":[
+                   {"StartPositionTicks":0,"Name":"Arrival","ImageTag":"c0","ImageDateModified":"2026-12-06T10:00:00Z"},
+                   {"StartPositionTicks":6000000000,"Name":"Beach","ImageDateModified":"2026-12-06T10:00:00Z"}
+                 ]}
+            """.trimIndent()
+        }
+        val page = Page.Movie(TestItems.MOVIE, api.browse(), Tab.LIBRARY, kind = ItemKind.VIDEO)
+        page.item.refresh()
+        val item = page.item.value!!
+        assertEquals(ItemKind.VIDEO, item.kind)
+        assertEquals(
+            listOf(
+                Chapter("Arrival", 0.0, imageIndex = 0, imageTag = "c0"),
+                Chapter("Beach", 600.0),
+            ),
+            item.chapters,
+        )
+        assertEquals("2026 · 1:02:03", EnglishStrings.videoMeta(item))
+        assertEquals("", EnglishStrings.videoMeta(MediaItem("v", "Short", ItemKind.VIDEO)))
+        assertEquals(1, activeChapterIndex(item))
+        assertEquals(-1, activeChapterIndex(item.copy(positionTicks = 0)))
+        assertEquals(0, api.extrasCalls(), "loading a video item does not ask for movie extras")
     }
 }
