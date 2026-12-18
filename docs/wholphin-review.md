@@ -2,7 +2,7 @@
 
 | Checked on | Reviewed main commit | Latest stable release seen |
 |---|---|---|
-| 2026-12-15 | `9a63c0169465e4e842245f0cacb385a0add0a1ab` | `v1.1.2` |
+| 2026-12-18 | `58c660acbde0a4cfa39d09bab7632ad586c96a93` | `v1.1.2` |
 
 This row records what we have **reviewed**. The app's integrated release is
 `wholphinBase` in [app/build.gradle.kts](../app/build.gradle.kts). Those can differ.
@@ -31,6 +31,21 @@ This row records what we have **reviewed**. The app's integrated release is
    is ahead of main on a separate branch, inspect the two histories separately before using
    `--since-base` again. Review new releases even when main has not moved. Publishing needs
    separate approval.
+
+## December 18, 2026
+
+Keep Wholphin v1.1.2 for ChiliFin 1.2.0. It is still the latest stable release.
+Leave both new changes for the next upstream merge.
+
+- [7f2fe795](https://github.com/damontecres/Wholphin/commit/7f2fe79545b3af16d92ce39fd6b2340ff870ca70)
+  adds a YouTube trailer app preference, Android package visibility queries and
+  handling for missing apps. The change spans settings, intents and the TV detail
+  pages. Check the fallback with no handler and after uninstalling a chosen app
+  when integrating it. The current external link can still fail if no app handles it.
+- [58c660ac](https://github.com/damontecres/Wholphin/commit/58c660acbde0a4cfa39d09bab7632ad586c96a93)
+  aligns TV controls and labels the playback method. It changes the overlay and
+  seek bar layout without changing decoder selection. Recheck ChiliFin's controls,
+  focus and seek endpoints together when merging the layout changes.
 
 ## December 15, 2026
 
