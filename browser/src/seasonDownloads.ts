@@ -1,6 +1,6 @@
 import type { Item, Settings } from './contracts'
 import { languageKey } from './generated/player.mjs'
-import { selectAudio, selectSubtitle, tracksOf, type Track } from './player/model'
+import { episodeAudio, selectAudio, selectSubtitle, tracksOf, type Track } from './player/model'
 
 // Pure helpers for "Download season". The state and the job list live in downloads.tsx.
 
@@ -63,12 +63,13 @@ export function seasonLanguages(episodes: Item[], type: 'Audio' | 'Subtitle'): T
 
 /**
  * The track choice for one episode. Languages map onto each episode's own streams, because
- * track numbers differ between episodes. A missing language falls back to the account rules.
+ * track numbers differ between episodes. A missing language falls back to the account rules,
+ * with the audio language saved for the series first, as in online playback.
  */
 export function episodeSelection(
   episode: Item,
   choice: SeasonTracks,
-  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'> &
+  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages' | 'seriesAudio'> &
     Partial<Pick<Settings, 'audioFallback'>>,
 ): Selection {
   const media = source(episode)
@@ -83,7 +84,7 @@ export function episodeSelection(
           settings.audio,
           media?.DefaultAudioStreamIndex,
           settings.profileLanguages?.audio,
-          undefined,
+          episodeAudio({ item: episode }, settings),
           settings.audioFallback,
         )
   const subtitle =

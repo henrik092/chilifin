@@ -81,6 +81,14 @@ describe('season plan', () => {
       audioStreamIndex: 5,
       subtitleStreamIndex: 6,
     })
+    // A dub saved for the series beats the account's first and second language, as online.
+    const dubbed = { ...two, Type: 'Episode' as const, SeriesId: 'show' }
+    const account = { ...settings, audio: 'fr', audioFallback: 'en', seriesAudio: { show: 'ger' } }
+    expect(episodeSelection(dubbed, { audio: '', subtitle: 'off' }, account).audioStreamIndex).toBe(4)
+    expect(
+      episodeSelection(dubbed, { audio: '', subtitle: 'off' }, { ...account, seriesAudio: {} })
+        .audioStreamIndex,
+    ).toBe(5)
   })
 })
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Download, Play, Trash2, X } from 'lucide-react'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import type { Context, Item, Session } from './contracts'
-import { selectAudio, selectSubtitle, tracksOf, trackName } from './player/model'
+import { episodeAudio, selectAudio, selectSubtitle, tracksOf, trackName } from './player/model'
 import { download, hasDownload, list, remove, type Download as Stored } from './storage'
 import { conversionLine, readConversion } from './offlineSubtitles'
 import { reconcile, resumeSeconds, pending } from './progress'
@@ -413,7 +413,7 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
     ctx.settings.audio,
     source?.DefaultAudioStreamIndex,
     ctx.settings.profileLanguages?.audio,
-    undefined,
+    episodeAudio({ item }, ctx.settings),
     ctx.settings.audioFallback,
   )
   const audioStreamIndex = sound ?? preferred?.Index

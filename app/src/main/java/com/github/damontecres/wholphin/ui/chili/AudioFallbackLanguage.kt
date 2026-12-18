@@ -7,6 +7,7 @@ package com.github.damontecres.wholphin.ui.chili
 // list types; "none" is a language entry with an empty code.
 
 import app.chilifin.player.PlayerPolicy
+import app.chilifin.player.TrackPolicy
 import com.github.damontecres.wholphin.ui.preferences.user.PreferredLanguage
 import com.github.damontecres.wholphin.ui.preferences.user.PreferredLanguageType
 
@@ -38,7 +39,7 @@ object AudioFallbackLanguage {
             when {
                 wire.isEmpty() -> empty
                 // A code the server does not list (set on another device) is shown as it is.
-                else -> languages.firstOrNull { PlayerPolicy.language(it.iso) == wire } ?: PreferredLanguageType.Language(wire, wire)
+                else -> languages.firstOrNull { TrackPolicy.sameLanguage(it.iso, wire) } ?: PreferredLanguageType.Language(wire, wire)
             }
         return PreferredLanguage(selected, listOf(empty, PreferredLanguageType.Divider) + languages)
     }

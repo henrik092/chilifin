@@ -65,7 +65,8 @@ preview images.
 Choose an audio track during online playback to remember its language for that series
 and account in this browser. If a dub is missing, the player tries it again on the next
 episode. This requires a series ID and language tags. Changing **Audio language** in
-Settings resets the saved series choices. **Second audio language** covers files
+Settings resets the saved series choices. Converted MP4 downloads preselect the saved
+series language too. **Second audio language** covers files
 without the first language. With **Server default** and no manual choice,
 the queue keeps the language of the first episode that offers multiple languages
 within the same series.

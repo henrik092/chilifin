@@ -98,7 +98,10 @@ export function trackInputs(tracks: Track[]): TrackInput[] {
   )
 }
 
-export function episodeAudio(request: Play, settings: Settings): string | undefined {
+export function episodeAudio(
+  request: Pick<Play, 'item' | 'offline' | 'queueAudio'>,
+  settings: Pick<Settings, 'audio' | 'seriesAudio'>,
+): string | undefined {
   const { item } = request
   if (request.offline || item.Type !== 'Episode' || !item.SeriesId) return undefined
   const saved = settings.seriesAudio?.[item.SeriesId]
