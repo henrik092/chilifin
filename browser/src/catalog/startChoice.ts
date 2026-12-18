@@ -60,7 +60,8 @@ export function validIn(selection: StartSelection, item: Item, previous?: MediaS
  */
 export function automaticTracks(
   source: MediaSourceInfo,
-  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'>,
+  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'> &
+    Partial<Pick<Settings, 'audioFallback'>>,
   chosenAudio?: number,
   episodeLanguage?: string,
 ): { audio?: Track; subtitle?: Track } {
@@ -72,6 +73,7 @@ export function automaticTracks(
     source.DefaultAudioStreamIndex,
     settings.profileLanguages?.audio,
     episodeLanguage,
+    settings.audioFallback,
   )
   const playing = audioTracks.find((track) => track.Index === chosenAudio) ?? auto
   const subtitle = selectSubtitle(

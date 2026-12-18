@@ -77,7 +77,8 @@
     "back": "10", "forward": "30", "autoplay": "true", "still": "3", "delay": "10", "nextWhen": "end",
     "resumeBack": "0", "minPause": "0",
     "intro": "5", "skip": "ask", "outro": "ask", "recap": "ask", "commercial": "ask",
-    "preview": "off", "audio": "", "subtitle": "", "subtitles": "auto", "shortcuts": "kjlmfsnp"
+    "preview": "off", "audio": "", "subtitle": "", "subtitles": "auto", "shortcuts": "kjlmfsnp",
+    "audioFallback": ""
   },
   "windows": [
     { "type": "Preview", "start": 0, "end": 50 },
@@ -194,6 +195,7 @@
     "back": ["7", "05", "0"], "forward": ["90", "5.0"], "still": ["1"], "intro": ["0", "16"],
     "resumeBack": ["-1", "11", "00"], "minPause": ["1", "301", "5.0"],
     "delay": ["-5", "61"], "autoplay": ["1"], "audio": ["x", "de@1"], "subtitle": ["original"],
+    "audioFallback": ["any", "original", "x", "de,en"],
     "subtitles": ["sometimes"], "shortcuts": ["kkkmfsnp", "kjlmfsn1", "kjlmfsn", "KJLMFSNP"],
     "skip": ["automatic"], "nextWhen": ["End", "outro", ""], "quality": ["auto"], "volume": ["1"], "pin": ["0000"]
   }

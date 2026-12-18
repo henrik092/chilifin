@@ -40,7 +40,12 @@ import java.util.Locale
 
 /** Keep an account's ISO 639-2 code even if the language has no two-letter equivalent. */
 internal fun languageOptions(field: String, current: String): List<String> {
-    val special = if (field == "audio") listOf("", "any", "original") else listOf("", "any")
+    val special = when (field) {
+        "audio" -> listOf("", "any", "original")
+        // A second language only stands in for a language, so it has no keywords of its own.
+        "audioFallback" -> listOf("")
+        else -> listOf("", "any")
+    }
     return (special + PlayerPolicy.languageCodes + current).distinct().filter { PlayerPolicy.valid(field, it) }
 }
 
@@ -54,7 +59,7 @@ internal data class LanguageRow(val code: String, val label: String) {
 
 internal fun languageRows(field: String, current: String, s: Strings): List<LanguageRow> {
     val collator = Collator.getInstance(Locale.forLanguageTag(s.code))
-    val rows = languageOptions(field, current).map { LanguageRow(it, s.languageChoice(it)) }
+    val rows = languageOptions(field, current).map { LanguageRow(it, s.languageChoice(it, field)) }
     val (pinned, others) = rows.partition { it.code.isEmpty() || it.code == "original" || it.code == "any" || it.code == current }
     return pinned + others.sortedWith { a, b -> collator.compare(a.label, b.label) }
 }
@@ -65,7 +70,7 @@ internal fun LanguagePreference(field: String, label: String, current: String, s
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         TextButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            Text(s.languageChoice(current))
+            Text(s.languageChoice(current, field))
             Icon(ChillIcons.ChevronRight, null)
         }
     }

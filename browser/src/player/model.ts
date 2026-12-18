@@ -112,6 +112,8 @@ export function selectAudio(
   defaultIndex?: number | null,
   profileAudio?: string,
   episodeLanguage?: string,
+  /** The account's second language, tried when `preference` names a language the file lacks. */
+  fallback?: string,
 ): Track | undefined {
   const { index } = pickAudioTrack(
     trackInputs(tracks),
@@ -119,6 +121,7 @@ export function selectAudio(
     defaultIndex ?? null,
     profileAudio ?? null,
     episodeLanguage ?? null,
+    fallback ?? '',
   )
   return tracks.find((track) => track.Index === index)
 }

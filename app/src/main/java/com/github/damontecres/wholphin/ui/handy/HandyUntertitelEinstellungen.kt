@@ -54,6 +54,7 @@ import com.github.damontecres.wholphin.preferences.SubtitlePreferences
 import com.github.damontecres.wholphin.preferences.UserProfileSettings
 import com.github.damontecres.wholphin.preferences.resetSubtitles
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
+import com.github.damontecres.wholphin.ui.chili.AudioFallbackLanguage
 import com.github.damontecres.wholphin.ui.chili.LocalPlaybackProfile
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
 import com.github.damontecres.wholphin.ui.chili.statusText
@@ -123,11 +124,14 @@ private fun HandyUntertitelSeite(
     val untertitel by profil.subtitleLanguage.collectAsState()
     // true = audio, false = subtitles, null = closed
     var sprachDialog by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var zweitDialog by rememberSaveable { mutableStateOf(false) }
     val stilAendern: ((SubtitlePreferences) -> SubtitlePreferences) -> Unit = { f ->
         viewModel.aendern { app -> app.updateInterfacePreferences { subtitlesPreferences = f(subtitlesPreferences) } }
     }
 
     val konto = LocalPlaybackProfile.current
+    val keine = stringResource(R.string.chili_audio_fallback_none)
+    val zweitAudio = remember(audio, konto.values, keine) { AudioFallbackLanguage.choice(audio, konto.values, keine) }
     HandyEinstellungenRahmen(stringResource(R.string.handy_settings_subtitles_audio)) {
         item(key = "t-profil") { HandyAbschnitt(stringResource(R.string.handy_settings_languages)) }
         if (konto.active) {
@@ -147,6 +151,15 @@ private fun HandyUntertitelSeite(
                 onClick = { sprachDialog = true },
                 aktiv = audio.options.isNotEmpty(),
             )
+        }
+        if (AudioFallbackLanguage.applies(konto, audio)) {
+            item(key = "audio2") {
+                HandyWertZeile(
+                    titel = stringResource(R.string.chili_audio_fallback_language),
+                    wert = zweitAudio.selected.displayString.getString(),
+                    onClick = { zweitDialog = true },
+                )
+            }
         }
         item(key = "untertitel") {
             HandyWertZeile(
@@ -199,6 +212,17 @@ private fun HandyUntertitelSeite(
                 }
             },
             onSchliessen = { sprachDialog = null },
+        )
+    }
+    if (zweitDialog) {
+        SprachDialog(
+            titel = stringResource(R.string.chili_audio_fallback_language),
+            sprache = zweitAudio,
+            onWahl = { option ->
+                zweitDialog = false
+                AudioFallbackLanguage.change(option)?.let(konto::select)
+            },
+            onSchliessen = { zweitDialog = false },
         )
     }
 }

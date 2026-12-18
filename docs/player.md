@@ -71,6 +71,7 @@ a device's defaults over another device's choices.
 | `intro` | 5 s | How long to offer the skip button, from 3 to 15 seconds |
 | `skip`, `outro`, `recap`, `commercial`, `preview` | Ask for the first four, ignore previews | Prompt, skip automatically or ignore, separately per segment type |
 | `audio`, `subtitle` | Use the server preference | Choose a language or any language. Audio also offers original language |
+| `audioFallback` | None | A second audio language for files that lack the first one. Offered while `audio` is a language |
 | `subtitles` | Automatic | Server decision, default, smart, off, forced or always |
 | `shortcuts` | `kjlmfsnp` | Eight different letters in the order shown above |
 
@@ -113,6 +114,9 @@ the media library or downloaded files.
   preferences beyond the current session. In the browser, selecting an audio
   track while watching saves its language for this series and account on this
   device. Changing the audio preference in this browser clears these overrides.
+- **Audio order.** A choice for this title or series comes first. Then the account's
+  audio language, then its second audio language, for example German, then
+  English. A file with neither plays the server's choice or its default track.
 - **Smart subtitles.** Match the audio that actually plays. Prefer a full dialogue
   track in the desired subtitle language for unfamiliar audio and forced lines
   or signs for familiar audio. A default or external signs track must not replace

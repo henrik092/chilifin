@@ -15,6 +15,8 @@ export type SegmentMode = 'ask' | 'auto' | 'off'
 export type NextWhen = 'end' | 'credits' | 'never'
 export type PlaybackPreferences = {
   audio: string
+  /** Second audio language for files without the first one; '' = none. */
+  audioFallback: string
   subtitle: string
   subtitles: 'off' | 'forced' | 'always' | 'auto' | 'default' | 'smart'
   back: number

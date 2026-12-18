@@ -45,4 +45,6 @@
     <string name="chili_profile_status_offline_pending">Auf diesem Gerät gespeichert, wird übertragen, sobald der Server erreichbar ist. Auswählen, um es jetzt zu versuchen.</string>
     <string name="chili_profile_status_device">Anmelden, um diese Einstellungen geräteübergreifend zu nutzen</string>
     <string name="chili_original_language">Originalsprache oder Dateistandard</string>
+    <string name="chili_audio_fallback_language">Zweite Audiosprache</string>
+    <string name="chili_audio_fallback_none">Keine</string>
 </resources>

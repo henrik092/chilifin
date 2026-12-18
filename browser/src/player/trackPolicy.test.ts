@@ -2,6 +2,7 @@
 // shared/src/jvmTest (TrackPolicyTest) and on Android (TrackPolicyAdapterTest).
 import { describe, expect, it } from 'vitest'
 import type { Settings } from '../contracts'
+import { playbackChanges, playbackPreferences } from '../preferences'
 import { profileLanguages as readLanguages } from '../profileLanguages'
 import { selectAudio, selectSubtitle, type Track } from './model'
 
@@ -38,6 +39,19 @@ describe('shared track rules on the web', () => {
     expect(selectSubtitle(animeSubs, smart, jpn)).toBe(signs)
     expect(selectSubtitle(animeSubs, { ...smart, audio: 'ja' }, jpn)).toBe(german)
     expect(selectSubtitle(animeSubs, { ...smart, subtitle: 'en', audio: 'ja' }, jpn)).toBe(english)
+  })
+
+  it('plays the second audio language when the file lacks the first one', () => {
+    const eng = audio('eng')
+    const fra = audio('fra')
+    expect(selectAudio([jpn, eng, ger], 'de', jpn.Index, undefined, undefined, 'en')).toBe(ger)
+    expect(selectAudio([jpn, eng], 'de', jpn.Index, undefined, undefined, 'en')).toBe(eng)
+    expect(selectAudio([jpn, fra], 'de', jpn.Index, undefined, undefined, 'en')).toBe(jpn)
+    // Both values arrive through the account profile and are validated there.
+    const synced = playbackPreferences({}, { audio: 'de', audioFallback: 'en' })
+    expect([synced.audio, synced.audioFallback]).toEqual(['de', 'en'])
+    expect(playbackPreferences({}, { audioFallback: 'original' }).audioFallback).toBe('')
+    expect(playbackChanges({ audioFallback: 'en' })).toEqual({ audioFallback: 'en' })
   })
 
   it('shows dialogue in Smart even when signs are external or marked default', () => {

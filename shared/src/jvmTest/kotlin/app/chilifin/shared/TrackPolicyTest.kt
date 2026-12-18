@@ -235,6 +235,18 @@ class TrackPolicyTest {
     }
 
     @Test
+    fun `a file without the wished audio language plays the account's second language`() {
+        val account = prefs("audio" to "de", "audioFallback" to "en")
+        val subbed = plan(audio = listOf(t(1, "jpn", isDefault = true), t(2, "eng")), subs = emptyList(), audioIndex = 1, subIndex = null)
+        assertEquals(2, TrackDefaults.resolve(subbed, TrackPreference.NONE, account).first)
+        val dubbed = subbed.copy(audioTracks = subbed.audioTracks + t(3, "ger"))
+        assertEquals(3, TrackDefaults.resolve(dubbed, TrackPreference.NONE, account).first)
+        // Neither language: the server's choice stays.
+        val original = subbed.copy(audioTracks = listOf(t(1, "jpn", isDefault = true), t(4, "fra")))
+        assertEquals(1, TrackDefaults.resolve(original, TrackPreference.NONE, account).first)
+    }
+
+    @Test
     fun `channel layouts become channel counts`() {
         assertEquals(6, TrackDefaults.channels("5.1"))
         assertEquals(8, TrackDefaults.channels("7.1(side)"))

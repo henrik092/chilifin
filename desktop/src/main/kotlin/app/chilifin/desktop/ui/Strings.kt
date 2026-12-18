@@ -160,6 +160,8 @@ sealed class Strings(lang: UiLanguage) {
     /** "ask", "auto" or "off". */
     abstract fun segmentMode(mode: String): String
     val audioLanguage = lang.text("Audio language", "Audiosprache")
+    val audioFallbackLanguage = lang.text("Second audio language", "Zweite Audiosprache")
+    val noLanguage = lang.text("None", "Keine")
     val subtitleLanguage = lang.text("Subtitle language", "Untertitelsprache")
     val subtitleMode = lang.text("Show subtitles", "Untertitel anzeigen")
     /** "subtitles" field value: "auto", "default", "smart", "off", "forced", "always". */
@@ -167,9 +169,9 @@ sealed class Strings(lang: UiLanguage) {
     val serverProfile = lang.text("As in your Jellyfin profile", "Wie im Jellyfin-Profil")
     val anyLanguage = lang.text("Any language", "Beliebige Sprache")
     val originalLanguage = lang.text("Original language or file default", "Originalsprache oder Dateistandard")
-    /** Language choice: "" (server profile), "any", "original" or an ISO code. */
-    fun languageChoice(code: String): String = when (code) {
-        "" -> serverProfile
+    /** Language choice: "" (server profile, or none for "audioFallback"), "any", "original" or an ISO code. */
+    fun languageChoice(code: String, field: String = "audio"): String = when (code) {
+        "" -> if (field == "audioFallback") noLanguage else serverProfile
         "any" -> anyLanguage
         "original" -> originalLanguage
         else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag(this.code))

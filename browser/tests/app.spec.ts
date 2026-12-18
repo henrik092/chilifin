@@ -1219,7 +1219,7 @@ test('the chosen series language survives a missing dub, reordered tracks and a 
   await expect.poll(starts).toEqual([1, 2, 1, 3, 2])
   await page.goBack()
   await page.getByRole('button', { name: 'Account', exact: true }).click()
-  const language = page.getByRole('combobox', { name: 'Audio language' })
+  const language = page.getByRole('combobox', { name: 'Audio language', exact: true })
   await expect(language).toHaveValue('')
   await language.selectOption('ja')
   await page.goBack()
@@ -1237,6 +1237,31 @@ test('a Japanese-only episode leaves the next English default intact', async ({ 
   await expect.poll(starts).toEqual([1, 1])
   await next.click()
   await expect.poll(starts).toEqual([1, 1, 2])
+})
+test('the second audio language plays in episodes without the first one', async ({ page }) => {
+  const app = await mock(page, true, undefined, [
+    ['jpn', 'eng'],
+    ['jpn', 'eng', 'ger'],
+    ['jpn', 'fra'],
+  ])
+  const starts = () => app.reports.filter((r) => r.path === '/Sessions/Playing').map((r) => r.audio)
+  await login(page, 'Alex', 'Rivers')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  const field = (name: string) => page.getByRole('combobox', { name, exact: true })
+  // Server default names no language that could be missing.
+  await expect(field('Second audio language')).toHaveCount(0)
+  await field('Audio language').selectOption('de')
+  await field('Second audio language').selectOption('en')
+  await expect.poll(() => app.profile()).toMatchObject({ audio: 'de', audioFallback: 'en' })
+  await page.goBack()
+  await page.locator('.feature .primary').click()
+  await expect.poll(starts).toEqual([2])
+  const next = page.getByRole('button', { name: 'Next in queue', exact: true })
+  await next.click()
+  await expect.poll(starts).toEqual([2, 3])
+  // Neither language: the server's choice.
+  await next.click()
+  await expect.poll(starts).toEqual([2, 3, 1])
 })
 test('a reload after an update shows the new release and open tabs keep their code offline', async ({
   page,

@@ -413,6 +413,8 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
     ctx.settings.audio,
     source?.DefaultAudioStreamIndex,
     ctx.settings.profileLanguages?.audio,
+    undefined,
+    ctx.settings.audioFallback,
   )
   const audioStreamIndex = sound ?? preferred?.Index
   const subtitleStreamIndex =

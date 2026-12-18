@@ -68,7 +68,8 @@ export function seasonLanguages(episodes: Item[], type: 'Audio' | 'Subtitle'): T
 export function episodeSelection(
   episode: Item,
   choice: SeasonTracks,
-  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'>,
+  settings: Pick<Settings, 'audio' | 'subtitle' | 'subtitles' | 'profileLanguages'> &
+    Partial<Pick<Settings, 'audioFallback'>>,
 ): Selection {
   const media = source(episode)
   const audio = tracksOf(streams(episode), 'Audio')
@@ -77,7 +78,14 @@ export function episodeSelection(
   const sound =
     wished?.Language && languageKey(wished.Language) === languageKey(choice.audio)
       ? wished
-      : selectAudio(audio, settings.audio, media?.DefaultAudioStreamIndex, settings.profileLanguages?.audio)
+      : selectAudio(
+          audio,
+          settings.audio,
+          media?.DefaultAudioStreamIndex,
+          settings.profileLanguages?.audio,
+          undefined,
+          settings.audioFallback,
+        )
   const subtitle =
     choice.subtitle === 'off'
       ? undefined
