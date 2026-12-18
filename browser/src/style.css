@@ -899,6 +899,17 @@ nav button.current {
 .shelf-list .media-tile .watched {
   right: 7px;
 }
+/* A portrait thumbnail can be only 37px wide. Stack both badges above the progress bar. */
+.shelf-list .media-card:not(.wide) .watched:has(+ .liked),
+.shelf-list .media-card:not(.wide) .watched + .liked {
+  top: 4px;
+  right: 4px;
+  left: auto;
+  padding: 2px;
+}
+.shelf-list .media-card:not(.wide) .watched + .liked {
+  top: 27px;
+}
 @media (max-width: 760px) {
   .shelf-list .cover {
     height: 56px;
