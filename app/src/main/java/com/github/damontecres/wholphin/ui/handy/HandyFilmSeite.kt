@@ -50,11 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.util.DataLoadingState
 import kotlinx.coroutines.flow.filter
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import kotlin.time.Duration
 
@@ -113,24 +113,38 @@ fun HandyFilmSeite(
             is DataLoadingState.Success -> {
                 val film = wert.data
                 val savedFile by downloadsViewModel.alle.collectDownloadAsState(film.id)
-                FilmInhalt(
-                    film = film,
-                    zustand = zustand,
-                    savedFile = savedFile,
-                    viewModel = viewModel,
-                    modifier = Modifier.padding(innen),
-                    download = {
-                        HandyDownloadKnopf(
-                            film,
-                            savedFile,
-                            downloadsViewModel,
-                            rund = true,
-                            mediaSourceId = gewaehlteDownloadVersionId(film.data.mediaSources.orEmpty(), zustand.gewaehlt?.source),
-                        )
-                    },
-                    onMehr = { aktionen.oeffnen(film) },
-                    onGeaendert = { aktionen.geaendert() },
-                )
+                val download: @Composable () -> Unit = {
+                    HandyDownloadKnopf(
+                        film,
+                        savedFile,
+                        downloadsViewModel,
+                        rund = true,
+                        mediaSourceId = gewaehlteDownloadVersionId(film.data.mediaSources.orEmpty(), zustand.gewaehlt?.source),
+                    )
+                }
+                if (film.type == BaseItemKind.VIDEO) {
+                    PhoneVideoDetailContent(
+                        video = film,
+                        zustand = zustand,
+                        savedFile = savedFile,
+                        viewModel = viewModel,
+                        modifier = Modifier.padding(innen),
+                        download = download,
+                        onMehr = { aktionen.oeffnen(film) },
+                        onGeaendert = { aktionen.geaendert() },
+                    )
+                } else {
+                    FilmInhalt(
+                        film = film,
+                        zustand = zustand,
+                        savedFile = savedFile,
+                        viewModel = viewModel,
+                        modifier = Modifier.padding(innen),
+                        download = download,
+                        onMehr = { aktionen.oeffnen(film) },
+                        onGeaendert = { aktionen.geaendert() },
+                    )
+                }
             }
         }
     }
@@ -168,22 +182,8 @@ private fun FilmInhalt(
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item(key = "kopf", contentType = "kopf") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                AsyncImage(
-                    model = handyBildAnfrage(posterBild(film, 400), 400, 600),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .width(if (quer) 150.dp else 120.dp)
-                            .aspectRatio(2f / 3f)
-                            .clip(HandyKachelForm)
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val details: @Composable (Modifier) -> Unit = { detailsModifier ->
+                Column(detailsModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(film.name ?: "", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     filmDetails(film).takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -195,6 +195,24 @@ private fun FilmInhalt(
                     AbspielenKnopf(film, text = null, onAbspielen = { navigator.abspielen(it, zustand.gewaehlt) })
                     if (quer) film.data.overview?.let { AufklappText(it) }
                 }
+            }
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                PhoneTileArtwork(
+                    model = handyBildAnfrage(posterBild(film, 400), 400, 600),
+                    kind = film.type,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .width(if (quer) 150.dp else 120.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(HandyKachelForm)
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                )
+                details(Modifier.weight(1f))
             }
         }
         item(key = "knoepfe", contentType = "knoepfe") {

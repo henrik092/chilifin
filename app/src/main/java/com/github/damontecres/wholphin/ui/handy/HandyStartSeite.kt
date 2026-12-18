@@ -72,7 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil3.compose.AsyncImage
+import app.chilifin.player.usesVideoThumbnail
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.CurrentUser
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -333,7 +333,7 @@ private fun Alles(
                     bibliotheken?.takeIf {
                         state.refreshState == LoadingState.Success &&
                             state.homeRows.all { reihe ->
-                                reihe is HomeRowLoadingState.Success && reihe.items.none { it != null }
+                                reihe is HomeRowLoadingState.Success && reihe.items.none { it != null && it.type != BaseItemKind.PHOTO }
                             }
                     }
                 Reihen(state.homeRows, leereStartBibliotheken, onBibliothekWaehlen, onItem, onAbspielen)
@@ -379,7 +379,8 @@ private fun Reihen(
         reihen.forEachIndexed { index, reihe ->
             when (reihe) {
                 is HomeRowLoadingState.Success -> {
-                    val items = reihe.items.filterNotNull()
+                    // Mixed albums also appear in Latest. The phone has no photo viewer.
+                    val items = reihe.items.mapNotNull { item -> item?.takeUnless { it.type == BaseItemKind.PHOTO } }
                     if (items.isEmpty()) return@forEachIndexed
                     if (index == ersteWeiter) {
                         item(key = "weiter-$index", contentType = "weiter") {
@@ -533,10 +534,11 @@ private fun GrosseKarte(
                 onLongClick = { aktionen.oeffnen(item, zeile) },
             ),
     ) {
-        AsyncImage(
+        PhoneTileArtwork(
             model = bildAnfrage,
+            kind = item.type,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -621,10 +623,12 @@ private fun WeiterZeile(
                     onLongClick = { aktionen.oeffnen(item, zeile) },
                 ),
     ) {
-        AsyncImage(
+        PhoneTileArtwork(
             model = bildAnfrage,
+            kind = item.type,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
+            compactFallback = true,
             modifier =
                 Modifier
                     .width(104.dp)
@@ -698,7 +702,7 @@ fun PosterReihe(
                         "name"
                     }
 
-                    (if (item.type == BaseItemKind.EPISODE) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE -> {
+                    isWidePosterRowItem(item, optionen) -> {
                         "breit"
                     }
 
@@ -717,7 +721,7 @@ fun PosterReihe(
                 return@itemsIndexed
             }
             val folge = item.type == BaseItemKind.EPISODE
-            val breit = (if (folge) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE
+            val breit = isWidePosterRowItem(item, optionen)
             val bild =
                 if (breit) {
                     breitesBild(item)
@@ -738,21 +742,35 @@ fun PosterReihe(
                     handyBildAnfrage(bild, 300, 450)
                 }
             Column(Modifier.width(if (breit) 200.dp else 112.dp)) {
-                AsyncImage(
-                    model = bildAnfrage,
-                    contentDescription = item.title ?: item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
-                            .clip(HandyKachelForm)
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .combinedClickable(
-                                onClick = { onItem(item) },
-                                onLongClick = { aktionen.oeffnen(item, zeile) },
-                            ),
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(if (breit) 16f / 9f else 2f / 3f)
+                        .clip(HandyKachelForm)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .combinedClickable(
+                            onClick = { onItem(item) },
+                            onLongClick = { aktionen.oeffnen(item, zeile) },
+                        ),
+                ) {
+                    PhoneTileArtwork(
+                        model = bildAnfrage,
+                        kind = item.type,
+                        contentDescription = item.title ?: item.name,
+                        contentScale = if (usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (item.type == BaseItemKind.VIDEO) {
+                        fortschritt(item)?.let {
+                            HandyFortschritt(
+                                it,
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp),
+                                spur = Color.Black.copy(alpha = 0.5f),
+                            )
+                        }
+                        KachelMarke(item, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     item.title ?: item.name ?: "",
@@ -764,6 +782,13 @@ fun PosterReihe(
         }
     }
 }
+
+private fun isWidePosterRowItem(
+    item: BaseItem,
+    optionen: HomeRowViewOptions,
+): Boolean =
+    usesVideoThumbnail(item.type.name) ||
+        (if (item.type == BaseItemKind.EPISODE) optionen.episodeAspectRatio else optionen.aspectRatio) == AspectRatio.WIDE
 
 /** Items shown as name cards instead of posters. */
 private val namensKartenTypen = setOf(BaseItemKind.GENRE, BaseItemKind.MUSIC_GENRE, BaseItemKind.STUDIO)

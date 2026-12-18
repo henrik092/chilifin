@@ -6,12 +6,13 @@ import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api'
 import { ArrowUp, ArrowDown, Check, Heart, ListPlus, Play, RotateCcw, Shuffle } from 'lucide-react'
 import type { Context, Item } from '../contracts'
 import { SubtitleSearch } from './SubtitleSearch'
-import { Art, Row, episode, isVideoFolder, Progress } from '../ui'
+import { Art, Row, episode, Progress } from '../ui'
 import { DownloadButton, SeasonDownloadButton } from '../downloads'
 import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
 import { playlistAccess } from './playlist'
-import { moveDestination, uniquePlaylistIds } from '../generated/player.mjs'
+import { moveDestination, uniquePlaylistIds, usesVideoThumbnail } from '../generated/player.mjs'
+import { formatTime, seconds } from '../player/model'
 import { StartChoice } from './StartChoice'
 import { playChoice, validIn, versionOf, type StartSelection } from './startChoice'
 
@@ -168,12 +169,12 @@ export function Detail({ ctx }: { ctx: Context }) {
       .catch(() => {})
     return () => controller.abort()
   }, [ctx.session, itemId, playlist, ctx.revision])
-  const videoFolder = !!item && isVideoFolder(item)
   const collection =
     !!item &&
     (playlist ||
-      videoFolder ||
-      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Genre', 'Studio'].includes(item.Type ?? ''))
+      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Folder', 'PhotoAlbum', 'Genre', 'Studio'].includes(
+        item.Type ?? '',
+      ))
   useEffect(() => {
     const controller = new AbortController()
     const opts = { signal: controller.signal }
@@ -306,11 +307,19 @@ export function Detail({ ctx }: { ctx: Context }) {
       ...(playlist || item.Type === 'BoxSet' ? { playlist: true, seconds: seconds ?? 0 } : {}),
     })
   }
+  const plainFolder =
+    (item.Type === 'Folder' || item.Type === 'PhotoAlbum') &&
+    !item.ImageTags?.Primary &&
+    !item.ImageTags?.Thumb &&
+    !item.BackdropImageTags?.length &&
+    !item.ParentBackdropImageTags?.length
+  const video = usesVideoThumbnail(item.Type ?? null)
   const meta = [
     episode(item, t),
     item.ProductionYear,
     item.OfficialRating,
-    item.RunTimeTicks && Math.round(item.RunTimeTicks / 6e8) + ' min',
+    item.RunTimeTicks &&
+      (video ? formatTime(seconds(item.RunTimeTicks)) : Math.round(item.RunTimeTicks / 6e8) + ' min'),
     item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1),
   ].filter(Boolean)
   const unique = new Set(
@@ -343,9 +352,13 @@ export function Detail({ ctx }: { ctx: Context }) {
   }
   return (
     <section className="detail">
-      <div className="summary">
-        <Art ctx={ctx} item={item} kind="Backdrop" className="backdrop" />
-        <Art ctx={ctx} item={item} className={'poster' + (item.Type === 'Episode' ? ' still' : '')} />
+      <div className={plainFolder ? undefined : video ? 'summary video' : 'summary'}>
+        {!plainFolder && (
+          <>
+            <Art ctx={ctx} item={item} kind="Backdrop" className="backdrop" />
+            <Art ctx={ctx} item={item} className={item.Type === 'Episode' ? 'poster still' : 'poster'} />
+          </>
+        )}
         <div>
           {item.SeriesId && (
             <button onClick={() => ctx.go({ page: 'detail', id: item.SeriesId! })}>{item.SeriesName}</button>
@@ -357,7 +370,9 @@ export function Detail({ ctx }: { ctx: Context }) {
               <button className="primary" onClick={() => start(target, 0)}>
                 <Play fill="currentColor" />
                 {position
-                  ? t('Resume', 'Fortsetzen') + ' · ' + Math.floor(position / 60) + ' min'
+                  ? t('Resume', 'Fortsetzen') +
+                    ' · ' +
+                    (video ? formatTime(position) : Math.floor(position / 60) + ' min')
                   : t('Play', 'Abspielen')}{' '}
                 {target !== item && episode(target, t)}
               </button>
@@ -419,6 +434,42 @@ export function Detail({ ctx }: { ctx: Context }) {
           ))}
       </div>
       <p className="overview">{item.Overview}</p>
+      {video && playable(item) && !!item.Chapters?.length && (
+        <section className="video-chapters">
+          <h2>{t('Chapters', 'Kapitel')}</h2>
+          <div>
+            {item.Chapters.map((chapter, i) => {
+              const time = seconds(chapter.StartPositionTicks)
+              const next = item.Chapters?.[i + 1]
+              const current =
+                position > 0 && position >= time && (!next || position < seconds(next.StartPositionTicks))
+              return (
+                <button
+                  key={i}
+                  aria-current={current || undefined}
+                  onClick={() => start(item, undefined, time)}
+                >
+                  {chapter.ImageTag && (
+                    <img
+                      alt=""
+                      loading="lazy"
+                      src={api.getUri(`/Items/${itemId}/Images/Chapter/${i}`, {
+                        maxWidth: 240,
+                        tag: chapter.ImageTag,
+                      })}
+                      onError={(event) => {
+                        event.currentTarget.hidden = true
+                      }}
+                    />
+                  )}
+                  <span>{formatTime(time)}</span>
+                  <strong>{chapter.Name?.trim() || t('Chapter ', 'Kapitel ') + (i + 1)}</strong>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
       {!!item.MediaSources?.length && (
         <details>
           <summary>{t('Media information', 'Medieninformationen')}</summary>
@@ -438,7 +489,7 @@ export function Detail({ ctx }: { ctx: Context }) {
       {playable(item) && item.MediaType === 'Video' && (
         <>
           <SubtitleSearch key={versionKey} ctx={ctx} itemId={itemId} sourceId={sourceId} />
-          {!!item.Chapters?.length && (
+          {!video && !!item.Chapters?.length && (
             <details>
               <summary>{t('Chapters', 'Kapitel')}</summary>
               <div className="actions">
@@ -564,13 +615,7 @@ export function Detail({ ctx }: { ctx: Context }) {
           ))}
         </div>
       ) : (
-        <Row
-          ctx={ctx}
-          title={t('Titles', 'Titel')}
-          items={rows}
-          wide={videoFolder && rows.every((entry) => entry.Type === 'Video')}
-          direct={videoFolder}
-        />
+        <Row ctx={ctx} title={t('Titles', 'Titel')} items={rows} />
       )}
       <Row ctx={ctx} title={t('Extras', 'Extras')} items={extras} wide />
       <Row

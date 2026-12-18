@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chilifin.player.usesVideoThumbnail
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -161,7 +162,7 @@ private fun HandyVerlaufSeite(viewModel: HandyVerlaufViewModel = hiltViewModel()
                                 onClick = { navigator.oeffnen(it) },
                                 untertitel = folge ?: item.data.productionYear?.toString(),
                                 zusatz = zuletztGespielt(item)?.let { verlaufZeitText(it) },
-                                breit = item.type == BaseItemKind.VIDEO || item.type == BaseItemKind.MUSIC_VIDEO,
+                                breit = usesVideoThumbnail(item.type.name) || item.type == BaseItemKind.MUSIC_VIDEO,
                             )
                         }
                     }

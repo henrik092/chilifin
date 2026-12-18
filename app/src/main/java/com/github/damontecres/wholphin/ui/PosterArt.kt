@@ -7,6 +7,7 @@ package com.github.damontecres.wholphin.ui
 // are shown whole inside the tile, never stretched or cropped to 2:3. Everything is read from the
 // item the list already loaded, so no tile asks the server for more.
 
+import app.chilifin.player.usesVideoThumbnail
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -14,6 +15,10 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import java.util.UUID
+
+/** Replace only portrait slots. Preserve explicit square and landscape layouts. */
+fun BaseItem?.thumbnailRatio(ratio: Float): Float =
+    if (ratio < 1f && usesVideoThumbnail(this?.type?.name)) AspectRatios.WIDE else ratio
 
 /** The picture of a poster tile. [wide]: a landscape picture, shown whole instead of cropped. */
 data class PosterArt(

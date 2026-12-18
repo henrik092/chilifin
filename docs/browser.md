@@ -47,10 +47,6 @@ thresholds of 5% and 90%, a five-hour recording needs 15 minutes of progress
 to appear and can leave the list near the end. Select **All** to see entries
 from every library.
 
-In a home video library, open a channel to browse and sort its recordings. Select a
-video to play it directly or use the info button for details. Search and filters show
-matching media across folders without repeating the folders themselves.
-
 Press `/` to search. Browser Back and Escape return to the previous page.
 Click the picture to play or pause. Double-click to enter or leave fullscreen while
 keeping the current playback state. On touchscreens tap for controls or double-tap
@@ -59,6 +55,12 @@ and Right or L goes forward 30 seconds by default. Change the steps and eight le
 keys in Settings. Page Up and Page Down navigate chapters. Escape closes one layer
 at a time. Firefox can leave fullscreen before the menu receives Escape. See
 [all controls](player.md#controls) for the other keys and touch behavior.
+
+Home video libraries show one folder level at a time. Open a folder or mixed
+photo album to browse its recordings. Searches and filters also reach inside
+subfolders. Select a video to play or resume it, or use its **Details** button
+to see chapters and choose a starting point. Chapter times work even without
+preview images.
 
 Choose an audio track during online playback to remember its language for that series
 and account in this browser. If a dub is missing, the player tries it again on the next

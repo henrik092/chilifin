@@ -22,7 +22,17 @@ import { homeRowOrder, moveHomeRow, toggleHiddenRow } from './generated/player.m
 const rowIds = (input: unknown): string[] =>
   Array.isArray(input) ? input.filter((id) => typeof id === 'string') : []
 
-function HomeTile({ ctx, item, row }: { ctx: Context; item: Item; row: string }) {
+function HomeTile({
+  ctx,
+  item,
+  row,
+  list = false,
+}: {
+  ctx: Context
+  item: Item
+  row: string
+  list?: boolean
+}) {
   const [busy, wait] = useState(false)
   const { t } = ctx
   const next = row === 'next'
@@ -48,12 +58,7 @@ function HomeTile({ ctx, item, row }: { ctx: Context; item: Item; row: string })
   }
   return (
     <div className="media-tile wide">
-      <Card
-        ctx={ctx}
-        item={item}
-        kind="Thumb"
-        list={ctx.route.page === 'home' && ctx.settings.homeList === true}
-      />
+      <Card ctx={ctx} item={item} kind="Thumb" list={list} />
       {item.Id && (!next || (!item.UserData?.Played && item.Type === 'Episode' && item.SeriesId)) && (
         <button
           className="card-remove"
@@ -84,7 +89,12 @@ export function Home({ ctx }: { ctx: Context }) {
   const [edit, customize] = useState(false)
   const [order, reorder] = useState<string[]>(() => read('order.' + key, []))
   const parentId = route.id
-  const list = settings.homeList === true
+  const layoutKey = 'homeList.' + key
+  const [list, setList] = useState(() => read<boolean>(layoutKey, false) === true)
+  function changeLayout(value: boolean) {
+    setList(value)
+    localStorage.setItem(layoutKey, JSON.stringify(value))
+  }
   useEffect(() => {
     const controller = new AbortController()
     const opts = { signal: controller.signal }
@@ -172,18 +182,10 @@ export function Home({ ctx }: { ctx: Context }) {
           ))}
         </div>
         <div className="home-layout" role="group" aria-label={t('Home layout', 'Startansicht')}>
-          <button
-            aria-pressed={!list}
-            title={t('Rows', 'Reihen')}
-            onClick={() => ctx.update({ homeList: false })}
-          >
+          <button aria-pressed={!list} title={t('Rows', 'Reihen')} onClick={() => changeLayout(false)}>
             <GalleryHorizontal size={18} />
           </button>
-          <button
-            aria-pressed={list}
-            title={t('List', 'Liste')}
-            onClick={() => ctx.update({ homeList: true })}
-          >
+          <button aria-pressed={list} title={t('List', 'Liste')} onClick={() => changeLayout(true)}>
             <List size={18} />
           </button>
         </div>
@@ -305,7 +307,7 @@ export function Home({ ctx }: { ctx: Context }) {
           list={list}
           render={
             row.id === 'resume' || row.id === 'next'
-              ? (item) => <HomeTile ctx={ctx} item={item} row={row.id} key={item.Id} />
+              ? (item) => <HomeTile ctx={ctx} item={item} row={row.id} list={list} key={item.Id} />
               : undefined
           }
           all={() => ctx.go({ page: 'shelf', title: row.title, id: row.id, parentId })}

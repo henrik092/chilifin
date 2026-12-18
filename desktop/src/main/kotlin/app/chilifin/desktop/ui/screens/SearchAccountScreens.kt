@@ -71,8 +71,10 @@ import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.PosterCard
 import app.chilifin.desktop.ui.components.WideCard
 import app.chilifin.desktop.ui.components.metaLine
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.landscapeImage
 import app.chilifin.shared.theme.PlayerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -151,12 +153,13 @@ fun SearchScreen(app: AppState, page: Page.Search) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                             val urls = app.images
                                             items.forEach { item ->
-                                                if (kind == ItemKind.EPISODE || kind == ItemKind.VIDEO) {
+                                                if (kind == ItemKind.EPISODE || usesVideoThumbnail(item.kind.name)) {
+                                                    val fitImage = landscapeImage(item)?.wide == false
                                                     WideCard(
                                                         item, urls?.landscape(item, 480), m.wide,
                                                         title = if (kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name,
                                                         subtitle = if (kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item),
-                                                        onOpen = { app.open(item) }, onPlay = { app.play(item) },
+                                                        onOpen = { app.open(item) }, onPlay = { app.play(item) }, fitImage = fitImage,
                                                     )
                                                 } else {
                                                     PosterCard(

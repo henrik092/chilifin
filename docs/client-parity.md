@@ -58,10 +58,13 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 | Action or setting | Web | Desktop | Phone | TV | Notes |
 |---|---|---|---|---|---|
 | Continue watching, Next up, Latest per library | ✅ | ✅ | ✅ | ✅ | Web and Desktop fall back to library tiles when all rows are empty. |
-| Home list layout | ✅ | – | – | – | Web remembers the layout per account in this browser. |
 | Customize home rows | ◐ | ◐ | ✅ | ✅ | Web and Desktop share `HomeRows` (reorder and hide per account locally). Android has full Wholphin home settings (presets, item limits, server save/load). |
+| Home list layout | ✅ | – | – | – | Web remembers the layout per account in this browser. |
 | Remove item from Continue watching or Next up | ✅ | ✅ | ✅ | ✅ | Both Web and Desktop ask for confirmation. Web can also clear the position of a rewatch while preserving the watched flag. Desktop offers removal only for unwatched items. Hidden series return after later playback of an episode. |
-| Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. In Web home video libraries, channel folders open a sortable grid. Video tiles play or resume directly and have a separate details button. |
+| Library grid with paging | ✅ | ✅ | ✅ | ✅ | Web and Desktop switch between poster and 16:9 tiles based on the first 24 items. |
+| Standalone video thumbnails | ✅ | ✅ | ✅ | ✅ | A Jellyfin `Video` uses a 16:9 card in poster views. Movies and series retain their posters. |
+| Home video folders | ✅ | ✅ | ✅ | ✅ | Browse one level at a time, including mixed photo albums. Filters reach videos in subfolders. Desktop and phone skip individual photos. |
+| Standalone video details | ✅ | ✅ | ✅ | ✅ | Open a chapter by its start time even without a preview image. Web keeps direct playback on the card and offers a separate Details button. |
 | Sort | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryRules.SORTS` (name, date added, rating, release, runtime, last played, plays, last episode added for shows). Android keeps Wholphin's extra sorts (critic/parental rating, random) and shares name tie-breaking and `SeriesDatePlayed` via `ChiliLibraryRules`. |
 | Filters and saved filter persistence | ✅ | ✅ | ✅ | ✅ | Web saves per account and library in `localStorage` (`filters.<account>.<library>`), Desktop per account and top-level library in `settings.json` (`DesktopBrowseSettings`, not collections/subfolders/Favorites), Phone per user and grid in `SharedPreferences` (`handy_browse_ansicht`), TV per user and library in Room (`LibraryDisplayInfoDao`). Web and Desktop clean and prune saved filters via `LibraryRules`. |
 | Letter jump | ✅ | ✅ | ✅ | ✅ | Web and Desktop offer an "Initial" A–Z filter. Android has a jump bar. |
@@ -123,7 +126,7 @@ All four clients share the same 8 rebindable single-letter shortcuts synced in `
 | Leave player or panel | `Escape`, `Backspace` | `Escape`, `Backspace` | Back, `Escape`, `Backspace` | Back, `Escape`, `Backspace` (see [controls](player.md#controls) for TV and browser exceptions) |
 | Edit shortcuts UI | ✅ Settings dropdowns + reset | ✅ Account page key-capture + reset | ✅ Playback settings `ShortcutDialog` + reset | ✅ Basic Playback `ShortcutDialog` + reset |
 | Pointer (mouse) | Click play/pause (500 ms window), double-click fullscreen | Click play/pause (500 ms window), double-click fullscreen, mouse Back button in browse | Click play/pause (500 ms window), double-click fullscreen (`playerTaps`) | Click play/pause (`playerTaps`, no double-click) |
-| Touch | Tap controls, double-tap left/right edges seek | n/a | Tap, double-tap seek, horizontal swipe seek, left/right vertical swipe brightness/volume, pinch zoom, long-press item menu | Tap shows controls (`playerTaps`) |
+| Touch | Tap controls, double-tap left/right edges seek | n/a | Tap, double-tap seek, horizontal swipe seek, vertical swipe for brightness (left) or volume in 5% steps (right), pinch zoom, long-press item menu | Tap shows controls (`playerTaps`) |
 | Browse navigation | `/` search, `←`/`→` in rows, `Escape` / browser Back | Mouse, keyboard focus, `Alt+←` / `Escape` / mouse Back | Touch, edge back gesture | D-pad, nav drawer |
 | Feedback shortcut | – | – | Shake or Settings | Menu key |
 

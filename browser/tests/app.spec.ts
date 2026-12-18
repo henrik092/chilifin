@@ -1347,6 +1347,63 @@ test('PIN locks saved credentials across restarts', async ({ page }) => {
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.locator('.feature h1')).toHaveText('River')
 })
+test('continue watching prefers the video scene to the folder backdrop', async ({ page }) => {
+  await mock(page)
+  const recording = {
+    ...movie,
+    Type: 'Video',
+    ImageTags: { Primary: 'scene' },
+    ParentBackdropItemId: 'folder',
+    ParentBackdropImageTags: ['background'],
+  }
+  await page.route(origin + '/UserItems/Resume**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      json: { Items: [recording], TotalRecordCount: 1 },
+    }),
+  )
+  await login(page)
+  await expect(page.locator('.media-tile .cover img').first()).toHaveAttribute(
+    'src',
+    /\/m1\/Images\/Primary\?.*tag=scene/,
+  )
+})
+test('a folder without artwork shows its videos in landscape', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const folder = { Id: 'm1', Type: 'Folder', IsFolder: true, Name: 'Recordings', ImageTags: {} }
+  const video = {
+    Id: 'v1',
+    Type: 'Video',
+    Name: 'Live session',
+    MediaType: 'Video',
+    ImageTags: { Primary: 'scene' },
+  }
+  await page.route(origin + '/Items/m1*', (route) => route.fulfill({ headers, json: folder }))
+  await page.route(origin + '/Items?**', (route) => route.fulfill({ headers, json: { Items: [video] } }))
+  await page.route(origin + '/Items/v1*', (route) => route.fulfill({ headers, json: video }))
+  await page.route(origin + '/Items/v1/Images/**', (route) =>
+    route.fulfill({
+      headers,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#125772"/></svg>',
+    }),
+  )
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  const card = page.getByRole('button', { name: 'Live session' })
+  await expect(card.locator('.cover')).toHaveCSS('aspect-ratio', '16 / 9')
+  await expect(card.locator('img')).toHaveAttribute('src', /\/v1\/Images\/Primary\?.*tag=scene/)
+  await expect(page.locator('.detail h1')).toHaveText('Recordings')
+  await expect(page.locator('.detail .poster')).toHaveCount(0)
+  await card.click()
+  await expect(page.locator('.detail h1')).toHaveText('Live session')
+  const preview = page.locator('.detail .poster')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveCSS('aspect-ratio', '16 / 9')
+  const box = await preview.boundingBox()
+  expect(box!.width / box!.height).toBeCloseTo(16 / 9, 2)
+})
 test('history and library keep poster owners separate from playback items', async ({ page }) => {
   await mock(page)
   await login(page)
@@ -1370,6 +1427,7 @@ test('history and library keep poster owners separate from playback items', asyn
     { ...episode, Id: 'ep2', SeriesId: 'missing', IndexNumber: 4 },
     { ...episode, Id: 'ep3', SeriesId: null, SeriesName: null, ParentPrimaryImageTag: null },
     { ...movie, UserData: episode.UserData },
+    { ...movie, Id: 'recording', Type: 'Video', UserData: episode.UserData },
   ]
   await page.route(origin + '/Items?**', (route) =>
     route.fulfill({ json: { Items: items }, headers: { 'Access-Control-Allow-Origin': '*' } }),
@@ -1394,6 +1452,8 @@ test('history and library keep poster owners separate from playback items', asyn
   await expect(cards.nth(2).locator('img:not(.matte)')).toHaveCSS('object-fit', 'contain')
   await expect(cards.nth(2).locator('small')).toHaveText('S1 · E3')
   await expect(cards.nth(3).locator('img:not(.matte)')).toHaveAttribute('src', /\/m1\/Images\/Primary/)
+  await expect(cards.nth(3).locator('.cover')).toHaveCSS('aspect-ratio', '2 / 3')
+  await expect(cards.nth(4).locator('.cover')).toHaveCSS('aspect-ratio', '16 / 9')
   await expect(first.locator('.cover')).toHaveCSS('aspect-ratio', '2 / 3')
   const detail = page.waitForRequest((req) => new URL(req.url()).pathname === '/Items/ep')
   await first.click()
@@ -2225,6 +2285,84 @@ test('playlist moves a specific occurrence only in original order', async ({ pag
   await expect(down).toHaveCount(0)
 })
 
+test('home videos show channels once and play a recording directly with details still accessible', async ({
+  page,
+}, info) => {
+  await mock(page)
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+  const channel = { Id: 'ch', Type: 'Folder', Name: 'Channel', IsFolder: true }
+  const album = { Id: 'al', Type: 'PhotoAlbum', Name: 'Album', IsFolder: true }
+  const video = { ...movie, Type: 'Video', Name: 'Stream', IsFolder: false }
+  await page.route(origin + '/Items/lib*', (route) =>
+    route.fulfill({ headers, json: { ...library, CollectionType: 'homevideos' } }),
+  )
+  await page.route(/\/Items\/m1(\?.*)?$/, (route) =>
+    route.fulfill({
+      headers,
+      json: {
+        ...video,
+        MediaSources: [source],
+        Chapters: [
+          { StartPositionTicks: 0, Name: 'Estuary', ImageTag: 'frame' },
+          { StartPositionTicks: 30e7 },
+        ],
+      },
+    }),
+  )
+  await page.route(origin + '/Items/ch*', (route) => route.fulfill({ headers, json: channel }))
+  await page.route(origin + '/Items/al*', (route) => route.fulfill({ headers, json: album }))
+  await page.route(origin + '/Items?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const types = params.getAll('includeItemTypes')
+    const root = params.get('parentId') === 'lib'
+    const entries = root ? [channel, album] : []
+    if (!root || params.get('recursive') !== 'false') entries.push(video)
+    const Items = entries.filter((entry) => !types.length || types.includes(entry.Type))
+    return route.fulfill({ headers, json: { Items, TotalRecordCount: Items.length } })
+  })
+  await login(page)
+  await page.getByRole('button', { name: 'Libraries' }).first().click()
+  await page.locator('.grid .media-card').first().click()
+  await expect(page.locator('.grid .media-card')).toHaveText(['Channel', 'Album'])
+  for (const folder of ['Channel', 'Album']) {
+    await page.getByRole('button', { name: 'Details · ' + folder }).click()
+    await expect(page.getByRole('heading', { name: folder, level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Favorite', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Mark watched' })).toBeVisible()
+    await page.goBack()
+  }
+  await page.getByRole('button', { name: 'Album', exact: true }).click()
+  await expect(page.locator('.catalog h1')).toHaveText('Album')
+  await expect(page.getByRole('button', { name: 'Resume · Stream' })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  const watched = page.getByLabel('Watched state')
+  await watched.selectOption('no')
+  await expect(page.locator('.grid .media-card strong')).toHaveText(['Stream'])
+  await watched.selectOption('')
+  await page.getByRole('button', { name: 'Channel', exact: true }).click()
+  await expect(page.locator('.catalog h1')).toHaveText('Channel')
+  await page.getByLabel('Sort by').selectOption('DateCreated')
+  const play = page.getByRole('button', { name: 'Resume · Stream' })
+  await expect(play).toBeVisible()
+  await info.attach('channel', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  await play.click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(7.2)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Details · Stream' }).click()
+  await expect(page.locator('.summary h1')).toHaveText('Stream')
+  const chapters = page.locator('.video-chapters')
+  await expect(chapters.locator('img')).toHaveAttribute('src', /Images\/Chapter\/0/)
+  await expect(chapters.locator('button[aria-current]')).toContainText('Estuary')
+  await info.attach('details', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  await chapters.getByRole('button', { name: /0:30.*Chapter 2/ }).click()
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(30)
+})
+
 test('home list persists and a watched recording can be removed from another tab', async ({
   page,
   context,
@@ -2275,56 +2413,6 @@ test('home list persists and a watched recording can be removed from another tab
   await expect(page.locator('.feature h1')).toHaveText('River')
   await page.getByRole('button', { name: 'Rows', exact: true }).click()
   await expect(page.locator('.strip').first()).toBeVisible()
-})
-
-test('home videos show channels once and play a recording directly with details still accessible', async ({
-  page,
-}, info) => {
-  await mock(page)
-  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
-  const channel = { Id: 'ch', Type: 'Folder', Name: 'Channel', IsFolder: true }
-  const album = { Id: 'al', Type: 'PhotoAlbum', Name: 'Album', IsFolder: true }
-  const video = { ...movie, Type: 'Video', Name: 'Stream', IsFolder: false }
-  await page.route(origin + '/Items/lib*', (route) =>
-    route.fulfill({ headers, json: { ...library, CollectionType: 'homevideos' } }),
-  )
-  await page.route(origin + '/Items/ch*', (route) => route.fulfill({ headers, json: channel }))
-  await page.route(origin + '/Items/al*', (route) => route.fulfill({ headers, json: album }))
-  await page.route(origin + '/Items?**', (route) => {
-    const params = new URL(route.request().url()).searchParams
-    const types = params.getAll('includeItemTypes')
-    const root = params.get('parentId') === 'lib'
-    const entries = root ? [channel, album] : []
-    if (!root || params.get('recursive') !== 'false') entries.push(video)
-    const Items = entries.filter((entry) => !types.length || types.includes(entry.Type))
-    return route.fulfill({ headers, json: { Items, TotalRecordCount: Items.length } })
-  })
-  await login(page)
-  await page.getByRole('button', { name: 'Libraries' }).first().click()
-  await page.locator('.grid .media-card').first().click()
-  await expect(page.locator('.grid .media-card')).toHaveText(['Channel', 'Album'])
-  await page.getByRole('button', { name: 'Album', exact: true }).click()
-  await expect(page.locator('.catalog h1')).toHaveText('Album')
-  await expect(page.getByRole('button', { name: 'Resume · Stream' })).toBeVisible()
-  await page.goBack()
-  await page.getByRole('button', { name: 'Filter', exact: true }).click()
-  const watched = page.getByLabel('Watched state')
-  await watched.selectOption('no')
-  await expect(page.locator('.grid .media-card strong')).toHaveText(['Stream'])
-  await watched.selectOption('')
-  await page.getByRole('button', { name: 'Channel', exact: true }).click()
-  await expect(page.locator('.catalog h1')).toHaveText('Channel')
-  await page.getByLabel('Sort by').selectOption('DateCreated')
-  const play = page.getByRole('button', { name: 'Resume · Stream' })
-  await expect(play).toBeVisible()
-  await info.attach('channel', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
-  await play.click()
-  await expect
-    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(7.2)
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Details · Stream' }).click()
-  await expect(page.locator('.summary h1')).toHaveText('River')
 })
 
 test('home in another tab picks up a late stop after its initial load', async ({ page, context }) => {

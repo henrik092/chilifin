@@ -48,7 +48,9 @@ import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Tab
+import app.chilifin.desktop.ui.browse
 import app.chilifin.desktop.ui.components.ErrorBox
+import app.chilifin.desktop.ui.components.ImageFallback
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.PosterCard
@@ -56,12 +58,16 @@ import app.chilifin.desktop.ui.components.ProgressLine
 import app.chilifin.desktop.ui.components.ShelfRow
 import app.chilifin.desktop.ui.components.WideCard
 import app.chilifin.desktop.ui.components.bottomScrim
+import app.chilifin.desktop.ui.components.fallbackIcon
 import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.shared.browse.HomeRow
 import app.chilifin.player.browse.HomeRows
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
+import app.chilifin.shared.model.landscapeImage
 import kotlinx.coroutines.launch
 
 /**
@@ -176,7 +182,7 @@ fun HomeScreen(app: AppState, page: Page.Home) {
                         val title = row.title(s)
                         val lib = row.library
                         ShelfRow(title, action = if (lib != null) s.all else null, onAction = lib?.let { { app.openLibrary(it) } }, contentPadding = m.margin) {
-                            items(items, key = { it.id }) { item -> HomeCard(app, row.kind, item, m) }
+                            items(items, key = { it.id }) { item -> HomeCard(app, row.kind, item, m, lib?.type) }
                         }
                     }
                 }
@@ -186,18 +192,31 @@ fun HomeScreen(app: AppState, page: Page.Home) {
     }
 }
 
+/** True when a card in a home row should use a landscape 16:9 frame instead of a 2:3 poster. */
+internal fun homeCardIsWide(rowKind: HomeRow.Kind, item: MediaItem, libraryType: LibraryType? = null): Boolean =
+    rowKind != HomeRow.Kind.LATEST || item.kind == ItemKind.EPISODE ||
+        usesVideoThumbnail(item.kind.name) || libraryType == LibraryType.HOME_VIDEOS
+
 @Composable
-private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metrics) {
+private fun HomeCard(app: AppState, kind: HomeRow.Kind, item: MediaItem, m: Metrics, libraryType: LibraryType? = null) {
     val s = LocalStrings.current
     val urls = app.images ?: return
     val playable = item.isPlayable
-    if (kind == HomeRow.Kind.LATEST && item.kind != ItemKind.EPISODE) {
-        PosterCard(item, urls.card(item, 400), m.poster, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+    if (!homeCardIsWide(kind, item, libraryType)) {
+        PosterCard(item, urls.card(item, 400), m.poster, onOpen = { app.open(item, libraryType) }, onPlay = if (playable) ({ app.play(item) }) else null)
     } else {
         val title = if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name
-        val sub = if (item.kind == ItemKind.EPISODE) s.metaLine(item) + " · " + item.name else s.metaLine(item)
+        val sub = when {
+            item.kind == ItemKind.EPISODE -> s.metaLine(item) + " · " + item.name
+            item.kind == ItemKind.FOLDER -> s.browse.folder
+            else -> s.metaLine(item).ifBlank { null }
+        }
+        val fitImage = landscapeImage(item)?.wide == false
         Box {
-            WideCard(item, urls.landscape(item, 640), m.wide, title, sub, onOpen = { app.open(item) }, onPlay = if (playable) ({ app.play(item) }) else null)
+            WideCard(
+                item, urls.landscape(item, 640), m.wide, title, sub,
+                onOpen = { app.open(item, libraryType) }, onPlay = if (playable) ({ app.play(item) }) else null, fitImage = fitImage,
+            )
             if (kind != HomeRow.Kind.LATEST) {
                 HomeRemoveButton(app, item, kind == HomeRow.Kind.NEXT_UP, Modifier.align(Alignment.TopEnd))
             }
@@ -221,7 +240,11 @@ private fun Hero(app: AppState, resume: List<MediaItem>, m: Metrics) {
             Modifier.weight(1.6f).height(if (m.columns >= 2) 360.dp else 300.dp).clip(RoundedCornerShape(16.dp))
                 .clickable { app.open(first) }.pointerHoverIcon(PointerIcon.Hand),
         ) {
-            NetImage(urls.backdrop(first, 1600) ?: urls.landscape(first, 1280), Modifier.fillMaxSize())
+            NetImage(
+                urls.backdrop(first, 1600) ?: urls.landscape(first, 1280),
+                Modifier.fillMaxSize(),
+                fallback = { ImageFallback(fallbackIcon(first.kind), Modifier.fillMaxSize(), iconSize = 56.dp) },
+            )
             Box(Modifier.fillMaxSize().background(bottomScrim))
             Column(Modifier.align(Alignment.BottomStart).padding(24.dp).fillMaxWidth(0.8f)) {
                 Text(s.continueWatching.uppercase(), color = ChillColors.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
@@ -258,7 +281,11 @@ private fun ResumeListEntry(app: AppState, item: MediaItem) {
             .pointerHoverIcon(PointerIcon.Hand).background(ChillColors.surface).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NetImage(urls.landscape(item, 320), Modifier.width(110.dp).height(62.dp).clip(RoundedCornerShape(8.dp)))
+        NetImage(
+            urls.landscape(item, 320),
+            Modifier.width(110.dp).height(62.dp).clip(RoundedCornerShape(8.dp)),
+            fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize(), iconSize = 24.dp) },
+        )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(if (item.kind == ItemKind.EPISODE) item.seriesName ?: item.name else item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.metaLine(item), color = ChillColors.text2, fontSize = 12.sp, maxLines = 1)

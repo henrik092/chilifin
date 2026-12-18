@@ -77,14 +77,17 @@ import app.chilifin.desktop.ui.collectionShuffle
 import app.chilifin.desktop.ui.components.ArtImage
 import app.chilifin.desktop.ui.components.Chip
 import app.chilifin.desktop.ui.components.ErrorBox
+import app.chilifin.desktop.ui.components.ImageFallback
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.ProgressLine
 import app.chilifin.desktop.ui.components.cardLines
+import app.chilifin.desktop.ui.components.fallbackIcon
 import app.chilifin.desktop.ui.components.progressOf
 import app.chilifin.desktop.ui.openPlaylist
 import app.chilifin.desktop.ui.playQueueIfCurrent
 import app.chilifin.desktop.ui.playlistActions
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.browse.CollectionPlayback
 import app.chilifin.shared.browse.PLAYLIST_NAME_MAX
 import app.chilifin.shared.browse.LibraryQuery
@@ -406,9 +409,20 @@ private fun EntryRow(
                 .clickable(interactionSource = hover, indication = null) { app.open(item) }.pointerHoverIcon(PointerIcon.Hand),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val image = app.images?.card(item, 200)
-            Box(Modifier.width(48.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
-                ArtImage(image?.url, fit = image?.wide == true, modifier = Modifier.fillMaxSize())
+            val videoThumb = usesVideoThumbnail(item.kind.name)
+            val image = app.images?.card(item, if (videoThumb) 320 else 200)
+            val thumbModifier = if (videoThumb) {
+                Modifier.width(96.dp).aspectRatio(16f / 9f)
+            } else {
+                Modifier.width(48.dp).aspectRatio(2f / 3f)
+            }
+            Box(thumbModifier.clip(RoundedCornerShape(6.dp))) {
+                ArtImage(
+                    image?.url,
+                    fit = if (videoThumb) image != null && !image.wide else image?.wide == true,
+                    modifier = Modifier.fillMaxSize(),
+                    fallback = { ImageFallback(fallbackIcon(item.kind), Modifier.fillMaxSize(), iconSize = 20.dp) },
+                )
                 progressOf(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(3.dp)) }
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {

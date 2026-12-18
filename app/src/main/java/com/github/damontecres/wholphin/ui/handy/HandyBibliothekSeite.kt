@@ -42,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.chilifin.player.browse.LibraryScope
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.DefaultFilterOptions
@@ -146,17 +148,21 @@ private fun BibliothekKachel(
 ) {
     val urls = LocalImageUrlService.current
     val url = remember(urls, bib.itemId) { urls.getItemImageUrl(bib.itemId, ImageType.PRIMARY, maxWidth = 640) }
+    var imageLoaded by remember(url) { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.clip(shape).clickable(onClick = onClick)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(bib.collectionType.symbol(), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            if (!imageLoaded) {
+                Icon(bib.collectionType.symbol(), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
             AsyncImage(
                 model = url,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                onSuccess = { imageLoaded = true },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -210,6 +216,7 @@ private fun CollectionType.symbol(): Painter =
         CollectionType.TVSHOWS -> rememberVectorPainter(Icons.AutoMirrored.Filled.List)
         CollectionType.BOXSETS -> rememberVectorPainter(Icons.Default.Star)
         CollectionType.PLAYLISTS -> painterResource(R.drawable.handy_browse_playlist)
+        CollectionType.HOMEVIDEOS -> painterResource(R.drawable.video_solid)
         else -> painterResource(R.drawable.handy_browse_grid)
     }
 
@@ -356,6 +363,23 @@ fun bibliothekQuelle(
                 sortOptionen = listOf(ItemSortBy.SORT_NAME, ItemSortBy.DATE_CREATED, ItemSortBy.RANDOM),
                 filterOptionen = listOf(FavoriteFilter),
             )
+        }
+
+        CollectionType.HOMEVIDEOS -> {
+            val initial = homeVideoBrowseQuery(LibraryScope.HOME_VIDEOS, GetItemsFilter(), GetItemsFilter(), DefaultFilterOptions)
+            basis.copy(
+                basisFilter = initial.filter,
+                rekursiv = initial.rekursiv,
+                filterOptionen = DefaultFilterOptions,
+                libraryScope = LibraryScope.HOME_VIDEOS,
+            )
+        }
+
+        CollectionType.FOLDERS,
+        CollectionType.UNKNOWN,
+        null,
+        -> {
+            basis.copy(libraryScope = LibraryScope.FOLDER)
         }
 
         else -> {

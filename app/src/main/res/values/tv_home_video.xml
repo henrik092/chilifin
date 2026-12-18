@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: TV texts for generic home video libraries and the slim video detail page. -->
+<resources>
+    <string name="tv_home_video_chapter_fallback">Chapter %1$d</string>
+    <string name="tv_home_video_chapters_header">Chapters (%1$d)</string>
+    <plurals name="tv_home_video_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+</resources>

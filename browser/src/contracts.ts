@@ -53,7 +53,6 @@ export type Settings = PlaybackPreferences & {
   captionEdge?: string
   captionBackground?: number
   hidden: string[]
-  homeList?: boolean
 }
 export type Route = {
   page:

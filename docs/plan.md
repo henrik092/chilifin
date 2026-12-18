@@ -1081,7 +1081,7 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
 
 ## Ongoing
 
-- **[Review Wholphin weekly](wholphin-review.md)** during active development and before
+- **[Review Wholphin weekly](wholphin-review.md)** as separate maintenance during active development and before
   releases. The December 13 check found no new commits after the December 12
   review of 30 commits through `9a63c016`. Early fixes
   cover decoder limits, discarded home loads, playlist order and Android URL handling.
@@ -1092,8 +1092,8 @@ Henrik's choice of 2026-12-08 (`decisions.md`). Status:
   A [second run](wholphin-base.md#first-shared-query-in-the-isolated-copy) used one history
   query on all three platforms. This covers the first part of step 3.4 in an isolated copy.
   Recheck against the actual release before adopting it in the Android app.
-- **Measure** on every visible change to the TV UI, on the stick.
-- Maintain the **wish list**.
+- Use the [TV checks](../AGENTS.md#performance) appropriate to the change.
+- Maintain the **wish list** during feedback triage.
 
 ## Risks
 

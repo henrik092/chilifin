@@ -7,17 +7,15 @@ import app.chilifin.shared.model.LibraryType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * The rule set of a PC grid. Home videos keep the PC's folder view (their own children, searched
- * below only with a filter); the web client lists all their videos at once.
- */
+/** The rule set of a PC grid, matching [app.chilifin.player.browse.LibraryRules]. */
 val LibraryType.scope: LibraryScope
     get() = when (this) {
         LibraryType.MOVIES -> LibraryScope.MOVIES
         LibraryType.SHOWS -> LibraryScope.SHOWS
+        LibraryType.HOME_VIDEOS -> LibraryScope.HOME_VIDEOS
         LibraryType.COLLECTIONS -> LibraryScope.COLLECTIONS
         LibraryType.MUSIC_VIDEOS -> LibraryScope.MUSIC_VIDEOS
-        LibraryType.HOME_VIDEOS, LibraryType.MIXED, LibraryType.OTHER -> LibraryScope.FOLDER
+        LibraryType.MIXED, LibraryType.OTHER -> LibraryScope.FOLDER
     }
 
 /**

@@ -1,5 +1,7 @@
 import { memo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Film, Heart, Info, LibraryBig, Play } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Film, Folder, Heart, Info, LibraryBig, Play } from 'lucide-react'
+import { usesVideoThumbnail } from './generated/player.mjs'
+import { formatTime, seconds } from './player/model'
 import type { Context, Item, Session } from './contracts'
 
 type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
@@ -64,7 +66,11 @@ export function Art({
       : undefined
   let sources = [primary, back]
   if (kind === 'Backdrop') sources = [back, thumb, primary]
-  if (kind === 'Thumb') sources = item.Type === 'Episode' ? [thumb, primary, back] : [thumb, back, primary]
+  if (kind === 'Thumb')
+    sources =
+      item.Type === 'Episode' || usesVideoThumbnail(item.Type ?? null)
+        ? [thumb, primary, back]
+        : [thumb, back, primary]
   if (kind === 'Library' || kind === 'Landscape') sources = [primary, thumb, back]
   if (kind === 'Poster' && item.Type === 'Episode') {
     // Episode Primary is a still. Jellyfin supplies the poster owners and tags on the episode.
@@ -103,7 +109,7 @@ export function Art({
     </>
   ) : (
     <span className={'placeholder ' + (className ?? '')}>
-      {kind === 'Library' ? <LibraryBig /> : <Film />}
+      {kind === 'Library' ? <LibraryBig /> : item.IsFolder ? <Folder /> : <Film />}
     </span>
   )
 }
@@ -124,27 +130,22 @@ export function Progress({ item }: { item: Item }) {
     </span>
   ) : null
 }
-
-export function isVideoFolder(item: Item) {
-  return item.Type === 'Folder' || item.Type === 'PhotoAlbum'
-}
-
 // Memoized: grids re-render on every keystroke of a filter while the loaded items stay the same.
 export const Card = memo(function Card({
   ctx,
   item,
-  kind = 'Poster',
-  direct = false,
+  kind: requested = 'Poster',
   homeVideos = false,
   list = false,
 }: {
   ctx: Context
   item: Item
   kind?: CardArt
-  direct?: boolean
   homeVideos?: boolean
   list?: boolean
 }) {
+  // Jellyfin's standalone videos use a scene as Primary, even in a mixed poster row.
+  const kind = requested === 'Poster' && usesVideoThumbnail(item.Type ?? null) ? 'Landscape' : requested
   const library = item.Type === 'CollectionFolder' || item.Type === 'UserView'
   const number = episode(item, ctx.t)
   const series = item.Type === 'Episode' && item.SeriesName?.trim()
@@ -161,50 +162,68 @@ export const Card = memo(function Card({
       ? Math.ceil(Math.max(0, item.RunTimeTicks - position) / 6e8) +
         (position ? ctx.t(' min left', ' Min. übrig') : ' min')
       : ''
-  const playVideo = (homeVideos || direct) && item.Type === 'Video' && !!item.Id && !item.IsFolder
-  const folder = homeVideos && isVideoFolder(item) && !!item.Id
+  const folder = homeVideos && (item.Type === 'Folder' || item.Type === 'PhotoAlbum')
+  const recording = homeVideos && item.Type === 'Video' && item.Id && !item.IsFolder
   const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
   const open = () => {
-    if (playVideo) ctx.play({ item })
-    else if (folder) ctx.go({ page: 'library', id: item.Id, title: item.Name ?? '', homeVideoFolder: true })
+    if (folder) ctx.go({ page: 'library', id: item.Id, title: item.Name ?? '', homeVideoFolder: true })
+    else if (recording) ctx.play({ item })
     else details()
   }
-  const playLabel = position ? ctx.t('Resume', 'Fortsetzen') : ctx.t('Play', 'Abspielen')
+  const playLabel = item.UserData?.PlaybackPositionTicks
+    ? ctx.t('Resume', 'Fortsetzen')
+    : ctx.t('Play', 'Abspielen')
   const card = (
     <button
       className={'media-card' + (kind !== 'Poster' ? ' wide' : '')}
       onClick={open}
-      aria-label={playVideo ? playLabel + ' · ' + title : undefined}
+      aria-label={recording ? playLabel + ' · ' + title : undefined}
       title={series ? title + ' · ' + subtitle : (title ?? '')}
     >
       <span className="cover">
         <Art ctx={ctx} item={item} kind={kind} />
-        {playVideo && (
-          <span className="video-play">
-            <Play size={18} fill="currentColor" />
-          </span>
-        )}
         {item.UserData?.Played && (
           <span className="watched" title={ctx.t('Watched', 'Gesehen')}>
             <Check size={16} />
           </span>
         )}
         {item.UserData?.IsFavorite && <Heart className="liked" fill="currentColor" size={16} />}
+        {folder && (
+          <span className="folder-mark">
+            <Folder size={18} />
+          </span>
+        )}
+        {recording && (
+          <span className="video-play">
+            <Play size={18} fill="currentColor" />
+          </span>
+        )}
         <Progress item={item} />
       </span>
       <strong>{title}</strong>
-      {kind !== 'Library' && <small>{[subtitle, duration].filter(Boolean).join(' · ')}</small>}
+      {kind !== 'Library' && !folder && (
+        <small>
+          {recording && item.RunTimeTicks
+            ? formatTime(seconds(item.RunTimeTicks))
+            : list
+              ? [subtitle, duration].filter(Boolean).join(' · ')
+              : subtitle}
+        </small>
+      )}
     </button>
   )
-  return playVideo || folder ? (
-    <div className={'media-tile video-tile' + (kind !== 'Poster' ? ' wide' : '')}>
+  if (!recording && !folder) return card
+  return (
+    <div className="media-tile video-tile">
       {card}
-      <button className="video-details" title="Details" aria-label={'Details · ' + title} onClick={details}>
-        <Info size={19} />
+      <button
+        className="video-details"
+        aria-label={ctx.t('Details', 'Details') + ' · ' + title}
+        onClick={details}
+      >
+        <Info size={20} />
       </button>
     </div>
-  ) : (
-    card
   )
 })
 export function Row({
@@ -213,7 +232,6 @@ export function Row({
   items,
   wide = false,
   list = false,
-  direct = false,
   render,
   all,
 }: {
@@ -222,7 +240,6 @@ export function Row({
   items: Item[]
   wide?: boolean
   list?: boolean
-  direct?: boolean
   render?: (item: Item) => React.ReactNode
   all?: () => void
 }) {
@@ -261,9 +278,8 @@ export function Row({
               key={item.Id + ':' + i}
               ctx={ctx}
               item={item}
-              direct={direct}
               list={list}
-              kind={wide || (list && item.Type === 'Video') ? 'Thumb' : 'Poster'}
+              kind={wide ? 'Thumb' : 'Poster'}
             />
           ),
         )}

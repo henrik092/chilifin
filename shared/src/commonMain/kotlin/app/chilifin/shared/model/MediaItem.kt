@@ -1,5 +1,7 @@
 package app.chilifin.shared.model
 
+import app.chilifin.shared.playback.Chapter
+import app.chilifin.shared.playback.chaptersOf
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
@@ -51,6 +53,7 @@ data class MediaItem(
      */
     val lastPlayed: String? = null,
     val isFavorite: Boolean = false,
+    val chapters: List<Chapter> = emptyList(),
 ) {
     /**
      * Has a saved position. Also true for items marked as watched that are being watched again:
@@ -116,7 +119,7 @@ fun BaseItemKind.toItemKind(): ItemKind = when (this) {
     BaseItemKind.SEASON -> ItemKind.SEASON
     BaseItemKind.EPISODE -> ItemKind.EPISODE
     BaseItemKind.BOX_SET -> ItemKind.COLLECTION
-    BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW -> ItemKind.FOLDER
+    BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW, BaseItemKind.PHOTO_ALBUM -> ItemKind.FOLDER
     BaseItemKind.VIDEO -> ItemKind.VIDEO
     BaseItemKind.MUSIC_VIDEO -> ItemKind.MUSIC_VIDEO
     BaseItemKind.PLAYLIST -> ItemKind.PLAYLIST
@@ -165,6 +168,7 @@ fun BaseItemDto.toMediaItem(): MediaItem = MediaItem(
     isFolder = isFolder ?: false,
     lastPlayed = userData?.lastPlayedDate?.toString(),
     isFavorite = userData?.isFavorite ?: false,
+    chapters = chaptersOf(chapters, runTimeTicks?.takeIf { it > 0 }?.let(::ticksToSeconds)),
 )
 
 fun BaseItemDto.toLibrary(): Library = Library(

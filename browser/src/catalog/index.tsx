@@ -6,6 +6,7 @@ import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api'
 import { getFilterApi } from '@jellyfin/sdk/lib/utils/api/filter-api'
 import type { QueryFilters } from '@jellyfin/sdk/lib/generated-client/models'
 import { ArrowDown, ArrowUp, SlidersHorizontal, X } from 'lucide-react'
+import { usesVideoThumbnail } from '../generated/player.mjs'
 import type { Context, Item } from '../contracts'
 import { Card } from '../ui'
 import { read } from '../session'
@@ -256,9 +257,12 @@ function Browse({ ctx }: { ctx: Context }) {
           item.Type !== 'Episode' &&
           (item.PrimaryImageAspectRatio != null
             ? item.PrimaryImageAspectRatio >= 1.2
-            : item.Type === 'Folder' || item.Type === 'CollectionFolder'),
+            : item.Type === 'Folder' ||
+              item.Type === 'CollectionFolder' ||
+              usesVideoThumbnail(item.Type ?? null)),
       )
-  const cardArt = page === 'libraries' ? 'Library' : landscape ? 'Landscape' : 'Poster'
+  const homeVideos = scope === 'homevideos' && section === 'titles'
+  const cardArt = page === 'libraries' ? 'Library' : homeVideos || landscape ? 'Landscape' : 'Poster'
   const dateFormat = historyPage
     ? new Intl.DateTimeFormat(ctx.settings.language, { dateStyle: 'long' })
     : undefined
@@ -430,13 +434,7 @@ function Browse({ ctx }: { ctx: Context }) {
               {group && <h2>{group}</h2>}
               <div className={cardArt === 'Poster' ? 'grid' : 'grid landscape'} onClickCapture={storeSearch}>
                 {rows.map((item) => (
-                  <Card
-                    ctx={ctx}
-                    key={item.Id}
-                    item={item}
-                    kind={cardArt}
-                    homeVideos={scope === 'homevideos'}
-                  />
+                  <Card ctx={ctx} key={item.Id} item={item} kind={cardArt} homeVideos={homeVideos} />
                 ))}
               </div>
             </div>

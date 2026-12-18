@@ -79,12 +79,35 @@ class LibraryFilterServiceTest {
         val api = FakeApiClient().apply { routes["GET /Items"] = Fixtures.result() }
         val s = BrowseService(testSession(api))
         s.folderPage(Ids.MOVIES, LibraryType.MIXED, 0)
-        s.folderPage(Ids.MOVIES, LibraryType.HOME_VIDEOS, 0, query = LibraryQuery(LibraryFilter(watched = "no")))
+        s.folderPage(Ids.MOVIES, LibraryType.MIXED, 0, query = LibraryQuery(LibraryFilter(watched = "no")))
         val (plain, filtered) = api.calls.map { it.query }
         assertEquals(false, plain["recursive"])
         assertNull(plain["includeItemTypes"])
         assertEquals(true, filtered["recursive"])
         assertEquals(BrowseService.OPENABLE_KINDS, filtered["includeItemTypes"])
+    }
+
+    @Test
+    fun `home videos browse folders level by level, sort in place and filter videos recursively`() = runTest {
+        val api = FakeApiClient().apply { routes["GET /Items"] = Fixtures.result() }
+        val s = BrowseService(testSession(api))
+        s.folderPage(Ids.MOVIES, LibraryType.HOME_VIDEOS, 0)
+        s.folderPage(
+            Ids.MOVIES, LibraryType.HOME_VIDEOS, 0,
+            query = LibraryQuery(LibraryFilter(sort = "DateCreated", descending = true)),
+        )
+        s.folderPage(Ids.MOVIES, LibraryType.HOME_VIDEOS, 0, query = LibraryQuery(LibraryFilter(watched = "no")))
+        val (level, sorted, filtered) = api.calls.map { it.query }
+
+        assertEquals(false, level["recursive"])
+        assertEquals(listOf("Video", "Folder", "PhotoAlbum"), level["includeItemTypes"])
+        assertEquals(false, sorted["recursive"])
+        assertEquals(listOf("Video", "Folder", "PhotoAlbum"), sorted["includeItemTypes"])
+        assertEquals("[DateCreated, SortName]", sorted["sortBy"].toString())
+        assertEquals("[Descending, Ascending]", sorted["sortOrder"].toString())
+        assertEquals(true, filtered["recursive"])
+        assertEquals(listOf("Video"), filtered["includeItemTypes"])
+        assertEquals(false, filtered["isPlayed"])
     }
 
     @Test
@@ -137,8 +160,9 @@ class LibraryFilterServiceTest {
     fun `PC library types map to the shared rule sets`() {
         assertEquals(LibraryScope.MOVIES, LibraryType.MOVIES.scope)
         assertEquals(LibraryScope.SHOWS, LibraryType.SHOWS.scope)
+        assertEquals(LibraryScope.HOME_VIDEOS, LibraryType.HOME_VIDEOS.scope)
         assertEquals(LibraryScope.COLLECTIONS, LibraryType.COLLECTIONS.scope)
         assertEquals(LibraryScope.MUSIC_VIDEOS, LibraryType.MUSIC_VIDEOS.scope)
-        listOf(LibraryType.HOME_VIDEOS, LibraryType.MIXED, LibraryType.OTHER).forEach { assertEquals(LibraryScope.FOLDER, it.scope) }
+        listOf(LibraryType.MIXED, LibraryType.OTHER).forEach { assertEquals(LibraryScope.FOLDER, it.scope) }
     }
 }

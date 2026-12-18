@@ -72,7 +72,7 @@ internal fun Modifier.playerDrags(
                         horizontal = abs(delta.x) > abs(delta.y)
                         vertical = !horizontal
                         if (vertical && down.position.y in edge..(size.height - edge)) {
-                            adjust = levels?.begin(down.position.x < size.width / 2f, size.height)
+                            adjust = levels?.begin(down.position.x < size.width / 2f, size.height, viewConfiguration.touchSlop)
                         }
                     }
                     change.consume()

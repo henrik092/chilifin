@@ -2,19 +2,11 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
-## 2026-12-15 – Browser home rows and home video folders
-
-Browse home videos one folder level at a time. A recursive query put a
-channel, its recordings and the library's backing folder side by side.
-Jellyfin can classify a mixed folder as a photo album. Include both folder
-types when browsing so videos inside albums remain accessible. Keep recursive
-search and filters for files so a recording can still be found by name.
-Open channels and albums as grids to retain sorting and paging.
-In the library and inside a folder, a video tile starts playback.
-Its separate info button keeps track selection and other details available.
+## 2026-12-18 – Browser home layout and resume updates
 
 Keep the featured title above both layouts. Store the choice of rows or
-a list with this browser's settings for the account, alongside hidden rows.
+a list per account in a separate browser key so a settings change in another
+tab cannot overwrite the layout.
 On Continue watching, reset just the position after confirmation. A repeat
 viewing can be both watched and resumable. On an isolated Jellyfin 12.4
 server, setting only the position to zero preserved the watched flag,
@@ -24,6 +16,50 @@ Another tab may become visible before the player finishes reporting its
 stop. Refresh a visible home or shelf after a confirmed position changes
 in the same account. Coalesce changes and skip pending playback updates.
 Jellyfin still decides which items qualify for Continue watching.
+
+## 2026-12-18 – Home videos
+
+Use Jellyfin's home video library type for browsing and the standalone video
+type for recording details. Names and folder depth vary across personal archives.
+A folder can also be a photo album if a recording sits alongside a photo.
+Show one level at a time so the same recording does not appear alongside its
+parent. Keep sorting within the level and let searches reach nested videos.
+
+Jellyfin can supply chapter times without images, or no chapters at all.
+Use the supplied start times as jump targets even without artwork. Leave
+recordings without chapters playable without inventing timestamps or
+requiring a server-side extraction job.
+
+## 2026-12-17 – Five-percent volume steps on phones
+
+A phone with 15 media volume steps alternates between six and seven percentage
+points per step. Rounding the label alone would leave some steps at the same volume. Use
+20 steps for the right-hand swipe. Set Android media volume to the next
+available level at or above the target and use player gain for the fraction
+in between. This fine adjustment belongs to one Android level. Clear it on
+volume-up so the buttons can reach full volume, and check the system level
+again at the start of each swipe to pick up external changes.
+
+## 2026-12-17 – Match TV checks and maintenance to the task
+
+The TV emulator shows layout and focus changes without taking over the household TV.
+Its software renderer cannot predict scroll performance or decoder behavior. Keep the
+[hardware checks](../AGENTS.md#performance) for those risks and TV releases.
+Weekly upstream reviews and general feedback triage belong in separate maintenance
+work so unrelated fixes stay focused. The pre-release upstream review still applies.
+
+## 2026-12-16 – Video thumbnails
+
+A 16:9 recording in a 2:3 poster frame used less than half the frame for the actual
+picture. Use a landscape card for standalone Jellyfin `Video` items, including in
+mixed rows. The [shared rule](../player-core/src/commonMain/kotlin/app/chilifin/player/VideoThumbnails.kt)
+uses the item type so it works before the image loads and when its dimensions are
+missing. Checking the media type would also change movie and episode posters.
+On desktop, Continue watching keeps its wide cards. When a movie has only
+a portrait poster, fit the whole poster inside that card so the title and
+artwork remain visible. Regular movie cards keep their 2:3 shape.
+The browser shows a plain heading for folders without artwork so two empty
+placeholders no longer push the first video down the page.
 
 ## 2026-12-15 – Make library changes explicit on desktop and web
 

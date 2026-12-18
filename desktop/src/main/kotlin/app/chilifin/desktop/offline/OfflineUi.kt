@@ -62,6 +62,7 @@ import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.components.ProgressLine
+import app.chilifin.player.usesVideoThumbnail
 import app.chilifin.shared.auth.Session
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.offline.playableItem
@@ -641,7 +642,12 @@ private fun Cover(downloads: OfflineDownloads, session: Session, entry: OfflineE
     val painter by produceState<BitmapPainter?>(null, entry.id, entry.image, session) {
         value = withContext(Dispatchers.IO) { downloads.imageFile(session, entry)?.let(::decodeCover) }
     }
-    Box(Modifier.size(width = 64.dp, height = 96.dp).clip(RoundedCornerShape(6.dp)).background(ChillColors.surface2)) {
+    val size = if (usesVideoThumbnail(entry.kind.name)) {
+        Modifier.size(width = 112.dp, height = 63.dp)
+    } else {
+        Modifier.size(width = 64.dp, height = 96.dp)
+    }
+    Box(size.clip(RoundedCornerShape(6.dp)).background(ChillColors.surface2)) {
         painter?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
     }
 }

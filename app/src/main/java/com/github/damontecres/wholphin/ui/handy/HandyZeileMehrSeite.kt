@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -205,8 +206,9 @@ private fun ZeilenRaster(
                     Text(stringResource(R.string.handy_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
+                val wideGrid = breit || remember(liste) { isVideoOnlyGrid(liste) }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (breit) 160.dp else 104.dp),
+                    columns = GridCells.Adaptive(if (wideGrid) 160.dp else 104.dp),
                     state = rememberHandyGridState(),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -218,7 +220,7 @@ private fun ZeilenRaster(
                         val item = liste[index]
                         HandyKachel(
                             item = item,
-                            breit = breit,
+                            breit = if (item == null) wideGrid else breit,
                             onClick = { navigator.startOeffnen(it) },
                             untertitel = item?.let { jahrOderAnzahl(it) },
                             onLongClick = { aktionen.oeffnen(it, herkunft) },

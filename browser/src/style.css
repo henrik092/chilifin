@@ -407,6 +407,7 @@ nav button.current {
 }
 .strip {
   display: flex;
+  align-items: flex-start;
   gap: 16px;
 }
 .grid {
@@ -427,9 +428,6 @@ nav button.current {
   padding: 0;
   border: 0;
   scroll-snap-align: start;
-}
-.video-tile {
-  flex-basis: clamp(146px, 12vw, 220px);
 }
 .media-card.wide,
 .media-tile.wide {
@@ -762,8 +760,7 @@ nav button.current {
   .grid.landscape {
     grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
   }
-  .media-card,
-  .video-tile {
+  .media-card {
     flex-basis: clamp(106px, 28vw, 156px);
   }
   .media-card.wide,
@@ -901,28 +898,6 @@ nav button.current {
 }
 .shelf-list .media-tile .watched {
   right: 7px;
-}
-.video-play {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 42px;
-  height: 42px;
-  background: #080b10b8;
-  border-radius: 50%;
-}
-.video-tile .media-card :is(strong, small) {
-  padding-right: 44px;
-}
-.video-details {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 40px;
-  padding: 0;
-  background: transparent;
 }
 @media (max-width: 760px) {
   .shelf-list .cover {

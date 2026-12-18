@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.DefaultFilterOptions
 import com.github.damontecres.wholphin.data.filter.FilterValueOption
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.filter.folderQueryScope
 import com.github.damontecres.wholphin.data.filter.gridOrder
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CollectionFolderFilter
@@ -264,7 +266,9 @@ class CollectionFolderViewModel
          * For a sub-folder, returns the saved display info of the closest ancestor that has one
          */
         private suspend fun getAncestorDisplayInfo(item: BaseItem): LibraryDisplayInfo? {
-            if (item.type != BaseItemKind.FOLDER || collectionFilter.libraryDisplayInfoIdOverride != null) {
+            if ((item.type != BaseItemKind.FOLDER && item.type != BaseItemKind.PHOTO_ALBUM) ||
+                collectionFilter.libraryDisplayInfoIdOverride != null
+            ) {
                 return null
             }
             val user = serverRepository.currentUser ?: return null
@@ -328,12 +332,14 @@ class CollectionFolderViewModel
                     val state = state.value
                     val list = state.items.successValue as? BlockingList<BaseItem?>
                     if (list != null) {
+                        // A random photo opens a slideshow at this grid index. Keep its list identical.
+                        val scope = folderQueryScope(state.item.successValue, state.recursive, state.filter)
                         goToRandom(
                             navigateTo = ::navigateTo,
                             parentId = itemId,
-                            filter = state.filter,
+                            filter = state.filter.copy(includeItemTypes = scope.includeItemTypes),
                             sortAndDirection = state.sortAndDirection,
-                            recursive = recursive,
+                            recursive = scope.recursive,
                             list = list,
                         )
                     } else {
@@ -385,6 +391,7 @@ class CollectionFolderViewModel
                     backgroundLoading = LoadingState.Loading,
                     sortAndDirection = sortAndDirection,
                     filter = filter,
+                    recursive = recursive,
                 )
             }
             resultsJob = viewModelScope.launch {
@@ -522,19 +529,14 @@ class CollectionFolderViewModel
             filter: GetItemsFilter,
         ): GetItemsRequest {
             val item = state.value.item.successValue
-            val includeItemTypes =
-                item
-                    ?.data
-                    ?.collectionType
-                    ?.baseItemKinds
-                    .orEmpty()
-            // ChiliFin: the shared order rules (stable tie-breaker, series "last played"); the
-            // filter's types are the ones the request ends up with (applyTo overwrites them).
+            // ChiliFin: shared hierarchical scope (home videos, photo albums, folders) and order
+            // rules from player-core LibraryRules.
+            val queryScope = folderQueryScope(item, recursive, filter)
             val movies = item?.data?.collectionType == CollectionType.MOVIES
             val order =
                 gridOrder(
                     sort = sortAndDirection,
-                    types = filter.includeItemTypes,
+                    types = queryScope.includeItemTypes,
                     thenBy = listOfNotNull(ItemSortBy.PRODUCTION_YEAR.takeIf { movies }),
                 )
             val request =
@@ -548,13 +550,14 @@ class CollectionFolderViewModel
                                 ImageType.BACKDROP,
                                 ImageType.LOGO,
                             ),
-                        includeItemTypes = includeItemTypes,
-                        recursive = recursive,
+                        includeItemTypes = queryScope.includeItemTypes,
+                        recursive = queryScope.recursive,
                         excludeItemIds = item?.let { listOf(item.id) },
                         sortBy = order.sortBy,
                         sortOrder = order.sortOrder,
                         fields = SlimItemFields,
                     ),
+                    overwriteIncludeTypes = false,
                 )
             return request
         }
@@ -619,7 +622,7 @@ class CollectionFolderViewModel
                             request =
                                 createGetItemsRequest(
                                     sortAndDirection = state.value.sortAndDirection,
-                                    recursive = recursive,
+                                    recursive = state.value.recursive,
                                     filter = filter,
                                 ).copy(
                                     enableImageTypes = null,
@@ -718,8 +721,49 @@ data class CollectionFolderState(
     val backgroundLoading: LoadingState = LoadingState.Loading,
     val sortAndDirection: SortAndDirection = SortAndDirection.DEFAULT,
     val filter: GetItemsFilter = GetItemsFilter(),
+    val recursive: Boolean = false,
     val viewOptions: ViewOptions,
 )
+
+internal fun CollectionFolderState.playAllDestination(
+    parentId: UUID,
+    shuffle: Boolean,
+    recursive: Boolean,
+): Destination =
+    if (item.successValue?.type == BaseItemKind.PHOTO_ALBUM) {
+        Destination.Slideshow(
+            parentId = parentId,
+            index = 0,
+            filter = CollectionFolderFilter(filter = filter),
+            sortAndDirection = sortAndDirection,
+            recursive = true,
+            startSlideshow = true,
+        )
+    } else {
+        Destination.PlaybackList(
+            itemId = parentId,
+            startIndex = 0,
+            shuffle = shuffle,
+            recursive = folderQueryScope(item.successValue, recursive, filter).recursive,
+            sortAndDirection = sortAndDirection,
+            filter = filter,
+        )
+    }
+
+private val defaultGridCard: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit =
+    { (item, _, onClick, onLongClick, widthPx, mod) ->
+        GridCard(
+            item = item,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            imageContentScale = viewOptions.contentScale.scale,
+            imageAspectRatio = viewOptions.aspectRatio.ratio,
+            imageType = viewOptions.imageType,
+            showTitle = viewOptions.showTitles,
+            fillWidth = widthPx,
+            modifier = mod,
+        )
+    }
 
 /**
  * Shows a collection folder as a grid
@@ -818,6 +862,7 @@ fun CollectionFolderView(
     useSeriesForPrimary: Boolean = true,
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
+    gridCardContent: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit = defaultGridCard,
     viewModel: CollectionFolderViewModel =
         hiltViewModel<CollectionFolderViewModel, CollectionFolderViewModel.Factory>(
             key = viewModelKey,
@@ -862,6 +907,7 @@ fun CollectionFolderView(
         filterOptions = filterOptions,
         focusRequesterOnEmpty = focusRequesterOnEmpty,
         onSortChange = { viewModel.onSortChange(it, recursive, viewModel.state.value.filter) },
+        gridCardContent = gridCardContent,
     )
 }
 
@@ -913,21 +959,7 @@ fun CollectionFolderViewContent(
     filterOptions: List<ItemFilterBy<*>> = DefaultFilterOptions,
     focusRequesterOnEmpty: FocusRequester? = null,
     onSortChange: (SortAndDirection) -> Unit = { viewActions.onSortChange(it, recursive, state.filter) },
-    gridCardContent: @Composable CollectionFolderViewScope.(
-        GridItemDetails<BaseItem>,
-    ) -> Unit = { (item, index, onClick, onLongClick, widthPx, mod) ->
-        GridCard(
-            item = item,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            imageContentScale = viewOptions.contentScale.scale,
-            imageAspectRatio = viewOptions.aspectRatio.ratio,
-            imageType = viewOptions.imageType,
-            showTitle = viewOptions.showTitles,
-            fillWidth = widthPx,
-            modifier = mod,
-        )
-    },
+    gridCardContent: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit = defaultGridCard,
     listItemContent: @Composable CollectionFolderViewScope.(
         GridItemDetails<BaseItem>,
     ) -> Unit = { (item, index, onClick, onLongClick, _, mod) ->
@@ -953,8 +985,10 @@ fun CollectionFolderViewContent(
     val filterButtonFocusRequester = remember { FocusRequester() }
     val randomButtonFocusRequester = remember { FocusRequester() }
 
+    // Grid callbacks outlive the initial load and subsequent filter changes.
+    val currentState by rememberUpdatedState(state)
     val gridActions =
-        remember(actions) {
+        remember(actions, itemId, recursive) {
             GridClickActions(
                 onClickItem = { index, item ->
                     position = index
@@ -971,27 +1005,7 @@ fun CollectionFolderViewContent(
                 onClickPlayAll =
                     actions.onClickPlayAll ?: { shuffle ->
                         itemId.toUUIDOrNull()?.let {
-                            val destination =
-                                if (state.item.successValue?.type == BaseItemKind.PHOTO_ALBUM) {
-                                    Destination.Slideshow(
-                                        parentId = it,
-                                        index = 0,
-                                        filter = CollectionFolderFilter(filter = state.filter),
-                                        sortAndDirection = state.sortAndDirection,
-                                        recursive = true,
-                                        startSlideshow = true,
-                                    )
-                                } else {
-                                    Destination.PlaybackList(
-                                        itemId = it,
-                                        startIndex = 0,
-                                        shuffle = shuffle,
-                                        recursive = recursive,
-                                        sortAndDirection = state.sortAndDirection,
-                                        filter = state.filter,
-                                    )
-                                }
-                            viewActions.navigateTo(destination)
+                            viewActions.navigateTo(currentState.playAllDestination(it, shuffle, recursive))
                         }
                         Unit
                     },
@@ -1002,8 +1016,8 @@ fun CollectionFolderViewContent(
                                 Destination.Slideshow(
                                     parentId = item.id,
                                     index = index,
-                                    filter = CollectionFolderFilter(filter = state.filter),
-                                    sortAndDirection = state.sortAndDirection,
+                                    filter = CollectionFolderFilter(filter = currentState.filter),
+                                    sortAndDirection = currentState.sortAndDirection,
                                     recursive = true,
                                     startSlideshow = true,
                                 )

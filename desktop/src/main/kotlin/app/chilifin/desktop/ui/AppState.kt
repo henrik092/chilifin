@@ -187,7 +187,7 @@ sealed class Page(val tab: Tab) {
         }
     }
 
-    class Movie(itemId: String, browse: BrowseService, tab: Tab) : Detail(itemId, browse, tab) {
+    class Movie(itemId: String, browse: BrowseService, tab: Tab, val kind: ItemKind? = null) : Detail(itemId, browse, tab) {
         val item = Loader { browse.item(itemId) }
         val scroll = ScrollState(0)
         internal val startChoice = AccountBound<StartChoiceState>()
@@ -512,22 +512,25 @@ class AppState(
     }
 
     /** Opens the page that fits [item]. */
-    fun open(item: MediaItem) {
+    fun open(item: MediaItem, libraryType: LibraryType? = null) {
         val b = browse ?: return
         val tab = currentTab
         when (item.kind) {
             ItemKind.SERIES -> push(Page.Series(item.id, null, b, tab))
             ItemKind.SEASON, ItemKind.EPISODE -> item.seriesId?.let { push(Page.Series(it, item.seasonId ?: item.id.takeIf { item.kind == ItemKind.SEASON }, b, tab)) }
             ItemKind.PLAYLIST -> openPlaylist(item)
-            ItemKind.COLLECTION, ItemKind.FOLDER -> push(Page.Grid(item.id, item.name, LibraryType.MIXED, tab, collection = item.kind == ItemKind.COLLECTION))
-            else -> push(Page.Movie(item.id, b, tab))
+            ItemKind.COLLECTION, ItemKind.FOLDER -> {
+                val type = folderLibraryType(item.kind, libraryType ?: (current as? Page.Grid)?.type)
+                push(Page.Grid(item.id, item.name, type, tab, collection = item.kind == ItemKind.COLLECTION))
+            }
+            else -> push(Page.Movie(item.id, b, tab, kind = item.kind))
         }
     }
 
     /** The episode row still plays in one click. Its options open the single-video page. */
     fun openEpisodeDetails(episode: MediaItem) {
         val service = browse ?: return
-        if (episode.kind == ItemKind.EPISODE) push(Page.Movie(episode.id, service, currentTab))
+        if (episode.kind == ItemKind.EPISODE) push(Page.Movie(episode.id, service, currentTab, kind = ItemKind.EPISODE))
     }
 
     fun openDiscover() {
@@ -597,3 +600,11 @@ class AppState(
         onSession(null)
     }
 }
+
+/**
+ * Grid type for a subfolder or collection opened from [parentLibraryType]: subfolders inside a
+ * home-video library stay in [LibraryType.HOME_VIDEOS] so level-by-level browsing, sorting and
+ * recursive filtering keep working at every depth.
+ */
+internal fun folderLibraryType(kind: ItemKind, parentLibraryType: LibraryType?): LibraryType =
+    if (kind == ItemKind.FOLDER && parentLibraryType == LibraryType.HOME_VIDEOS) LibraryType.HOME_VIDEOS else LibraryType.MIXED

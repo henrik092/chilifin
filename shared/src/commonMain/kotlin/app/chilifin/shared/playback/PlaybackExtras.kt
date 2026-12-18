@@ -11,7 +11,13 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /** A chapter of the item as the server knows it. [name] null: the UI numbers it. */
-data class Chapter(val name: String?, val startSeconds: Double)
+data class Chapter(
+    val name: String?,
+    val startSeconds: Double,
+    /** Original 0-based index in Jellyfin's chapter list when [imageTag] is present. */
+    val imageIndex: Int? = null,
+    val imageTag: String? = null,
+)
 
 /**
  * Server chapters in playback order. Like the web player, entries without a usable start are
@@ -22,13 +28,20 @@ fun chaptersOf(infos: List<ChapterInfo>?, durationSeconds: Double?): List<Chapte
     val end = durationSeconds?.takeIf { it > 0 && it.isFinite() }
     val result = mutableListOf<Chapter>()
     infos.orEmpty()
-        .filter { it.startPositionTicks >= 0 }
-        .sortedBy { it.startPositionTicks }
-        .forEach { c ->
+        .withIndex()
+        .filter { (_, info) -> info.startPositionTicks >= 0 }
+        .sortedBy { (_, info) -> info.startPositionTicks }
+        .forEach { (index, c) ->
             val start = c.startPositionTicks.toDouble() / TICKS_PER_SECOND
             if (end != null && start >= end) return@forEach
             if (result.lastOrNull()?.let { abs(it.startSeconds - start) < 0.5 } == true) return@forEach
-            result += Chapter(c.name?.trim()?.takeIf { it.isNotEmpty() }, start)
+            val tag = c.imageTag?.trim()?.takeIf { it.isNotEmpty() }
+            result += Chapter(
+                name = c.name?.trim()?.takeIf { it.isNotEmpty() },
+                startSeconds = start,
+                imageIndex = if (tag != null) index else null,
+                imageTag = tag,
+            )
         }
     return result
 }
