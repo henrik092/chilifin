@@ -401,6 +401,15 @@ class HandyNavigator(
                     )
                 }
 
+                BaseItemKind.PHOTO_ALBUM -> {
+                    HandyZiel.Raster(
+                        item.id,
+                        item.name ?: "",
+                        d.collectionType ?: sammlungsTyp ?: CollectionType.HOMEVIDEOS,
+                        neueNr(),
+                    )
+                }
+
                 else -> {
                     null
                 }
@@ -470,6 +479,7 @@ class HandyNavigator(
         positionMs: Long,
         transkodieren: Boolean = false,
         backend: PlayerBackend? = null,
+        exact: Boolean = false,
     ) {
         hinzufuegen(
             HandyZiel.Abspielen(
@@ -478,6 +488,7 @@ class HandyNavigator(
                 neueNr(),
                 transkodieren = transkodieren,
                 backend = backend,
+                exact = exact,
             ),
         )
     }

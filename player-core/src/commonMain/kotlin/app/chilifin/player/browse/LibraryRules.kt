@@ -148,7 +148,9 @@ object LibraryRules {
      * hides results behind a control that does not show it.
      */
     fun clean(filter: LibraryFilter, scope: LibraryScope, openable: Collection<String>? = null): LibraryFilter {
-        val kind = filter.kind.takeIf { it in kinds(scope, openable) }.orEmpty()
+        // Older desktop versions saved a Video kind for home libraries. That hidden
+        // restriction would bypass the folder level even when no filter is visible.
+        val kind = filter.kind.takeIf { scope != LibraryScope.HOME_VIDEOS && it in kinds(scope, openable) }.orEmpty()
         val sortOk = filter.sort in sorts(scope, kind)
         val fields = fields(scope, kind, openable)
         fun allowed(field: String) = field in fields

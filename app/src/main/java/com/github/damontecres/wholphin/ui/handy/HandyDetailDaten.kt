@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
@@ -179,20 +180,23 @@ class HandyDetailViewModel
                             kapitel = Chapter.fromDto(item.data),
                         )
                     }
+                    val standaloneVideo = item.type == BaseItemKind.VIDEO
                     if (umfang != HandyDetailUmfang.SERIE) {
                         launch { gewaehltLaden(item) }
                     }
-                    launch {
-                        // Only the person page shows favorite status. Keep every credit in server
-                        // order, including multiple roles, without looking up users' favorites.
-                        val personen =
-                            sicher(emptyList()) {
-                                item.data.people.orEmpty().map { Person.fromDto(context, it, api) }
-                            }
-                        ensureActive()
-                        _zustand.update { it.copy(personen = personen) }
+                    if (!standaloneVideo) {
+                        launch {
+                            // Only the person page shows favorite status. Keep every credit in server
+                            // order, including multiple roles, without looking up users' favorites.
+                            val personen =
+                                sicher(emptyList()) {
+                                    item.data.people.orEmpty().map { Person.fromDto(context, it, api) }
+                                }
+                            ensureActive()
+                            _zustand.update { it.copy(personen = personen) }
+                        }
                     }
-                    if (!mitSeiten) return@launchIO
+                    if (!mitSeiten || standaloneVideo) return@launchIO
                     if (umfang != HandyDetailUmfang.FOLGE) {
                         launch {
                             val entfernt = sicher(emptyList()) { trailerService.getRemoteTrailers(item) }

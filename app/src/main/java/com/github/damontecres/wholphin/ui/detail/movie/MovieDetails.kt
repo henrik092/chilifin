@@ -38,6 +38,7 @@ import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.RequestOrRestoreFocus
 import com.github.damontecres.wholphin.ui.cards.ChapterRow
+import com.github.damontecres.wholphin.ui.detail.video.VideoDetailsContent
 import com.github.damontecres.wholphin.ui.cards.ExtrasRow
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.PersonRow
@@ -146,7 +147,7 @@ fun MovieDetails(
             val movie by rememberUpdatedState(s.data)
             val chosenStreams by rememberUpdatedState(state.chosenStreams)
             LifecycleResumeEffect(destination.itemId) {
-                viewModel.maybePlayThemeSong(destination.itemId)
+                if (movie.type != BaseItemKind.VIDEO) viewModel.maybePlayThemeSong(destination.itemId)
                 onPauseOrDispose {
                     viewModel.release()
                 }
@@ -164,6 +165,11 @@ fun MovieDetails(
                             it.id,
                             BaseItemKind.PERSON,
                         ),
+                    )
+                },
+                chapterOnClick = { position ->
+                    viewModel.navigateTo(
+                        Destination.Playback(movie.id, position.inWholeMilliseconds, exact = true),
                     )
                 },
                 playOnClick = {
@@ -292,6 +298,7 @@ fun MovieDetailsContent(
     movie: BaseItem,
     state: MovieState,
     playOnClick: (Duration) -> Unit,
+    chapterOnClick: (Duration) -> Unit,
     trailerOnClick: (Trailer) -> Unit,
     overviewOnClick: () -> Unit,
     watchOnClick: () -> Unit,
@@ -308,6 +315,23 @@ fun MovieDetailsContent(
     onChooseVersion: (MediaSourceInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (movie.type == BaseItemKind.VIDEO) {
+        VideoDetailsContent(
+            video = movie,
+            state = state,
+            playOnClick = playOnClick,
+            chapterOnClick = { chapterOnClick(it.position) },
+            overviewOnClick = overviewOnClick,
+            watchOnClick = watchOnClick,
+            favoriteOnClick = favoriteOnClick,
+            moreOnClick = moreOnClick,
+            canDelete = canDelete,
+            onConfirmDelete = onConfirmDelete,
+            onChooseVersion = onChooseVersion,
+            modifier = modifier,
+        )
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var position by rememberInt(0)

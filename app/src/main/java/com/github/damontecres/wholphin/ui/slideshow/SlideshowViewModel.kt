@@ -12,6 +12,7 @@ import coil3.size.Size
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.PlaybackEffectDao
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.filter.gridOrder
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.PlaybackEffect
 import com.github.damontecres.wholphin.data.model.VideoFilter
@@ -131,6 +132,8 @@ class SlideshowViewModel
                         } else {
                             listOf(BaseItemKind.PHOTO)
                         }
+                    // Keep the grid's name tie-breaker when opening a photo by its index.
+                    val order = gridOrder(slideshowSettings.sortAndDirection, slideshowSettings.filter.filter.includeItemTypes)
                     val request =
                         slideshowSettings.filter.filter.applyTo(
                             GetItemsRequest(
@@ -138,8 +141,8 @@ class SlideshowViewModel
                                 includeItemTypes = includeItemTypes,
                                 fields = PhotoItemFields,
                                 recursive = slideshowSettings.recursive,
-                                sortBy = listOf(slideshowSettings.sortAndDirection.sort),
-                                sortOrder = listOf(slideshowSettings.sortAndDirection.direction),
+                                sortBy = order.sortBy,
+                                sortOrder = order.sortOrder,
                             ),
                         )
                     serverRepository.currentUser?.let { user ->

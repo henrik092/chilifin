@@ -2317,6 +2317,13 @@ test('home videos show channels once and play a recording directly with details 
   await page.getByRole('button', { name: 'Libraries' }).first().click()
   await page.locator('.grid .media-card').first().click()
   await expect(page.locator('.grid .media-card')).toHaveText(['Channel', 'Album'])
+  for (const folder of ['Channel', 'Album']) {
+    await page.getByRole('button', { name: 'Details · ' + folder }).click()
+    await expect(page.getByRole('heading', { name: folder, level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Favorite', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Mark watched' })).toBeVisible()
+    await page.goBack()
+  }
   await page.getByRole('button', { name: 'Album', exact: true }).click()
   await expect(page.locator('.catalog h1')).toHaveText('Album')
   await expect(page.getByRole('button', { name: 'Resume · Stream' })).toBeVisible()

@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.data.filter
 
+import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.ui.data.AlbumSortOptions
 import com.github.damontecres.wholphin.ui.data.ArtistSortOptions
@@ -13,17 +14,33 @@ import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.data.VideoSortOptions
 import com.github.damontecres.wholphin.ui.handy.HandyAnsicht
 import com.github.damontecres.wholphin.ui.handy.bereinigteAnsicht
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.VideoType
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /** Android's library grids (TV and phone) order and filter by resolution like the web and the PC. */
 class ChiliLibraryRulesTest {
+    private fun item(
+        type: BaseItemKind,
+        collectionType: CollectionType? = null,
+    ) = BaseItem(
+        BaseItemDto(
+            id = UUID.randomUUID(),
+            type = type,
+            collectionType = collectionType,
+        ),
+    )
+
     private fun order(
         sort: ItemSortBy,
         direction: SortOrder = SortOrder.DESCENDING,
@@ -114,5 +131,102 @@ class ChiliLibraryRulesTest {
         assertEquals(stored, bereinigteAnsicht(stored, MovieSortOptions, standard))
         assertEquals(stored, bereinigteAnsicht(stored, emptyList(), standard))
         assertEquals(standard, bereinigteAnsicht(null, MovieSortOptions, standard))
+    }
+
+    @Test
+    fun `home videos library lists current level including folders and photo albums when unfiltered`() {
+        val library = item(BaseItemKind.COLLECTION_FOLDER, CollectionType.HOMEVIDEOS)
+
+        val scope = folderQueryScope(library, defaultRecursive = false, filter = GetItemsFilter())
+
+        assertFalse(scope.recursive)
+        assertEquals(
+            listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO, BaseItemKind.FOLDER, BaseItemKind.PHOTO_ALBUM),
+            scope.includeItemTypes,
+        )
+    }
+
+    @Test
+    fun `home videos library ignores recursive default from USER_VIEW when unfiltered`() {
+        val userView = item(BaseItemKind.USER_VIEW, CollectionType.HOMEVIDEOS)
+
+        val scope = folderQueryScope(userView, defaultRecursive = true, filter = GetItemsFilter())
+
+        assertFalse(scope.recursive)
+        assertEquals(
+            listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO, BaseItemKind.FOLDER, BaseItemKind.PHOTO_ALBUM),
+            scope.includeItemTypes,
+        )
+    }
+
+    @Test
+    fun `home videos filter reaches recordings recursively without parent folders`() {
+        val library = item(BaseItemKind.COLLECTION_FOLDER, CollectionType.HOMEVIDEOS)
+
+        val scope = folderQueryScope(library, defaultRecursive = false, filter = GetItemsFilter(played = false))
+
+        assertTrue(scope.recursive)
+        assertEquals(listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO), scope.includeItemTypes)
+    }
+
+    @Test
+    fun `home videos Android-only filters also narrow recursively without parent folders`() {
+        val library = item(BaseItemKind.COLLECTION_FOLDER, CollectionType.HOMEVIDEOS)
+
+        for (filter in listOf(
+            GetItemsFilter(favorite = false),
+            GetItemsFilter(decades = listOf(2020)),
+            GetItemsFilter(officialRatings = listOf("PG")),
+            GetItemsFilter(minCommunityRating = 10.0),
+            GetItemsFilter(videoTypes = listOf(FilterVideoType.BLU_RAY)),
+        )) {
+            val scope = folderQueryScope(library, defaultRecursive = false, filter = filter)
+            assertTrue("Expected recursive for $filter", scope.recursive)
+            assertEquals("Expected media-only types for $filter", listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO), scope.includeItemTypes)
+        }
+    }
+
+    @Test
+    fun `photo album browses current level unfiltered and reaches recordings when filtered`() {
+        val album = item(BaseItemKind.PHOTO_ALBUM)
+
+        val unfiltered = folderQueryScope(album, defaultRecursive = false, filter = GetItemsFilter())
+        assertFalse(unfiltered.recursive)
+        assertEquals(
+            listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO, BaseItemKind.FOLDER, BaseItemKind.PHOTO_ALBUM),
+            unfiltered.includeItemTypes,
+        )
+
+        val filtered = folderQueryScope(album, defaultRecursive = false, filter = GetItemsFilter(favorite = true))
+        assertTrue(filtered.recursive)
+        assertEquals(listOf(BaseItemKind.VIDEO, BaseItemKind.PHOTO), filtered.includeItemTypes)
+    }
+
+    @Test
+    fun `folder browses current level unfiltered and filters out container folders when narrowed`() {
+        val folder = item(BaseItemKind.FOLDER)
+
+        val unfiltered = folderQueryScope(folder, defaultRecursive = false, filter = GetItemsFilter())
+        assertFalse(unfiltered.recursive)
+        assertNull(unfiltered.includeItemTypes)
+
+        val filtered = folderQueryScope(folder, defaultRecursive = false, filter = GetItemsFilter(played = false))
+        assertTrue(filtered.recursive)
+        val types = filtered.includeItemTypes.orEmpty()
+        assertTrue(BaseItemKind.VIDEO in types)
+        assertTrue(BaseItemKind.PHOTO in types)
+        assertFalse(BaseItemKind.FOLDER in types)
+        assertFalse(BaseItemKind.PHOTO_ALBUM in types)
+    }
+
+    @Test
+    fun `explicit includeItemTypes from caller stay untouched`() {
+        val movies = item(BaseItemKind.COLLECTION_FOLDER, CollectionType.MOVIES)
+        val filter = GetItemsFilter(includeItemTypes = listOf(BaseItemKind.MOVIE))
+
+        val scope = folderQueryScope(movies, defaultRecursive = true, filter = filter)
+
+        assertTrue(scope.recursive)
+        assertEquals(listOf(BaseItemKind.MOVIE), scope.includeItemTypes)
     }
 }

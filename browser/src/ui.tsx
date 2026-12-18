@@ -198,7 +198,7 @@ export const Card = memo(function Card({
       )}
     </button>
   )
-  if (!recording) return card
+  if (!recording && !folder) return card
   return (
     <div className="media-tile video-tile">
       {card}

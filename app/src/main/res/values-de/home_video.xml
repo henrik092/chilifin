@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChiliFin: German phone strings for home video libraries and the standalone video detail page. -->
+<resources>
+    <string name="handy_home_video_folder">Ordner</string>
+    <string name="handy_home_video_chapter_number">Kapitel %1$d</string>
+    <string name="handy_home_video_jump_to_chapter">Ab %1$s abspielen</string>
+    <plurals name="handy_home_video_chapter_count">
+        <item quantity="one">%1$d Kapitel</item>
+        <item quantity="other">%1$d Kapitel</item>
+    </plurals>
+</resources>

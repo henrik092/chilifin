@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -392,19 +393,21 @@ fun KapitelZeile(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(kapitel, key = { "k-${it.index}" }, contentType = { "kapitel" }) { k ->
+        itemsIndexed(kapitel, key = { i, k -> "k-${k.index}-$i" }, contentType = { _, _ -> "kapitel" }) { index, k ->
             val bild = rememberChapterImageModel(k, cardHeight = 90.dp)
             val bildAnfrage = if (bild is String) handyBildAnfrage(bild, 320, 180) else bild
             Column(
                 Modifier
                     .width(160.dp)
                     .clip(HandyKleineForm)
-                    .clickable { navigator.abspielenMit(item, k.position.inWholeMilliseconds) },
+                    .clickable { navigator.abspielenMit(item, k.position.inWholeMilliseconds, exact = true) },
             ) {
-                AsyncImage(
+                PhoneTileArtwork(
                     model = bildAnfrage,
+                    kind = BaseItemKind.VIDEO,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    compactFallback = true,
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -413,7 +416,7 @@ fun KapitelZeile(
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
                 Text(
-                    k.name ?: "",
+                    chapterTitleOrNull(k) ?: stringResource(R.string.handy_home_video_chapter_number, index + 1),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

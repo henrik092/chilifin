@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.chilifin.player.usesVideoThumbnail
-import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -73,8 +72,9 @@ import org.jellyfin.sdk.model.extensions.ticks
 import kotlin.time.Duration
 
 /**
- * Landscape image: for episodes the episode's image, otherwise thumb or backdrop. Items with
- * neither (e.g. home videos, folders) fall back to their primary image instead of staying empty.
+ * Landscape image: episodes use their own still, standalone videos prefer their own thumb or
+ * primary thumbnail over backdrops, and items without advertised image tags return null so
+ * callers render a clean fallback instead of a 404 request.
  */
 @Composable
 fun breitesBild(
@@ -82,23 +82,16 @@ fun breitesBild(
     breite: Int = 480,
 ): String? {
     val urls = LocalImageUrlService.current
-    return remember(item, breite) {
-        if (item.type == BaseItemKind.EPISODE) {
-            urls.getItemImageUrl(item, ImageType.PRIMARY, fillWidth = breite, useSeriesForPrimary = false)
-        } else if (hatBreitesBild(item)) {
-            urls.getItemImageUrl(item, ImageType.THUMB, fillWidth = breite)
-        } else {
-            urls.getItemImageUrl(item, ImageType.PRIMARY, fillWidth = breite)
+    return remember(urls, item, breite) {
+        wideImageSpec(item)?.let { spec ->
+            urls.getItemImageUrl(
+                itemId = spec.itemId,
+                imageType = spec.imageType,
+                fillWidth = breite,
+                tag = spec.tag,
+            )
         }
     }
-}
-
-/** true if Wholphin's THUMB lookup finds an image: own thumb, own backdrop or a season's parent thumb. */
-private fun hatBreitesBild(item: BaseItem): Boolean {
-    val d = item.data
-    return d.imageTags?.containsKey(ImageType.THUMB) == true ||
-        !d.backdropImageTags.isNullOrEmpty() ||
-        (item.type == BaseItemKind.SEASON && d.parentThumbItemId != null)
 }
 
 /** Portrait image (poster). */
@@ -332,8 +325,9 @@ fun HandyKachel(
                 ),
         ) {
             if (item != null) {
-                AsyncImage(
+                PhoneTileArtwork(
                     model = bildAnfrage,
+                    kind = item.type,
                     contentDescription = item.title ?: item.name,
                     // Landscape pictures in a poster tile stay whole (PosterArt.kt).
                     contentScale = if (poster?.wide == true || usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
@@ -506,10 +500,12 @@ fun HandyListenZeile(
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             if (item != null) {
-                AsyncImage(
+                PhoneTileArtwork(
                     model = bildAnfrage,
+                    kind = item.type,
                     contentDescription = null,
                     contentScale = if (poster?.wide == true || usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
+                    compactFallback = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 fortschritt(item)?.let {

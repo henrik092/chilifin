@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -11,8 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.data.filter.DefaultFilterOptions
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.filter.folderQueryScope
 import com.github.damontecres.wholphin.data.model.CollectionFolderFilter
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.components.CollectionFolderState
 import com.github.damontecres.wholphin.ui.components.CollectionFolderView
 import com.github.damontecres.wholphin.ui.components.CollectionFolderViewModel
 import com.github.damontecres.wholphin.ui.components.GridClickActions
@@ -20,6 +21,7 @@ import com.github.damontecres.wholphin.ui.components.ViewOptionsWide
 import com.github.damontecres.wholphin.ui.data.VideoSortOptions
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.toServerString
+import com.github.damontecres.wholphin.util.successValue
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import java.util.UUID
@@ -50,7 +52,6 @@ fun CollectionFolderPhotoAlbum(
         },
 ) {
     var showHeader by rememberSaveable { mutableStateOf(true) }
-    val state by viewModel.state.collectAsState()
     CollectionFolderView(
         preferences = preferences,
         actions =
@@ -59,17 +60,7 @@ fun CollectionFolderPhotoAlbum(
                     onClickItem = { index, item ->
                         val destination =
                             if (item.type == BaseItemKind.PHOTO) {
-                                Destination.Slideshow(
-                                    parentId = itemId,
-                                    index = index,
-                                    filter =
-                                        CollectionFolderFilter(
-                                            filter = state.filter,
-                                        ),
-                                    sortAndDirection = state.sortAndDirection,
-                                    recursive = recursive,
-                                    startSlideshow = false,
-                                )
+                                viewModel.state.value.photoDestination(itemId, index)
                             } else {
                                 item.destination(index)
                             }
@@ -90,5 +81,21 @@ fun CollectionFolderPhotoAlbum(
         playEnabled = true,
         filterOptions = filterOptions,
         viewModel = viewModel,
+    )
+}
+
+/** Use the grid's current query so that a photo's index also identifies it in the slideshow. */
+internal fun CollectionFolderState.photoDestination(
+    parentId: UUID,
+    index: Int,
+): Destination.Slideshow {
+    val scope = folderQueryScope(item.successValue, recursive, filter)
+    return Destination.Slideshow(
+        parentId = parentId,
+        index = index,
+        filter = CollectionFolderFilter(filter = filter.copy(includeItemTypes = scope.includeItemTypes)),
+        sortAndDirection = sortAndDirection,
+        recursive = scope.recursive,
+        startSlideshow = false,
     )
 }

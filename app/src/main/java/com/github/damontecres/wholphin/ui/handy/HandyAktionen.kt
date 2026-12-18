@@ -78,7 +78,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.chilifin.player.usesVideoThumbnail
-import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
@@ -679,11 +678,13 @@ private fun BlattKopf(item: BaseItem) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        val breit = item.type == BaseItemKind.EPISODE || usesVideoThumbnail(item.type.name)
-        AsyncImage(
+        val breit = item.type == BaseItemKind.EPISODE || usesVideoThumbnail(item.type.name) || isFolderLike(item.type)
+        PhoneTileArtwork(
             model = if (breit) breitesBild(item, 300) else posterBild(item, 200),
+            kind = item.type,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (usesVideoThumbnail(item.type.name)) ContentScale.Fit else ContentScale.Crop,
+            compactFallback = true,
             modifier =
                 Modifier
                     .width(if (breit) 96.dp else 48.dp)
