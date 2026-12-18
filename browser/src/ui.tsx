@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Film, Heart, LibraryBig } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Film, Folder, Heart, Info, LibraryBig, Play } from 'lucide-react'
 import { usesVideoThumbnail } from './generated/player.mjs'
+import { formatTime, seconds } from './player/model'
 import type { Context, Item, Session } from './contracts'
 
 type CardArt = 'Poster' | 'Thumb' | 'Library' | 'Landscape'
@@ -108,7 +109,7 @@ export function Art({
     </>
   ) : (
     <span className={'placeholder ' + (className ?? '')}>
-      {kind === 'Library' ? <LibraryBig /> : <Film />}
+      {kind === 'Library' ? <LibraryBig /> : item.IsFolder ? <Folder /> : <Film />}
     </span>
   )
 }
@@ -134,10 +135,12 @@ export const Card = memo(function Card({
   ctx,
   item,
   kind: requested = 'Poster',
+  homeVideos = false,
 }: {
   ctx: Context
   item: Item
   kind?: CardArt
+  homeVideos?: boolean
 }) {
   // Jellyfin's standalone videos use a scene as Primary, even in a mixed poster row.
   const kind = requested === 'Poster' && usesVideoThumbnail(item.Type ?? null) ? 'Landscape' : requested
@@ -151,16 +154,22 @@ export const Card = memo(function Card({
           .filter(Boolean)
           .join(' · ')
       : (item.ProductionYear ?? item.AlbumArtist ?? '')
-  return (
+  const folder = homeVideos && (item.Type === 'Folder' || item.Type === 'PhotoAlbum')
+  const recording = homeVideos && item.Type === 'Video' && item.Id && !item.IsFolder
+  const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
+  const open = () => {
+    if (folder) ctx.go({ page: 'library', id: item.Id, title: item.Name ?? '', homeVideoFolder: true })
+    else if (recording) ctx.play({ item })
+    else details()
+  }
+  const playLabel = item.UserData?.PlaybackPositionTicks
+    ? ctx.t('Resume', 'Fortsetzen')
+    : ctx.t('Play', 'Abspielen')
+  const card = (
     <button
       className={'media-card' + (kind !== 'Poster' ? ' wide' : '')}
-      onClick={() =>
-        ctx.go({
-          page: library ? 'library' : 'detail',
-          id: item.Id,
-          title: item.Name ?? '',
-        })
-      }
+      onClick={open}
+      aria-label={recording ? playLabel + ' · ' + title : undefined}
       title={series ? title + ' · ' + subtitle : (title ?? '')}
     >
       <span className="cover">
@@ -171,11 +180,36 @@ export const Card = memo(function Card({
           </span>
         )}
         {item.UserData?.IsFavorite && <Heart className="liked" fill="currentColor" size={16} />}
+        {folder && (
+          <span className="folder-mark">
+            <Folder size={18} />
+          </span>
+        )}
+        {recording && (
+          <span className="video-play">
+            <Play size={18} fill="currentColor" />
+          </span>
+        )}
         <Progress item={item} />
       </span>
       <strong>{title}</strong>
-      {kind !== 'Library' && <small>{subtitle}</small>}
+      {kind !== 'Library' && !folder && (
+        <small>{recording && item.RunTimeTicks ? formatTime(seconds(item.RunTimeTicks)) : subtitle}</small>
+      )}
     </button>
+  )
+  if (!recording) return card
+  return (
+    <div className="media-tile video-tile">
+      {card}
+      <button
+        className="video-details"
+        aria-label={ctx.t('Details', 'Details') + ' · ' + title}
+        onClick={details}
+      >
+        <Info size={20} />
+      </button>
+    </div>
   )
 })
 export function Row({

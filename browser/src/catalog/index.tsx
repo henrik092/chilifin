@@ -62,7 +62,9 @@ function Browse({ ctx }: { ctx: Context }) {
   const text = term.trim()
   // Sorts, types and filters follow the shared LibraryRules (player-core), like the PC app.
   const scope = library
-    ? (collection?.CollectionType ?? '')
+    ? ctx.route.homeVideoFolder
+      ? 'homevideos'
+      : (collection?.CollectionType ?? '')
     : page === 'favorites'
       ? 'favorites'
       : search
@@ -259,7 +261,8 @@ function Browse({ ctx }: { ctx: Context }) {
               item.Type === 'CollectionFolder' ||
               usesVideoThumbnail(item.Type ?? null)),
       )
-  const cardArt = page === 'libraries' ? 'Library' : landscape ? 'Landscape' : 'Poster'
+  const homeVideos = scope === 'homevideos' && section === 'titles'
+  const cardArt = page === 'libraries' ? 'Library' : homeVideos || landscape ? 'Landscape' : 'Poster'
   const dateFormat = historyPage
     ? new Intl.DateTimeFormat(ctx.settings.language, { dateStyle: 'long' })
     : undefined
@@ -431,7 +434,7 @@ function Browse({ ctx }: { ctx: Context }) {
               {group && <h2>{group}</h2>}
               <div className={cardArt === 'Poster' ? 'grid' : 'grid landscape'} onClickCapture={storeSearch}>
                 {rows.map((item) => (
-                  <Card ctx={ctx} key={item.Id} item={item} kind={cardArt} />
+                  <Card ctx={ctx} key={item.Id} item={item} kind={cardArt} homeVideos={homeVideos} />
                 ))}
               </div>
             </div>

@@ -12,6 +12,7 @@ import { CastButton } from '../remote'
 import { resumeSeconds } from '../progress'
 import { playlistAccess } from './playlist'
 import { moveDestination, uniquePlaylistIds, usesVideoThumbnail } from '../generated/player.mjs'
+import { formatTime, seconds } from '../player/model'
 import { StartChoice } from './StartChoice'
 import { playChoice, validIn, versionOf, type StartSelection } from './startChoice'
 
@@ -171,7 +172,7 @@ export function Detail({ ctx }: { ctx: Context }) {
   const collection =
     !!item &&
     (playlist ||
-      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Folder', 'Genre', 'Studio'].includes(
+      ['BoxSet', 'MusicAlbum', 'MusicArtist', 'Person', 'Folder', 'PhotoAlbum', 'Genre', 'Studio'].includes(
         item.Type ?? '',
       ))
   useEffect(() => {
@@ -307,7 +308,7 @@ export function Detail({ ctx }: { ctx: Context }) {
     })
   }
   const plainFolder =
-    item.Type === 'Folder' &&
+    (item.Type === 'Folder' || item.Type === 'PhotoAlbum') &&
     !item.ImageTags?.Primary &&
     !item.ImageTags?.Thumb &&
     !item.BackdropImageTags?.length &&
@@ -317,7 +318,8 @@ export function Detail({ ctx }: { ctx: Context }) {
     episode(item, t),
     item.ProductionYear,
     item.OfficialRating,
-    item.RunTimeTicks && Math.round(item.RunTimeTicks / 6e8) + ' min',
+    item.RunTimeTicks &&
+      (video ? formatTime(seconds(item.RunTimeTicks)) : Math.round(item.RunTimeTicks / 6e8) + ' min'),
     item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1),
   ].filter(Boolean)
   const unique = new Set(
@@ -368,7 +370,9 @@ export function Detail({ ctx }: { ctx: Context }) {
               <button className="primary" onClick={() => start(target, 0)}>
                 <Play fill="currentColor" />
                 {position
-                  ? t('Resume', 'Fortsetzen') + ' · ' + Math.floor(position / 60) + ' min'
+                  ? t('Resume', 'Fortsetzen') +
+                    ' · ' +
+                    (video ? formatTime(position) : Math.floor(position / 60) + ' min')
                   : t('Play', 'Abspielen')}{' '}
                 {target !== item && episode(target, t)}
               </button>
@@ -430,6 +434,42 @@ export function Detail({ ctx }: { ctx: Context }) {
           ))}
       </div>
       <p className="overview">{item.Overview}</p>
+      {video && playable(item) && !!item.Chapters?.length && (
+        <section className="video-chapters">
+          <h2>{t('Chapters', 'Kapitel')}</h2>
+          <div>
+            {item.Chapters.map((chapter, i) => {
+              const time = seconds(chapter.StartPositionTicks)
+              const next = item.Chapters?.[i + 1]
+              const current =
+                position > 0 && position >= time && (!next || position < seconds(next.StartPositionTicks))
+              return (
+                <button
+                  key={i}
+                  aria-current={current || undefined}
+                  onClick={() => start(item, undefined, time)}
+                >
+                  {chapter.ImageTag && (
+                    <img
+                      alt=""
+                      loading="lazy"
+                      src={api.getUri(`/Items/${itemId}/Images/Chapter/${i}`, {
+                        maxWidth: 240,
+                        tag: chapter.ImageTag,
+                      })}
+                      onError={(event) => {
+                        event.currentTarget.hidden = true
+                      }}
+                    />
+                  )}
+                  <span>{formatTime(time)}</span>
+                  <strong>{chapter.Name?.trim() || t('Chapter ', 'Kapitel ') + (i + 1)}</strong>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
       {!!item.MediaSources?.length && (
         <details>
           <summary>{t('Media information', 'Medieninformationen')}</summary>
@@ -449,7 +489,7 @@ export function Detail({ ctx }: { ctx: Context }) {
       {playable(item) && item.MediaType === 'Video' && (
         <>
           <SubtitleSearch key={versionKey} ctx={ctx} itemId={itemId} sourceId={sourceId} />
-          {!!item.Chapters?.length && (
+          {!video && !!item.Chapters?.length && (
             <details>
               <summary>{t('Chapters', 'Kapitel')}</summary>
               <div className="actions">

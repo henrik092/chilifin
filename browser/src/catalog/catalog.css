@@ -168,3 +168,76 @@ dialog::backdrop {
     padding: 9px;
   }
 }
+
+.folder-mark,
+.video-play {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  background: #080b10b8;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  inset: 0;
+  margin: auto;
+}
+.cover > .placeholder ~ .folder-mark {
+  display: none;
+}
+.folder-mark {
+  inset: auto auto 8px 8px;
+  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+}
+.video-tile .media-card :is(strong, small) {
+  padding-right: 46px;
+}
+.video-tile .media-card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.video-details {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  padding: 0;
+  background: transparent;
+}
+.video-chapters {
+  margin: 24px 0;
+}
+.video-chapters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.video-chapters button {
+  justify-content: start;
+  text-align: left;
+  min-height: 60px;
+  padding: 8px 12px;
+}
+.video-chapters button[aria-current] {
+  border-color: var(--accent);
+}
+.video-chapters img {
+  flex: none;
+  width: 24%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.video-chapters span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.video-chapters strong,
+.summary.video h1 {
+  overflow-wrap: anywhere;
+}
