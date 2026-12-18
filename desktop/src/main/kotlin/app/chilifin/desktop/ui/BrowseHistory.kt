@@ -51,6 +51,10 @@ internal class BrowseHistory(private val overlays: WindowBack) {
     fun closePlayer(playing: PlayerUi?) {
         val request = player ?: return
         player = null
+        if (request.localUrl != null) {
+            forwardPlayer = request
+            return
+        }
         // Resume the current queue item, even if playback started several episodes ago.
         val item = playing?.item ?: request.item ?: return
         forwardPlayer = PlayRequest(

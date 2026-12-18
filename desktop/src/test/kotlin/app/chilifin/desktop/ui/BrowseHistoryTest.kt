@@ -78,6 +78,21 @@ class BrowseHistoryTest {
     }
 
     @Test
+    fun `Forward reopens a local file or URL before sign-in and forgets it on session change`() {
+        for (source in listOf("/media/local film.mp4", "https://example.test/stream")) {
+            val request = PlayRequest(null, localUrl = source)
+            history.play(request)
+            history.closePlayer(PlayerUi(title = source))
+            assertNull(history.player)
+            assertTrue(history.forward())
+            assertEquals(request, history.player)
+            history.closePlayer(null)
+            history.clear()
+            assertFalse(history.forward())
+        }
+    }
+
+    @Test
     fun `Forward resumes the last episode until a new page or session replaces it`() {
         val first = MediaItem("first", "First", ItemKind.EPISODE)
         val next = MediaItem("next", "Next", ItemKind.EPISODE)
