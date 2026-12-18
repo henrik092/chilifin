@@ -1,5 +1,6 @@
 package app.chilifin.desktop
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -20,6 +21,8 @@ import app.chilifin.desktop.player.RendererChoice
 import app.chilifin.desktop.ui.App
 import app.chilifin.desktop.remote.closeActiveRemote
 import app.chilifin.desktop.ui.AppState
+import app.chilifin.desktop.ui.HistoryMouseListener
+import app.chilifin.desktop.ui.historyKey
 import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.auth.SessionManager
 import app.chilifin.shared.desktop.JsonFileSettingsStore
@@ -137,11 +140,17 @@ fun main(args: Array<String>) {
             icon = remember { appIcon() },
             onPreviewKeyEvent = { e ->
                 app.keyCapture?.invoke(e)
+                    ?: (if (e.type == KeyEventType.KeyDown) historyKey(e.key, e.isAltPressed)?.let(app::navigate) else null)
                     ?: app.playerKeys?.invoke(e)
-                    ?: if (e.type == KeyEventType.KeyDown && ((e.key == Key.DirectionLeft && e.isAltPressed) || e.key == Key.Escape)) app.back() else false
+                    ?: if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) app.back() else false
             },
         ) {
             window.minimumSize = Dimension(800, 600)
+            DisposableEffect(window, app) {
+                val listener = HistoryMouseListener(app::navigate)
+                window.addMouseListener(listener)
+                onDispose { window.removeMouseListener(listener) }
+            }
             App(app)
         }
     }

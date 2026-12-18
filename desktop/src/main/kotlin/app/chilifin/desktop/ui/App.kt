@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-
 package app.chilifin.desktop.ui
 
 import app.chilifin.desktop.ui.screens.PlaylistScreen
@@ -40,9 +38,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isBackPressed
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -187,11 +182,7 @@ private fun <T : Any> SyncWhileVisible(
 @Composable
 private fun MainScaffold(app: AppState) {
     val s = LocalStrings.current
-    BoxWithConstraints(
-        Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press) { e ->
-            if (e.buttons.isBackPressed) app.back()
-        },
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = maxWidth >= maxHeight
         if (rail) {
             Row(Modifier.fillMaxSize()) {

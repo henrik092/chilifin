@@ -43,7 +43,7 @@ import { useTheme } from './theme'
 import { usePlaybackSync } from './playbackSync'
 import { useProfileLanguages } from './profileLanguages'
 import { playbackChanges, playbackPreferences } from './preferences'
-import { confirmedProgress, pending, reconcile, resumeSeconds, sampleClock } from './progress'
+import { confirmedProgress, localPoint, pending, reconcile, resumeSeconds, sampleClock } from './progress'
 import { Receiver } from './receiver'
 const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })))
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
@@ -188,6 +188,8 @@ function Shell({
   const t = useCallback((en: string, de: string) => (language === 'de' ? de : en), [language])
   const refresh = useCallback(() => bump((n) => n + 1), [])
   const playerOpen = useRef(false)
+  // Playback is always the last visit. Keep the queue and track choices in this session only.
+  const lastPlay = useRef<Play | undefined>(undefined)
   // The control that opened the player. Saved before the shell turns inert and drops the focus.
   const playerOpener = useRef<HTMLElement | null>(null)
   const stateKey = useRef(crypto.randomUUID())
@@ -213,6 +215,8 @@ function Shell({
   const go = useCallback((next: Route) => {
     open(false)
     if (playerOpen.current) return
+    if (JSON.stringify(history.state?.route) === JSON.stringify(next)) return
+    lastPlay.current = undefined
     history.pushState({ route: next, key: stateKey.current, back: true }, '')
     show(next)
     window.scrollTo(0, 0)
@@ -222,8 +226,10 @@ function Shell({
       if (!playerOpen.current) {
         const focused = document.activeElement
         playerOpener.current = focused instanceof HTMLElement && focused !== document.body ? focused : null
-        history.pushState({ player: true, key: stateKey.current }, '')
+        if (!history.state?.player)
+          history.pushState({ player: true, key: stateKey.current, route: history.state?.route ?? home }, '')
       }
+      lastPlay.current = request
       playerOpen.current = true
       setPlayer({
         ...request,
@@ -244,17 +250,25 @@ function Shell({
         void reconcile(session).then(refresh)
       }
       open(false)
-      if (e.state?.key !== stateKey.current || e.state?.player) {
+      if (e.state?.key !== stateKey.current || !e.state.route) {
         history.replaceState({ key: stateKey.current, route: home }, '')
         show(home)
-      } else show(e.state.route)
+        return
+      }
+      show(e.state.route)
+      const request = lastPlay.current
+      if (e.state.player && request) {
+        // Forward has already selected the player entry. Reuse it instead of pushing another.
+        const point = request.item.Id ? localPoint(session, request.item.Id) : null
+        play({ ...request, unattended: 1, seconds: point ? point.ticks / 1e7 : request.seconds })
+      }
     }
     window.addEventListener('popstate', pop)
     return () => {
       window.removeEventListener('popstate', pop)
       window.dispatchEvent(new CustomEvent('chili-abort-downloads', { detail: session.key }))
     }
-  }, [session, refresh])
+  }, [session, refresh, play])
   useEffect(() => {
     document.documentElement.lang = language
     const sync = () => {
