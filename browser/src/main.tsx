@@ -215,10 +215,11 @@ function Shell({
   const go = useCallback((next: Route) => {
     open(false)
     if (playerOpen.current) return
-    if (JSON.stringify(history.state?.route) === JSON.stringify(next)) return
-    lastPlay.current = undefined
-    history.pushState({ route: next, key: stateKey.current, back: true }, '')
-    show(next)
+    if (JSON.stringify(history.state?.route) !== JSON.stringify(next)) {
+      lastPlay.current = undefined
+      history.pushState({ route: next, key: stateKey.current, back: true }, '')
+      show(next)
+    }
     window.scrollTo(0, 0)
   }, [])
   const play = useCallback(

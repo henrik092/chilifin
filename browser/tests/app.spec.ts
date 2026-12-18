@@ -2516,7 +2516,13 @@ test('native back and forward traverse tabs, details and branched history', asyn
   const account = page.getByRole('button', { name: 'Switch account', exact: true })
 
   await tab('Libraries').click()
+  // Make even the one-library fixture tall enough to scroll.
+  await expect(libraries).toBeVisible()
+  await page.addStyleTag({ content: 'main { min-height: 200vh }' })
+  await page.evaluate(() => window.scrollTo(0, 200))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
   await tab('Libraries').click() // Reselecting a tab should not cost an extra Back.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await libraries.click()
   await page.locator('.grid .media-card').filter({ hasText: 'River' }).click()
   await expect(detail).toBeVisible()

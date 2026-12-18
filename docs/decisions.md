@@ -9,6 +9,10 @@ page visits so returning to a grid preserves its position without holding
 every loaded page indefinitely. Listen on the Compose window itself because
 Compose pointer events miss the side buttons under X11. The browser handles
 these buttons natively, so a second mouse handler could skip a page.
+Reselecting a browser tab scrolls to the top without adding a visit.
+While browsing on desktop, Escape follows the same history as Back, even
+when Home is the current page. In the player, Escape dismisses one layer
+at a time while the mouse Back button leaves playback directly.
 
 The player occupies a single entry even as its queue advances. Forward
 reopens the last title until a new destination replaces it. Keep playback
