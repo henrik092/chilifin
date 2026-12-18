@@ -13,6 +13,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 internal class WindowBack {
     private val overlays = mutableListOf<() -> Unit>()
 
+    val isOpen: Boolean get() = overlays.isNotEmpty()
+
     fun register(dismiss: () -> Unit): () -> Unit {
         val handler = { dismiss() }
         overlays.add(handler)

@@ -270,6 +270,29 @@ test('home opens libraries even after all the latest titles were watched', async
   await expect(page.locator('.grid .media-card').filter({ hasText: 'River' })).toBeVisible()
 })
 
+test('Forward reopens the current player once and Back returns to its detail page', async ({ page }) => {
+  const app = await mock(page)
+  await login(page)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.locator('.summary .primary').click()
+  const video = page.locator('video')
+  await expect(video).toHaveJSProperty('paused', false)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 25))
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(25)
+  await page.goBack()
+  await expect(video).toHaveCount(0)
+  await expect.poll(() => app.reports.at(-1)?.path).toBe('/Sessions/Playing/Stopped')
+  await expect(page.locator('.summary h1')).toHaveText('River')
+  await page.goForward()
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(20)
+  await page.goBack()
+  await expect(video).toHaveCount(0)
+  await expect(page.locator('.summary h1')).toHaveText('River')
+  await page.goBack()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+})
+
 test('home, playback, progress and keyboard navigation', async ({ page }) => {
   const app = await mock(page)
   await login(page)
@@ -2479,4 +2502,52 @@ test('home in another tab picks up a late stop after its initial load', async ({
   await home.bringToFront()
   release()
   await expect(home.locator('.feature small')).toHaveText('Continue watching')
+})
+
+test('native back and forward traverse tabs, details and branched history', async ({ page }) => {
+  await mock(page)
+  await login(page)
+  const back = page.getByRole('button', { name: 'Back', exact: true })
+  const tab = (name: string) => page.locator('.rail nav, nav.dock').getByRole('button', { name, exact: true })
+  const home = page.locator('.feature h1')
+  const libraries = page.locator('.grid .media-card').filter({ hasText: 'Cinema' })
+  const cinema = page.locator('.catalog h1').filter({ hasText: 'Cinema' })
+  const detail = page.locator('.summary h1').filter({ hasText: 'River' })
+  const account = page.getByRole('button', { name: 'Switch account', exact: true })
+
+  await tab('Libraries').click()
+  // Make even the one-library fixture tall enough to scroll.
+  await expect(libraries).toBeVisible()
+  await page.addStyleTag({ content: 'main { min-height: 200vh }' })
+  await page.evaluate(() => window.scrollTo(0, 200))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await tab('Libraries').click() // Reselecting a tab should not cost an extra Back.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  await libraries.click()
+  await page.locator('.grid .media-card').filter({ hasText: 'River' }).click()
+  await expect(detail).toBeVisible()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await expect(account).toBeVisible()
+
+  for (const target of [detail, cinema, libraries, home]) {
+    await page.goBack()
+    await expect(target).toBeVisible()
+  }
+  await expect(back).toHaveCount(0)
+  for (const target of [libraries, cinema, detail, account]) {
+    await page.goForward()
+    await expect(target).toBeVisible()
+    await expect(back).toBeVisible()
+  }
+
+  await page.goBack()
+  await expect(detail).toBeVisible()
+  await page.locator('.search-link').click()
+  await expect(tab('Search')).toHaveAttribute('aria-current', 'page')
+  await page.goForward()
+  await expect(tab('Search')).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(detail).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('main input').first()).toBeVisible()
 })

@@ -2,6 +2,23 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-18 – Back and Forward on desktop and web
+
+Keep one history per session across tab changes. Desktop retains up to 50
+page visits so returning to a grid preserves its position without holding
+every loaded page indefinitely. Listen on the Compose window itself because
+Compose pointer events miss the side buttons under X11. The browser handles
+these buttons natively, so a second mouse handler could skip a page.
+Reselecting a browser tab scrolls to the top without adding a visit.
+While browsing on desktop, Escape follows the same history as Back, even
+when Home is the current page. In the player, Escape dismisses one layer
+at a time while the mouse Back button leaves playback directly.
+
+The player occupies a single entry even as its queue advances. Forward
+reopens the last title until a new destination replaces it. Keep playback
+requests in memory so the queue and track choices stay out of browser history
+and disappear when the session changes.
+
 ## 2026-12-18 – Second audio language
 
 The account had one audio language. A file without it played the server's

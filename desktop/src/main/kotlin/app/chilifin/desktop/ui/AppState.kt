@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -309,10 +308,11 @@ class AppState(
         private set
 
     val downloads = OfflineDownloads()
-    val stack = mutableStateListOf<Page>()
+    internal val windowBack = WindowBack()
+    private val history = BrowseHistory(windowBack)
     private val roots = mutableMapOf<Tab, Page>()
 
-    var playRequest by mutableStateOf<PlayRequest?>(null)
+    val playRequest get() = history.player
 
     /** The running player, to report the stop when the window closes. */
     var player: PlayerController? = null
@@ -347,8 +347,8 @@ class AppState(
                         favoriteSaves.remove(item.id)
                     }
                     completed?.getOrNull()?.let { favorite ->
-                        stack.updateItem(item.id) { it.copy(isFavorite = favorite) }
-                        stack.filterIsInstance<PersonPage>().filter { it.personId == item.id }.forEach { page ->
+                        history.pages.updateItem(item.id) { it.copy(isFavorite = favorite) }
+                        history.pages.filterIsInstance<PersonPage>().filter { it.personId == item.id }.forEach { page ->
                             page.person.updateValue { it.copy(isFavorite = favorite) }
                         }
                     }
@@ -360,7 +360,7 @@ class AppState(
     }
 
     private fun refreshRelated(item: MediaItem, confirmed: Boolean) {
-        stack.filterIsInstance<Page.Detail>().forEach { it.relatedItemChanged(item, confirmed) }
+        history.pages.filterIsInstance<Page.Detail>().forEach { it.relatedItemChanged(item, confirmed) }
     }
 
     /** Watched toggles of the current account; replaced on its own when the account changes. */
@@ -385,12 +385,12 @@ class AppState(
             runInBackground = { block -> background(block) },
             onUiThread = { block -> javax.swing.SwingUtilities.invokeLater(block) },
             isCurrent = { browse === service },
-            onConfirmed = { id, state -> stack.applyPlayed(id, state) },
+            onConfirmed = { id, state -> history.pages.applyPlayed(id, state) },
             // Reconcile grids, home, history and next-up, also after an uncertain write.
             onSettled = { item, confirmed ->
                 if (item.kind == ItemKind.SERIES || item.kind == ItemKind.SEASON) {
                     // Inactive seasons otherwise stay Ready even after the whole show changed.
-                    stack.filterIsInstance<Page.Series>().forEach { page ->
+                    history.pages.filterIsInstance<Page.Series>().forEach { page ->
                         if (page.itemId == item.id) page.episodes.clear()
                         else if (item.kind == ItemKind.SEASON) page.episodes.remove(item.id)
                     }
@@ -435,8 +435,6 @@ class AppState(
         }
     }
 
-    internal val windowBack = WindowBack()
-
     /** Key handler of the open player page. */
     var playerKeys: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
 
@@ -459,11 +457,11 @@ class AppState(
         favoriteSaves.clear()
         watched = null
         roots.clear()
-        stack.clear()
+        history.clear()
         if (s != null) {
             browse = BrowseService(s)
             images = ImageUrls(s.api)
-            stack += root(Tab.HOME)
+            history.visit(root(Tab.HOME))
         } else {
             browse = null
             images = null
@@ -483,32 +481,25 @@ class AppState(
         }
     }
 
-    val current: Page? get() = stack.lastOrNull()
+    val current: Page? get() = history.current
     val currentTab: Tab get() = current?.tab ?: Tab.HOME
 
-    fun selectTab(tab: Tab) {
-        val r = root(tab)
-        if (stack.size == 1 && stack.single() === r) return
-        stack.clear()
-        stack += r
-    }
+    fun selectTab(tab: Tab) = push(root(tab))
 
-    fun push(page: Page) {
-        stack += page
-    }
+    fun push(page: Page) = history.visit(page)
 
-    /** One step back; from the root of another tab back to home. Returns false at the very start. */
-    fun back(): Boolean {
-        if (windowBack.dismiss()) return true
-        if (stack.size > 1) {
-            stack.removeAt(stack.lastIndex)
+    fun back(): Boolean = history.back()
+
+    internal fun navigate(direction: HistoryDirection): Boolean {
+        if (keyCapture != null) return false
+        if (playRequest != null) {
+            if (direction == HistoryDirection.BACK) closePlayer()
             return true
         }
-        if (currentTab != Tab.HOME) {
-            selectTab(Tab.HOME)
-            return true
+        return when (direction) {
+            HistoryDirection.BACK -> back()
+            HistoryDirection.FORWARD -> history.forward()
         }
-        return false
     }
 
     /** Opens the page that fits [item]. */
@@ -546,23 +537,23 @@ class AppState(
     }
 
     fun play(item: MediaItem, startSeconds: Double? = null, choice: app.chilifin.desktop.player.StartChoice? = null) {
-        playRequest = PlayRequest(item, startSeconds, choice = choice)
+        history.play(PlayRequest(item, startSeconds, choice = choice))
     }
 
     fun playQueue(queue: PlayQueue) {
-        playQueueIfCurrent(queue) { playRequest = PlayRequest(item = it.item, startSeconds = 0.0, queue = it) }
+        playQueueIfCurrent(queue) { history.play(PlayRequest(item = it.item, startSeconds = 0.0, queue = it)) }
     }
 
     fun playDownload(item: MediaItem) {
-        playRequest = PlayRequest(item = item, offline = true)
+        history.play(PlayRequest(item = item, offline = true))
     }
 
     fun playLocal(url: String) {
-        playRequest = PlayRequest(null, localUrl = url)
+        history.play(PlayRequest(null, localUrl = url))
     }
 
     fun closePlayer() {
-        playRequest = null
+        history.closePlayer(player?.ui?.value)
         isFullscreen = false
     }
 
