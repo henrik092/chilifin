@@ -70,6 +70,7 @@ export type Route = {
     | 'detail'
   id?: string
   parentId?: string
+  homeVideoFolder?: boolean
   query?: string
   title?: string
 }

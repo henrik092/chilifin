@@ -1,6 +1,7 @@
 package app.chilifin.shared.model
 
 import app.chilifin.player.usesVideoThumbnail
+import app.chilifin.shared.playback.Chapter
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.ImageType
@@ -56,6 +57,20 @@ class ImageUrls(private val api: ApiClient) {
 
     fun library(library: Library, width: Int = 480): String? =
         library.primaryTag?.let { url(library.id, ImageType.PRIMARY, it, width) }
+
+    /** Chapter thumbnail, null when the server has no image for [chapter]. */
+    fun chapter(itemId: String, chapter: Chapter, width: Int = 360): String? {
+        val index = chapter.imageIndex ?: return null
+        val tag = chapter.imageTag ?: return null
+        return api.imageApi.getItemImageByIndexUrl(
+            itemId = itemId.toUUID(),
+            imageType = ImageType.CHAPTER,
+            imageIndex = index,
+            fillWidth = width,
+            quality = 90,
+            tag = tag,
+        )
+    }
 
     private fun url(ref: ImageRef, width: Int): String = url(ref.itemId, ref.type, ref.tag, width)
 }

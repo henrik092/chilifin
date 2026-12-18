@@ -1,12 +1,15 @@
 package app.chilifin.desktop.ui
 
 import app.chilifin.desktop.ui.components.cardLines
+import app.chilifin.desktop.ui.screens.gridCardSubtitle
 import app.chilifin.desktop.ui.screens.gridItemIsWide
 import app.chilifin.desktop.ui.screens.homeCardIsWide
 import app.chilifin.desktop.ui.screens.prefersWideTiles
+import app.chilifin.player.browse.LibraryScope
 import app.chilifin.shared.browse.HomeRow
 import app.chilifin.shared.model.ItemImages
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.cardImage
 import app.chilifin.shared.model.landscapeImage
@@ -99,5 +102,40 @@ class CardTest {
         assertEquals(ImageType.THUMB, thumb.type)
         assertTrue(thumb.wide)
         assertFalse(assertNotNull(cardImage(verticalVideo)).wide)
+    }
+
+    @Test
+    fun `home-video grids keep wide tiles, propagate folder type and format video and folder subtitles`() {
+        val portraitFolder = MediaItem(
+            "f",
+            "Album",
+            ItemKind.FOLDER,
+            childCount = 5,
+            primaryAspectRatio = 0.67,
+            images = ItemImages(primaryTag = "p"),
+        )
+        val startedVideo = MediaItem(
+            "v",
+            "Family Trip",
+            ItemKind.VIDEO,
+            productionYear = 2026,
+            runTimeTicks = 36_000_000_000,
+            positionTicks = 12_000_000_000,
+        )
+        val unstartedVideo = startedVideo.copy(positionTicks = 0)
+
+        assertTrue(prefersWideTiles(LibraryScope.HOME_VIDEOS, listOf(portraitFolder)))
+        assertFalse(prefersWideTiles(LibraryScope.FOLDER, listOf(portraitFolder)))
+        assertTrue(homeCardIsWide(HomeRow.Kind.LATEST, portraitFolder, LibraryType.HOME_VIDEOS))
+        assertFalse(homeCardIsWide(HomeRow.Kind.LATEST, portraitFolder, LibraryType.MIXED))
+
+        assertEquals(LibraryType.HOME_VIDEOS, folderLibraryType(ItemKind.FOLDER, LibraryType.HOME_VIDEOS))
+        assertEquals(LibraryType.MIXED, folderLibraryType(ItemKind.FOLDER, LibraryType.MIXED))
+        assertEquals(LibraryType.MIXED, folderLibraryType(ItemKind.COLLECTION, LibraryType.HOME_VIDEOS))
+
+        assertEquals("2026 · 40 min left", EnglishStrings.gridCardSubtitle(startedVideo, "2026"))
+        assertEquals("2026 · 1 h", EnglishStrings.gridCardSubtitle(unstartedVideo, "2026"))
+        assertEquals("Folder", EnglishStrings.gridCardSubtitle(portraitFolder, null))
+        assertEquals("Ordner", GermanStrings.gridCardSubtitle(portraitFolder, null))
     }
 }

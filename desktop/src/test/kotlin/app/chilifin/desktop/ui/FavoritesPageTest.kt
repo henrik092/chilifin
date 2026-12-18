@@ -95,7 +95,7 @@ class FavoritesPageTest {
             listOf(
                 labels.favorites, labels.favoritesEmpty, labels.errorFavorites, labels.markWatched, labels.markUnwatched,
                 labels.savingWatched, labels.errorWatched, labels.trailersAndExtras, labels.trailer, labels.similar,
-                labels.errorDetailExtras,
+                labels.errorDetailExtras, labels.errorVideo,
             ).forEach { assertTrue(it.isNotBlank()) }
         }
     }

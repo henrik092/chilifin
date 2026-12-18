@@ -67,6 +67,8 @@ object LibraryRules {
     private const val AUDIO = "Audio"
     private const val PLAYLIST = "Playlist"
     private const val PERSON = "Person"
+    // Jellyfin can classify a folder with both photos and videos as a photo album.
+    private val HOME_VIDEO_FOLDERS = listOf("Folder", "PhotoAlbum")
     private val VIDEO_TYPES = setOf(MOVIE, SERIES, EPISODE, VIDEO, MUSIC_VIDEO)
 
     /** What a search lists when no type is chosen (the web search page). */
@@ -83,7 +85,7 @@ object LibraryRules {
         LibraryScope.MUSIC_VIDEOS -> listOf(MUSIC_VIDEO)
         LibraryScope.COLLECTIONS -> listOf(BOX_SET)
         LibraryScope.PLAYLISTS -> listOf(PLAYLIST)
-        LibraryScope.HOME_VIDEOS -> listOf(VIDEO, "Photo", "Folder")
+        LibraryScope.HOME_VIDEOS -> listOf(VIDEO, "Photo") + HOME_VIDEO_FOLDERS
         LibraryScope.SEARCH -> SEARCH_TYPES
         LibraryScope.FOLDER, LibraryScope.FAVORITES -> null
     }
@@ -146,7 +148,9 @@ object LibraryRules {
      * hides results behind a control that does not show it.
      */
     fun clean(filter: LibraryFilter, scope: LibraryScope, openable: Collection<String>? = null): LibraryFilter {
-        val kind = filter.kind.takeIf { it in kinds(scope, openable) }.orEmpty()
+        // Older desktop versions saved a Video kind for home libraries. That hidden
+        // restriction would bypass the folder level even when no filter is visible.
+        val kind = filter.kind.takeIf { scope != LibraryScope.HOME_VIDEOS && it in kinds(scope, openable) }.orEmpty()
         val sortOk = filter.sort in sorts(scope, kind)
         val fields = fields(scope, kind, openable)
         fun allowed(field: String) = field in fields
@@ -200,11 +204,16 @@ object LibraryRules {
         openable: Collection<String>? = null,
     ): LibraryRequest {
         val f = clean(filter, scope, openable)
-        val recursive = scope != LibraryScope.FOLDER || searching || narrows(f)
+        // Home video folders often represent channels. Listing their contents alongside them
+        // duplicates the same recordings at every level. Searches and filters still reach inside.
+        val hierarchical = scope == LibraryScope.FOLDER || scope == LibraryScope.HOME_VIDEOS
+        val recursive = !hierarchical || searching || narrows(f)
         val types = when {
             f.kind.isNotEmpty() -> listOf(f.kind)
-            else -> defaultTypes(scope)?.let { t -> if (openable == null) t else t.filter { it in openable } }
-                ?: openable?.toList()?.takeIf { recursive }
+            else -> defaultTypes(scope)?.filter { type ->
+                (openable == null || type in openable) &&
+                    !(scope == LibraryScope.HOME_VIDEOS && recursive && type in HOME_VIDEO_FOLDERS)
+            } ?: openable?.toList()?.takeIf { recursive }
         }
         val relevance = scope == LibraryScope.SEARCH && searching && f.sort == NAME && !f.descending
         val sorting = if (relevance) null else order(f.sort, f.descending, listedTypes(scope, f.kind))

@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import app.chilifin.player.browse.LibraryScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -110,7 +111,18 @@ data class HandyRasterQuelle(
     val speicherBereich: String? = null,
     /** Parent for the possible filter values; null = whole server. */
     val filterEltern: UUID? = null,
-)
+    /** Shared [LibraryScope] when recursion and item types depend on active filters (e.g. home videos, folders). */
+    val libraryScope: LibraryScope? = null,
+) {
+    /** Effective query filter and recursion for the user's chosen [nutzer] filter. */
+    fun abfrage(nutzer: GetItemsFilter): HandyRasterAbfrage =
+        libraryScope?.let { scope ->
+            homeVideoBrowseQuery(scope, basisFilter, nutzer, filterOptionen)
+        } ?: HandyRasterAbfrage(
+            filter = mitNutzerFilter(basisFilter, nutzer, filterOptionen),
+            rekursiv = rekursiv,
+        )
+}
 
 /** A grid's ViewModel with the phone's view and its actions. */
 class HandyRasterModell(
@@ -132,13 +144,15 @@ class HandyRasterModell(
 
     fun sortieren(sort: SortAndDirection) {
         setzen(ansicht.copy(sort = sort.sort, richtung = sort.direction))
-        viewModel.onSortChange(sort, quelle.rekursiv, viewModel.state.value.filter)
+        val abfrage = quelle.abfrage(ansicht.filter)
+        viewModel.onSortChange(sort, abfrage.rekursiv, abfrage.filter)
     }
 
     fun filtern(nutzer: GetItemsFilter) {
         val nur = nurNutzerFilter(nutzer, quelle.filterOptionen)
         setzen(ansicht.copy(filter = nur))
-        viewModel.onFilterChange(mitNutzerFilter(quelle.basisFilter, nur, quelle.filterOptionen), quelle.rekursiv)
+        val abfrage = quelle.abfrage(nur)
+        viewModel.onFilterChange(abfrage.filter, abfrage.rekursiv)
     }
 
     fun listeUmschalten() = setzen(ansicht.copy(liste = !ansicht.liste))
@@ -146,7 +160,8 @@ class HandyRasterModell(
     /** Loads the list again with the same sort and filter (after an error). */
     fun nochmal() {
         val s = viewModel.state.value
-        viewModel.onSortChange(s.sortAndDirection, quelle.rekursiv, s.filter)
+        val abfrage = quelle.abfrage(ansicht.filter)
+        viewModel.onSortChange(s.sortAndDirection, abfrage.rekursiv, abfrage.filter)
     }
 
     /** Fetches the loaded pages again in place (scroll position stays), e.g. after "watched". */
@@ -182,6 +197,7 @@ fun rememberHandyRaster(quelle: HandyRasterQuelle): HandyRasterModell {
         }
     var versuch by rememberSaveable(quelle.name) { mutableIntStateOf(0) }
     val ansicht = ansichtZustand.value
+    val abfrage = quelle.abfrage(ansicht.filter)
     val viewModel =
         hiltViewModel<CollectionFolderViewModel, CollectionFolderViewModel.Factory>(
             key = "handy-${quelle.name}-${quelle.itemId}-$versuch",
@@ -189,10 +205,10 @@ fun rememberHandyRaster(quelle: HandyRasterQuelle): HandyRasterModell {
             it.create(
                 itemId = quelle.itemId,
                 initialSortAndDirection = ansicht.sortUndRichtung,
-                recursive = quelle.rekursiv,
+                recursive = abfrage.rekursiv,
                 collectionFilter =
                     CollectionFolderFilter(
-                        filter = mitNutzerFilter(quelle.basisFilter, ansicht.filter, quelle.filterOptionen),
+                        filter = abfrage.filter,
                         useSavedLibraryDisplayInfo = false,
                     ),
                 useSeriesForPrimary = true,
@@ -471,7 +487,7 @@ private fun RasterListe(
                     HandyListenZeile(
                         item = item,
                         onClick = onItem,
-                        untertitel = item?.let { rasterUntertitel(it) },
+                        untertitel = item?.let { rasterUntertitel(it, sammlungsTyp) },
                         breit = breit,
                     )
                 }
@@ -493,7 +509,7 @@ private fun RasterListe(
                         item = item,
                         breit = if (item == null) wideGrid else breit,
                         onClick = onItem,
-                        untertitel = item?.let { rasterUntertitel(it) },
+                        untertitel = item?.let { rasterUntertitel(it, sammlungsTyp) },
                         // Room for the episode title below a narrow poster.
                         untertitelZeilen = if (!breit && item?.type == BaseItemKind.EPISODE) 2 else 1,
                     )
@@ -601,19 +617,31 @@ fun HandyBuchstabenLeiste(
  * line is the series' name and its poster the series' poster; everything else [jahrOderAnzahl].
  */
 @Composable
-private fun rasterUntertitel(item: BaseItem): String? =
-    if (item.type == BaseItemKind.EPISODE) folgenTitelText(item) else jahrOderAnzahl(item)
+private fun rasterUntertitel(
+    item: BaseItem,
+    collectionType: CollectionType?,
+): String? =
+    when {
+        // Jellyfin's child count includes photos that the phone cannot show.
+        collectionType == CollectionType.HOMEVIDEOS && isFolderLike(item.type) -> stringResource(R.string.handy_home_video_folder)
+        item.type == BaseItemKind.EPISODE -> folgenTitelText(item)
+        else -> jahrOderAnzahl(item)
+    }
 
-/** Year for movies and shows, number of items for folders and collections. */
+/** Year/duration for videos and movies, number of items for folders, photo albums and collections. */
 @Composable
 fun jahrOderAnzahl(item: BaseItem): String? =
     when (item.type) {
-        BaseItemKind.FOLDER, BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST -> {
+        BaseItemKind.FOLDER, BaseItemKind.PHOTO_ALBUM, BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST -> {
             item.data.childCount?.let { pluralStringResource(R.plurals.handy_items_count, it, it) }
         }
 
         BaseItemKind.EPISODE -> {
             folgenText(item)
+        }
+
+        BaseItemKind.VIDEO -> {
+            videoTileSubtitle(item)
         }
 
         else -> {

@@ -8,6 +8,7 @@ import app.chilifin.shared.browse.LibraryQuery
 import app.chilifin.shared.browse.firstRegularSeason
 import app.chilifin.shared.browse.groupSearchResults
 import app.chilifin.shared.model.ItemKind
+import app.chilifin.shared.model.Library
 import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
 import kotlinx.coroutines.CancellationException
@@ -81,6 +82,28 @@ class BrowseServiceTest {
         val libs = BrowseService(testSession(api())).libraries()
         assertEquals(listOf("Movies", "Shows"), libs.map { it.name })
         assertEquals(listOf(LibraryType.MOVIES, LibraryType.SHOWS), libs.map { it.type })
+    }
+
+    @Test
+    fun `home video libraries are browsable and their latest row asks only for videos`() = runTest {
+        val homeId = "22222222-2222-2222-2222-222222222204"
+        val videoId = "66666666-6666-6666-6666-666666666611"
+        val photoId = "66666666-6666-6666-6666-666666666612"
+        val a = api().apply {
+            routes["GET /UserViews"] = Fixtures.result(
+                """{"Name":"Home Videos","Id":"$homeId","Type":"CollectionFolder","CollectionType":"homevideos"}""",
+            )
+            routes["GET /Items/Latest"] = """[
+                {"Name":"Clip","Id":"$videoId","Type":"Video","MediaType":"Video"},
+                {"Name":"Snapshot","Id":"$photoId","Type":"Photo","MediaType":"Photo"}
+            ]"""
+        }
+        val service = BrowseService(testSession(a))
+        val lib = service.libraries().single()
+        assertEquals(Library(homeId, "Home Videos", LibraryType.HOME_VIDEOS), lib)
+        val latest = service.latest(lib)
+        assertEquals(listOf(videoId), latest.map { it.id })
+        assertEquals("[Video]", a.callsTo("/Items/Latest").single().query["includeItemTypes"].toString())
     }
 
     @Test

@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-18 – Home videos
+
+Use Jellyfin's home video library type for browsing and the standalone video
+type for recording details. Names and folder depth vary across personal archives.
+A folder can also be a photo album if a recording sits alongside a photo.
+Show one level at a time so the same recording does not appear alongside its
+parent. Keep sorting within the level and let searches reach nested videos.
+
+Jellyfin can supply chapter times without images, or no chapters at all.
+Use the supplied start times as jump targets even without artwork. Leave
+recordings without chapters playable without inventing timestamps or
+requiring a server-side extraction job.
+
 ## 2026-12-17 – Five-percent volume steps on phones
 
 A phone with 15 media volume steps alternates between six and seven percentage

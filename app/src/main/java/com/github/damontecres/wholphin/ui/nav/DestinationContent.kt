@@ -16,6 +16,7 @@ import com.github.damontecres.wholphin.ui.components.LicenseInfo
 import com.github.damontecres.wholphin.ui.data.MovieSortOptions
 import com.github.damontecres.wholphin.ui.data.rememberSortOptions
 import com.github.damontecres.wholphin.ui.detail.CollectionFolderGeneric
+import com.github.damontecres.wholphin.ui.detail.CollectionFolderHomeVideos
 import com.github.damontecres.wholphin.ui.detail.CollectionFolderLiveTv
 import com.github.damontecres.wholphin.ui.detail.CollectionFolderMovie
 import com.github.damontecres.wholphin.ui.detail.CollectionFolderMusic
@@ -168,7 +169,6 @@ fun DestinationContent(
                 BaseItemKind.VIDEO,
                 BaseItemKind.MUSIC_VIDEO,
                 -> {
-                    // TODO Use VideoDetails
                     MovieDetails(
                         preferences,
                         destination,
@@ -249,12 +249,16 @@ fun DestinationContent(
 
                 BaseItemKind.PHOTO_ALBUM -> {
                     LaunchedEffect(Unit) { onClearBackdrop.invoke() }
-                    CollectionFolderPhotoAlbum(
-                        preferences = preferences,
-                        itemId = destination.itemId,
-                        recursive = false,
-                        modifier = modifier,
-                    )
+                    if (destination.collectionType == CollectionType.HOMEVIDEOS) {
+                        CollectionFolderHomeVideos(preferences, destination.itemId, modifier)
+                    } else {
+                        CollectionFolderPhotoAlbum(
+                            preferences = preferences,
+                            itemId = destination.itemId,
+                            recursive = false,
+                            modifier = modifier,
+                        )
+                    }
                 }
 
                 BaseItemKind.MUSIC_ALBUM -> {
@@ -506,9 +510,15 @@ fun CollectionFolder(
             )
         }
 
-        CollectionType.HOMEVIDEOS,
-        CollectionType.PHOTOS,
-        -> {
+        CollectionType.HOMEVIDEOS -> {
+            CollectionFolderHomeVideos(
+                preferences = preferences,
+                itemId = destination.itemId,
+                modifier = modifier,
+            )
+        }
+
+        CollectionType.PHOTOS -> {
             CollectionFolderPhotoAlbum(
                 preferences = preferences,
                 itemId = destination.itemId,

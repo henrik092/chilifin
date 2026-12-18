@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.chilifin.desktop.ui.AppState
+import app.chilifin.desktop.ui.BrowseIcons
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
 import app.chilifin.desktop.ui.LibraryGridResults
@@ -56,13 +57,16 @@ import app.chilifin.desktop.ui.Load
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Page
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.browse
 import app.chilifin.desktop.ui.components.ErrorBox
+import app.chilifin.desktop.ui.components.ImageFallback
 import app.chilifin.desktop.ui.components.Loading
 import app.chilifin.desktop.ui.components.NetImage
 import app.chilifin.desktop.ui.components.PageHeader
 import app.chilifin.desktop.ui.components.PosterCard
 import app.chilifin.desktop.ui.components.WideCard
 import app.chilifin.desktop.ui.components.cardLines
+import app.chilifin.desktop.ui.components.metaLine
 import app.chilifin.desktop.ui.filters
 import app.chilifin.player.browse.LibraryFilter
 import app.chilifin.player.browse.LibraryFilterOptions
@@ -75,6 +79,7 @@ import app.chilifin.shared.browse.LibraryQuery
 import app.chilifin.shared.browse.scope
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.Library
+import app.chilifin.shared.model.LibraryType
 import app.chilifin.shared.model.MediaItem
 import app.chilifin.shared.model.Page as MediaPage
 import app.chilifin.shared.model.cardImage
@@ -123,8 +128,12 @@ internal fun LibraryTile(app: AppState, lib: Library, modifier: Modifier = Modif
                 .background(ChillColors.surface2),
             contentAlignment = Alignment.Center,
         ) {
-            if (url != null) NetImage(url, Modifier.fillMaxSize())
-            else Icon(ChillIcons.Library, null, Modifier.size(44.dp), tint = ChillColors.accent)
+            val icon = if (lib.type == LibraryType.HOME_VIDEOS) BrowseIcons.Video else ChillIcons.Library
+            NetImage(
+                url,
+                Modifier.fillMaxSize(),
+                fallback = { ImageFallback(icon, Modifier.fillMaxSize(), iconSize = 44.dp, tint = ChillColors.accent) },
+            )
         }
         Text(
             lib.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -148,9 +157,23 @@ fun prefersWideTiles(items: List<MediaItem>): Boolean {
     }
 }
 
+/** Home-video grids always use wide 16:9 tiles, even when a folder has square or portrait art. */
+internal fun prefersWideTiles(scope: LibraryScope, items: List<MediaItem>): Boolean =
+    scope == LibraryScope.HOME_VIDEOS || prefersWideTiles(items)
+
 /** True when a grid cell should use a landscape 16:9 frame instead of a 2:3 poster. */
 internal fun gridItemIsWide(wideTiles: Boolean, item: MediaItem): Boolean =
     wideTiles || usesVideoThumbnail(item.kind.name)
+
+/**
+ * Second line of a grid card: standalone videos show year and remaining time or duration,
+ * folder totals can include hidden photos, so use a type label instead.
+ */
+internal fun Strings.gridCardSubtitle(item: MediaItem, defaultSecond: String?): String? = when {
+    usesVideoThumbnail(item.kind.name) -> metaLine(item).ifBlank { null }
+    item.kind == ItemKind.FOLDER -> browse.folder
+    else -> defaultSecond
+}
 
 /**
  * A library, collection or folder as a poster grid, or as 16:9 tiles when its items have only
@@ -242,7 +265,7 @@ internal fun ResultsGrid(
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(emptyText, color = ChillColors.text2) }
                 results.items.isEmpty() -> Loading()
                 else -> {
-                    val wideTiles = prefersWideTiles(results.items)
+                    val wideTiles = prefersWideTiles(scope, results.items)
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(if (wideTiles) m.wide else m.poster),
                         state = results.grid,
@@ -256,7 +279,7 @@ internal fun ResultsGrid(
                                 val image = app.images?.card(item, 640)
                                 val (title, second) = s.cardLines(item)
                                 WideCard(
-                                    item, image?.url, null, title, second,
+                                    item, image?.url, null, title, s.gridCardSubtitle(item, second),
                                     onOpen = { app.open(item) }, onPlay = onPlay, fitImage = image != null && !image.wide,
                                 )
                             } else {

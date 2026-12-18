@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-18 | All clients | Give home videos their own folder and recording views, including chapters. Support future libraries too. | [Home videos](decisions.md#2026-12-18--home-videos) follow the library and item types. |
 | 2026-12-17 | Phone | Change the volume swipe to always jump by 5% instead of 7%. | The right-hand swipe uses [five-percent steps](decisions.md#2026-12-17--five-percent-volume-steps-on-phones). |
 | 2026-12-16 | All clients | Show videos like the recording in my screenshot in landscape. Keep actual movie posters upright. | [Video thumbnails](decisions.md#2026-12-16--video-thumbnails) use 16:9 in place of a poster frame. |
 | 2026-12-15 | All clients | Compare the two reviews after #68, address the findings and test on the bedroom Fire TV. | [Device checks and client support](client-parity.md#runtime-checks) cover dynamic colors, browser recovery and library actions. [Seerr and Wholphin](wholphin-review.md#december-15-2026) are prepared for the next merge. |

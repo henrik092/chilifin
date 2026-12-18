@@ -48,6 +48,12 @@ keys in Settings. Page Up and Page Down navigate chapters. Escape closes one lay
 at a time. Firefox can leave fullscreen before the menu receives Escape. See
 [all controls](player.md#controls) for the other keys and touch behavior.
 
+Home video libraries show one folder level at a time. Open a folder or mixed
+photo album to browse its recordings. Searches and filters also reach inside
+subfolders. Select a video to play or resume it, or use its **Details** button
+to see chapters and choose a starting point. Chapter times work even without
+preview images.
+
 Choose an audio track during online playback to remember its language for that series
 and account in this browser. If a dub is missing, the player tries it again on the next
 episode. This requires a series ID and language tags. Changing **Audio language** in

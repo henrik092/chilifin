@@ -85,10 +85,12 @@ class BrowseService(private val session: Session) {
         api.userLibraryApi.getLatestMedia(
             userId = userId,
             parentId = library.id.toUUID(),
+            includeItemTypes = if (library.type == LibraryType.HOME_VIDEOS) listOf(BaseItemKind.VIDEO) else null,
             fields = LIST_FIELDS,
             enableUserData = true,
             limit = limit,
-        ).content.map { it.toMediaItem() }
+        ).content.filterNot { library.type == LibraryType.HOME_VIDEOS && it.type == BaseItemKind.PHOTO }
+            .map { it.toMediaItem() }
 
     /**
      * Home page: "Continue watching", "Next up" and "Latest" per library, loaded in parallel.
@@ -129,7 +131,7 @@ class BrowseService(private val session: Session) {
         limit: Int = 60,
         query: LibraryQuery = LibraryQuery(),
     ): Page<MediaItem> =
-        itemsPage(LibraryRules.request(query.filter, type.scope, openable = OPENABLE_KINDS), parentId, startIndex, limit)
+        itemsPage(LibraryRules.request(query.filter, type.scope, openable = openableKinds(type.scope)), parentId, startIndex, limit)
 
     /**
      * Genres, tags and audio and subtitle languages below a library or folder, for its filter
@@ -342,6 +344,13 @@ class BrowseService(private val session: Session) {
 
         /** Item types the PC app can open, by API name: the limit for type filters and favorites. */
         val OPENABLE_KINDS: List<String> = FAVORITE_TYPES.map { it.serialName }
+
+        /** Folder kinds the PC can open inside a home-video library (no photos). */
+        private val HOME_VIDEO_OPENABLE_KINDS: List<String> =
+            OPENABLE_KINDS + listOf(BaseItemKind.FOLDER, BaseItemKind.PHOTO_ALBUM).map { it.serialName }
+
+        internal fun openableKinds(scope: LibraryScope): List<String> =
+            if (scope == LibraryScope.HOME_VIDEOS) HOME_VIDEO_OPENABLE_KINDS else OPENABLE_KINDS
     }
 }
 
