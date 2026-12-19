@@ -384,13 +384,16 @@ class PlaybackViewModelTests {
             coVerify(exactly = 0) { mockUserLibraryApi.getIntros(any(), any()) }
         }
 
-    private fun setupForPlaylist(items: Playlist = playlistItems) {
+    private fun setupForPlaylist(
+        items: Playlist = playlistItems,
+        startIndex: Int = 0,
+    ) {
         coEvery { mockUserLibraryApi.getItem(playlist.id, any()) } returns
             successResponse(playlist)
         coEvery {
             mockPlaylistCreator.createFrom(
                 item = playlist,
-                startIndex = any(),
+                startIndex = startIndex,
                 sortAndDirection = any(),
                 shuffled = any(),
                 recursive = any(),
@@ -820,6 +823,34 @@ class PlaybackViewModelTests {
                 Assert.assertNull(state.nextUp)
             }
             assertPlayed(movie, movie3)
+        }
+
+    @Test
+    fun `direct playlist playback visits each occurrence exactly once`() =
+        runTest(testDispatcher) {
+            val entries = listOf(movie, movie2, movie, movie3)
+            setupForPlaylist(Playlist.fromMedia(entries.map { BaseItem(it) }))
+            val viewModel = createViewModel(Destination.Playback(playlist.id, 0L))
+
+            repeat(3) {
+                viewModel.playNextUp()
+                testScheduler.advanceUntilIdle()
+            }
+
+            assertPlayed(movie, movie2, movie, movie3)
+            Assert.assertFalse(viewModel.state.value.hasNext)
+        }
+
+    @Test
+    fun `starting at the second occurrence requests its index and plays the remaining entries`() =
+        runTest(testDispatcher) {
+            setupForPlaylist(Playlist.fromMedia(listOf(BaseItem(movie), BaseItem(movie3))), startIndex = 2)
+            val viewModel = createViewModel(Destination.PlaybackList(playlist.id, startIndex = 2))
+            viewModel.playNextUp()
+            testScheduler.advanceUntilIdle()
+
+            assertPlayed(movie, movie3)
+            Assert.assertFalse(viewModel.state.value.hasNext)
         }
 
     @Test

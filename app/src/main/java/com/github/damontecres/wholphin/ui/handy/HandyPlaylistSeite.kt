@@ -54,6 +54,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.canEditEntry
 import com.github.damontecres.wholphin.util.successValue
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -189,14 +190,14 @@ private fun HandyPlaylistSeite(id: UUID) {
                             untertitel = item?.let { jahrOderAnzahl(it) },
                             breit = true,
                         ) {
-                            if (bearbeitbar && item != null) {
+                            if (bearbeitbar && item != null && liste.canEditEntry(item)) {
                                 EintragMenue(
                                     gesperrt = aendert,
                                     nachOben = verschobenerIndex(index, true, liste.size),
                                     nachUnten = verschobenerIndex(index, false, liste.size),
                                     onVerschieben = { neu ->
                                         aendert = true
-                                        browse.inPlaylistVerschieben(id, item.id, neu, nachAenderung)
+                                        browse.inPlaylistVerschieben(id, item, index, neu, nachAenderung)
                                     },
                                     onEntfernen = { entfernen = item },
                                 )
@@ -217,7 +218,7 @@ private fun HandyPlaylistSeite(id: UUID) {
                 TextButton(onClick = {
                     entfernen = null
                     aendert = true
-                    browse.ausPlaylistEntfernen(id, item.id, nachAenderung)
+                    browse.ausPlaylistEntfernen(id, item, nachAenderung)
                 }) { Text(stringResource(R.string.handy_remove)) }
             },
             dismissButton = {

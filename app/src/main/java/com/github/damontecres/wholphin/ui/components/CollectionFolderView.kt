@@ -80,6 +80,7 @@ import com.github.damontecres.wholphin.util.GetArtistsHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import com.github.damontecres.wholphin.util.GetPersonsHandler
 import com.github.damontecres.wholphin.util.LoadingState
+import com.github.damontecres.wholphin.util.PlaylistEntries
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.successValue
 import dagger.assisted.Assisted
@@ -443,7 +444,14 @@ class CollectionFolderViewModel
                             recursive = recursive,
                             filter = filter,
                         )
-                    val newPager =
+                    if (state.value.item.successValue?.type == BaseItemKind.PLAYLIST) {
+                        ApiRequestPager(
+                            api,
+                            request.copy(userId = serverRepository.currentUser?.id),
+                            PlaylistEntries(sortAndDirection, filter),
+                            viewModelScope,
+                        )
+                    } else {
                         ApiRequestPager(
                             api,
                             request,
@@ -451,7 +459,7 @@ class CollectionFolderViewModel
                             viewModelScope,
                             useSeriesForPrimary = useSeriesForPrimary,
                         )
-                    newPager
+                    }
                 }
 
                 GetItemsFilterOverride.PERSON -> {
@@ -617,7 +625,12 @@ class CollectionFolderViewModel
                     }
 
                     GetItemsFilterOverride.NONE -> {
-                        GetItemsRequestHandler.countMatching(
+                        val handler = if (state.value.item.successValue?.type == BaseItemKind.PLAYLIST) {
+                            PlaylistEntries(state.value.sortAndDirection, filter)
+                        } else {
+                            GetItemsRequestHandler
+                        }
+                        handler.countMatching(
                             api = api,
                             request =
                                 createGetItemsRequest(

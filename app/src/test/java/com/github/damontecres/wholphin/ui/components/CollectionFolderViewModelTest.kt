@@ -16,8 +16,10 @@ import com.github.damontecres.wholphin.util.GetAlbumArtistsHandler
 import com.github.damontecres.wholphin.util.GetArtistsHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import com.github.damontecres.wholphin.util.GetPersonsHandler
+import com.github.damontecres.wholphin.util.GetPlaylistItemsRequestHandler
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.canEditEntry
 import com.github.damontecres.wholphin.util.configure
 import com.github.damontecres.wholphin.util.reset
 import com.github.damontecres.wholphin.util.successValue
@@ -121,6 +123,7 @@ class CollectionFolderViewModelTest {
     private fun createViewModel(
         filter: GetItemsFilter,
         viewOptions: ViewOptions = ViewOptionsSquare,
+        sort: SortAndDirection? = null,
     ) = CollectionFolderViewModel(
         savedStateHandle = SavedStateHandle(),
         api = mockApi,
@@ -138,12 +141,36 @@ class CollectionFolderViewModelTest {
         serverReportService = mockk(relaxed = true),
         filterOptionCache = mockk(relaxed = true),
         itemId = libraryId.toString(),
-        initialSortAndDirection = null,
+        initialSortAndDirection = sort,
         recursive = true,
         collectionFilter = CollectionFolderFilter(filter = filter),
         useSeriesForPrimary = false,
         defaultViewOptions = viewOptions,
     )
+
+    @Test
+    fun `playlist grid displays every occurrence in server order`() =
+        runTest(testDispatcher) {
+            val a = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MOVIE, playlistItemId = "same")
+            val b = a.copy(id = UUID.randomUUID(), playlistItemId = "different")
+            val c = a.copy(id = UUID.randomUUID(), playlistItemId = "last")
+            val entries = listOf(a, b, a, c)
+            coEvery { mockUserLibraryApi.getItem(libraryId) } returns
+                successResponse(BaseItemDto(id = libraryId, type = BaseItemKind.PLAYLIST))
+            mockkObject(GetPlaylistItemsRequestHandler)
+            try {
+                coEvery { GetPlaylistItemsRequestHandler.execute(mockApi, match { it.playlistId == libraryId }) } returns
+                    successQueryResult(entries)
+                val model = createViewModel(GetItemsFilter(), sort = SortAndDirection(ItemSortBy.DEFAULT, SortOrder.ASCENDING))
+                advanceUntilIdle()
+                val rows = requireNotNull(model.state.value.items.successValue)
+                assertEquals(entries, rows.map { it?.data })
+                assertEquals(listOf(false, true, false, true), rows.map { rows.canEditEntry(it) })
+                coVerify(exactly = 0) { GetItemsRequestHandler.execute(mockApi, any()) }
+            } finally {
+                unmockkObject(GetPlaylistItemsRequestHandler)
+            }
+        }
 
     @Test
     fun `rapid changes keep the latest filter and sort even when an older pager finishes last`() =

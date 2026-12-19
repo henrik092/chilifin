@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -37,6 +38,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.CollectionFolderFilter
+import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.MusicService
@@ -63,7 +65,6 @@ import com.github.damontecres.wholphin.ui.components.ViewOptions
 import com.github.damontecres.wholphin.ui.components.ViewOptionsType
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.PlaylistSortOptions
-import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.music.MusicQueueMarker
 import com.github.damontecres.wholphin.ui.detail.music.MusicViewModel
 import com.github.damontecres.wholphin.ui.enableMarquee
@@ -75,12 +76,16 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.roundSeconds
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.ui.util.LocalClock
 import com.github.damontecres.wholphin.util.ApiRequestPager
+import com.github.damontecres.wholphin.util.canEditEntry
+import com.github.damontecres.wholphin.util.checkedPlaylistEntry
+import com.github.damontecres.wholphin.util.originalPlaylistOrder
 import com.github.damontecres.wholphin.util.successValue
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -94,13 +99,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.playlistsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
-import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
 import java.util.UUID
@@ -127,6 +132,7 @@ class PlaylistViewModel
             ): PlaylistViewModel
         }
 
+        private val editMutex = Mutex()
         private val _state = MutableStateFlow(PlaylistDetailsState())
         val state: StateFlow<PlaylistDetailsState> = _state
 
@@ -180,6 +186,8 @@ class PlaylistViewModel
 
                     _state.update { it.copy(canEdit = canEdit) }
                     determineMediaType()
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error fetching playlist info for %s", itemId)
 //                    _state.update { it.copy(item = DataLoadingState.Error(ex)) }
@@ -237,50 +245,48 @@ class PlaylistViewModel
                 }
         }
 
-        fun removeFromPlaylist(
+        fun editEntry(
             index: Int,
-            itemId: UUID,
+            item: BaseItem,
+            direction: MoveDirection? = null,
         ) {
+            val state = collectionState.value
+            val pager = state.items.successValue as? ApiRequestPager<*> ?: return
+            if (!_state.value.canEdit || pager.getOrNull(index) != item) return
+            if (direction != null && !state.inPlaylistOrder) return
+            val target = direction?.let { index + if (it == MoveDirection.UP) -1 else 1 }
             viewModelScope.launchIO {
+                if (!editMutex.tryLock()) return@launchIO
                 try {
-                    api.playlistsApi.removeItemFromPlaylist(
-                        this@PlaylistViewModel.itemId.toServerString(),
-                        listOf(itemId.toServerString()),
+                    val entry = checkedPlaylistEntry(
+                        api = api,
+                        playlistId = itemId,
+                        userId = serverRepository.currentUser?.id,
+                        mediaId = item.id,
+                        entryId = item.data.playlistItemId,
+                        position = index.takeIf { target != null },
+                        destination = target,
                     )
-                    (collectionState.value.items.successValue as? ApiRequestPager<*>)
-                        ?.refreshPagesAfter(index)
+                    if (target == null) {
+                        api.playlistsApi.removeItemFromPlaylist(itemId.toServerString(), listOf(entry))
+                    } else {
+                        api.playlistsApi.moveItem(itemId.toServerString(), entry, target)
+                    }
+                    pager.refresh()
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.e(
-                        ex,
-                        "Error removing %s from playlist %s",
-                        itemId,
-                        this@PlaylistViewModel.itemId,
-                    )
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    Timber.e(ex, "Error editing playlist %s", itemId)
+                    showToast(context, context.getString(R.string.handy_browse_error_playlist))
+                } finally {
+                    editMutex.unlock()
                 }
             }
         }
-
-        fun onMoveItem(
-            index: Int,
-            itemId: UUID,
-            direction: MoveDirection,
-        ) {
-            viewModelScope.launchIO {
-                val newIndex = index + if (direction == MoveDirection.UP) -1 else 1
-                api.playlistsApi.moveItem(
-                    playlistId = this@PlaylistViewModel.itemId.toServerString(),
-                    itemId = itemId.toServerString(),
-                    newIndex = newIndex,
-                )
-                (collectionState.value.items.successValue as? ApiRequestPager<*>)?.refreshPagesAfter(
-                    index - 1,
-                )
-            }
-        }
     }
+
+private val CollectionFolderState.inPlaylistOrder: Boolean
+    get() = sortAndDirection == originalPlaylistOrder && filter == GetItemsFilter()
 
 data class PlaylistDetailsState(
     val mediaType: MediaType = MediaType.UNKNOWN,
@@ -297,11 +303,7 @@ fun PlaylistDetails(
             creationCallback = {
                 it.create(
                     itemId = destination.itemId.toServerString(),
-                    initialSortAndDirection =
-                        SortAndDirection(
-                            ItemSortBy.DEFAULT,
-                            SortOrder.ASCENDING,
-                        ),
+                    initialSortAndDirection = originalPlaylistOrder,
                     recursive = false,
                     collectionFilter = CollectionFolderFilter(),
                     useSeriesForPrimary = false,
@@ -388,7 +390,7 @@ fun PlaylistDetails(
                         },
                         onClickRemoveFromQueue = { _, _ -> },
                         onDeleteItem = { collectionViewModel.deleteItem(index, item) },
-                        onRemoveFromPlaylist = viewModel::removeFromPlaylist,
+                        onRemoveFromPlaylist = { _, _ -> viewModel.editEntry(index, item) },
                     )
                 ContextMenu.ForMusic(
                     fromLongClick = fromLongClick,
@@ -397,7 +399,7 @@ fun PlaylistDetails(
                     canDelete = viewModel.canDelete(item, preferences.appPreferences),
                     canRemoveFromQueue = false,
                     actions = musicContextActions,
-                    showRemoveFromPlaylist = playlistState.canEdit,
+                    showRemoveFromPlaylist = playlistState.canEdit && state.items.successValue.canEditEntry(item),
                 )
             } else {
                 val contextActions =
@@ -425,7 +427,7 @@ fun PlaylistDetails(
                         onChooseTracks = {},
                         onClearChosenStreams = {},
                         onClickRemoveFromNextUp = {},
-                        onRemoveFromPlaylist = viewModel::removeFromPlaylist,
+                        onRemoveFromPlaylist = { _, _ -> viewModel.editEntry(index, item) },
                     )
                 ContextMenu.ForBaseItem(
                     fromLongClick = fromLongClick,
@@ -438,7 +440,7 @@ fun PlaylistDetails(
                     canRemoveContinueWatching = false,
                     canRemoveNextUp = false,
                     actions = contextActions,
-                    showRemoveFromPlaylist = playlistState.canEdit,
+                    showRemoveFromPlaylist = playlistState.canEdit && state.items.successValue.canEditEntry(item),
                 )
             }
     }
@@ -475,22 +477,28 @@ fun PlaylistDetails(
                 index = index,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                canMove = playlistState.canEdit,
+                canMove = playlistState.canEdit && state.inPlaylistOrder && state.items.successValue.canEditEntry(item),
                 moveUpAllowed = index > 0,
                 moveDownAllowed =
                     state.items.successValue
                         ?.lastIndex
                         ?.gt(index) ?: false,
                 onClickMove = { direction ->
-                    item?.let { viewModel.onMoveItem(index, item.id, direction) }
+                    item?.let { viewModel.editEntry(index, it, direction) }
                     when (direction) {
                         MoveDirection.UP -> focusManager.moveFocus(FocusDirection.Up)
                         MoveDirection.DOWN -> focusManager.moveFocus(FocusDirection.Down)
                     }
                 },
                 onClickMore = { item?.let { showContextMenu(index, item, false) } },
-                modifier = mod,
-//                interactionSource = TODO(),
+                modifier = mod.onPreviewKeyEvent { key ->
+                    if (item?.playable == true && isPlayKeyUp(key)) {
+                        play(index, item, false, MediaType.VIDEO)
+                        true
+                    } else {
+                        false
+                    }
+                },
                 isPlaying =
                     equalsNotNull(
                         musicState.currentItemId,

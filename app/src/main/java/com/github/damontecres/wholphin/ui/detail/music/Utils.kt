@@ -8,6 +8,8 @@ import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.data.playlistOrder
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
+import com.github.damontecres.wholphin.util.PlaylistEntries
+import com.github.damontecres.wholphin.util.originalPlaylistOrder
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -74,5 +76,10 @@ suspend fun ViewModel.getPagerForPlaylist(
             // The filter's item types are normally null. Keep this queue audio-only.
             overwriteIncludeTypes = false,
         )
-    return ApiRequestPager(api, request, GetItemsRequestHandler, viewModelScope).init()
+    return ApiRequestPager(
+        api,
+        request,
+        PlaylistEntries(sortAndDirection ?: originalPlaylistOrder, filter, audioOnly = true),
+        viewModelScope,
+    ).init()
 }
