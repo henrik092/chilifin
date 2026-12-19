@@ -677,7 +677,7 @@
     <string name="d_pad_seek_mode_title">D-Pad søkelinjemodus</string>
     <string name="dpad_seek_mode_minimal">Minimal</string>
     <string name="dpad_seek_mode_trickplay">Lurespilling</string>
-    <string name="dpad_seek_mode_minimal_summary">Liten søkelinje langs bunnen av skjermen (standard)</string>
+    <string name="dpad_seek_mode_minimal_summary">Liten søkelinje langs bunnen av skjermen</string>
     <string name="dpad_seek_mode_trickplay_summary">Søkelinje med lurespilling forhåndsvisningsbilde</string>
     <string name="dpad_seek_mode_none_summary">Ingen søkelinje</string>
     <string name="blocklisted">Blokkeringslistet</string>

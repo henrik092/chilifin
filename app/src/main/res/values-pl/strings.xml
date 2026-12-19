@@ -733,7 +733,7 @@
     <string name="d_pad_seek_mode_title">Tryb paska wyszukiwania D-Pad</string>
     <string name="dpad_seek_mode_minimal">Minimalistyczny</string>
     <string name="dpad_seek_mode_trickplay">Podgląd scen</string>
-    <string name="dpad_seek_mode_minimal_summary">Mały pasek przewijania u dołu ekranu (domyślnie)</string>
+    <string name="dpad_seek_mode_minimal_summary">Mały pasek przewijania u dołu ekranu</string>
     <string name="dpad_seek_mode_trickplay_summary">Pasek wyszukiwania z podglądem wideo</string>
     <string name="dpad_seek_mode_none_summary">Brak paska przewijania</string>
     <string name="hash_matches">Dopasowania hashy</string>

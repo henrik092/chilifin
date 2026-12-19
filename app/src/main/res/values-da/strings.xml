@@ -678,7 +678,7 @@
     <string name="d_pad_seek_mode_title">D-Pad-tilstand for afspilningslinje</string>
     <string name="dpad_seek_mode_minimal">Minimal</string>
     <string name="dpad_seek_mode_trickplay">Trickplay</string>
-    <string name="dpad_seek_mode_minimal_summary">Lille afspilningslinje nederst på skærmen (standard)</string>
+    <string name="dpad_seek_mode_minimal_summary">Lille afspilningslinje nederst på skærmen</string>
     <string name="dpad_seek_mode_trickplay_summary">Afspilningslinje med Trickplay-forhåndsvisningsbilleder</string>
     <string name="dpad_seek_mode_none_summary">Ingen afspilningslinje</string>
     <string name="blocklisted">På blokeringslisten</string>

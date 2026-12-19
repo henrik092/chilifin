@@ -696,7 +696,7 @@
     <string name="books">Kitaplar</string>
     <string name="audio_books">Sesli Kitaplar</string>
     <string name="dpad_seek_mode_minimal">Minimal</string>
-    <string name="dpad_seek_mode_minimal_summary">Ekranın alt kısmında küçük ilerleme çubuğu (varsayılan)</string>
+    <string name="dpad_seek_mode_minimal_summary">Ekranın alt kısmında küçük ilerleme çubuğu</string>
     <string name="dpad_seek_mode_trickplay_summary">Trickplay önizleme görsellerine sahip arama çubuğu</string>
     <string name="dpad_seek_mode_none_summary">İlerleme çubuğu yok</string>
     <string name="brown">Kahverengi</string>

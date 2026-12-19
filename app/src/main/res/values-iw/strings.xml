@@ -713,7 +713,7 @@
     <string name="server_version_not_supported">גרסת השרת לא נתמכת</string>
     <string name="profile_specific_settings_from_server">הגדרות פרופיל משתמש מהשרת</string>
     <string name="d_pad_seek_mode_title">מצב פס הניגון של כפתור הניווט</string>
-    <string name="dpad_seek_mode_minimal_summary">פס ניגון קטן בתחתית המסך (ברירת מחדל)</string>
+    <string name="dpad_seek_mode_minimal_summary">פס ניגון קטן בתחתית המסך</string>
     <string name="dpad_seek_mode_trickplay_summary">פס ניגון עם תצוגת תמונות Trickplay</string>
     <string name="dpad_seek_mode_none_summary">ללא פס ניגון</string>
     <string name="use_user_profile">השתמש בהגדרות הפרופיל שלך</string>

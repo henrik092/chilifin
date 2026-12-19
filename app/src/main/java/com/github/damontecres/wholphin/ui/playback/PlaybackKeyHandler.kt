@@ -7,7 +7,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
-import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.ui.seekBack
 import kotlin.time.Duration
 
@@ -29,9 +28,6 @@ class PlaybackKeyHandler(
     private val onInteraction: () -> Unit,
     private val onStop: () -> Unit,
     private val onPlaybackDialogTypeClick: (PlaybackDialogType) -> Unit,
-    private val isDpadSeekVisible: () -> Boolean = { false },
-    private val onDpadSeek: (Long) -> Unit = { },
-    private val dpadSeekMode: DpadSeekMode,
     private val onSeekToNext: () -> Unit,
     private val onPSeekToPrevious: () -> Unit,
 ) {
@@ -55,10 +51,8 @@ class PlaybackKeyHandler(
                     seekBy(-seekBack)
                 } else if (skipWithLeftRight && isSkipForward(it)) {
                     seekBy(seekForward)
-                } else if (isEnterKey(it) && isDpadSeekVisible()) {
-                    // If d-pad seek bar is visible, hide it
-                    clearSkipIndicator.invoke()
                 } else if (oneClickPause && isEnterKey(it)) {
+                    clearSkipIndicator.invoke()
                     val wasPlaying = player.isPlaying
                     // ChiliFin: decide before resuming, only after a long enough pause
                     val skipBack = if (!wasPlaying) ResumeSkipBack.amountNow(skipBackOnResume) else null
@@ -165,9 +159,7 @@ class PlaybackKeyHandler(
         val back = event.key == Key.MediaRewind || event.key == Key.MediaSkipBackward
         if (!forward && !back) return false
         if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-            val amount = if (forward) seekForward else -seekBack
-            player.quickSkip(amount, controllerViewState.position(player))
-            updateSkipIndicator(amount.inWholeMilliseconds)
+            seekBy(if (forward) seekForward else -seekBack)
         }
         return true
     }
@@ -186,13 +178,9 @@ class PlaybackKeyHandler(
     }
 
     private fun seekBy(duration: Duration) {
-        val durationMs = duration.inWholeMilliseconds
-        if (dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY) {
-            onDpadSeek.invoke(durationMs)
-        } else {
-            player.quickSkip(duration, controllerViewState.position(player)) // ChiliFin: nearest keyframe in skip direction
-            updateSkipIndicator(durationMs)
-        }
+        // ChiliFin: the preview changes the overlay only. Remote skips stay immediate.
+        player.quickSkip(duration, controllerViewState.position(player))
+        updateSkipIndicator(duration.inWholeMilliseconds)
     }
 
     private fun normalizedDurationMs(): Long = getDurationMs().coerceAtLeast(0L)

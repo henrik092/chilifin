@@ -716,7 +716,7 @@
     <string name="books">Libri</string>
     <string name="d_pad_seek_mode_title">Modalità barra di avanzamento con D-Pad</string>
     <string name="dpad_seek_mode_minimal">Minimale</string>
-    <string name="dpad_seek_mode_minimal_summary">Barra di avanzamento piccola in basso allo schermo (predefinita)</string>
+    <string name="dpad_seek_mode_minimal_summary">Barra di avanzamento piccola in basso allo schermo</string>
     <string name="dpad_seek_mode_trickplay_summary">Barra di avanzamento con anteprime trickplay</string>
     <string name="dpad_seek_mode_none_summary">Nessuna barra di avanzamento</string>
     <string name="hash_matches">Corrispondenze hash</string>

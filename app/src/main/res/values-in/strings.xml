@@ -675,7 +675,7 @@
     <string name="disable_audio_offload_summary">Menonaktifkan dekode audio offload dapat mengatasi masalah pemutaran macet pada beberapa perangkat</string>
     <string name="dpad_seek_mode_minimal">Minimal</string>
     <string name="dpad_seek_mode_trickplay">Trickplay</string>
-    <string name="dpad_seek_mode_minimal_summary">Bilah geser kecil di sepanjang bawah layar (default)</string>
+    <string name="dpad_seek_mode_minimal_summary">Bilah geser kecil di sepanjang bawah layar</string>
     <string name="dpad_seek_mode_trickplay_summary">Bilah geser dengan gambar pratinjau trickplay</string>
     <string name="dpad_seek_mode_none_summary">Tanpa bilah geser</string>
     <string name="blocklisted">Daftar blokir</string>

@@ -193,7 +193,11 @@ class AppPreferencesSerializer
 
         override suspend fun readFrom(input: InputStream): AppPreferences {
             try {
-                return AppPreferences.parseFrom(input)
+                val prefs = AppPreferences.parseFrom(input)
+                if (prefs.playbackPreferences.hasDpadSeekMode()) return prefs
+                return prefs.updatePlaybackPreferences {
+                    dpadSeekMode = AppPreference.DpadSeekModePref.defaultValue
+                }
             } catch (exception: InvalidProtocolBufferException) {
                 throw CorruptionException("Cannot read proto.", exception)
             }

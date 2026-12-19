@@ -725,7 +725,7 @@ sealed interface AppPreference<Pref, T> {
         val DpadSeekModePref =
             AppChoicePreference<AppPreferences, DpadSeekMode>(
                 title = R.string.d_pad_seek_mode_title,
-                defaultValue = DpadSeekMode.SEEKBAR_MINIMAL,
+                defaultValue = DpadSeekMode.SEEKBAR_TRICKPLAY,
                 getter = { it.playbackPreferences.dpadSeekMode },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { dpadSeekMode = value }

@@ -741,7 +741,7 @@
     <string name="audio_books">Audioknihy</string>
     <string name="brown">Hnedá</string>
     <string name="dpad_seek_mode_minimal">Minimálne</string>
-    <string name="dpad_seek_mode_minimal_summary">Malý panel pretáčania v dolnej časti obrazovky (predvolené)</string>
+    <string name="dpad_seek_mode_minimal_summary">Malý panel pretáčania v dolnej časti obrazovky</string>
     <string name="dpad_seek_mode_trickplay_summary">Panel pretáčania s náhľadmi Trickplay</string>
     <string name="dpad_seek_mode_none_summary">Bez panela pretáčania</string>
     <string name="server_version_not_supported">Verzia servera nie je podporovaná</string>

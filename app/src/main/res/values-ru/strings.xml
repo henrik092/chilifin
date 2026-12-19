@@ -729,7 +729,7 @@
     <string name="d_pad_seek_mode_title">Вид полосы перемотки при нажатии кнопок пульта</string>
     <string name="dpad_seek_mode_minimal">Минимальный</string>
     <string name="dpad_seek_mode_trickplay">Превью при перемотке</string>
-    <string name="dpad_seek_mode_minimal_summary">Небольшая полоса перемотки внизу экрана (по умолчанию)</string>
+    <string name="dpad_seek_mode_minimal_summary">Небольшая полоса перемотки внизу экрана</string>
     <string name="dpad_seek_mode_trickplay_summary">Полоса перемотки с миниатюрами кадров (Trickplay)</string>
     <string name="dpad_seek_mode_none_summary">Без полосы перемотки</string>
     <string name="blocklisted">В чёрном списке</string>

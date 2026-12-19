@@ -699,7 +699,7 @@
     <string name="d_pad_seek_mode_title">Način trake za premotavanje D-Padom</string>
     <string name="dpad_seek_mode_minimal">Minimalno</string>
     <string name="dpad_seek_mode_trickplay">Trickplay</string>
-    <string name="dpad_seek_mode_minimal_summary">Mala traka za premotavanje uz dno zaslona (zadano)</string>
+    <string name="dpad_seek_mode_minimal_summary">Mala traka za premotavanje uz dno zaslona</string>
     <string name="dpad_seek_mode_trickplay_summary">Traka za premotavanje s trickplay slikama pretpregleda</string>
     <string name="dpad_seek_mode_none_summary">Bez trake za premotavanje</string>
     <string name="blocklisted">Na popisu blokiranih</string>
