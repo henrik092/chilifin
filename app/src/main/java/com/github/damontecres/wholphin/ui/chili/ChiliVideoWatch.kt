@@ -174,6 +174,12 @@ internal class ChiliVideoWatch(
         bitrateEstimate: Long,
     ) {
         if (totalLoadTimeMs > 0) bandwidth = totalBytesLoaded * 8 / totalLoadTimeMs
+        // A progressive resume can fetch the index and seek before bufferedPosition moves.
+        // Bandwidth samples can include unrelated reads. Allow at most one extra timeout
+        // from those samples alone, without shortening an actual buffer extension.
+        if (!hasPicture && positionMs > 0 && player.playbackState == Player.STATE_BUFFERING && totalBytesLoaded > 0) {
+            lastData = maxOf(lastData, minOf(now(), lastPicture + STALL_TIMEOUT_MS))
+        }
     }
 
     override fun onVideoDecoderInitialized(
@@ -267,7 +273,7 @@ internal class ChiliVideoWatch(
                     else -> R.string.chili_wait_picture
                 }
             }
-            if (!retried && elapsed >= 20_000 && (state == Player.STATE_READY || time - lastData >= 20_000) &&
+            if (!retried && elapsed >= STALL_TIMEOUT_MS && (state == Player.STATE_READY || time - lastData >= STALL_TIMEOUT_MS) &&
                 canReopen()
             ) {
                 val item = player.currentMediaItem ?: openedItem ?: return
@@ -308,6 +314,8 @@ internal class ChiliVideoWatch(
     }
 
     companion object {
+        private const val STALL_TIMEOUT_MS = 20_000L
+
         // Fire OS can filter debug logs and overwrite logcat before the user reaches Settings.
         private val history = ChiliLogSpeicher()
         fun diagnostics() = history.text()

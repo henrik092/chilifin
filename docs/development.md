@@ -470,6 +470,10 @@ skipped output buffers (-1 when the counters are unavailable).
 The timeline is local to this process and disappears on app restart.
 
 Run `TrackActivityPlaybackListenerTest` for the virtual clock checks.
+For a resume, complete an MP4 index read at 14 seconds and deliver the
+first frame at 26 seconds. Expect no reopen. Repeat with the same read
+but no further bytes, buffer growth or picture. Expect one reopen at
+34 seconds. Repeated transfers alone can extend the wait to 40 seconds.
 For device acceptance use a silent synthetic video in an isolated player with
 a test data source. Block the first read after several seconds of video until
 the loader is cancelled. Check that the time bar holds its place, the waiting

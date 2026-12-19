@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-19 – Allow index reads while resuming TV video
+
+On Fire TV, a progressive MP4 resume restarted at 20 seconds despite a
+recent transfer. Its index was at the end of the file. Media3 can read
+that index and seek while the playable buffer still shows zero.
+
+While buffering at a nonzero position before the first picture, give a
+positive byte sample up to 20 seconds to produce playable data. Limit
+this extension to 40 seconds from the start of the wait because bandwidth
+samples can include unrelated traffic. A growing playable buffer still
+gets the full inactivity timeout. Raising the timeout for all stalls would
+also delay recovery when no data arrives or a ready decoder stops rendering.
+
 ## 2026-12-19 – Seek previews
 
 The full seek bar on all clients already uses Jellyfin trickplay images. Enable

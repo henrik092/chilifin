@@ -294,6 +294,65 @@ class TrackActivityPlaybackListenerTest {
     }
 
     @Test
+    fun `resume keeps reading the index before the playable buffer grows`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            every { exo.playbackState } returns Player.STATE_BUFFERING
+            testScheduler.advanceTimeBy(14_000)
+            watch.onBandwidthEstimate(mockk(), 10, 81_700, 0)
+            testScheduler.advanceTimeBy(12_000)
+            verify(exactly = 0) { exo.stop() }
+            assertEquals(R.string.chili_buffering, watch.message)
+            assertEquals(120_000L, watch.positionMs)
+            watch.onRenderedFirstFrame()
+            every { exo.playbackState } returns Player.STATE_READY
+            testScheduler.advanceTimeBy(500)
+            assertEquals(null, watch.message)
+            verify(exactly = 0) { exo.prepare() }
+        }
+    }
+
+    @Test
+    fun `resume retries after twenty seconds without bytes even with a bitrate estimate`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            every { exo.playbackState } returns Player.STATE_BUFFERING
+            testScheduler.advanceTimeBy(14_000)
+            watch.onBandwidthEstimate(mockk(), 100, 8_192, 0)
+            testScheduler.advanceTimeBy(19_999)
+            watch.onBandwidthEstimate(mockk(), 0, 0, 1_000_000)
+            verify(exactly = 0) { exo.stop() }
+            testScheduler.advanceTimeBy(2)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+        }
+    }
+
+    @Test
+    fun `repeated transfers alone cannot postpone a resume retry forever`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            every { exo.playbackState } returns Player.STATE_BUFFERING
+            repeat(3) {
+                testScheduler.advanceTimeBy(10_000)
+                watch.onBandwidthEstimate(mockk(), 100, 8_192, 0)
+            }
+            testScheduler.advanceTimeBy(9_999)
+            verify(exactly = 0) { exo.stop() }
+            testScheduler.advanceTimeBy(2)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+        }
+    }
+
+    @Test
+    fun `a transfer cannot delay recovery after the first picture`() = testPlayback {
+        withVideo { exo, watch, _ ->
+            watch.onRenderedFirstFrame()
+            every { exo.playbackState } returns Player.STATE_BUFFERING
+            testScheduler.advanceTimeBy(14_000)
+            watch.onBandwidthEstimate(mockk(), 100, 8_192, 0)
+            testScheduler.advanceTimeBy(6_001)
+            verify(exactly = 1) { exo.setMediaItem(any(), 120_000L) }
+        }
+    }
+
+    @Test
     fun `slow data keeps loading then recovers without restart or stale message`() = testPlayback {
         withVideo { exo, watch, counters ->
             every { exo.playbackState } returns Player.STATE_BUFFERING
