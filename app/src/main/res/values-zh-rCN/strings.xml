@@ -675,7 +675,7 @@
     <string name="audio_books">有声读物</string>
     <string name="brown">棕色</string>
     <string name="dpad_seek_mode_minimal">极简</string>
-    <string name="dpad_seek_mode_minimal_summary">屏幕底部的小型进度条（默认）</string>
+    <string name="dpad_seek_mode_minimal_summary">屏幕底部的小型进度条</string>
     <string name="dpad_seek_mode_trickplay_summary">带有特技播放预览图的进度条</string>
     <string name="dpad_seek_mode_none_summary">无进度条</string>
     <string name="server_version_not_supported">服务器版本不支持</string>

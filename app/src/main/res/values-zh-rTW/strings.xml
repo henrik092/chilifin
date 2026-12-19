@@ -667,7 +667,7 @@
     <string name="d_pad_seek_mode_title">方向鍵進度條模式</string>
     <string name="dpad_seek_mode_minimal">精簡</string>
     <string name="dpad_seek_mode_trickplay">縮圖預覽</string>
-    <string name="dpad_seek_mode_minimal_summary">在畫面底部顯示小進度條 (預設)</string>
+    <string name="dpad_seek_mode_minimal_summary">在畫面底部顯示小進度條</string>
     <string name="dpad_seek_mode_trickplay_summary">顯示有縮圖預覽的進度條</string>
     <string name="dpad_seek_mode_none_summary">不顯示進度條</string>
     <string name="hash_matches">雜湊值相符</string>

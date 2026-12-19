@@ -2,6 +2,22 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-19 – Seek previews
+
+The full seek bar on all clients already uses Jellyfin trickplay images. Enable
+trickplay generation for each video library, including home videos. The TV's
+compact remote overlay now defaults to the same previews. Until the server
+has generated images, it shows the target time.
+
+Keep immediate keyframe skips for the remote. Sending these keys through the
+full seek bar would delay each jump by 750 ms. The overlay choice only affects
+what appears on screen.
+
+Older Android versions of the app stored both the default and an explicit
+Minimal choice as an absent protobuf field. Treat that absence as the new
+default. Track presence on the same field so choosing Minimal again persists.
+Existing Trickplay and None choices survive the update.
+
 ## 2026-12-19 – Preserve Android playlist occurrences
 
 Jellyfin returned A, B, C for a parent query on a playlist containing A, B, A, C.

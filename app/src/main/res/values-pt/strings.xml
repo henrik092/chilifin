@@ -711,7 +711,7 @@
     <string name="d_pad_seek_mode_title">Modo de barra de busca do D-Pad</string>
     <string name="dpad_seek_mode_minimal">Mínimo</string>
     <string name="dpad_seek_mode_trickplay">Fotograma</string>
-    <string name="dpad_seek_mode_minimal_summary">Barra de pesquisa pequena na parte inferior do ecrã (por predefinição)</string>
+    <string name="dpad_seek_mode_minimal_summary">Barra de pesquisa pequena na parte inferior do ecrã</string>
     <string name="dpad_seek_mode_trickplay_summary">Barra de pesquisa com imagens de pré-visualização de fotogramas</string>
     <string name="dpad_seek_mode_none_summary">Sem barra de pesquisa</string>
     <string name="hash_matches">Correspondências de hash</string>

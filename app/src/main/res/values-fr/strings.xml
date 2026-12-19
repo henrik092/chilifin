@@ -711,7 +711,7 @@
     <string name="d_pad_seek_mode_title">Mode « barre de défilement » du D-Pad</string>
     <string name="dpad_seek_mode_minimal">Minimum</string>
     <string name="dpad_seek_mode_trickplay">fonctionnalités de lecture avancées</string>
-    <string name="dpad_seek_mode_minimal_summary">Petite barre de recherche située en bas de l\'écran (par défaut)</string>
+    <string name="dpad_seek_mode_minimal_summary">Petite barre de recherche située en bas de l\'écran</string>
     <string name="dpad_seek_mode_trickplay_summary">Barre de recherche avec images d\'aperçu des vidéos « trickplay »</string>
     <string name="dpad_seek_mode_none_summary">Pas de barre de progression</string>
     <string name="hash_matches">Correspondances de hachage</string>

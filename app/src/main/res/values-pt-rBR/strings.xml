@@ -695,7 +695,7 @@
     <string name="d_pad_seek_mode_title">Modo da barra de busca com D-Pad</string>
     <string name="dpad_seek_mode_minimal">Mínimo</string>
     <string name="dpad_seek_mode_trickplay">Navegação rápida</string>
-    <string name="dpad_seek_mode_minimal_summary">Barra de progresso pequena na parte inferior da tela (padrão)</string>
+    <string name="dpad_seek_mode_minimal_summary">Barra de progresso pequena na parte inferior da tela</string>
     <string name="dpad_seek_mode_trickplay_summary">Barra de progresso com imagens de pré-visualização do Trickplay</string>
     <string name="dpad_seek_mode_none_summary">Sem barra de progresso</string>
     <string name="blocklisted">Bloqueado</string>

@@ -127,7 +127,6 @@ fun NowPlayingPage(
                 },
                 onPlaybackDialogTypeClick = { },
                 getDurationMs = { player.duration },
-                dpadSeekMode = preferences.playbackPreferences.dpadSeekMode,
                 onSeekToNext = {
                     if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) player.seekToNext()
                 },

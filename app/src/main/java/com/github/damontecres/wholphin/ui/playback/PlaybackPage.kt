@@ -245,23 +245,6 @@ fun PlaybackPageContent(
         skipIndicatorDuration += delta
         skipPosition = controllerViewState.position(player)
     }
-    val onDpadSeek: (Long) -> Unit = { deltaMs ->
-        if (skipIndicatorDuration == 0L) {
-            skipPosition = controllerViewState.position(player)
-        }
-        if ((skipIndicatorDuration > 0 && deltaMs < 0) ||
-            (skipIndicatorDuration < 0 && deltaMs > 0)
-        ) {
-            skipIndicatorDuration = 0L
-        }
-        skipIndicatorDuration += deltaMs
-        skipPosition =
-            (skipPosition + deltaMs).coerceIn(
-                minimumValue = 0L,
-                maximumValue = player.duration.coerceAtLeast(0L),
-            )
-        seekBarState.onValueChange(skipPosition)
-    }
     val keyHandler =
         remember(player, preferences, state.nextUp == null) {
             PlaybackKeyHandler(
@@ -282,11 +265,6 @@ fun PlaybackPageContent(
                     viewModel.navigationManager.goBack()
                 },
                 onPlaybackDialogTypeClick = { playbackDialog = it },
-                isDpadSeekVisible = {
-                    prefs.dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY && skipIndicatorDuration != 0L
-                },
-                onDpadSeek = onDpadSeek,
-                dpadSeekMode = prefs.dpadSeekMode,
                 onSeekToNext = viewModel::playNextUp,
                 onPSeekToPrevious = viewModel::playPrevious,
             )

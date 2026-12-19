@@ -718,7 +718,7 @@
     <string name="books">Libros</string>
     <string name="audio_books">Audiolibros</string>
     <string name="dpad_seek_mode_minimal">Mínima</string>
-    <string name="dpad_seek_mode_minimal_summary">Barra de progreso pequeña en la parte inferior de la pantalla (predeterminado)</string>
+    <string name="dpad_seek_mode_minimal_summary">Barra de progreso pequeña en la parte inferior de la pantalla</string>
     <string name="dpad_seek_mode_trickplay_summary">Barra de progreso con vista previa de fotogramas</string>
     <string name="dpad_seek_mode_none_summary">Sin barra de progreso</string>
     <string name="brown">Marrón</string>

@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback
 
 import androidx.media3.common.Player
-import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -22,33 +21,70 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 class PlaybackKeyHandlerSeekTest {
     private val player = mockk<Player>(relaxed = true)
     private var position = 100_000L
+    private val skips = mutableListOf<Long>()
 
+    private val controls = ControllerViewState(5_000L, true)
     private lateinit var handler: PlaybackKeyHandler
 
     @Before
     fun setup() {
         every { player.currentPosition } answers { position }
         every { player.duration } returns 1_000_000L
-        handler =
-            PlaybackKeyHandler(
-                player = player,
-                controlsEnabled = true,
-                skipWithLeftRight = true,
-                seekBack = 10.seconds,
-                seekForward = 30.seconds,
-                getDurationMs = { 1_000_000L },
-                controllerViewState = ControllerViewState(5_000L, true),
-                updateSkipIndicator = {},
-                clearSkipIndicator = {},
-                skipBackOnResume = null,
-                oneClickPause = false,
-                onInteraction = {},
-                onStop = {},
-                onPlaybackDialogTypeClick = {},
-                dpadSeekMode = DpadSeekMode.SEEKBAR_MINIMAL,
-                onSeekToNext = {},
-                onPSeekToPrevious = {},
-            )
+        handler = createHandler(oneClickPause = false)
+    }
+
+    private fun createHandler(oneClickPause: Boolean) =
+        PlaybackKeyHandler(
+            player = player,
+            controlsEnabled = true,
+            skipWithLeftRight = true,
+            seekBack = 10.seconds,
+            seekForward = 30.seconds,
+            getDurationMs = { 1_000_000L },
+            controllerViewState = controls,
+            updateSkipIndicator = { skips.add(it) },
+            clearSkipIndicator = { skips.clear() },
+            skipBackOnResume = null,
+            oneClickPause = oneClickPause,
+            onInteraction = {},
+            onStop = {},
+            onPlaybackDialogTypeClick = {},
+            onSeekToNext = {},
+            onPSeekToPrevious = {},
+        )
+
+    @Test
+    fun `OK immediately after a skip opens the controls`() {
+        handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_DPAD_RIGHT))
+        handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_DPAD_CENTER))
+        Assert.assertTrue(controls.controlsVisible)
+    }
+
+    @Test
+    fun `one click pause still works while the preview is visible`() {
+        every { player.isPlaying } returns true
+        every { player.playWhenReady } returns true
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) } returns true
+        handler = createHandler(oneClickPause = true)
+        handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_DPAD_LEFT))
+        handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_DPAD_CENTER))
+        verify(exactly = 1) { player.pause() }
+        Assert.assertTrue(skips.isEmpty())
+    }
+
+    @Test
+    fun `D-pad and media keys update the preview once per skip`() {
+        for (code in listOf(
+            NativeKeyEvent.KEYCODE_DPAD_RIGHT,
+            NativeKeyEvent.KEYCODE_DPAD_LEFT,
+            NativeKeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            NativeKeyEvent.KEYCODE_MEDIA_REWIND,
+        )) {
+            handler.onKeyEvent(event(NativeKeyEvent.ACTION_DOWN, code))
+            handler.onKeyEvent(event(NativeKeyEvent.ACTION_UP, code))
+        }
+        Assert.assertEquals(listOf(30_000L, -10_000L, 30_000L, -10_000L), skips)
     }
 
     private fun event(
