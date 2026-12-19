@@ -2,6 +2,19 @@
 
 Newest at the top. Every decision with date, reason and rejected alternatives.
 
+## 2026-12-19 – Preserve Android playlist occurrences
+
+Jellyfin returned A, B, C for a parent query on a playlist containing A, B, A, C.
+Use the playlist endpoint for the TV and phone grid and playback. The ordinary
+view requests just the current page. For custom sorting and filtering, use the
+library query for rank and membership, then apply those to the playlist entries
+before taking the selected range. A media ID alone cannot identify a position.
+
+The server can also return the same playlist entry ID twice. Before removing
+or moving an entry, check its ID against the entire playlist, including hidden
+rows. Use the existing shared uniqueness and move rules. A move requires the
+original order and a matching current position. Never substitute the media ID.
+
 ## 2026-12-18 – Back and Forward on desktop and web
 
 Keep one history per session across tab changes. Desktop retains up to 50

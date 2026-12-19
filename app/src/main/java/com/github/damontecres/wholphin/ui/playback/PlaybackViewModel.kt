@@ -217,8 +217,6 @@ class PlaybackViewModel
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
 
-        private val isPlaylist = destination is Destination.PlaybackList
-
         val subtitleSearchState = MutableStateFlow(SubtitleSearchState())
         internal val subtitleSearchSession = SubtitleSearchSession()
 
@@ -500,7 +498,8 @@ class PlaybackViewModel
                 }
                 val index = resume.queueIds.take(resume.queueIndex).count { it == itemId || it in items }
                 _state.update { it.copy(playlist = Playlist(order), playlistIndex = index) }
-            } else if (!isPlaylist) {
+            } else if (resume != null && queriedItem.type.playable) {
+                // Only individual titles need a queue here. Containers were resolved before play().
                 val result = playlistCreator.createFrom(queriedItem)
                 if (result is PlaylistCreationResult.Success && result.playlist.items.isNotEmpty()) {
                     _state.update {

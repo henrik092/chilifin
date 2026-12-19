@@ -15,9 +15,10 @@ import com.github.damontecres.wholphin.ui.data.playlistOrder
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.playable
-import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.util.GetEpisodesRequestHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
+import com.github.damontecres.wholphin.util.PlaylistEntries
+import com.github.damontecres.wholphin.util.originalPlaylistOrder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
@@ -89,6 +90,7 @@ class PlaylistCreator
             startIndex: Int?,
             sortAndDirection: SortAndDirection,
             filter: GetItemsFilter,
+            shuffled: Boolean,
         ): Playlist {
             val order = sortAndDirection.playlistOrder()
             val request =
@@ -104,7 +106,7 @@ class PlaylistCreator
                         excludeLocationTypes = listOf(LocationType.VIRTUAL),
                     ),
                 )
-            val items = GetItemsRequestHandler.execute(api, request).content.items
+            val items = PlaylistEntries(sortAndDirection, filter, shuffle = shuffled).execute(api, request).content.items
             return Playlist(items.convertAndAddParts())
         }
 
@@ -159,7 +161,7 @@ class PlaylistCreator
         suspend fun createFrom(
             item: BaseItemDto,
             startIndex: Int = 0,
-            sortAndDirection: SortAndDirection? = SortAndDirection.DEFAULT,
+            sortAndDirection: SortAndDirection? = if (item.type == BaseItemKind.PLAYLIST) originalPlaylistOrder else SortAndDirection.DEFAULT,
             shuffled: Boolean = false,
             recursive: Boolean = false,
             filter: GetItemsFilter = GetItemsFilter(),
@@ -276,14 +278,12 @@ class PlaylistCreator
                         createFromPlaylistId(
                             playlistId = item.id,
                             startIndex = startIndex,
+                            shuffled = shuffled,
                             sortAndDirection =
                                 if (shuffled) {
                                     SortAndDirection(ItemSortBy.RANDOM, SortOrder.ASCENDING)
                                 } else {
-                                    sortAndDirection ?: SortAndDirection(
-                                        ItemSortBy.DEFAULT,
-                                        SortOrder.ASCENDING,
-                                    )
+                                    sortAndDirection ?: originalPlaylistOrder
                                 },
                             filter = filter,
                         ),
@@ -411,16 +411,6 @@ class PlaylistCreator
             itemId: UUID,
         ) {
             api.playlistsApi.addItemToPlaylist(playlistId, listOf(itemId))
-        }
-
-        suspend fun removeFromServerPlaylist(
-            playlistId: UUID,
-            itemId: UUID,
-        ) {
-            api.playlistsApi.removeItemFromPlaylist(
-                playlistId.toServerString(),
-                listOf(itemId.toServerString()),
-            )
         }
     }
 

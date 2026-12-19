@@ -71,7 +71,7 @@ Sources: Shared [HomeRows.kt](../player-core/src/commonMain/kotlin/app/chilifin/
 | Genre and studio browse views | ✅ | – | ✅ | ✅ | Desktop filters by genre inside a library but has no separate genre or studio tabs. |
 | Collections | ✅ | ✅ | ✅ | ✅ | Desktop includes collection shuffle (`CollectionShuffleButton`) in addition to browsing. |
 | Playlists: view, create, add, remove | ✅ | ✅ | ✅ | ✅ | Desktop opens video playlists from Libraries, Search or Favorites, filters and sorts locally, plays or shuffles, checks edit rights (`PlaylistAccess`) and asks before removing one entry. |
-| Playlists: reorder on server | ✅ | ✅ | ✅ | ✅ | Web and Desktop move a unique playlist entry up or down in unfiltered Original order after checking edit rights. |
+| Playlists: reorder on server | ✅ | ✅ | ✅ | ✅ | All clients move entries in unfiltered original order. Android checks the server position and rejects ambiguous entry IDs before moving or removing a row. |
 | Favorites page | ✅ | ✅ | ✅ | ✅ | Web and Desktop share `LibraryScope.FAVORITES` controls (sort, direction, watched, type, initial, resolution, minimum rating, year). |
 | History page | ✅ | ✅ | ✅ | ✅ | Grouped by date on Web and Android, flat most-recent list on Desktop. |
 | Movie and series pages, seasons, episodes | ✅ | ✅ | ✅ | ✅ | Desktop episode rows include an options button to open the single-episode detail page. |
@@ -214,7 +214,7 @@ Sources: Shared [MediaVersions.kt](../player-core/src/commonMain/kotlin/app/chil
 | Max resolution limit in player | ✅ | ✅ | ✅ | ✅ | The in-player limit applies to online video. Web uses `ResolutionChoice`, Desktop uses `OptionsPage.RESOLUTION`. On Phone and TV the shared view model updates the ExoPlayer or mpv profile. Desktop can fall back to the original when the server cannot transcode. |
 | Chapters list and seek-bar marks | ✅ | ✅ | ✅ | ✅ | Desktop shows chapter list, prev/next chapter, marks on seek bar and chapter label in preview. |
 | Seek thumbnails (trickplay) | ✅ | ✅ | ✅ | ✅ | Desktop `SeekPreview` / `TrickplaySheets`. |
-| Previous/next item and queue view | ✅ | ✅ | ✅ | ✅ | Desktop offers playlist and collection queues, the current series or its downloaded episodes. Playlist entries have distinct positions even when titles repeat. The downloaded list excludes incomplete and missing files. |
+| Previous/next item and queue view | ✅ | ✅ | ✅ | ✅ | Desktop offers playlist and collection queues, the current series or its downloaded episodes. TV, phone, desktop and web keep separate queue positions for repeated playlist entries. The downloaded list excludes incomplete and missing files. |
 | Media info / debug overlay in player | ✅ | ✅ | ✅ | ✅ | Web `MediaInfo.tsx` and Desktop `OptionsPage.INFO` show play method, limits (noting unapplied limits), codecs, dimensions, tracks and burned-in captions. |
 | Automatic fallback to transcoding after media error | ✅ | ✅ | ✅ | ✅ | Web retries once with forced transcode on media error or 60 s timeout plus Retry button. Desktop retries once for server direct-play media errors (`UNKNOWN_FORMAT`/`NOTHING_TO_PLAY`) after checking `transcodingAllowed` plus manual Retry button. |
 | Stalled video recovery | – | – | – | ◐ | `ChiliVideoWatch` is TV ExoPlayer only. |

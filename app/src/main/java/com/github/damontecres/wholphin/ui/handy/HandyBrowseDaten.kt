@@ -11,12 +11,14 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.FilterValueOption
 import com.github.damontecres.wholphin.data.filter.ItemFilterBy
+import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.FilterOptionCache
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import com.github.damontecres.wholphin.util.GetPersonsHandler
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.checkedPlaylistEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -127,32 +129,27 @@ class HandyBrowseViewModel
                 }
             }
 
-        /**
-         * Removes [itemId] from the playlist; Wholphin passes the item ID as entry ID, the same here.
-         * [fertig] gets true on success; runs in the ViewModel so leaving the page does not cancel it.
-         */
         fun ausPlaylistEntfernen(
             playlistId: UUID,
-            itemId: UUID,
+            item: BaseItem,
             fertig: (Boolean) -> Unit,
         ) {
             schreiben(fertig) {
-                api.playlistsApi.removeItemFromPlaylist(playlistId.toServerString(), listOf(itemId.toServerString()))
+                val entry = checkedPlaylistEntry(api, playlistId, benutzerId, item.id, item.data.playlistItemId)
+                api.playlistsApi.removeItemFromPlaylist(playlistId.toServerString(), listOf(entry))
             }
         }
 
         fun inPlaylistVerschieben(
             playlistId: UUID,
-            itemId: UUID,
+            item: BaseItem,
+            index: Int,
             neuerIndex: Int,
             fertig: (Boolean) -> Unit,
         ) {
             schreiben(fertig) {
-                api.playlistsApi.moveItem(
-                    playlistId = playlistId.toServerString(),
-                    itemId = itemId.toServerString(),
-                    newIndex = neuerIndex,
-                )
+                val entry = checkedPlaylistEntry(api, playlistId, benutzerId, item.id, item.data.playlistItemId, index, neuerIndex)
+                api.playlistsApi.moveItem(playlistId.toServerString(), entry, neuerIndex)
             }
         }
 

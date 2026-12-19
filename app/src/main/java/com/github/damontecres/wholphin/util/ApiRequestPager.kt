@@ -73,6 +73,8 @@ class ApiRequestPager<T>(
         position: Int,
         itemId: UUID,
     ) {
+        // One media change affects all occurrences and may change playlist membership.
+        if (requestHandler is PlaylistEntries) return refresh()
         mutex.withLock {
             val item =
                 api.userLibraryApi.getItem(itemId).content.let {
