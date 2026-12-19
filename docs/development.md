@@ -16,6 +16,24 @@ build of the T3 Code app and will be deleted together with it at some point (hom
 `prox-controll`, `services/t3-box/README.md` → „Android-Nightly-Build“). ChiliFin does not use it
 but has its own.
 
+## Repository sync
+
+| Machine | Path | Status |
+|---|---|---|
+| T3 Box | `~/git/chillfin` | created 2026-12-06, T3 project "chillfin" |
+| Main PC `rik-MS-7C35` | `~/git/chillfin` | set up 2026-12-06 (sync, build tools, signing key), T3 project "chillfin" |
+
+By hand (if the automation does not kick in), on the respective machine:
+
+```bash
+"$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" chillfin \
+    git@github.com:henrik092/chilifin.git git/chillfin main \
+    69328163+henrik092@users.noreply.github.com
+```
+
+This clones, sets the commit email and turns on the sync. Then add the folder as a project in
+T3 Code. The sync runs via GitHub, not via Nextcloud.
+
 ## Setup
 
 ```bash
