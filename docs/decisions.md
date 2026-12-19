@@ -15,6 +15,15 @@ or moving an entry, check its ID against the entire playlist, including hidden
 rows. Use the existing shared uniqueness and move rules. A move requires the
 original order and a matching current position. Never substitute the media ID.
 
+## 2026-12-19 – Choose release versions by user impact
+
+Henrik chose [one version for all four clients](development.md#choosing-the-next-version).
+The highest applicable change determines the release. A fundamental change or a
+compatibility break takes precedence over a new feature, and a feature on one
+client takes precedence over fixes. This lets users tell what to expect from
+an update. Counting changes would give a batch of fixes the same weight as a
+new capability. The separate build number already distinguishes individual builds.
+
 ## 2026-12-18 – Back and Forward on desktop and web
 
 Keep one history per session across tab changes. Desktop retains up to 50
