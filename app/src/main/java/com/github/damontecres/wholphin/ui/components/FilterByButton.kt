@@ -146,7 +146,7 @@ fun FilterByButton(
                             if (currentValue != null) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Filter active",
+                                    contentDescription = stringResource(R.string.chili_filter_active),
                                 )
                             }
                         },
@@ -272,7 +272,7 @@ fun FilterByButton(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = "Filter active",
+                                        contentDescription = stringResource(R.string.chili_filter_active),
                                     )
                                 }
                             },
@@ -510,7 +510,7 @@ fun DiscoverFilterByButton(
                             if (currentValue != null) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Filter active",
+                                    contentDescription = stringResource(R.string.chili_filter_active),
                                 )
                             }
                         },
@@ -626,7 +626,7 @@ fun DiscoverFilterByButton(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = "Filter active",
+                                        contentDescription = stringResource(R.string.chili_filter_active),
                                     )
                                 }
                             },

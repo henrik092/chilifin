@@ -43,6 +43,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.LiveTvPreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogParams
@@ -186,7 +187,7 @@ fun TvGuideGrid(
                                     Toast
                                         .makeText(
                                             context,
-                                            "No guide data found!",
+                                            context.uiString(R.string.chili_no_guide),
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                 }
@@ -221,7 +222,7 @@ fun TvGuideGrid(
                             )
                         } else {
                             Toast
-                                .makeText(context, "Program has no channel ID", Toast.LENGTH_LONG)
+                                .makeText(context, context.uiString(R.string.chili_channel_missing), Toast.LENGTH_LONG)
                                 .show()
                         }
                     },

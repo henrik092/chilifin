@@ -186,6 +186,9 @@ class RemoteSubtitlesTest {
         assertEquals("ger", SubtitleLanguages.initial("", "deu", "en"))
         assertEquals("eng", SubtitleLanguages.initial("en", "ger", "de"))
         assertEquals("ger", SubtitleLanguages.initial("any", null, "de"))
+        assertEquals("por", SubtitleLanguages.initial(null, null, "pt-BR"))
+        assertEquals("chi", SubtitleLanguages.initial(null, null, "zh-TW"))
+        assertEquals("ger", SubtitleLanguages.initial("de", null, "pt-BR"))
         assertEquals(listOf("tha") + SubtitleLanguages.codes, SubtitleLanguages.choices("tha"))
         assertEquals(SubtitleLanguages.codes, SubtitleLanguages.choices("ger"))
     }

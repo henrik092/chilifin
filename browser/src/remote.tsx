@@ -142,8 +142,7 @@ function Devices({ ctx, item }: { ctx: Context; item?: Item }) {
               }
             >
               <Play />
-              {t('Play on ', 'Abspielen auf ')}
-              {target.DeviceName}
+              {t('Play on {0}', 'Abspielen auf {0}', target.DeviceName ?? '')}
             </button>
           )}
           <h3>{target.NowPlayingItem?.Name}</h3>
@@ -176,7 +175,7 @@ function Devices({ ctx, item }: { ctx: Context; item?: Item }) {
                 [
                   state?.IsPaused ? 'Unpause' : 'Pause',
                   state?.IsPaused ? Play : Pause,
-                  state?.IsPaused ? t('Play', 'Abspielen') : 'Pause',
+                  state?.IsPaused ? t('Play', 'Abspielen') : t('Pause', 'Pause'),
                 ],
                 ['Stop', Square, t('Stop', 'Stopp')],
                 ['NextTrack', SkipForward, t('Next', 'Weiter')],
@@ -205,7 +204,7 @@ function Devices({ ctx, item }: { ctx: Context; item?: Item }) {
                 ),
             )}
             {target.SupportedCommands?.includes('Select') && (
-              <button onClick={() => void navigate('Select')}>OK</button>
+              <button onClick={() => void navigate('Select')}>{t('OK', 'OK')}</button>
             )}
           </div>
         </fieldset>

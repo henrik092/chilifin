@@ -9,6 +9,7 @@ import com.github.damontecres.wholphin.data.model.Playlist
 import com.github.damontecres.wholphin.data.model.PlaylistInfo
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.ui.DetailItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.baseItemKinds
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.data.playlistOrder
@@ -198,7 +199,7 @@ class PlaylistCreator
                             ),
                         )
                     } else {
-                        PlaylistCreationResult.Error(null, "Episode has no seriesId")
+                        PlaylistCreationResult.Error(null, context.uiString(R.string.chili_playlist_create_failed))
                     }
                 }
 
@@ -229,7 +230,7 @@ class PlaylistCreator
                             )
                         }
                     } else {
-                        PlaylistCreationResult.Error(null, "Episode has no seriesId")
+                        PlaylistCreationResult.Error(null, context.uiString(R.string.chili_playlist_create_failed))
                     }
                 }
 
@@ -267,7 +268,7 @@ class PlaylistCreator
                         } else {
                             PlaylistCreationResult.Error(
                                 null,
-                                "Could not determine next up episode for series: " + item.id,
+                                context.uiString(R.string.chili_missing_episode),
                             )
                         }
                     }
@@ -320,7 +321,7 @@ class PlaylistCreator
 //                BaseItemKind.MUSIC_ARTIST -> TODO()
 
                 else -> {
-                    PlaylistCreationResult.Error(null, "Unsupported type: ${item.type}")
+                    PlaylistCreationResult.Error(null, "${context.uiString(R.string.chili_playlist_create_failed)}: ${item.type}")
                 }
             }
 
@@ -367,7 +368,7 @@ class PlaylistCreator
                         if (response.canEdit) {
                             PlaylistInfo(
                                 id = playlist.id,
-                                name = playlist.name ?: context.getString(R.string.unknown),
+                                name = playlist.name ?: context.uiString(R.string.unknown),
                                 count = playlist.childCount ?: 0,
                                 mediaType = playlist.mediaType,
                             )

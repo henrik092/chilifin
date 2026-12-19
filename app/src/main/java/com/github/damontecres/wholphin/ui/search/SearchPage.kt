@@ -60,6 +60,7 @@ import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.TabDetails
@@ -514,7 +515,7 @@ fun SearchPage(
                         ),
                     )
                 } else {
-                    Toast.makeText(context, "Program has no channel ID", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.uiString(R.string.chili_channel_missing), Toast.LENGTH_LONG).show()
                 }
             },
             onRecord = { program, series ->

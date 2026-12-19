@@ -36,6 +36,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.SlimItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.launchIO
@@ -197,7 +198,7 @@ fun DvrSchedule(
                             )
                         } else {
                             Toast
-                                .makeText(context, "Program has no channel ID", Toast.LENGTH_LONG)
+                                .makeText(context, context.uiString(R.string.chili_channel_missing), Toast.LENGTH_LONG)
                                 .show()
                         }
                     },

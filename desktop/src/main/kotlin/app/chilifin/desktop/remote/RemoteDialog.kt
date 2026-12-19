@@ -241,6 +241,7 @@ private fun TargetPanel(remote: DesktopRemote, target: RemoteTarget, rs: RemoteS
 private fun Seekbar(position: Double, duration: Double?, onSeek: (Double) -> Unit) {
     var dragging by remember { mutableStateOf<Double?>(null) }
     val shown = dragging ?: position
+    val locale = LocalStrings.current.lang.locale
     Column {
         if (duration != null && duration > 0) {
             Slider(
@@ -251,7 +252,7 @@ private fun Seekbar(position: Double, duration: Double?, onSeek: (Double) -> Uni
             )
         }
         Text(
-            listOfNotNull(clock(shown), duration?.let(::clock)).joinToString(" / "),
+            listOfNotNull(clock(shown, locale), duration?.let { clock(it, locale) }).joinToString(" / "),
             color = ChillColors.text2, fontSize = 12.sp,
         )
     }
@@ -279,10 +280,5 @@ private fun Hint(text: String, error: Boolean = false) {
 }
 
 /** 1:02:03 or 2:03. */
-internal fun clock(seconds: Double): String {
-    val total = seconds.coerceAtLeast(0.0).toLong()
-    val h = total / 3600
-    val m = total % 3600 / 60
-    val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
+internal fun clock(seconds: Double, locale: java.util.Locale = java.util.Locale.ROOT): String =
+    app.chilifin.desktop.player.formatTime(seconds, locale)

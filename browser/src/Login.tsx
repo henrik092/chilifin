@@ -22,6 +22,7 @@ import {
 import type { Context } from './contracts'
 import { ArrowRight, Trash2, UserRound } from 'lucide-react'
 import { ProtectedSignIn, type PendingSignIn } from './ProtectedSignIn'
+import { LanguagePicker } from './LanguagePicker'
 import { accountText } from './accountText'
 
 /** A 5xx answer or no answer at all: worth asking again while Quick Connect waits. */
@@ -33,20 +34,21 @@ export function Login({
   t,
   expired,
   language,
-  toggle,
+  setLanguage,
 }: {
   /** Called with an account that is saved and active already. */
   enter: (a: Account) => void
   t: Context['t']
   expired: boolean
   language: string
-  toggle: () => void
+  setLanguage: (tag: string) => void
 }) {
   const [saved, setSaved] = useState(accounts)
   const [server, setServer] = useState(() => saved.at(-1)?.server ?? '')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(
-    expired ? t('Session expired. Sign in again.', 'Sitzung abgelaufen. Bitte erneut anmelden.') : '',
+  type LoginProblem = 'expired' | 'insecure' | 'https' | 'login' | 'quick' | 'remove' | 'open' | 'pin'
+  const [failure, setFailure] = useState<{ reason: LoginProblem; account?: AccountProblem } | null>(
+    expired ? { reason: 'expired' } : null,
   )
   const [code, setCode] = useState('')
   const [locked, select] = useState<Account>()
@@ -77,7 +79,7 @@ export function Login({
     window.addEventListener('storage', storage)
     return () => window.removeEventListener('storage', storage)
   }, [reload])
-  function explain(p: AccountProblem | undefined, fallback: string) {
+  function explain(p: AccountProblem | undefined, reason: LoginProblem) {
     switch (p) {
       case 'locked':
         return t(
@@ -101,10 +103,36 @@ export function Login({
         )
       case 'pin':
         return t('Incorrect PIN', 'Falsche PIN')
-      default:
-        return fallback
+    }
+    switch (reason) {
+      case 'expired':
+        return t('Session expired. Sign in again.', 'Sitzung abgelaufen. Bitte erneut anmelden.')
+      case 'insecure':
+        return t('Open ChiliFin on localhost or HTTPS.', 'Öffne ChiliFin auf localhost oder über HTTPS.')
+      case 'https':
+        return t(
+          'Use an HTTPS address for Jellyfin on this page.',
+          'Verwende auf dieser Seite eine HTTPS-Adresse für Jellyfin.',
+        )
+      case 'login':
+        return t(
+          'Could not sign in. Check the address, connection and credentials.',
+          'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
+        )
+      case 'quick':
+        return t(
+          'Quick Connect is unavailable or expired.',
+          'Quick Connect ist nicht verfügbar oder abgelaufen.',
+        )
+      case 'remove':
+        return t('Could not remove the account.', 'Konto konnte nicht entfernt werden.')
+      case 'open':
+        return t('Could not open the account.', 'Konto konnte nicht geöffnet werden.')
+      case 'pin':
+        return t('Incorrect PIN', 'Falsche PIN')
     }
   }
+  const error = failure && explain(failure.account, failure.reason)
   /** Saves a confirmed sign-in, or first asks for the PIN of an account saved with one here. */
   async function finish(api: Api, result: AuthenticationResult, attempt: number) {
     if (pinRequired(api, result)) ask({ api, result, attempt })
@@ -113,20 +141,15 @@ export function Login({
   async function login(form?: FormData) {
     const abort = new AbortController()
     controller.current = abort
-    setError('')
+    setFailure(null)
     setBusy(true)
     try {
       if (!window.isSecureContext) {
-        setError(t('Open ChiliFin on localhost or HTTPS.', 'Öffne ChiliFin auf localhost oder über HTTPS.'))
+        setFailure({ reason: 'insecure' })
         return
       }
       if (location.protocol === 'https:' && new URL(server).protocol === 'http:') {
-        setError(
-          t(
-            'Use an HTTPS address for Jellyfin on this page.',
-            'Verwende auf dieser Seite eine HTTPS-Adresse für Jellyfin.',
-          ),
-        )
+        setFailure({ reason: 'https' })
         return
       }
       const attempt = beginSignIn()
@@ -176,20 +199,7 @@ export function Login({
     } catch (e) {
       if (!abort.signal.aborted) {
         reload()
-        setError(
-          explain(
-            problem(e),
-            form
-              ? t(
-                  'Could not sign in. Check the address, connection and credentials.',
-                  'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
-                )
-              : t(
-                  'Quick Connect is unavailable or expired.',
-                  'Quick Connect ist nicht verfügbar oder abgelaufen.',
-                ),
-          ),
-        )
+        setFailure({ reason: form ? 'login' : 'quick', account: problem(e) })
       }
     } finally {
       if (!abort.signal.aborted) {
@@ -200,12 +210,12 @@ export function Login({
   }
   async function remove(a: Account) {
     setBusy(true)
-    setError('')
+    setFailure(null)
     try {
       await removeAccount(a)
       if (locked && locked.key === a.key) select(undefined)
     } catch (e) {
-      setError(explain(problem(e), t('Could not remove the account.', 'Konto konnte nicht entfernt werden.')))
+      setFailure({ reason: 'remove', account: problem(e) })
     } finally {
       confirmRemoval(undefined)
       if (accounts().length === 0) manage(false)
@@ -218,7 +228,8 @@ export function Login({
       <section className="login">
         <header>
           <img src="/icon.svg" alt="" width="50" />
-          ChiliFin<button onClick={toggle}>{language === 'de' ? 'EN' : 'DE'}</button>
+          ChiliFin
+          <LanguagePicker language={language} select={setLanguage} t={t} />
         </header>
         {accountsProblem() && (
           <p role="note">
@@ -240,9 +251,7 @@ export function Login({
               removing?.key === a.key ? (
                 <div key={a.key} className="actions" role="group" aria-label={a.name}>
                   <span>
-                    {t('Remove ', 'Entfernen: ')}
-                    <strong>{a.name}</strong>
-                    {t(' from this browser?', ' aus diesem Browser?')}
+                    {t('Remove {0} from this browser?', 'Aus diesem Browser entfernen: {0}?', a.name)}
                   </span>
                   <button className="primary" disabled={busy} onClick={() => void remove(a)}>
                     {t('Remove', 'Entfernen')}
@@ -256,7 +265,7 @@ export function Login({
                   key={a.key}
                   disabled={busy || !!pending}
                   onClick={() => {
-                    setError('')
+                    setFailure(null)
                     if (managing) {
                       confirmRemoval(a)
                       return
@@ -269,12 +278,7 @@ export function Login({
                       enter(open(a))
                     } catch (e) {
                       reload()
-                      setError(
-                        explain(
-                          problem(e),
-                          t('Could not open the account.', 'Konto konnte nicht geöffnet werden.'),
-                        ),
-                      )
+                      setFailure({ reason: 'open', account: problem(e) })
                     }
                   }}
                 >
@@ -296,7 +300,7 @@ export function Login({
               manage(!managing)
               confirmRemoval(undefined)
               select(undefined)
-              setError('')
+              setFailure(null)
             }}
           >
             {managing ? t('Done', 'Fertig') : t('Remove saved accounts…', 'Gespeicherte Konten entfernen…')}
@@ -319,15 +323,7 @@ export function Login({
               // The server session was ended already.
               ask(undefined)
               reload()
-              setError(
-                explain(
-                  p,
-                  t(
-                    'Could not sign in. Check the address, connection and credentials.',
-                    'Anmeldung fehlgeschlagen. Prüfe Adresse, Verbindung und Zugangsdaten.',
-                  ),
-                ),
-              )
+              setFailure({ reason: 'login', account: p })
             }}
           />
         ) : locked ? (
@@ -344,14 +340,14 @@ export function Login({
                   select(undefined)
                   reload()
                 }
-                setError(explain(p, t('Incorrect PIN', 'Falsche PIN')))
+                setFailure({ reason: 'pin', account: p })
               } finally {
                 setBusy(false)
               }
             }}
           >
             <label>
-              {locked.name} · PIN
+              {locked.name} · {t('PIN', 'PIN')}
               <input autoFocus type="password" autoComplete="off" name="pin" inputMode="numeric" required />
             </label>
             <button disabled={busy} className="primary">
@@ -362,7 +358,7 @@ export function Login({
               disabled={busy}
               onClick={() => {
                 select(undefined)
-                setError('')
+                setFailure(null)
               }}
             >
               {t('Cancel', 'Abbrechen')}
@@ -379,9 +375,10 @@ export function Login({
               }}
             >
               <label>
-                Jellyfin Server
+                {t('Jellyfin Server', 'Jellyfin Server')}
                 <input
                   type="url"
+                  dir="ltr"
                   required
                   autoComplete="url"
                   placeholder="https://jellyfin.example.org"
@@ -405,7 +402,7 @@ export function Login({
                     <ArrowRight />
                   </button>
                   <button type="button" disabled={busy || !server} onClick={() => void login()}>
-                    Quick Connect
+                    {t('Quick Connect', 'Quick Connect')}
                   </button>
                 </>
               ) : (

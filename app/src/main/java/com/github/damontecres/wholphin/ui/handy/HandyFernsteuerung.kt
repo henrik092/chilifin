@@ -21,6 +21,7 @@ import com.github.damontecres.wholphin.services.HandyFernStarts
 import com.github.damontecres.wholphin.services.TICKS_PRO_MS
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.chili.forPlayback
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -251,7 +252,7 @@ class HandyFernsteuerungViewModel
             suche = viewModelScope.launchIO {
                 _ziele.value =
                     try {
-                        val owner = serverRepository.currentUser ?: error(context.getString(R.string.handy_no_user))
+                        val owner = serverRepository.currentUser ?: error(context.uiString(R.string.handy_no_user))
                         val targets = remoteTargets(sitzungen(owner.id), owner.id, api.deviceInfo.id)
                         val current = serverRepository.currentUser
                         DataLoadingState.Success(
@@ -348,7 +349,7 @@ class HandyFernsteuerungViewModel
             befehlAusfuehren(
                 a,
                 start = true,
-                meldungBeiErfolg = { context.getString(R.string.handy_remote_starting, item.name ?: "", z.name) },
+                meldungBeiErfolg = { context.uiString(R.string.handy_remote_starting, item.name ?: "", z.name) },
             ) { id ->
                 api.sessionApi.play(
                     sessionId = id,
@@ -451,7 +452,7 @@ class HandyFernsteuerungViewModel
         }
 
         private fun nichtErreichbar(a: Auswahl) =
-            hinweis(a) { context.getString(R.string.handy_remote_unreachable, _ziel.value?.name.orEmpty()) }
+            hinweis(a) { context.uiString(R.string.handy_remote_unreachable, _ziel.value?.name.orEmpty()) }
 
         private fun hinweis(a: Auswahl, text: () -> String) {
             if (auswahl.value === a) Toast.makeText(context, text(), Toast.LENGTH_SHORT).show()

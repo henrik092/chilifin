@@ -46,6 +46,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.cards.FavoriteIndicator
 import com.github.damontecres.wholphin.ui.cards.WatchedIcon
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.Button
@@ -277,7 +278,7 @@ class PlaylistViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error editing playlist %s", itemId)
-                    showToast(context, context.getString(R.string.handy_browse_error_playlist))
+                    showToast(context, context.uiString(R.string.handy_browse_error_playlist))
                 } finally {
                     editMutex.unlock()
                 }

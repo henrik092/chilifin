@@ -38,7 +38,7 @@ fun SaveHomeSettingsDialog(
                             onClick = onSaveServer,
                         ),
                         DialogItem(
-                            text = "Discard",
+                            text = resources.getString(R.string.handy_settings_home_discard),
                             icon = Icons.Default.Delete,
                             iconColor = Color.Red,
                             onClick = onDiscard,

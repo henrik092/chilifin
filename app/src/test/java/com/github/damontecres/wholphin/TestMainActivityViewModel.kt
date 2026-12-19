@@ -87,6 +87,7 @@ class TestMainActivityViewModel {
     fun setUp() {
         WholphinDispatchers.configure(testDispatcher)
         every { appUpgradeHandler.needUpgrade() } returns false
+        every { context.resources.getString(R.string.chili_invalid_link) } returns "Could not open link"
         every { appUpgradeHandler.copySubfont(any()) } returns Unit
         mockkStatic(Toast::class)
         val mockToast = mockk<Toast>()

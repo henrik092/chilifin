@@ -76,6 +76,7 @@ class PlayerControlsTest {
         assertTrue(custom.contains("Space/A play/pause") && custom.contains("←/H −15 s"), custom)
         assertEquals("1×", speedLabel(1.0, EnglishStrings))
         assertEquals("1.25×", speedLabel(1.25, EnglishStrings))
+        assertEquals("1,25×", speedLabel(1.25, app.chilifin.desktop.ui.stringsFor("fr")))
 
         assertEquals("Zurückspringen", GermanStrings.skipBack)
         assertEquals("Vorspringen", GermanStrings.skipForward)

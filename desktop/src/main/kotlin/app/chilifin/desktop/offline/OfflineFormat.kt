@@ -12,7 +12,7 @@ import java.util.Locale
 object OfflineFormat {
     /** "850 MB", "1.4 GB" (German: "1,4 GB"). */
     fun bytes(n: Long, language: String): String {
-        val locale = if (language == "de") Locale.GERMAN else Locale.ENGLISH
+        val locale = Locale.forLanguageTag(language)
         val mb = n / (1024.0 * 1024.0)
         return when {
             n <= 0 -> "0 MB"

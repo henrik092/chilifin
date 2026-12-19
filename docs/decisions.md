@@ -31,6 +31,23 @@ or moving an entry, check its ID against the entire playlist, including hidden
 rows. Use the existing shared uniqueness and move rules. A move requires the
 original order and a matching current position. Never substitute the media ID.
 
+## 2026-12-19 – Interface language before sign-in
+
+Suggest the device language and show each choice in its own language so a new
+user can read the connection and sign-in instructions. Keep existing installations
+out of setup. Store the choice locally because it must work before the server
+and user are known. On Android it seeds new profiles. Existing profiles keep
+their own preference, including an explicit system default. Signing out restores
+the installation language. Desktop and browser use one choice per installation
+or browser profile. Playback preferences stay independent.
+
+Use a [shared catalog](../i18n/languages.json) for the additional locales. Android
+builds the missing resources from it, keeping existing Wholphin translations
+and plural forms intact for upstream merges. Desktop loads the matching JSON
+resource and the browser caches the language files for offline use. Retain the
+existing English and German labels in the clients to preserve their wording
+and to allow English fallback when new strings are introduced.
+
 ## 2026-12-19 – Choose release versions by user impact
 
 Henrik chose [one version for all four clients](development.md#choosing-the-next-version).

@@ -11,6 +11,7 @@ test('each Escape in fullscreen with an open menu removes exactly one layer', as
   const { api, web } = await engineServers({ offline: false })
   try {
     await page.goto(web.url)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await page.getByLabel('Jellyfin Server').fill(api.url)
     await page.locator('[name=name]').fill('Alex')
     await page.locator('form button.primary').click()

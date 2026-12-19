@@ -58,6 +58,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.handy.HandyThema
@@ -103,7 +104,7 @@ class ChiliFeedbackViewModel
                 try {
                     sender.senden(text, anfrage.bild.takeIf { mitBild }, anfrage.seite)
                     ChiliFeedback.schliessen()
-                    showToast(context, context.getString(R.string.chili_feedback_sent))
+                    showToast(context, context.uiString(R.string.chili_feedback_sent))
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {

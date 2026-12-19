@@ -48,7 +48,6 @@ import app.chilifin.desktop.player.resolutionLabel
 import app.chilifin.desktop.ui.AppState
 import app.chilifin.desktop.ui.ChillColors
 import app.chilifin.desktop.ui.ChillIcons
-import app.chilifin.desktop.ui.GermanStrings
 import app.chilifin.desktop.ui.LocalStrings
 import app.chilifin.desktop.ui.Strings
 import app.chilifin.player.NextUpTiming
@@ -256,13 +255,12 @@ private fun <T> ChoiceRow(label: String, current: T, choices: List<T>, text: (T)
 
 // Labels of the account field "nextWhen" (same wording as the browser; Android keeps Wholphin's).
 internal fun nextWhenLabel(s: Strings): String =
-    if (s === GermanStrings) "Nächste Folge anzeigen" else "Show the next episode"
+    s.lang.text("Show the next episode", "Nächste Folge anzeigen")
 
 internal fun nextWhenValue(s: Strings, value: String): String {
-    val german = s === GermanStrings
     return when (value) {
-        NextUpTiming.CREDITS -> if (german) "Während des Abspanns" else "During the credits"
-        NextUpTiming.NEVER -> if (german) "Nie" else "Never"
-        else -> if (german) "Am Ende der Folge" else "At the end"
+        NextUpTiming.CREDITS -> s.lang.text("During the credits", "Während des Abspanns")
+        NextUpTiming.NEVER -> s.lang.text("Never", "Nie")
+        else -> s.lang.text("At the end", "Am Ende der Folge")
     }
 }

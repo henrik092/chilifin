@@ -48,6 +48,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
+import com.github.damontecres.wholphin.ui.chili.uiString
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -123,7 +124,7 @@ class HandyStartViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "chillfin: server still not reachable")
-                    Toast.makeText(context, context.getString(R.string.handy_offline_not_reachable), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.uiString(R.string.handy_offline_not_reachable), Toast.LENGTH_SHORT).show()
                 } finally {
                     _verbindet.value = false
                 }

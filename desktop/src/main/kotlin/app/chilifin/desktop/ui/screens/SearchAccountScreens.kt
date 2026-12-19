@@ -222,7 +222,7 @@ fun AccountScreen(app: AppState) {
                         RendererChoice.AUTO -> s.autoRenderer
                         RendererChoice.GL -> "OpenGL"
                         RendererChoice.EGL -> "OpenGL (EGL)"
-                        RendererChoice.SW -> "Software"
+                        RendererChoice.SW -> s.lang.text("Software", "Software")
                     } + if (!app.playerOptions.audio) " · ${s.audioOff} (--mute)" else "")
                     Spacer(Modifier.height(20.dp))
                     UiLanguagePicker(app)

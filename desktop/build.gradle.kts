@@ -27,6 +27,7 @@ tasks.jar {
 }
 
 tasks.processResources {
+    from("../i18n") { into("i18n"); include("*.json") }
     from(tasks.named("writeChiliFinRevision"))
     val metadata = mapOf("version" to project.version.toString(), "buildNumber" to buildNumber)
     inputs.properties(metadata)
@@ -55,6 +56,7 @@ val repositoryRules by sourceSets.creating {
 dependencies {
     implementation("org.jetbrains.compose.desktop:desktop:$composeVersion")
     implementation(project(":shared"))
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")

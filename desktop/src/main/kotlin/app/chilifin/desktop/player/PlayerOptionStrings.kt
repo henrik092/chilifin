@@ -1,5 +1,6 @@
 package app.chilifin.desktop.player
 
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import org.jellyfin.sdk.model.api.PlayMethod
 
@@ -50,17 +51,22 @@ sealed class PlayerOptionStrings(lang: UiLanguage) {
     abstract val decimal: Char
 }
 
-object EnglishPlayerOptionStrings : PlayerOptionStrings(UiLanguage.ENGLISH) {
-    override fun chapterNumber(n: Int) = "Chapter $n"
-    override fun offsetEarlier(step: String) = "Subtitles $step earlier"
-    override fun offsetLater(step: String) = "Subtitles $step later"
+private class CatalogPlayerOptionStrings(private val lang: UiLanguage) : PlayerOptionStrings(lang) {
+    override fun chapterNumber(n: Int) = lang.format("Chapter {0}", n)
+    override fun offsetEarlier(step: String) = lang.format("Subtitles {0} earlier", step)
+    override fun offsetLater(step: String) = lang.format("Subtitles {0} later", step)
     override fun method(method: PlayMethod) = when (method) {
-        PlayMethod.DIRECT_PLAY -> "Direct play"
-        PlayMethod.DIRECT_STREAM -> "Direct stream"
-        PlayMethod.TRANSCODE -> "Transcoding"
+        PlayMethod.DIRECT_PLAY -> lang.text("Direct play")
+        PlayMethod.DIRECT_STREAM -> lang.text("Direct stream")
+        PlayMethod.TRANSCODE -> lang.text("Transcoding")
     }
-    override val decimal = '.'
+    override val decimal = java.text.DecimalFormatSymbols.getInstance(lang.locale).decimalSeparator
 }
+
+private val localizedPlayerOptionStrings = Localized<PlayerOptionStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanPlayerOptionStrings else CatalogPlayerOptionStrings(lang)
+}
+val EnglishPlayerOptionStrings: PlayerOptionStrings get() = localizedPlayerOptionStrings(UiLanguage.ENGLISH)
 
 object GermanPlayerOptionStrings : PlayerOptionStrings(UiLanguage.GERMAN) {
     override fun chapterNumber(n: Int) = "Kapitel $n"
@@ -75,4 +81,4 @@ object GermanPlayerOptionStrings : PlayerOptionStrings(UiLanguage.GERMAN) {
 }
 
 fun playerOptionStrings(code: String): PlayerOptionStrings =
-    if (code == "de") GermanPlayerOptionStrings else EnglishPlayerOptionStrings
+    localizedPlayerOptionStrings(code)

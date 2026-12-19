@@ -5,6 +5,7 @@ import { version } from '../package.json'
 import type { Context, Settings as Preferences } from './contracts'
 import { colors, type Color, type useTheme } from './theme'
 import { approveQuickConnect, problem } from './session'
+import { LanguagePicker } from './LanguagePicker'
 import { PinSettings } from './PinSettings'
 import {
   bitrateChoicesMbps,
@@ -122,7 +123,7 @@ export function Settings({
       </div>
       <PinSettings ctx={ctx} />
       <details>
-        <summary>Quick Connect</summary>
+        <summary>{t('Quick Connect', 'Quick Connect')}</summary>
         <p>
           {t(
             'Only enter a code shown on a device you control.',
@@ -157,8 +158,8 @@ export function Settings({
             required
             inputMode="numeric"
             pattern="[0-9]{6}"
-            aria-label="Code"
-            placeholder="Code"
+            aria-label={t('Code', 'Code')}
+            placeholder={t('Code', 'Code')}
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
@@ -166,7 +167,10 @@ export function Settings({
         </form>
       </details>
       <h2>{t('Appearance', 'Darstellung')}</h2>
-      {choice('language', t('Language', 'Sprache'), { en: 'English', de: 'Deutsch' })}
+      <label className="setting">
+        {t('Language', 'Sprache')}
+        <LanguagePicker language={s.language} select={(language) => update({ language })} t={t} />
+      </label>
       <h3>{t('Account color theme', 'Farbschema des Kontos')}</h3>
       <div className="palette">
         {(Object.keys(colors) as Color[]).map((name) => {
@@ -228,14 +232,14 @@ export function Settings({
             Object.fromEntries(
               playerChoices('still').map((n) => [
                 n,
-                n ? t('After ' + n + ' episodes', 'Nach ' + n + ' Folgen') : t('Off', 'Aus'),
+                n ? t('After {0} episodes', 'Nach {0} Folgen', n) : t('Off', 'Aus'),
               ]),
             ),
           )}
         </>
       )}
       <h3>{t('Skip segments', 'Segmente überspringen')}</h3>
-      {choice('skip', 'Intro', segmentModes)}
+      {choice('skip', t('Intro', 'Intro'), segmentModes)}
       {choice('outro', t('Credits', 'Abspann'), segmentModes)}
       {choice('recap', t('Recap', 'Rückblick'), segmentModes)}
       {choice('preview', t('Preview', 'Vorschau'), segmentModes)}
@@ -243,7 +247,7 @@ export function Settings({
       {[s.skip, s.outro, s.recap, s.preview, s.commercial].includes('ask') &&
         choice('intro', t('Show skip button for', 'Überspringen anzeigen für'), secondsChoices('intro'))}
       <h3>{t('Preferred tracks', 'Bevorzugte Spuren')}</h3>
-      {choice('audio', t('Audio language', 'Tonsprache'), { ...langs, original: 'Original' })}
+      {choice('audio', t('Audio language', 'Tonsprache'), { ...langs, original: t('Original', 'Original') })}
       {/* Only a language can be missing from a file; the other choices are their own fallback. */}
       {s.audio in languages &&
         choice('audioFallback', t('Second audio language', 'Zweite Tonsprache'), {
@@ -265,7 +269,7 @@ export function Settings({
       {choice('mobileQuality', t('On detected cellular networks', 'Bei erkanntem Mobilfunk'), limits)}
       {choice('maxResolution', t('Maximum resolution', 'Maximale Auflösung'), resolutionOptions(t))}
       <CaptionSettings ctx={ctx} />
-      <h2>Feedback</h2>
+      <h2>{t('Feedback', 'Feedback')}</h2>
       <small title={build}>
         ChiliFin Browser {version} · {revision}
       </small>

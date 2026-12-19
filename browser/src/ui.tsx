@@ -115,12 +115,11 @@ export function Art({
 }
 export function episode(item: Item, t: Context['t']) {
   if (item.Type !== 'Episode') return ''
-  return [
-    item.ParentIndexNumber != null && 'S' + item.ParentIndexNumber,
-    item.IndexNumber != null && t('E', 'F') + item.IndexNumber,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const season = item.ParentIndexNumber
+  const part = item.IndexNumber
+  if (season != null && part != null) return t('S{0} · E{1}', 'S{0} · F{1}', season, part)
+  if (season != null) return t('S{0}', 'S{0}', season)
+  return part == null ? '' : t('E{0}', 'F{0}', part)
 }
 export function Progress({ item }: { item: Item }) {
   const pct = item.RunTimeTicks ? ((item.UserData?.PlaybackPositionTicks ?? 0) / item.RunTimeTicks) * 100 : 0
@@ -157,11 +156,13 @@ export const Card = memo(function Card({
           .join(' · ')
       : (item.ProductionYear ?? item.AlbumArtist ?? '')
   const position = item.UserData?.PlaybackPositionTicks ?? 0
-  const duration =
-    list && item.RunTimeTicks && !item.IsFolder
-      ? Math.ceil(Math.max(0, item.RunTimeTicks - position) / 6e8) +
-        (position ? ctx.t(' min left', ' Min. übrig') : ' min')
-      : ''
+  let duration = ''
+  if (list && item.RunTimeTicks && !item.IsFolder) {
+    const minutes = Math.ceil(Math.max(0, item.RunTimeTicks - position) / 6e8)
+    duration = position
+      ? ctx.t('{0} min left', '{0} Min. übrig', minutes)
+      : ctx.t('{0} min', '{0} min', minutes)
+  }
   const folder = homeVideos && (item.Type === 'Folder' || item.Type === 'PhotoAlbum')
   const recording = homeVideos && item.Type === 'Video' && item.Id && !item.IsFolder
   const details = () => ctx.go({ page: library ? 'library' : 'detail', id: item.Id, title: item.Name ?? '' })
@@ -247,7 +248,8 @@ export function Row({
   if (!items.length) return null
   function slide(sign: number) {
     const node = ref.current!
-    node.scrollBy({ left: sign * node.clientWidth * 0.85, behavior: 'smooth' })
+    const step = node.clientWidth * (document.documentElement.dir === 'rtl' ? -0.85 : 0.85)
+    node.scrollBy({ left: sign * step, behavior: 'smooth' })
   }
   return (
     <section className="shelf">

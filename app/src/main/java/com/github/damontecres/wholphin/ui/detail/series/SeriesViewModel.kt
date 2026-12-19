@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.ExtrasItem
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
@@ -28,6 +29,7 @@ import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.ItemRowFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -511,7 +513,7 @@ class SeriesViewModel
                     }
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error updating series")
-                    showToast(context, "Error updating series")
+                    showToast(context, context.uiString(R.string.chili_series_update_failed))
                 }
             }
         }
@@ -592,7 +594,7 @@ class SeriesViewModel
                 } else {
                     showToast(
                         context,
-                        "Could not find an episode to play",
+                        context.uiString(R.string.chili_missing_episode),
                         Toast.LENGTH_SHORT,
                     )
                 }

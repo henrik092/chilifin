@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.main
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
@@ -21,6 +22,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.data.RowColumn
@@ -279,7 +281,7 @@ class HomeViewModel
             } catch (ex: Exception) {
                 Timber.e(ex, "Exception during home page loading")
                 if (state.value.loadingState == LoadingState.Success) {
-                    showToast(context, "Error refreshing home: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.chili_refresh_failed), ex.localizedMessage).joinToString(": "))
                     _state.update { it.copy(refreshState = LoadingState.Error(ex)) }
                 } else {
                     _state.update {

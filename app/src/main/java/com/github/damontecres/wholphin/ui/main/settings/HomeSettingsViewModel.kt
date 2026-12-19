@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionEx
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.getRecentlyAddedTitle
 import com.github.damontecres.wholphin.services.viewOptionsForCollectionType
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.formatTypeName
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -536,7 +537,7 @@ class HomeSettingsViewModel
                         showSaveToast()
                     } catch (ex: Exception) {
                         Timber.e(ex)
-                        showToast(context, "Error saving: ${ex.localizedMessage}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.chili_save_failed), ex.localizedMessage).joinToString(": "))
                     }
                 }
             }
@@ -563,16 +564,16 @@ class HomeSettingsViewModel
                             }
                         } else {
                             Timber.v("No remote settings")
-                            showToast(context, "No server-side settings found")
+                            showToast(context, context.uiString(R.string.chili_no_server_settings))
                         }
                         fetchRowData()
                     } catch (ex: UnsupportedHomeSettingsVersionException) {
                         // TODO
                         Timber.w(ex)
-                        showToast(context, "Error: ${ex.localizedMessage}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                     } catch (ex: Exception) {
                         Timber.e(ex)
-                        showToast(context, "Error: ${ex.localizedMessage}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                     }
                 }
             }
@@ -596,12 +597,12 @@ class HomeSettingsViewModel
                             }
                         } else {
                             Timber.v("No web settings")
-                            showToast(context, "No server-side web settings found")
+                            showToast(context, context.uiString(R.string.chili_no_web_settings))
                         }
                         fetchRowData()
                     } catch (ex: Exception) {
                         Timber.e(ex)
-                        showToast(context, "Error: ${ex.localizedMessage}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                     }
                 }
             }
@@ -623,7 +624,7 @@ class HomeSettingsViewModel
                         showSaveToast()
                     } catch (ex: Exception) {
                         Timber.e(ex)
-                        showToast(context, "Error saving: ${ex.localizedMessage}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.chili_save_failed), ex.localizedMessage).joinToString(": "))
                     }
                 }
             }
@@ -693,7 +694,7 @@ class HomeSettingsViewModel
         private suspend fun showSaveToast() =
             showToast(
                 context,
-                context.getString(R.string.settings_saved),
+                context.uiString(R.string.settings_saved),
                 Toast.LENGTH_SHORT,
             )
 
@@ -825,16 +826,16 @@ class HomeSettingsViewModel
                         }
                     } else {
                         Timber.v("No server plugin settings")
-                        showToast(context, "No server plugin settings found")
+                        showToast(context, context.uiString(R.string.chili_no_plugin_settings))
                     }
                     fetchRowData()
                 } catch (ex: UnsupportedHomeSettingsVersionException) {
                     // TODO
                     Timber.w(ex)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 } catch (ex: Exception) {
                     Timber.e(ex)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }

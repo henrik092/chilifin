@@ -24,8 +24,9 @@ fun trackLabel(t: StreamTrack, s: Strings): String {
 fun languageName(code: String?, uiLanguage: String): String? {
     val c = code?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "und" } ?: return null
     val two = PlayerPolicy.language(c).takeIf { it.length == 2 } ?: return c
-    val name = Locale.of(two).getDisplayLanguage(Locale.of(uiLanguage))
-    return name.takeIf { it.isNotBlank() && it != two }?.replaceFirstChar { it.titlecase(Locale.of(uiLanguage)) } ?: c
+    val locale = Locale.forLanguageTag(uiLanguage)
+    val name = Locale.of(two).getDisplayLanguage(locale)
+    return name.takeIf { it.isNotBlank() && it != two }?.replaceFirstChar { it.titlecase(locale) } ?: c
 }
 
 private fun codecName(codec: String?): String? = when (val c = codec?.lowercase()) {

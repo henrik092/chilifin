@@ -83,7 +83,7 @@
   gap: 14px;
   flex: 1;
   background: transparent;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -219,7 +219,7 @@ dialog::backdrop {
 }
 .video-chapters button {
   justify-content: start;
-  text-align: left;
+  text-align: start;
   min-height: 60px;
   padding: 8px 12px;
 }

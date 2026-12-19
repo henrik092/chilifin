@@ -114,7 +114,7 @@ private fun Strings.movieMeta(item: MediaItem): String = listOfNotNull(
     item.productionYear?.toString(),
     duration(item.runTimeTicks),
     shortRating(item.officialRating),
-    item.communityRating?.let { "★ %.1f".format(it) },
+    item.communityRating?.let { "★ %.1f".format(lang.locale, it) },
 ).joinToString(" · ")
 
 /**

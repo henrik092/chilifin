@@ -3,9 +3,11 @@ package com.github.damontecres.wholphin.services
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
@@ -124,12 +126,12 @@ fun ViewModel.deleteItem(
         is DeleteResult.Error -> {
             showToast(
                 context,
-                "Error deleting item: ${r.ex.localizedMessage}",
+                listOfNotNull(context.uiString(R.string.chili_delete_failed), r.ex.localizedMessage).joinToString(": "),
             )
         }
 
         DeleteResult.Success -> {
-            showToast(context, "Deleted")
+            showToast(context, context.uiString(R.string.chili_deleted))
             onSuccess.invoke()
         }
     }

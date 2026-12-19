@@ -8,6 +8,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.PlaylistCreator
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.detail.PlaylistLoadingState
 import com.github.damontecres.wholphin.ui.detail.music.addToQueue
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -57,10 +58,10 @@ class AddPlaylistViewModel
             viewModelScope.launchIO(ExceptionHandler(autoToast = true)) {
                 try {
                     playlistCreator.addToServerPlaylist(playlistId, itemId)
-                    showToast(context, context.getString(R.string.success), Toast.LENGTH_SHORT)
+                    showToast(context, context.uiString(R.string.success), Toast.LENGTH_SHORT)
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error adding %s to playlist %s", itemId, playlistId)
-                    showToast(context, "Error: ${ex.localizedMessage}", Toast.LENGTH_SHORT)
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "), Toast.LENGTH_SHORT)
                 }
             }
         }
@@ -72,9 +73,9 @@ class AddPlaylistViewModel
             viewModelScope.launchIO(ExceptionHandler(autoToast = true)) {
                 val playlistId = playlistCreator.createServerPlaylist(playlistName, listOf(itemId))
                 if (playlistId == null) {
-                    showToast(context, "Error creating playlist", Toast.LENGTH_LONG)
+                    showToast(context, context.uiString(R.string.chili_playlist_create_failed), Toast.LENGTH_LONG)
                 } else {
-                    showToast(context, context.getString(R.string.success), Toast.LENGTH_SHORT)
+                    showToast(context, context.uiString(R.string.success), Toast.LENGTH_SHORT)
                 }
             }
         }

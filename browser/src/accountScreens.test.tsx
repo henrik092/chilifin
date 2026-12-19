@@ -3,6 +3,7 @@ import axios, { type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as session from './session'
 import type { Context } from './contracts'
+import { translator } from './language'
 import { Login } from './Login'
 import { PinSettings } from './PinSettings'
 import { ProtectedSignIn } from './ProtectedSignIn'
@@ -35,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const german: Context['t'] = (_en, de) => de
+const german = translator('de')
 const answer = (token: string, address = home) => ({
   attempt: session.beginSignIn(),
   api: session.client(address),
@@ -99,7 +100,7 @@ describe('account screens', () => {
       ]),
     )
     const html = renderToStaticMarkup(
-      <Login enter={() => {}} t={german} expired={false} language="de" toggle={() => {}} />,
+      <Login enter={() => {}} t={german} expired={false} language="de" setLanguage={() => {}} />,
     )
     expect(html).toContain(`Ada über ${away} war ohne die PIN gespeichert`)
     expect([...store.values()].join()).not.toContain('synthetic-away')

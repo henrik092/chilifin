@@ -63,6 +63,7 @@ class OfflineFormatTest {
         assertEquals("850 MB", OfflineFormat.bytes(850L * 1024 * 1024, "en"))
         assertEquals("1.5 GB", OfflineFormat.bytes(1536L * 1024 * 1024, "en"))
         assertEquals("1,5 GB", OfflineFormat.bytes(1536L * 1024 * 1024, "de"))
+        assertEquals("1,5 GB", OfflineFormat.bytes(1536L * 1024 * 1024, "pt-BR"))
     }
 
     @Test

@@ -26,6 +26,7 @@ export default defineConfig({
   define: {
     __CHILIFIN_BUILD__: JSON.stringify(build),
   },
+  server: { fs: { allow: ['.', '../i18n'] } },
   plugins: [
     react(),
     {

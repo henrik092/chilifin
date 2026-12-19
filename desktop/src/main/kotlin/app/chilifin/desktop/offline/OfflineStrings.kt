@@ -1,6 +1,7 @@
 package app.chilifin.desktop.offline
 
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.offline.OfflineError
 
@@ -103,28 +104,33 @@ sealed class OfflineStrings(lang: UiLanguage) {
     abstract fun error(e: OfflineError?): String
 }
 
-object EnglishOfflineStrings : OfflineStrings(UiLanguage.ENGLISH) {
-    override fun notEnoughSpace(free: String) = "Probably not enough space ($free free)."
-    override fun freeSpace(free: String) = "$free free"
-    override fun episodesMissing(n: Int) = if (n == 1) "1 episode not downloaded yet" else "$n episodes not downloaded yet"
+private class CatalogOfflineStrings(private val lang: UiLanguage) : OfflineStrings(lang) {
+    override fun notEnoughSpace(free: String) = lang.format("Probably not enough space ({0} free).", free)
+    override fun freeSpace(free: String) = lang.format("{0} free", free)
+    override fun episodesMissing(n: Int) = if (n == 1) lang.text("1 episode not downloaded yet") else lang.format("{0} episodes not downloaded yet", n)
     override fun percent(p: Int) = "$p %"
-    override fun removeQuestion(title: String) = "Remove the download of “$title”?"
-    override fun storedFor(user: String, used: String) = "Saved on this PC for $user · $used"
-    override fun pendingProgress(n: Int) = if (n == 1) "1 playback state not synced yet" else "$n playback states not synced yet"
-    override fun queuedCount(n: Int) = if (n == 1) "Download queued" else "$n downloads queued"
+    override fun removeQuestion(title: String) = lang.format("Remove the download of “{0}”?", title)
+    override fun storedFor(user: String, used: String) = lang.format("Saved on this PC for {0} · {1}", user, used)
+    override fun pendingProgress(n: Int) = if (n == 1) lang.text("1 playback state not synced yet") else lang.format("{0} playback states not synced yet", n)
+    override fun queuedCount(n: Int) = if (n == 1) lang.text("Download queued") else lang.format("{0} downloads queued", n)
     override fun error(e: OfflineError?) = when (e) {
-        OfflineError.NETWORK -> "Connection lost too often"
-        OfflineError.NOT_ALLOWED -> "Not allowed by the server"
-        OfflineError.SIGNED_OUT -> "Signed out on the server"
-        OfflineError.NOT_FOUND -> "No longer on the server"
-        OfflineError.SERVER -> "The server reported an error"
-        OfflineError.NO_SPACE -> "Not enough storage space"
-        OfflineError.INCOMPLETE -> "The server's conversion ended too early"
-        OfflineError.UNSAFE_ADDRESS -> "The server sent the download elsewhere"
-        OfflineError.STORAGE -> "Couldn't write the file"
+        OfflineError.NETWORK -> lang.text("Connection lost too often")
+        OfflineError.NOT_ALLOWED -> lang.text("Not allowed by the server")
+        OfflineError.SIGNED_OUT -> lang.text("Signed out on the server")
+        OfflineError.NOT_FOUND -> lang.text("No longer on the server")
+        OfflineError.SERVER -> lang.text("The server reported an error")
+        OfflineError.NO_SPACE -> lang.text("Not enough storage space")
+        OfflineError.INCOMPLETE -> lang.text("The server's conversion ended too early")
+        OfflineError.UNSAFE_ADDRESS -> lang.text("The server sent the download elsewhere")
+        OfflineError.STORAGE -> lang.text("Couldn't write the file")
         null -> failed
     }
 }
+
+private val localizedOfflineStrings = Localized<OfflineStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanOfflineStrings else CatalogOfflineStrings(lang)
+}
+val EnglishOfflineStrings: OfflineStrings get() = localizedOfflineStrings(UiLanguage.ENGLISH)
 
 object GermanOfflineStrings : OfflineStrings(UiLanguage.GERMAN) {
     override fun notEnoughSpace(free: String) = "Vermutlich nicht genug Platz ($free frei)."
@@ -149,5 +155,4 @@ object GermanOfflineStrings : OfflineStrings(UiLanguage.GERMAN) {
     }
 }
 
-/** German if the app's texts are German, otherwise English. */
-fun offlineStrings(strings: Strings): OfflineStrings = if (strings.code == "de") GermanOfflineStrings else EnglishOfflineStrings
+fun offlineStrings(strings: Strings): OfflineStrings = localizedOfflineStrings(strings.lang)

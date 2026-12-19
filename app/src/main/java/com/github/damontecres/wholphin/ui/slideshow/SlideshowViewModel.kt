@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.PlaybackEffectDao
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -25,6 +26,7 @@ import com.github.damontecres.wholphin.services.StreamChoiceReason
 import com.github.damontecres.wholphin.services.StreamChoiceResult
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.PhotoItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.onMain
@@ -434,7 +436,7 @@ class SlideshowViewModel
                             withContext(WholphinDispatchers.Main) {
                                 showToast(
                                     context,
-                                    "Saved",
+                                    context.uiString(R.string.chili_saved),
                                     Toast.LENGTH_SHORT,
                                 )
                             }
@@ -463,7 +465,7 @@ class SlideshowViewModel
                         withContext(WholphinDispatchers.Main) {
                             showToast(
                                 context,
-                                "Saved",
+                                context.uiString(R.string.chili_saved),
                                 Toast.LENGTH_SHORT,
                             )
                         }

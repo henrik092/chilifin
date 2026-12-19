@@ -3,7 +3,7 @@ package app.chilifin.desktop.ui
 /**
  * Texts of the favorites page, the watched toggle and the detail rows (trailers, extras, similar
  * titles). Kept apart from [Strings] so these features can grow without touching the big file;
- * the language follows [Strings] (German for [GermanStrings], English otherwise).
+ * the language follows [Strings].
  */
 sealed class BrowseLabels(lang: UiLanguage) {
     val customize = lang.text("Customize home", "Startseite anpassen")
@@ -34,10 +34,15 @@ sealed class BrowseLabels(lang: UiLanguage) {
     val errorVideo = lang.text("Couldn't load the video", "Video konnte nicht geladen werden")
 }
 
-object EnglishBrowseLabels : BrowseLabels(UiLanguage.ENGLISH)
+private class CatalogBrowseLabels(lang: UiLanguage) : BrowseLabels(lang)
+
+private val localizedBrowseLabels = Localized<BrowseLabels> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanBrowseLabels else CatalogBrowseLabels(lang)
+}
+val EnglishBrowseLabels: BrowseLabels get() = localizedBrowseLabels(UiLanguage.ENGLISH)
 
 object GermanBrowseLabels : BrowseLabels(UiLanguage.GERMAN)
 
 /** The browse texts in the language of these [Strings]. */
 val Strings.browse: BrowseLabels
-    get() = if (this === GermanStrings) GermanBrowseLabels else EnglishBrowseLabels
+    get() = localizedBrowseLabels(lang)

@@ -140,11 +140,11 @@ internal fun relabel(label: String, from: Char, to: Char?): String {
 }
 
 internal fun speedLabel(value: Double, s: Strings): String =
-    value.toString().removeSuffix(".0").let { if (s.code == "de") it.replace('.', ',') else it } + "×"
+    value.toString().removeSuffix(".0").replace('.', playerOptionStrings(s.code).decimal) + "×"
 
-fun formatTime(seconds: Double): String {
+fun formatTime(seconds: Double, locale: java.util.Locale = java.util.Locale.ROOT): String {
     val s = seconds.toLong().coerceAtLeast(0)
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    return if (s >= 3600) "%d:%02d:%02d".format(locale, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(locale, s / 60, s % 60)
 }
 
 internal fun Strings.queuedTitle(item: MediaItem): String =
@@ -755,7 +755,7 @@ internal fun PlayerBottomBar(
             Spacer(Modifier.width(8.dp))
             val shown = dragValue?.let { it * duration } ?: position
             Text(
-                "${formatTime(shown)} / ${formatTime(duration)}",
+                "${formatTime(shown, s.lang.locale)} / ${formatTime(duration, s.lang.locale)}",
                 color = Color.White,
                 fontSize = 14.sp,
                 maxLines = 1,

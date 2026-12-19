@@ -110,7 +110,7 @@ fun SwitchUserContent(
             when (val s = state.switchUserState) {
                 is LoadingState.Error -> {
                     val msg = s.message ?: s.exception?.localizedMessage
-                    Toast.makeText(context, "Error: $msg", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, listOfNotNull(context.getString(R.string.error), msg).joinToString(": "), Toast.LENGTH_LONG).show()
                 }
 
                 else -> {}
@@ -236,7 +236,7 @@ fun SwitchUserContent(
                         ) {
                             CircularProgress(Modifier.size(20.dp))
                             Text(
-                                text = "Waiting for Quick Connect code...",
+                                text = stringResource(R.string.chili_server_wait),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
@@ -245,14 +245,14 @@ fun SwitchUserContent(
                         }
                     } else if (state.quickConnectStatus != null) {
                         Text(
-                            text = "Use Quick Connect on your device to authenticate to ${server.name ?: server.url}",
+                            text = "${server.name ?: server.url} · ${stringResource(R.string.handy_quick_connect_hint)}",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = state.quickConnectStatus?.code ?: "Failed to get code",
+                            text = state.quickConnectStatus?.code ?: stringResource(R.string.chili_quick_connect_unavailable),
                             style = MaterialTheme.typography.displayMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -288,7 +288,7 @@ fun SwitchUserContent(
                         }
                     }
                     Text(
-                        text = "Enter username/password to login to ${server.name ?: server.url}",
+                        text = "${stringResource(R.string.handy_sign_in)} · ${server.name ?: server.url}",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -364,7 +364,7 @@ fun SwitchUserContent(
                 }
                 if (state.loginAttempts > 2) {
                     Text(
-                        text = "Trouble logging in?",
+                        text = stringResource(R.string.handy_settings_troubleshooting),
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                     TextButton(
@@ -420,7 +420,7 @@ private fun UserStateError(
                     }
                     s.exception.cause?.localizedMessage?.let {
                         Text(
-                            text = "Cause: $it",
+                            text = it,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }

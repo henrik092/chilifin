@@ -1,5 +1,6 @@
 package app.chilifin.desktop.player
 
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import java.text.NumberFormat
 import java.util.Locale
@@ -57,12 +58,17 @@ sealed class SubtitleSearchStrings(lang: UiLanguage) {
     abstract val locale: Locale
 }
 
-object EnglishSubtitleSearchStrings : SubtitleSearchStrings(UiLanguage.ENGLISH) {
-    override fun added(label: String) = "Added and switched on: $label"
-    override fun rating(value: String) = "Rating $value"
-    override fun downloads(count: String) = "$count downloads"
-    override val locale: Locale = Locale.ENGLISH
+private class CatalogSubtitleSearchStrings(private val lang: UiLanguage) : SubtitleSearchStrings(lang) {
+    override fun added(label: String) = lang.format("Added and switched on: {0}", label)
+    override fun rating(value: String) = lang.format("Rating {0}", value)
+    override fun downloads(count: String) = lang.format("{0} downloads", count)
+    override val locale: Locale = lang.locale
 }
+
+private val localizedSubtitleSearchStrings = Localized<SubtitleSearchStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanSubtitleSearchStrings else CatalogSubtitleSearchStrings(lang)
+}
+val EnglishSubtitleSearchStrings: SubtitleSearchStrings get() = localizedSubtitleSearchStrings(UiLanguage.ENGLISH)
 
 object GermanSubtitleSearchStrings : SubtitleSearchStrings(UiLanguage.GERMAN) {
     override fun added(label: String) = "Hinzugefügt und eingeschaltet: $label"
@@ -72,7 +78,7 @@ object GermanSubtitleSearchStrings : SubtitleSearchStrings(UiLanguage.GERMAN) {
 }
 
 fun subtitleSearchStrings(code: String): SubtitleSearchStrings =
-    if (code == "de") GermanSubtitleSearchStrings else EnglishSubtitleSearchStrings
+    localizedSubtitleSearchStrings(code)
 
 /** Second line of a result: provider, format, rating and downloads, in the UI language. */
 internal fun resultDetails(r: app.chilifin.shared.playback.RemoteSubtitle, t: SubtitleSearchStrings): String {

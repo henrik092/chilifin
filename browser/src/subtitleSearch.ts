@@ -91,7 +91,7 @@ export function initialSearchLanguage(
   return (
     subtitleSearchCode(settings.subtitle ?? '') ??
     subtitleSearchCode(settings.profileLanguages?.subtitle ?? '') ??
-    subtitleSearchCode(settings.language) ??
+    subtitleSearchCode(settings.language.split('-')[0]) ??
     'eng'
   )
 }

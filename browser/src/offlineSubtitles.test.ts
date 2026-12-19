@@ -3,7 +3,9 @@ import type { Item } from './contracts'
 import { burnedNote, conversionFor, conversionLine, readConversion } from './offlineSubtitles'
 import { mediaInfoLines } from './player/mediaInfo'
 
-const t = (english: string) => english
+import { translator } from './language'
+
+const t = translator('en')
 const item: Item = {
   Id: 'e1',
   MediaSources: [

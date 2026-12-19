@@ -8,6 +8,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.ui.abbreviateNumber
+import com.github.damontecres.wholphin.ui.chili.uiResources
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
 import com.github.damontecres.wholphin.ui.detail.music.artistsString
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisodeIds
@@ -160,7 +161,7 @@ data class BaseItem(
                                         BaseItemKind.SEASON -> {
                                             data.childCount?.let { childCount ->
                                                 add(
-                                                    WholphinApplication.instance.resources.getQuantityString(
+                                                    WholphinApplication.instance.uiResources.getQuantityString(
                                                         R.plurals.episodes_count,
                                                         childCount,
                                                         childCount,
@@ -208,11 +209,11 @@ data class BaseItem(
                                         ?.ticks
                                         ?.roundMinutes
                                         ?.takeIf { it > Duration.ZERO }
-                                        ?.let { add(WholphinApplication.instance.resources.formatDuration(it)) }
+                                        ?.let { add(WholphinApplication.instance.uiResources.formatDuration(it)) }
                                     data.timeRemaining
                                         ?.roundMinutes
                                         ?.let {
-                                            val resources = WholphinApplication.instance.resources
+                                            val resources = WholphinApplication.instance.uiResources
                                             add(
                                                 resources.getString(
                                                     R.string.time_left,

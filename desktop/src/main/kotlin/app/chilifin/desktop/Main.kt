@@ -48,12 +48,15 @@ internal object AppVersion {
         checkNotNull(AppVersion::class.java.getResourceAsStream("/chilifin-version.properties")).use { load(it) }
     }
     val version: String = metadata.getProperty("version")
-    val label = "$version (Build ${metadata.getProperty("buildNumber").toInt()})"
+    private val buildNumber = metadata.getProperty("buildNumber").toInt()
+    // The updater matches the exact English --check-runtime line.
+    val label = "$version (Build $buildNumber)"
+    fun displayLabel(lang: UiLanguage) = "$version (${lang.text("Build", "Build")} $buildNumber)"
 }
 
 private const val USAGE = """ChiliFin for the PC
 
-usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=en|de] [--size=<w>x<h>]
+usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--lang=<language tag>] [--size=<w>x<h>]
                 [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
        chilifin --check-runtime
 
@@ -61,7 +64,7 @@ usage: chilifin [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] [--la
   --check-runtime load the native graphics and player libraries, then exit without opening a profile
   --renderer      auto (default): OpenGL in a hidden window, software if OpenGL is missing or runs on the CPU
   --hwdec         passed to mpv, default auto-copy
-  --lang          temporary UI language for this start (en or de); does not change the saved setting
+  --lang          temporary UI language for this start (language tag such as en, de or fr); does not change the saved setting
   --size          initial window size in dp, default 1280x800
   --stats         renderer and decoder line in the player
   --play          play a local file or URL without a server (no progress reports)
@@ -115,7 +118,7 @@ fun main(args: Array<String>) {
                 .build()
         }
         val windowState = rememberWindowState(size = DpSize(w.dp, h.dp), position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center))
-        val app = remember { AppState(sessions, store, options, windowState, AppVersion.label, cliLanguage) }
+        val app = remember { AppState(sessions, store, options, windowState, cliLanguage) }
         flags["play"]?.takeIf { it.isNotBlank() }?.let { url -> remember { app.playLocal(url) } }
         Window(
             onCloseRequest = {

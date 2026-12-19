@@ -30,7 +30,7 @@ function TrackButtons({ t, language, tracks, localTracks, selected, option, onSe
   if (localTracks) {
     return localTracks.map((track, i) =>
       option(
-        track.label || track.language || `${t('Track', 'Spur')} ${i + 1}`,
+        track.label || track.language || t('Track {0}', 'Spur {0}', i + 1),
         () => onSelect(i),
         'enabled' in track ? track.enabled : track.mode === 'showing',
         i,
@@ -247,7 +247,7 @@ export function ChaptersPanel({
     const position = seconds(chapter.StartPositionTicks)
     return option(
       <>
-        <span>{chapter.Name || `${t('Chapter', 'Kapitel')} ${i + 1}`}</span>
+        <span>{chapter.Name || t('Chapter {0}', 'Kapitel {0}', i + 1)}</span>
         <span className="player-option-meta">{formatTime(position)}</span>
       </>,
       () => onSeek(position),

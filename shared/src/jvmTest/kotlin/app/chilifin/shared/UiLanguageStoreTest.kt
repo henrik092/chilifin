@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class UiLanguageStoreTest {
     private fun tempConfigDir(): Path = Files.createTempDirectory("chilifin-ui-lang-test").resolve("config/chilifin")
@@ -26,6 +27,7 @@ class UiLanguageStoreTest {
             assertEquals("legacy-device", loaded.deviceId)
             assertEquals(64, loaded.volume)
             assertNull(loaded.uiLanguage)
+            assertFalse(loaded.languageSetupPending)
             assertEquals(original, Files.readString(file), "initial read must not rewrite settings.json")
         } finally {
             dir.parent?.parent?.toFile()?.deleteRecursively()
@@ -38,12 +40,15 @@ class UiLanguageStoreTest {
         try {
             val store = JsonFileSettingsStore(dir)
             val initial = store.loadOrCreateSettings()
+            assertTrue(initial.languageSetupPending)
+            assertTrue(JsonFileSettingsStore(dir).loadOrCreateSettings().languageSetupPending)
             val playback = PlaybackSettings(bitrateMbps = 8, autoPlayNext = false)
             store.saveSettings(initial.copy(volume = 77, playback = playback))
 
-            store.updateSettings { it.copy(uiLanguage = "de") }
+            store.updateSettings { it.copy(uiLanguage = "de", languageSetupPending = false) }
             val german = JsonFileSettingsStore(dir).loadSettings()!!
             assertEquals("de", german.uiLanguage)
+            assertFalse(german.languageSetupPending)
             assertEquals(77, german.volume)
             assertEquals(playback, german.playback)
             assertFalse(Files.exists(dir.resolve("accounts.json")))

@@ -5,6 +5,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
@@ -24,6 +25,7 @@ import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.services.tvAccess
 import com.github.damontecres.wholphin.ui.ProgramItemFields
 import com.github.damontecres.wholphin.ui.SlimItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ContextMenuProvider
 import com.github.damontecres.wholphin.ui.components.VoiceInputManager
 import com.github.damontecres.wholphin.ui.components.baseItemKinds
@@ -424,7 +426,7 @@ class SearchViewModel
                 }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error refreshing item %s", itemId)
-                showToast(context, "Error refreshing")
+                showToast(context, context.uiString(R.string.chili_refresh_failed))
             }
         }
 
@@ -481,7 +483,7 @@ class SearchViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error canceling timer %s, series=%s", timerId, series)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }
@@ -499,7 +501,7 @@ class SearchViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error recording %s, series=%s", programId, series)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }
@@ -539,7 +541,7 @@ class SearchViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception toggling %s", type)
-                    showToast(context, "An error occurred: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }
@@ -566,7 +568,7 @@ class SearchViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception discover")
-                    showToast(context, "An error occurred: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }

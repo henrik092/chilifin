@@ -100,7 +100,7 @@ fun ViewMoreCard(
                 Icon(
                     imageVector = Icons.Default.ArrowForward,
                     tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "View more",
+                    contentDescription = stringResource(R.string.view_more),
                     modifier = Modifier.fillMaxSize(.66f),
                 )
             }

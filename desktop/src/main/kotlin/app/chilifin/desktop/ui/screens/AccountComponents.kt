@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 
 /** The message for a failed account action. */
 internal fun describeAccountError(e: Throwable, s: Strings, a: AccountStrings): String = when (e) {
+    is SignInError.WrongCredentials -> s.wrongCredentials
     is SignInError.WrongPin -> a.wrongPin
     is SignInError.AccountChanged -> a.accountChanged
     is SignInError.Unreachable -> s.serverUnreachable

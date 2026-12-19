@@ -41,7 +41,15 @@ class UiLanguageTest {
         assertEquals(UiLanguage.SYSTEM, UiLanguage.fromStored(null))
         assertEquals(UiLanguage.SYSTEM, UiLanguage.fromStored(""))
         assertEquals(UiLanguage.SYSTEM, UiLanguage.fromStored("  "))
-        assertEquals(UiLanguage.SYSTEM, UiLanguage.fromStored("fr"))
+        assertEquals(UiLanguage.SYSTEM, UiLanguage.fromStored("xx"))
+        assertEquals("fr", UiLanguage.fromStored("fr-CA").storedCode)
+        assertEquals("zh-TW", UiLanguage.fromStored("zh-Hant-HK").storedCode)
+        assertEquals("zh-CN", UiLanguage.fromStored("zh-Hans").storedCode)
+        assertEquals("zh-CN", UiLanguage.fromStored("zh-Hans-HK").storedCode)
+        assertEquals("en-GB", UiLanguage.fromStored("en-GB-u-hc-h12").storedCode)
+        assertEquals("pt-BR", UiLanguage.fromStored("pt_BR").storedCode)
+        assertEquals("pt", UiLanguage.fromStored("pt-PT").storedCode)
+        assertEquals("nb-NO", UiLanguage.fromStored("nb").storedCode)
         assertEquals(UiLanguage.GERMAN, UiLanguage.fromStored("de"))
         assertEquals(UiLanguage.GERMAN, UiLanguage.fromStored("DE-AT"))
         assertEquals(UiLanguage.ENGLISH, UiLanguage.fromStored("en"))
@@ -53,7 +61,8 @@ class UiLanguageTest {
         assertEquals(UiLanguage.GERMAN, UiLanguage.fromCliFlag("de"))
         assertEquals(UiLanguage.GERMAN, UiLanguage.fromCliFlag("de-DE"))
         assertEquals(UiLanguage.ENGLISH, UiLanguage.fromCliFlag("en"))
-        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromCliFlag("fr"))
+        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromCliFlag("xx"))
+        assertEquals("fr", UiLanguage.fromCliFlag("fr")?.storedCode)
     }
 
     @Test
@@ -63,6 +72,7 @@ class UiLanguageTest {
         assertEquals(UiLanguage.SYSTEM, germanSystem.saved)
         assertEquals(UiLanguage.SYSTEM, germanSystem.active)
         assertFalse(germanSystem.isOverridden)
+        assertFalse(germanSystem.needsSetup)
         assertSame(GermanStrings, germanSystem.strings)
         assertEquals(0, legacyStore.saveCount)
 
@@ -153,7 +163,7 @@ class UiLanguageTest {
     }
 
     @Test
-    fun `picker strings provide German and English labels for all three options`() {
+    fun `picker uses native names and translates the system option`() {
         val de = uiLanguageStrings(GermanStrings)
         assertEquals("Oberflächensprache", de.heading)
         assertEquals("Systemstandard", de.optionName(UiLanguage.SYSTEM))
@@ -165,5 +175,37 @@ class UiLanguageTest {
         assertEquals("System default", en.optionName(UiLanguage.SYSTEM))
         assertEquals("Deutsch", en.optionName(UiLanguage.GERMAN))
         assertEquals("English", en.optionName(UiLanguage.ENGLISH))
+    }
+
+    @Test
+    fun `every native name and catalog is available and resolves to its own language`() {
+        assertTrue(UiLanguage.languages.size > 40)
+        assertEquals(UiLanguage.languages.size, UiLanguage.languages.map { it.storedCode }.distinct().size)
+        for (language in UiLanguage.languages) {
+            assertTrue(language.nativeName.isNotBlank())
+            val s = language.resolveStrings()
+            assertEquals(language.storedCode, s.code)
+            assertTrue(uiLanguageStrings(s).choose.isNotBlank())
+            assertTrue(uiLanguageStrings(s).continueLabel.isNotBlank())
+            assertTrue(s.signInTo("Server {0} $1").contains("Server {0} $1"), s.code)
+            assertEquals("Missing label", language.text("Missing label"))
+        }
+        assertEquals("Accueil", stringsFor("fr-CA").home)
+        assertEquals("Français", UiLanguage.fromStored("fr").nativeName)
+        assertSame(EnglishStrings, stringsFor("xx"))
+    }
+
+    @Test
+    fun `setup is retried after cancellation or write failure and stays local`() {
+        val fresh = AppSettings(deviceId = "pc", languageSetupPending = true)
+        val store = CountingStore(fresh, failOnSave = true)
+        val state = DesktopUiLanguage(store, systemLanguage = { "fr-CA" })
+        assertTrue(state.needsSetup)
+        assertEquals("fr", state.strings.code)
+        assertFalse(state.select(UiLanguage.ENGLISH))
+        assertTrue(state.needsSetup)
+        assertEquals(fresh, store.loadSettings())
+        assertFalse(DesktopUiLanguage(store, initialOverride = UiLanguage.GERMAN).needsSetup)
+        assertTrue(DesktopUiLanguage(store).needsSetup)
     }
 }

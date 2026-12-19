@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.preferences.AppSliderPreference
 import com.github.damontecres.wholphin.preferences.AppSwitchPreference
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
@@ -95,7 +96,7 @@ class HandyAppEinstellungenViewModel
                     if (backend == PlayerBackend.EXO_PLAYER || mpvVorhanden()) {
                         backend
                     } else {
-                        showToastMain(context.getString(R.string.handy_settings_mpv_missing))
+                        showToastMain(context.uiString(R.string.handy_settings_mpv_missing))
                         PlayerBackend.EXO_PLAYER
                     }
                 datenspeicher.updateData { it.updatePlaybackPreferences { playerBackend = ziel } }

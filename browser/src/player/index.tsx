@@ -87,6 +87,7 @@ import {
   type SearchTarget,
 } from '../subtitleSearch'
 import { burnedName } from '../offlineSubtitles'
+import { episode } from '../ui'
 import { SubtitleSearchPanel } from './SubtitleSearchPanel'
 import { useSubtitleSearch } from './useSubtitleSearch'
 
@@ -97,9 +98,7 @@ const MOUSE_DOUBLE_CLICK_MS = doubleClickMs()
 
 function subtitleLine(item: Item, t: T): string {
   if (item.Type !== 'Episode') return String(item.ProductionYear ?? '')
-  const season = item.ParentIndexNumber == null ? '' : `S${item.ParentIndexNumber}`
-  const episode = item.IndexNumber == null ? '' : `${t('E', 'F')}${item.IndexNumber}`
-  return [[season, episode].filter(Boolean).join(' · '), item.Name].filter(Boolean).join(' · ')
+  return [episode(item, t), item.Name].filter(Boolean).join(' · ')
 }
 
 function skipLabel(type: MediaSegmentType | undefined, t: T): string {
@@ -214,7 +213,7 @@ function PlayerTimeline({
   }
 
   return (
-    <div className="player-timeline" style={seekStyle}>
+    <div className="player-timeline" dir="ltr" style={seekStyle}>
       <span className="player-time">{formatTime(seekPosition)}</span>
       <div className="player-seek">
         {!offline && item.Id && (
@@ -1327,9 +1326,7 @@ export function Player({ ctx, request, close }: Props) {
                 </strong>
                 <span>{next.Type === 'Episode' ? subtitleLine(next, t) : next.Name}</span>
                 {countdown !== undefined && (
-                  <span>
-                    {t('Starts in', 'Startet in')} {countdown} s
-                  </span>
+                  <span>{t('Starts in {0} s', 'Startet in {0} s', countdown)}</span>
                 )}
               </div>
               <div className="player-next-actions">
@@ -1382,7 +1379,7 @@ export function Player({ ctx, request, close }: Props) {
                   <SkipBack />,
                 )}
               {button(
-                t(`Back ${settings.back} seconds`, `${settings.back} Sekunden zurück`),
+                t('Back {0} seconds', '{0} Sekunden zurück', settings.back),
                 () => {
                   interact()
                   seekRelative(-settings.back)
@@ -1408,7 +1405,7 @@ export function Player({ ctx, request, close }: Props) {
                 loading,
               )}
               {button(
-                t(`Forward ${settings.forward} seconds`, `${settings.forward} Sekunden vor`),
+                t('Forward {0} seconds', '{0} Sekunden vor', settings.forward),
                 () => {
                   interact()
                   seekRelative(settings.forward)

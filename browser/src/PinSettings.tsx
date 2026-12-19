@@ -129,10 +129,10 @@ export function PinSettings({ ctx }: { ctx: Context }) {
               autoComplete="new-password"
               type="password"
               name="pin"
-              aria-label="PIN"
+              aria-label={t('PIN', 'PIN')}
               inputMode="numeric"
               pattern="[0-9]{4,12}"
-              placeholder="PIN"
+              placeholder={t('PIN', 'PIN')}
               required
             />
             <input

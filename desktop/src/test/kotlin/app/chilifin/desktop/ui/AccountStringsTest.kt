@@ -21,6 +21,7 @@ class AccountStringsTest {
     fun `account errors get their own message instead of a generic sign-in failure`() {
         val de = GermanAccountStrings
         assertEquals("Falsche PIN", describeAccountError(SignInError.WrongPin(), GermanStrings, de))
+        assertEquals(GermanStrings.wrongCredentials, describeAccountError(SignInError.WrongCredentials(), GermanStrings, de))
         assertEquals(de.accountChanged, describeAccountError(SignInError.AccountChanged(), GermanStrings, de))
         assertEquals(de.codeInvalid, describeAccountError(SignInError.QuickConnectCodeInvalid(), GermanStrings, de))
         assertEquals(GermanStrings.quickConnectDisabled, describeAccountError(SignInError.QuickConnectDisabled(), GermanStrings, de))

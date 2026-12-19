@@ -113,9 +113,9 @@ fun SubtitleStylePage(
                 ) {
                     val examples =
                         mapOf(
-                            "Subtitles will look like this" to 48.dp,
-                            "This is another example" to 24.dp,
-                            "Longer multi line subtitles will\nlook like this" to 0.dp,
+                            stringResource(R.string.chili_subtitle_example) to 48.dp,
+                            stringResource(R.string.chili_subtitle_another) to 24.dp,
+                            stringResource(R.string.chili_subtitle_long) to 0.dp,
                         )
                     examples.forEach { (text, padding) ->
                         AndroidView(
@@ -151,7 +151,7 @@ fun SubtitleStylePage(
                         it.setFixedTextSize(Dimension.SP, prefs.fontSize.toFloat())
                         it.setCues(
                             listOf(
-                                Cue.Builder().setText("Subtitles margin below here").build(),
+                                Cue.Builder().setText(it.context.getString(R.string.chili_subtitle_margin)).build(),
                             ),
                         )
                         it.setBottomPaddingFraction(prefs.margin.toFloat() / 100f)
@@ -178,7 +178,7 @@ fun SubtitleStylePage(
                             listOf(
                                 Cue
                                     .Builder()
-                                    .setText("ExoPlayer only:\nImage based subtitles can be dimmed.")
+                                    .setText(it.context.getString(R.string.chili_subtitle_dim))
                                     .build(),
                             ),
                         )

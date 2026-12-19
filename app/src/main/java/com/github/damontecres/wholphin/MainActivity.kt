@@ -32,6 +32,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.SetupLanguage
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.AppUpgradeHandler
@@ -61,9 +62,11 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedbackHost
 import com.github.damontecres.wholphin.ui.chili.ChiliUpdateHost
+import com.github.damontecres.wholphin.ui.chili.FirstLanguageScreen
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileHost
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileService
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.handy.HandyInhalt
@@ -261,6 +264,13 @@ class MainActivity : AppCompatActivity() {
         setContent {
             MaterialTheme(colorScheme = PurpleThemeColors.darkScheme) {
                 Surface(Modifier.fillMaxSize()) {
+                    val phase by viewModel.languageSetup.phase.collectAsState()
+                    if (phase != SetupLanguage.Phase.READY) {
+                        if (phase == SetupLanguage.Phase.CHOOSING) {
+                            FirstLanguageScreen(handy) { tag -> viewModel.appStart(intent, tag) }
+                        }
+                        return@Surface
+                    }
                     val userPreferences by userPreferencesService.flow.collectAsState(null)
                     if (userPreferences == null) {
                         // Show loading page if it is taking a while to get app preferences
@@ -490,7 +500,7 @@ class MainActivity : AppCompatActivity() {
             } catch (ex: Exception) {
                 Timber.e(ex, "Error switching preferredDisplayModeId to %s", modeId)
                 Toast
-                    .makeText(this@MainActivity, "Error changing display mode", Toast.LENGTH_SHORT)
+                    .makeText(this@MainActivity, R.string.chili_display_failed, Toast.LENGTH_SHORT)
                     .show()
             }
         }
@@ -521,16 +531,22 @@ class MainActivityViewModel
     ) : ViewModel() {
         private val mutex = Mutex()
 
-        fun appStart(intent: Intent?) {
+        internal val languageSetup = SetupLanguage()
+
+        fun appStart(
+            intent: Intent?,
+            language: String? = null,
+        ) {
             viewModelScope.launchDefault {
                 mutex.withLock {
+                    if (!languageSetup.prepare(context, serverRepository.currentUser != null, language)) return@withLock
                     try {
                         handleAppUpgrade()
                     } catch (ex: Exception) {
                         Timber.e(ex, "Error during app upgrade!")
                         showToast(
                             context,
-                            "Error during app upgrade: ${ex.localizedMessage}",
+                            listOfNotNull(context.uiString(R.string.chili_upgrade_failed), ex.localizedMessage).joinToString(": "),
                         )
                     }
 
@@ -561,6 +577,7 @@ class MainActivityViewModel
         fun appResume() {
             viewModelScope.launchDefault {
                 mutex.withLock {
+                    if (languageSetup.phase.value != SetupLanguage.Phase.READY && serverRepository.currentUser == null) return@withLock
                     try {
                         Timber.v("Updating userDto")
                         serverRepository.updateUserDto()
@@ -590,7 +607,7 @@ class MainActivityViewModel
                         }
                     setupNavigationManager.navigateTo(destination)
                     Timber.e("Error parsing intent: %s", result.message)
-                    showToast(context, result.message)
+                    showToast(context, context.uiString(result.messageRes))
                     return true
                 }
 
@@ -613,7 +630,7 @@ class MainActivityViewModel
                         // This should never happen, but just reset app state if it does
                         setupNavigationManager.navigateTo(SetupDestination.ServerList)
                         Timber.e("Error parsing intent, no user is active")
-                        showToast(context, "An error occurred parsing the intent")
+                        showToast(context, context.uiString(R.string.chili_invalid_link))
                     }
                     return true
                 }
@@ -633,7 +650,7 @@ class MainActivityViewModel
                 showToast(
                     context,
                     // ChiliFin: own name and build number instead of "Wholphin updated to v1.1.2"
-                    context.getString(R.string.chili_updated_toast, chiliVersionLabel),
+                    context.uiString(R.string.chili_updated_toast, chiliVersionLabel),
                 )
                 appUpgradeHandler.run()
             }

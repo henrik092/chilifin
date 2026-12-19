@@ -12,6 +12,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.services.getPreferredLanguage
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -215,7 +216,7 @@ fun PlaybackViewModel.downloadAndSwitchSubtitles(
                     if (mediaSource == null) {
                         // This shouldn't happen, but just in case
                         if (isCurrent()) {
-                            showToast(context, "Item is no longer playable...", Toast.LENGTH_SHORT)
+                            showToast(context, context.uiString(R.string.chili_no_longer_playable), Toast.LENGTH_SHORT)
                             subtitleSearchState.update { it.copy(status = SubtitleSearchStatus.Inactive) }
                         }
                         return@launchIO
@@ -227,7 +228,7 @@ fun PlaybackViewModel.downloadAndSwitchSubtitles(
                 val result = found
                 if (result == null) {
                     if (isCurrent()) {
-                        showToast(context, context.getString(R.string.subtitle_download_too_long))
+                        showToast(context, context.uiString(R.string.subtitle_download_too_long))
                     }
                 } else {
                     val (base, mediaSource, change) = result

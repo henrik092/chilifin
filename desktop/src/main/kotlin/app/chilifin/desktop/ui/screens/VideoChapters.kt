@@ -57,9 +57,9 @@ import app.chilifin.shared.playback.indexAt
 /** Compact fact line of a standalone video: year, exact duration, age and community rating. */
 internal fun Strings.videoMeta(item: MediaItem): String = listOfNotNull(
     item.productionYear?.toString(),
-    item.runTimeTicks?.takeIf { it > 0 }?.let { formatTime(ticksToSeconds(it)) },
+    item.runTimeTicks?.takeIf { it > 0 }?.let { formatTime(ticksToSeconds(it), lang.locale) },
     shortRating(item.officialRating),
-    item.communityRating?.let { "★ %.1f".format(it) },
+    item.communityRating?.let { "★ %.1f".format(lang.locale, it) },
 ).joinToString(" · ")
 
 /** Index of the chapter the saved resume position falls into, or -1 when not started. */
@@ -96,7 +96,7 @@ internal fun VideoChaptersSection(
         ) {
             chapters.forEachIndexed { index, chapter ->
                 val title = chapterTitle(chapters, index, o)
-                val timestamp = formatTime(chapter.startSeconds)
+                val timestamp = formatTime(chapter.startSeconds, s.lang.locale)
                 val onPick = { app.play(item, startSeconds = chapter.startSeconds, choice = choice?.choice) }
                 if (hasImages) {
                     ChapterThumbnailCard(

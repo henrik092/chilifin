@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.ui.chili.PlayerInputSettings
 import com.github.damontecres.wholphin.ui.chili.ShortcutDialog
 import com.github.damontecres.wholphin.ui.chili.chiliVersionLabel
 import com.github.damontecres.wholphin.ui.chili.statusText
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -208,7 +209,7 @@ fun PreferencesContent(
                 System.loadLibrary("player")
             } catch (ex: UnsatisfiedLinkError) {
                 Timber.w(ex, "Could not load libmpv")
-                showToast(context, "MPV is not supported on this device")
+                showToast(context, context.uiString(R.string.chili_mpv_unsupported))
                 viewModel.preferenceDataStore.updateData {
                     it.updatePlaybackPreferences { playerBackend = PlayerBackend.EXO_PLAYER }
                 }
@@ -661,7 +662,6 @@ fun PreferencesContent(
                                     val locale =
                                         remember(currentUser?.uiLanguage) {
                                             currentUser?.uiLanguage?.let { Locale.forLanguageTag(it) }
-                                                ?: Locale.getDefault()
                                         }
                                     ClickPreference(
                                         title = stringResource(pref.title),
@@ -669,7 +669,7 @@ fun PreferencesContent(
                                             showLocaleChoiceDialog = true
                                         },
                                         modifier = focusModifier,
-                                        summary = locale.getDisplayName(locale),
+                                        summary = locale?.getDisplayName(locale) ?: stringResource(R.string.system_default),
                                         onLongClick = null,
                                         interactionSource = interactionSource,
                                     )

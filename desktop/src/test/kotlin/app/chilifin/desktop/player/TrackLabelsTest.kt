@@ -16,6 +16,7 @@ class TrackLabelsTest {
         assertEquals("Deutsch", languageName("deu", "de"))
         assertEquals("Portugiesisch", languageName("por", "de"))
         assertEquals("Japanese", languageName("jpn", "en"))
+        assertEquals("Alemão", languageName("deu", "pt-BR"))
         assertEquals(null, languageName("und", "en"))
         assertEquals("xyz", languageName("xyz", "en"))
     }

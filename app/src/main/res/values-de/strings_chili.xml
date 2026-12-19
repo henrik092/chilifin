@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chili_choose_language">Wähle deine Sprache</string>
+    <string name="chili_continue">Weiter</string>
     <string name="chili_feedback_title">Feedback senden</string>
     <string name="chili_feedback_hint">Was stört oder was wünschst du dir?</string>
     <string name="chili_feedback_tv_hint">Was stört oder was wünschst du dir? Screenshot und App-Protokoll werden mitgeschickt.</string>

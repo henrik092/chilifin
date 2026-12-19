@@ -743,7 +743,7 @@
     <string name="server_version_required">Vajalik serveriversioon: %1$s</string>
     <string name="server_version_not_supported_future">Serveriversioon ei saa lähitulevikus olema toetatud</string>
     <string name="user">Kasutaja</string>
-    <string name="series">Sai</string>
+    <string name="series">Sarjad</string>
     <string name="load_from_server_plugin">Vaikimisi laadi serverist</string>
     <string name="save_to_local">Salvesta vaid siia seadmesse</string>
     <string name="home_settings_source_unset">Vaikimisi</string>

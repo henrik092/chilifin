@@ -213,7 +213,8 @@ class PlayerOptionsTest {
     fun `option labels exist in english and german`() {
         assertEquals(GermanPlayerOptionStrings, playerOptionStrings("de"))
         assertEquals(EnglishPlayerOptionStrings, playerOptionStrings("en"))
-        assertEquals(EnglishPlayerOptionStrings, playerOptionStrings("fr"))
+        assertEquals(EnglishPlayerOptionStrings, playerOptionStrings("xx"))
+        assertEquals("Chapitres", playerOptionStrings("fr").chapters)
         for (o in listOf(EnglishPlayerOptionStrings, GermanPlayerOptionStrings)) {
             val texts = listOf(
                 o.options, o.episodes, o.downloadedEpisodes, o.chapters, o.chapterNumber(2), o.previousChapter, o.nextChapter, o.picture, o.fit, o.fill,

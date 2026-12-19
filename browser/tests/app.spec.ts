@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
+import french from '../../i18n/fr.json' with { type: 'json' }
 import { clip, movie, source, library } from './fixture'
 const origin = 'http://127.0.0.1:61997'
 const desktopSurface = { x: 720, y: 450 }
@@ -120,6 +121,7 @@ async function mock(
 }
 async function login(page: Page, name = 'Alex', title = 'River') {
   await page.goto('/')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByLabel('Jellyfin Server').fill(origin)
   await page.locator('[name=name]').fill(name)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -260,6 +262,7 @@ test('home opens libraries even after all the latest titles were watched', async
     await page.route(origin + path + '**', (route) => route.fulfill({ json, headers }))
   }
   await page.goto('/')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByLabel('Jellyfin Server').fill(origin)
   await page.locator('[name=name]').fill('Alex')
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -1176,6 +1179,29 @@ test('held F, Escape and N act once', async ({ page }, testInfo) => {
   expect(starts()).toBe(2)
   await expect(page.locator('.player-title span')).toContainText('Chapter 2')
 })
+test('changing the UI language in settings survives reload without changing the account or tracks', async ({
+  page,
+}) => {
+  const app = await mock(page)
+  await login(page)
+  await page.locator('.who').click()
+  const audio = page.getByRole('combobox', { name: 'Audio language', exact: true })
+  await audio.selectOption('de')
+  await expect.poll(() => app.profile()?.audio).toBe('de')
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('fr')
+  await expect(page.locator('h1')).toHaveText(french.Settings)
+  await page.reload()
+  await expect(page.locator('.feature h1')).toHaveText('River')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  await expect(page.locator('.who span')).toHaveText('Alex')
+  await page.locator('.who').click()
+  await expect(page.locator('h1')).toHaveText(french.Settings)
+  await expect(page.getByRole('combobox', { name: french.Language, exact: true })).toHaveValue('fr')
+  await expect(page.getByRole('combobox', { name: french['Audio language'], exact: true })).toHaveValue('de')
+  expect(app.profile()?.audio).toBe('de')
+  expect(app.profile()).not.toHaveProperty('language')
+})
+
 test('account theme, language and switching', async ({ page }) => {
   const app = await mock(page)
   await login(page)
@@ -1321,6 +1347,7 @@ test('a reload after an update shows the new release and open tabs keep their co
   const next = expect.stringMatching(/^chilifin-app-shell-next-/)
   try {
     await page.goto(url)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
     await expect(page).toHaveTitle('ChiliFin')
     updated = true
@@ -1583,6 +1610,10 @@ test('a forbidden request preserves the session, a revoked one clears it', async
   code = 401
   await retry.click()
   await expect(page.getByRole('alert')).toContainText('Session expired')
+  await page.getByLabel('Username').fill('Viewer')
+  await page.getByRole('combobox').selectOption('de')
+  await expect(page.getByRole('alert')).toContainText('Sitzung abgelaufen')
+  await expect(page.getByLabel('Benutzername')).toHaveValue('Viewer')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chili.accounts')!).length)).toBe(0)
 })
 test('remote controls ignore other users and send one seek after dragging', async ({ page }) => {

@@ -1,5 +1,7 @@
 package app.chilifin.desktop.ui.screens
 
+import app.chilifin.desktop.ui.Localized
+import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.desktop.ui.DismissOnBack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,7 +204,7 @@ private fun ChoiceMenu(label: String, value: String, entries: List<Entry>) {
     }
 }
 
-/** Texts of the choice before playback; English and German side by side. */
+/** Texts of the choice before playback. */
 internal class StartChoiceStrings(
     val version: String,
     val audio: String,
@@ -216,16 +218,20 @@ internal class StartChoiceStrings(
     fun versionNumber(n: Int): String = "$versionWord $n"
 }
 
-internal fun startChoiceStrings(language: String): StartChoiceStrings =
-    if (language == "de") GermanStartChoiceStrings else EnglishStartChoiceStrings
+internal fun startChoiceStrings(language: String): StartChoiceStrings = localizedStartChoiceStrings(language)
 
-internal val EnglishStartChoiceStrings = StartChoiceStrings(
-    version = "Version",
-    audio = "Audio",
-    subtitles = "Subtitles",
-    off = "Off",
-    automaticWord = "Automatic",
-    versionWord = "Version",
+private val localizedStartChoiceStrings = Localized { lang ->
+    if (lang === UiLanguage.GERMAN) GermanStartChoiceStrings else catalogStartChoiceStrings(lang)
+}
+internal val EnglishStartChoiceStrings get() = localizedStartChoiceStrings(UiLanguage.ENGLISH)
+
+private fun catalogStartChoiceStrings(lang: UiLanguage) = StartChoiceStrings(
+    version = lang.text("Version"),
+    audio = lang.text("Audio"),
+    subtitles = lang.text("Subtitles"),
+    off = lang.text("Off"),
+    automaticWord = lang.text("Automatic"),
+    versionWord = lang.text("Version"),
 )
 
 internal val GermanStartChoiceStrings = StartChoiceStrings(

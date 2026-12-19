@@ -90,13 +90,13 @@ export function Discover({ ctx }: { ctx: Context }) {
     const name = me.displayName || me.username || '#' + me.id
     if (
       !confirm(
-        t('Use Seerr account ', 'Seerr-Konto verwenden: ') +
-          name +
-          ' · ' +
-          url +
-          ' → ' +
-          ctx.session.name +
-          '?',
+        t(
+          'Use Seerr account {0} · {1} → {2}?',
+          'Seerr-Konto verwenden: {0} · {1} → {2}?',
+          name,
+          url,
+          ctx.session.name,
+        ),
       )
     )
       return
@@ -108,7 +108,13 @@ export function Discover({ ctx }: { ctx: Context }) {
     const name = detail.title ?? detail.name
     if (
       !confirm(
-        t('Send request for ', 'Anfrage senden für ') + name + ' · ' + binding.name + ' · ' + url + '?',
+        t(
+          'Send request for {0} · {1} · {2}?',
+          'Anfrage senden für {0} · {1} · {2}?',
+          name ?? '',
+          binding.name,
+          url,
+        ),
       )
     )
       return
@@ -149,7 +155,7 @@ export function Discover({ ctx }: { ctx: Context }) {
         }}
       >
         <input
-          aria-label="Seerr URL"
+          aria-label={t('Seerr URL', 'Seerr-URL')}
           type="url"
           required
           placeholder="https://seerr.example.org"
@@ -214,8 +220,7 @@ export function Discover({ ctx }: { ctx: Context }) {
                       choose((old) => (old.includes(n) ? old.filter((i) => i !== n) : [...old, n]))
                     }
                   >
-                    {t('Season ', 'Staffel ')}
-                    {n}
+                    {t('Season {0}', 'Staffel {0}', n)}
                   </button>
                 ))}
               </div>
@@ -247,7 +252,7 @@ export function Discover({ ctx }: { ctx: Context }) {
                     })
                   }
                 >
-                  Details
+                  {t('Details', 'Details')}
                 </button>
               </div>
             ))

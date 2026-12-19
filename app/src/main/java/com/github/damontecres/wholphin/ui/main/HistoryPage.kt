@@ -31,6 +31,7 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.VerlaufService
 import com.github.damontecres.wholphin.services.nachTagGruppieren
 import com.github.damontecres.wholphin.services.zuletztGespielt
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.data.RowColumn
@@ -99,7 +100,7 @@ class HistoryViewModel
                 } catch (ex: Exception) {
                     Timber.e(ex, "chilifin: history not loaded")
                     if (_state.value.loading !is LoadingState.Success) {
-                        _state.value = HistoryState(LoadingState.Error(context.getString(R.string.chilifin_history_error), ex))
+                        _state.value = HistoryState(LoadingState.Error(context.uiString(R.string.chilifin_history_error), ex))
                     }
                 }
             }

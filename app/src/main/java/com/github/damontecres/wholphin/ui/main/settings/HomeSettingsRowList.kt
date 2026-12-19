@@ -265,7 +265,7 @@ fun HomeRowConfigContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "delete",
+                        contentDescription = stringResource(R.string.delete),
                         modifier = Modifier,
                     )
                 }

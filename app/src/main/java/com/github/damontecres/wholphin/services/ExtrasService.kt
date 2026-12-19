@@ -6,6 +6,7 @@ import com.github.damontecres.wholphin.data.ExtrasItem
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.pluralRes
 import com.github.damontecres.wholphin.data.stringRes
+import com.github.damontecres.wholphin.ui.chili.uiResources
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jellyfin.sdk.api.client.ApiClient
@@ -51,10 +52,10 @@ class ExtrasService
                             val item = items.first()
                             val title =
                                 item.title.takeIf { it.isNotNullOrBlank() }
-                                    ?: context.resources.getQuantityString(type.pluralRes, 1)
+                                    ?: context.uiResources.getQuantityString(type.pluralRes, 1)
                             val subtitle =
                                 if (item.title.isNotNullOrBlank()) {
-                                    context.resources.getQuantityString(type.pluralRes, 1)
+                                    context.uiResources.getQuantityString(type.pluralRes, 1)
                                 } else {
                                     null
                                 }
@@ -67,9 +68,9 @@ class ExtrasService
                                 imageUrl = imageUrlService.getItemImageUrl(item, ImageType.PRIMARY),
                             )
                         } else if (items.size > 1) {
-                            val title = context.resources.getString(type.stringRes)
+                            val title = context.uiResources.getString(type.stringRes)
                             val subtitle =
-                                context.resources.getQuantityString(
+                                context.uiResources.getQuantityString(
                                     R.plurals.items,
                                     items.size,
                                     items.size,

@@ -12,6 +12,8 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.preferences.ConditionalPreferences
@@ -79,7 +81,7 @@ sealed interface AppPreference<Pref, T> {
                 },
                 summarizer = { value ->
                     if (value != null) {
-                        WholphinApplication.instance.resources.getQuantityString(
+                        WholphinApplication.instance.uiResources.getQuantityString(
                             R.plurals.seconds,
                             value.toInt(),
                             value.toInt(),
@@ -107,7 +109,7 @@ sealed interface AppPreference<Pref, T> {
                 },
                 summarizer = { value ->
                     if (value != null) {
-                        WholphinApplication.instance.resources.getQuantityString(
+                        WholphinApplication.instance.uiResources.getQuantityString(
                             R.plurals.seconds,
                             value.toInt(),
                             value.toInt(),
@@ -131,7 +133,7 @@ sealed interface AppPreference<Pref, T> {
                 },
                 summarizer = { value ->
                     value?.let {
-                        WholphinApplication.instance.getString(
+                        WholphinApplication.instance.uiString(
                             R.string.decimal_seconds,
                             value / 1000.0,
                         )
@@ -192,9 +194,9 @@ sealed interface AppPreference<Pref, T> {
                     if (value != null) {
                         val v = MaxDaysNextUpOptions.getOrNull(value.toInt()) ?: -1
                         if (v == -1) {
-                            WholphinApplication.instance.getString(R.string.no_limit)
+                            WholphinApplication.instance.uiString(R.string.no_limit)
                         } else {
-                            WholphinApplication.instance.resources.getQuantityString(
+                            WholphinApplication.instance.uiResources.getQuantityString(
                                 R.plurals.days,
                                 v,
                                 v.toString(),
@@ -284,7 +286,7 @@ sealed interface AppPreference<Pref, T> {
                 },
                 summarizer = { value ->
                     if (value == 0L) {
-                        WholphinApplication.instance.getString(R.string.disabled)
+                        WholphinApplication.instance.uiString(R.string.disabled)
                     } else {
                         "${value}s"
                     }
@@ -306,9 +308,9 @@ sealed interface AppPreference<Pref, T> {
                     if (value == null) {
                         ""
                     } else if (value == 0L) {
-                        WholphinApplication.instance.getString(R.string.immediate)
+                        WholphinApplication.instance.uiString(R.string.immediate)
                     } else {
-                        WholphinApplication.instance.resources.getQuantityString(
+                        WholphinApplication.instance.uiResources.getQuantityString(
                             R.plurals.seconds,
                             value.toInt(),
                             value.toInt(),
@@ -334,9 +336,9 @@ sealed interface AppPreference<Pref, T> {
                     if (value == null) {
                         ""
                     } else if (value == 0L) {
-                        WholphinApplication.instance.getString(R.string.disabled)
+                        WholphinApplication.instance.uiString(R.string.disabled)
                     } else {
-                        WholphinApplication.instance.resources.getQuantityString(
+                        WholphinApplication.instance.uiResources.getQuantityString(
                             R.plurals.hours,
                             value.toInt(),
                             value.toInt(),
@@ -1133,7 +1135,7 @@ sealed interface AppPreference<Pref, T> {
                 summarizer = { value ->
                     if (value != null) {
                         val seconds = value / 1000.0
-                        WholphinApplication.instance.resources.getString(
+                        WholphinApplication.instance.uiResources.getString(
                             R.string.decimal_seconds,
                             seconds,
                         )

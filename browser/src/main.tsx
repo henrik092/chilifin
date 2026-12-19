@@ -2,6 +2,7 @@ import {
   Component,
   lazy,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -37,6 +38,8 @@ import {
   read,
   signOut,
 } from './session'
+import { dictionary, initialLanguage, translator } from './language'
+import { ChooseLanguage } from './LanguagePicker'
 import { Login } from './Login'
 import { Home, ShelfPage } from './Home'
 import { useTheme } from './theme'
@@ -56,8 +59,7 @@ import type { Context, Play, PlaybackPreferences, Route, Session, Settings as Pr
 import './catalog/catalog.css'
 import './style.css'
 
-const deviceDefaults: Omit<Preferences, keyof PlaybackPreferences> = {
-  language: navigator.language.startsWith('de') ? 'de' : 'en',
+const deviceDefaults: Omit<Preferences, keyof PlaybackPreferences | 'language'> = {
   quality: 0,
   mobileQuality: 4000000,
   maxResolution: 0,
@@ -83,12 +85,65 @@ class LoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode 
     return this.state.failed ? this.props.fallback : this.props.children
   }
 }
+function startup() {
+  let existing = false
+  try {
+    // Older versions saved accounts before they had an explicit language choice.
+    existing = localStorage.getItem('chili.accounts') !== null
+  } catch {
+    // Sign-in reports unavailable account storage separately.
+  }
+  return initialLanguage(read('chili.language', null), navigator.language, existing)
+}
+
 function App() {
+  const [{ language, firstRun }, change] = useState(startup)
+  const [temporary, warn] = useState(false)
+  const pending = dictionary(language)
+  const texts = pending && use(pending)
+  const t = useMemo(() => translator(language, texts), [language, texts])
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.documentElement.dir = language === 'ar' || language === 'he' ? 'rtl' : 'ltr'
+  }, [language])
+  const setLanguage = useCallback((next: string) => {
+    try {
+      localStorage.setItem('chili.language', JSON.stringify(next))
+      warn(false)
+    } catch {
+      warn(true)
+    }
+    change({ language: next, firstRun: false })
+  }, [])
+  if (firstRun)
+    return (
+      <ChooseLanguage
+        t={t}
+        language={language}
+        select={(tag) => change({ language: tag, firstRun: true })}
+        next={() => setLanguage(language)}
+      />
+    )
+  return (
+    <>
+      {temporary && (
+        <p role="alert">
+          {t(
+            'Could not save the language in this browser.',
+            'Die Sprache konnte in diesem Browser nicht gespeichert werden.',
+          )}
+        </p>
+      )}
+      <SessionView language={language} setLanguage={setLanguage} t={t} />
+    </>
+  )
+}
+
+type LanguageProps = { language: string; setLanguage: (tag: string) => void; t: Context['t'] }
+
+function SessionView({ language, setLanguage, t }: LanguageProps) {
   const [active, set] = useState<Account | undefined>(activeAccount)
   const [expired, expire] = useState(false)
-  const [language, change] = useState<Preferences['language']>(() =>
-    read('chili.language', deviceDefaults.language),
-  )
   const session = useMemo(
     () =>
       active &&
@@ -120,17 +175,12 @@ function App() {
     window.addEventListener('storage', storage)
     return () => window.removeEventListener('storage', storage)
   }, [active, switchTo])
-  function setLanguage(next: Preferences['language']) {
-    change(next)
-    localStorage.setItem('chili.language', JSON.stringify(next))
-    document.documentElement.lang = next
-  }
   if (!session || !active)
     return (
       <Login
         language={language}
-        toggle={() => setLanguage(language === 'de' ? 'en' : 'de')}
-        t={(en, de) => (language === 'de' ? de : en)}
+        setLanguage={setLanguage}
+        t={t}
         expired={expired}
         enter={(a) => {
           expire(false)
@@ -142,6 +192,7 @@ function App() {
     <Shell
       key={session.key}
       session={session}
+      t={t}
       language={language}
       setLanguage={setLanguage}
       exit={(logout) => {
@@ -158,11 +209,10 @@ function Shell({
   exit,
   language,
   setLanguage,
-}: {
+  t,
+}: LanguageProps & {
   session: Session
   exit: (logout: boolean) => void
-  language: Preferences['language']
-  setLanguage: (l: Preferences['language']) => void
 }) {
   const key = 'options.' + session.key
   const [local, configure] = useState<Partial<Preferences>>(() => read(key, {}) ?? {})
@@ -185,7 +235,6 @@ function Shell({
   const [notice, notify] = useState('')
   const [online, network] = useState(navigator.onLine)
   const theme = useTheme(session)
-  const t = useCallback((en: string, de: string) => (language === 'de' ? de : en), [language])
   const refresh = useCallback(() => bump((n) => n + 1), [])
   const playerOpen = useRef(false)
   // Playback is always the last visit. Keep the queue and track choices in this session only.
@@ -199,7 +248,7 @@ function Shell({
       const changes = playbackChanges(patch)
       if (Object.keys(changes).length) profile.select(changes)
       const devicePatch = Object.fromEntries(
-        Object.entries(patch).filter(([field]) => !Object.hasOwn(changes, field)),
+        Object.entries(patch).filter(([field]) => field !== 'language' && !Object.hasOwn(changes, field)),
       )
       const resetSeries = changes.audio !== undefined && changes.audio !== settings.audio
       if (!resetSeries && !Object.keys(devicePatch).length) return
@@ -271,7 +320,6 @@ function Shell({
     }
   }, [session, refresh, play])
   useEffect(() => {
-    document.documentElement.lang = language
     const sync = () => {
       network(navigator.onLine)
       if (navigator.onLine && !document.hidden && !playerOpen.current) {
@@ -348,6 +396,7 @@ function Shell({
         go({ page: 'search' })
       }
       const vertical = (e.target as Element).closest('.shelf-list')
+      const forward = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
       if (
         vertical
           ? e.key === 'ArrowDown' || e.key === 'ArrowUp'
@@ -356,9 +405,7 @@ function Shell({
         const el =
           (e.target as Element).closest('.media-tile') ?? (e.target as Element).closest('.media-card')
         const sibling =
-          e.key === 'ArrowRight' || e.key === 'ArrowDown'
-            ? el?.nextElementSibling
-            : el?.previousElementSibling
+          e.key === forward || e.key === 'ArrowDown' ? el?.nextElementSibling : el?.previousElementSibling
         const next = sibling?.matches('.media-card') ? sibling : sibling?.querySelector('.media-card')
         if (next instanceof HTMLElement) {
           e.preventDefault()
@@ -379,7 +426,7 @@ function Shell({
     ['libraries', LibraryBig, t('Libraries', 'Bibliotheken')],
     ['favorites', Heart, t('Favorites', 'Favoriten')],
     ['history', History, t('History', 'Verlauf')],
-    ['downloads', Download, 'Downloads'],
+    ['downloads', Download, t('Downloads', 'Downloads')],
     ['remote', MonitorSmartphone, t('Remote', 'Fernsteuerung')],
     ['discover', Compass, 'Seerr'],
     ['settings', Settings2, t('Settings', 'Einstellungen')],
@@ -423,7 +470,7 @@ function Shell({
               {t('Search', 'Suche')}
               <kbd>/</kbd>
             </button>
-            {!online && <button onClick={() => go({ page: 'downloads' })}>Offline</button>}
+            {!online && <button onClick={() => go({ page: 'downloads' })}>{t('Offline', 'Offline')}</button>}
             <button
               className="who"
               aria-label={t('Account', 'Konto')}
@@ -527,5 +574,9 @@ function Shell({
 // Keep the release identity in the entry script even when Settings loads on demand.
 declare const __CHILIFIN_BUILD__: string
 document.documentElement.dataset.build = __CHILIFIN_BUILD__
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <Suspense fallback={<div className="entrance">ChiliFin</div>}>
+    <App />
+  </Suspense>,
+)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')

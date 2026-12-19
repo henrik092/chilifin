@@ -21,6 +21,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -32,6 +33,7 @@ import com.github.damontecres.wholphin.services.PlaylistCreationResult
 import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.findActivity
@@ -132,7 +134,7 @@ class PlayExternalViewModel
 
                                 is PlaylistCreationResult.Success -> {
                                     if (r.playlist.items.isEmpty()) {
-                                        showToast(context, "Playlist is empty", Toast.LENGTH_SHORT)
+                                        showToast(context, context.uiString(R.string.chili_playlist_empty), Toast.LENGTH_SHORT)
                                         navigationManager.goBack()
                                         return@launchDefault
                                     }
@@ -366,7 +368,7 @@ class PlayExternalViewModel
                             result.resultCode,
                             result.data?.action,
                         )
-                        showToast(context, "Unknown result from external player")
+                        showToast(context, context.uiString(R.string.chili_external_result))
                     }
                     navigationManager.goBack()
                     state.update { PlayExternalState() }

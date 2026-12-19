@@ -60,6 +60,7 @@ import coil3.size.Size
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -442,7 +443,7 @@ fun SlideshowPage(
                                     Toast
                                         .makeText(
                                             context,
-                                            "Error loading image: ${it.result.throwable.localizedMessage}",
+                                            listOfNotNull(context.uiString(R.string.chili_image_failed), it.result.throwable.localizedMessage).joinToString(": "),
                                             Toast.LENGTH_LONG,
                                         ).show()
                                     viewModel.pulseSlideshow()

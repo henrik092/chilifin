@@ -24,6 +24,7 @@ import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import dagger.assisted.Assisted
@@ -327,7 +328,7 @@ class HandyDetailViewModel
             Timber.e(ex, "chillfin: action on %s failed", id)
             withContext(Dispatchers.Main) {
                 Toast
-                    .makeText(context, context.getString(R.string.handy_details_action_failed, ex.localizedMessage ?: ""), Toast.LENGTH_SHORT)
+                    .makeText(context, context.uiString(R.string.handy_details_action_failed, ex.localizedMessage ?: ""), Toast.LENGTH_SHORT)
                     .show()
             }
         }

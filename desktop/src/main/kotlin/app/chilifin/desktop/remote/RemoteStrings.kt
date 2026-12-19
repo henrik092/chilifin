@@ -1,7 +1,7 @@
 package app.chilifin.desktop.remote
 
-import app.chilifin.desktop.ui.GermanStrings
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.remote.ReceiverState
 import app.chilifin.shared.remote.RemoteCommand
@@ -40,58 +40,62 @@ sealed class RemoteStrings(lang: UiLanguage) {
     abstract fun command(command: RemoteCommand): String
 }
 
-object EnglishRemoteStrings : RemoteStrings(UiLanguage.ENGLISH) {
-    override fun playOn(target: String) = "Play on $target"
-    override fun unreachable(target: String) = "$target cannot be reached"
-    override fun back(seconds: Int) = "Back $seconds s"
-    override fun forward(seconds: Int) = "Forward $seconds s"
+private class CatalogRemoteStrings(private val lang: UiLanguage) : RemoteStrings(lang) {
+    override fun playOn(target: String) = lang.format("Play on {0}", target)
+    override fun unreachable(target: String) = lang.format("{0} cannot be reached", target)
+    override fun back(seconds: Int) = lang.format("Back {0} s", seconds)
+    override fun forward(seconds: Int) = lang.format("Forward {0} s", seconds)
     override fun error(error: RemoteError, target: String) = when (error) {
-        RemoteError.NOT_ALLOWED -> "Not allowed. Sign in again or check the user's permissions on the server."
-        RemoteError.UNREACHABLE -> "The server cannot be reached"
-        RemoteError.TARGET_GONE -> "$target is no longer connected"
-        RemoteError.FAILED -> "The server rejected the command"
+        RemoteError.NOT_ALLOWED -> lang.text("Not allowed. Sign in again or check the user's permissions on the server.")
+        RemoteError.UNREACHABLE -> lang.text("The server cannot be reached")
+        RemoteError.TARGET_GONE -> lang.format("{0} is no longer connected", target)
+        RemoteError.FAILED -> lang.text("The server rejected the command")
     }
 
     override fun receiveHint(user: String) =
-        "Off by default. While on, devices signed in as $user (web, phone, TV) can start and control playback " +
-            "on this PC. Turns off when ChiliFin closes or the account changes."
+        lang.format("Off by default. While on, devices signed in as {0} (web, phone, TV) can start and control playback on this PC. Turns off when ChiliFin closes or the account changes.", user)
     override fun receiverState(state: ReceiverState) = when (state) {
-        ReceiverState.OFF -> "Off"
-        ReceiverState.CONNECTING -> "Connecting…"
-        ReceiverState.READY -> "Visible to your other devices"
-        ReceiverState.RETRYING -> "Connection lost, trying again…"
+        ReceiverState.OFF -> lang.text("Off")
+        ReceiverState.CONNECTING -> lang.text("Connecting…")
+        ReceiverState.READY -> lang.text("Visible to your other devices")
+        ReceiverState.RETRYING -> lang.text("Connection lost, trying again…")
     }
     override fun incoming(result: IncomingResult) = when (result) {
-        is IncomingResult.Done -> "Received: ${command(result.command)}"
+        is IncomingResult.Done -> lang.format("Received: {0}", command(result.command))
         is IncomingResult.Rejected -> when (result.reason) {
-            RemoteRejection.FOREIGN_CONTROLLER -> "Rejected a command from another account"
-            RemoteRejection.UNKNOWN_CONTROLLER -> "Rejected a start without a known sender"
-            RemoteRejection.UNSUPPORTED -> "Received a command ChiliFin does not support"
+            RemoteRejection.FOREIGN_CONTROLLER -> lang.text("Rejected a command from another account")
+            RemoteRejection.UNKNOWN_CONTROLLER -> lang.text("Rejected a start without a known sender")
+            RemoteRejection.UNSUPPORTED -> lang.text("Received a command ChiliFin does not support")
         }
         is IncomingResult.Ignored -> "${command(result.command)}: " + when (result.reason) {
-            IgnoreReason.NOT_SIGNED_IN -> "ignored, the account is not open"
-            IgnoreReason.NO_PLAYER -> "ignored, nothing is playing"
-            IgnoreReason.NOT_FOUND -> "title not found or not allowed"
-            IgnoreReason.NOT_PLAYABLE -> "this title cannot be played directly"
-            IgnoreReason.NOT_READY -> "the player did not get ready"
-            IgnoreReason.NO_NEXT -> "there is no next episode"
-            IgnoreReason.NO_PREVIOUS -> "there is no previous episode"
-            IgnoreReason.CANCELLED -> "cancelled by a newer command"
+            IgnoreReason.NOT_SIGNED_IN -> lang.text("ignored, the account is not open")
+            IgnoreReason.NO_PLAYER -> lang.text("ignored, nothing is playing")
+            IgnoreReason.NOT_FOUND -> lang.text("title not found or not allowed")
+            IgnoreReason.NOT_PLAYABLE -> lang.text("this title cannot be played directly")
+            IgnoreReason.NOT_READY -> lang.text("the player did not get ready")
+            IgnoreReason.NO_NEXT -> lang.text("there is no next episode")
+            IgnoreReason.NO_PREVIOUS -> lang.text("there is no previous episode")
+            IgnoreReason.CANCELLED -> lang.text("cancelled by a newer command")
         }
     }
     override fun command(command: RemoteCommand) = when (command) {
-        is RemoteCommand.Play -> "Play"
-        RemoteCommand.Pause -> "Pause"
-        RemoteCommand.Resume -> "Resume"
-        RemoteCommand.TogglePause -> "Play/pause"
-        RemoteCommand.Stop -> "Stop"
-        is RemoteCommand.Seek -> "Seek"
-        RemoteCommand.Rewind -> "Back"
-        RemoteCommand.FastForward -> "Forward"
-        RemoteCommand.Next -> "Next episode"
-        RemoteCommand.Previous -> "Previous episode"
+        is RemoteCommand.Play -> lang.text("Play")
+        RemoteCommand.Pause -> lang.text("Pause")
+        RemoteCommand.Resume -> lang.text("Resume")
+        RemoteCommand.TogglePause -> lang.text("Play/pause")
+        RemoteCommand.Stop -> lang.text("Stop")
+        is RemoteCommand.Seek -> lang.text("Seek")
+        RemoteCommand.Rewind -> lang.text("Back")
+        RemoteCommand.FastForward -> lang.text("Forward")
+        RemoteCommand.Next -> lang.text("Next episode")
+        RemoteCommand.Previous -> lang.text("Previous episode")
     }
 }
+
+private val localizedRemoteStrings = Localized<RemoteStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanRemoteStrings else CatalogRemoteStrings(lang)
+}
+val EnglishRemoteStrings: RemoteStrings get() = localizedRemoteStrings(UiLanguage.ENGLISH)
 
 object GermanRemoteStrings : RemoteStrings(UiLanguage.GERMAN) {
     override fun playOn(target: String) = "Auf $target abspielen"
@@ -148,4 +152,4 @@ object GermanRemoteStrings : RemoteStrings(UiLanguage.GERMAN) {
 
 /** The remote texts in the language of [strings]. */
 fun remoteStrings(strings: Strings): RemoteStrings =
-    if (strings === GermanStrings) GermanRemoteStrings else EnglishRemoteStrings
+    localizedRemoteStrings(strings.lang)

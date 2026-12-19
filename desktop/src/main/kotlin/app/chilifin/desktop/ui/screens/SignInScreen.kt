@@ -249,7 +249,7 @@ fun SignInScreen(sessions: SessionManager, onSignedIn: (Session) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val a = accountStrings(s)
-    flow.describe = { e -> if (e is SignInError.WrongCredentials) s.wrongCredentials else describeAccountError(e, s, a) }
+    flow.describe = { e -> describeAccountError(e, s, a) }
     flow.retryingText = a.quickConnectRetrying
     flow.onSignedIn = onSignedIn
     val busy = flow.busy

@@ -132,7 +132,7 @@ export function Home({ ctx }: { ctx: Context }) {
           .map((l) =>
             library.getLatestMedia({ ...common, parentId: l.Id, groupItems: true }, opts).then((r) => ({
               id: l.Id!,
-              title: t('Recently added in ', 'Neu in ') + l.Name,
+              title: t('Recently added in {0}', 'Neu in {0}', l.Name ?? ''),
               items: r.data,
             })),
           ),
@@ -233,7 +233,7 @@ export function Home({ ctx }: { ctx: Context }) {
         <div className="actions">
           <p role="alert">{t('Some rows could not load.', 'Einige Reihen konnten nicht geladen werden.')}</p>
           <button onClick={ctx.refresh}>{t('Retry', 'Erneut versuchen')}</button>
-          <button onClick={() => ctx.go({ page: 'downloads' })}>Downloads</button>
+          <button onClick={() => ctx.go({ page: 'downloads' })}>{t('Downloads', 'Downloads')}</button>
         </div>
       )}
       {loading && !rows.length ? (
@@ -267,7 +267,7 @@ export function Home({ ctx }: { ctx: Context }) {
               )}
               <button onClick={() => ctx.go({ page: 'detail', id: hero.Id })}>
                 <Info />
-                Details
+                {t('Details', 'Details')}
               </button>
             </div>
           </div>

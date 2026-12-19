@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import android.content.Context
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.TvShowStatus
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.CommunityRatingFilter
@@ -25,6 +26,7 @@ import com.github.damontecres.wholphin.data.filter.StudioFilter
 import com.github.damontecres.wholphin.data.filter.VideoTypeFilter
 import com.github.damontecres.wholphin.data.filter.YearFilter
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.showToast
 import com.mayakapps.kache.InMemoryKache
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -85,7 +87,7 @@ class FilterOptionCache
                 throw ex
             } catch (ex: Exception) {
                 Timber.e(ex, "Error fetching options for %s", filterOption)
-                showToast(context, "Error occurred: ${ex.localizedMessage}")
+                showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 emptyList()
             }
         }

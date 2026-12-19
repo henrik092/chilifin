@@ -21,6 +21,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -152,8 +154,8 @@ class HandyDownloadWorker
                 val rest = downloads.alle.value.values.count { it.zustand == DownloadZustand.WARTET }
                 val notification =
                     DownloadNotification(
-                        d?.let { anzeigeTitel(it) } ?: context.getString(R.string.handy_download_notification_title),
-                        if (rest > 0) context.resources.getQuantityString(R.plurals.handy_download_more_queued, rest, rest) else null,
+                        d?.let { anzeigeTitel(it) } ?: context.uiString(R.string.handy_download_notification_title),
+                        if (rest > 0) context.uiResources.getQuantityString(R.plurals.handy_download_more_queued, rest, rest) else null,
                         d?.anteil()?.let { (it * 100).toInt() },
                     )
                 // Always start each title, and retry a refused update on the next sample.
@@ -192,7 +194,7 @@ class HandyDownloadWorker
 
         private fun anzeigeTitel(d: HandyDownload): String =
             if (d.serienName != null && d.staffelNummer != null && d.folgenNummer != null) {
-                context.getString(R.string.handy_download_notification_episode, d.serienName, d.staffelNummer, d.folgenNummer)
+                context.uiString(R.string.handy_download_notification_episode, d.serienName, d.staffelNummer, d.folgenNummer)
             } else {
                 d.titel
             }
@@ -655,7 +657,7 @@ class HandyDownloadWorker
                 manager.createNotificationChannel(
                     NotificationChannel(
                         KANAL,
-                        context.getString(R.string.handy_download_channel),
+                        context.uiString(R.string.handy_download_channel),
                         NotificationManager.IMPORTANCE_LOW,
                     ),
                 )

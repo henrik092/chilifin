@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.util
 
 import android.widget.Toast
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.showToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -34,7 +36,7 @@ class ExceptionHandler(
             runBlocking {
                 showToast(
                     WholphinApplication.instance,
-                    "Error: ${exception.message}",
+                    listOfNotNull(WholphinApplication.instance.uiString(R.string.error), exception.message).joinToString(": "),
                     Toast.LENGTH_LONG,
                 )
             }

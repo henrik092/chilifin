@@ -10,11 +10,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** "Today", "Yesterday" or weekday and date in the device language (the year only for other years). */
+/** "Today", "Yesterday" or weekday and date in the interface language (the year only for other years). */
 fun verlaufTagText(
     context: Context,
     tag: LocalDate,
@@ -22,15 +24,15 @@ fun verlaufTagText(
 ): String =
     when (tag) {
         heute -> {
-            context.getString(R.string.chilifin_history_today)
+            context.uiString(R.string.chilifin_history_today)
         }
 
         heute.minusDays(1) -> {
-            context.getString(R.string.chilifin_history_yesterday)
+            context.uiString(R.string.chilifin_history_yesterday)
         }
 
         else -> {
-            val locale = context.resources.configuration.locales[0]
+            val locale = context.uiResources.configuration.locales[0]
             val muster = if (tag.year == heute.year) "EEEEdMMMM" else "EEEEdMMMMyyyy"
             tag.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, muster), locale))
         }

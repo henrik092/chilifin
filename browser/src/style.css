@@ -179,12 +179,29 @@ p {
 .login header {
   margin-bottom: 30px;
 }
-.login header button {
-  margin-left: auto;
+.login header select {
+  min-width: 0;
+  margin-inline-start: auto;
+  font-weight: 500;
+  letter-spacing: normal;
   font-size: 0.9rem;
 }
 .login h1 {
   font-size: 1.55rem;
+}
+.login form select {
+  width: 100%;
+  min-width: 0;
+}
+:dir(rtl)
+  :is(
+    .login .lucide-arrow-right,
+    .bar .lucide-arrow-left,
+    .shelf header .lucide-chevron-left,
+    .shelf header .lucide-chevron-right
+  ),
+.feature:dir(rtl)::after {
+  transform: scaleX(-1);
 }
 .login form,
 .login label,
@@ -211,7 +228,7 @@ p {
   overflow-wrap: anywhere;
 }
 .saved button svg:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .code {
   font-size: 2rem;
@@ -221,14 +238,15 @@ p {
 .shell {
   --rail: 224px;
   --gutter: clamp(20px, 3vw, 56px);
-  padding-left: var(--rail);
+  padding-inline-start: var(--rail);
 }
 .rail {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   width: var(--rail);
   background: color-mix(in srgb, var(--panel), var(--bg) 62%);
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   padding: 16px;
   overflow-y: auto;
 }
@@ -244,6 +262,8 @@ p {
 .rail button,
 .shade button,
 .dock button {
+  min-width: 0;
+  overflow-wrap: anywhere;
   justify-content: start;
   min-height: 48px;
   color: var(--muted);
@@ -279,13 +299,13 @@ nav button.current {
   font-weight: 450;
 }
 .search-link kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
   border: 1px solid var(--line);
   padding: 1px 6px;
   border-radius: 5px;
 }
 .who {
-  margin-left: auto;
+  margin-inline-start: auto;
   max-width: 32%;
 }
 .who span {
@@ -318,7 +338,7 @@ nav button.current {
   border-color: var(--line);
 }
 .chips button[aria-pressed]:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .feature {
   position: relative;
@@ -423,7 +443,7 @@ nav button.current {
   flex: 0 0 clamp(146px, 12vw, 220px);
   min-width: 0;
   display: block;
-  text-align: left;
+  text-align: start;
   background: transparent;
   padding: 0;
   border: 0;
@@ -667,7 +687,7 @@ nav button.current {
     display: flex;
     font-size: 1.22rem;
     gap: 4px;
-    padding-left: 0 !important;
+    padding-inline-start: 0 !important;
   }
   .search-link {
     flex: 1;

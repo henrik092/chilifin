@@ -130,7 +130,7 @@ fun PlaylistList(
                     leadingContent = {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "Add",
+                            contentDescription = null,
                         )
                     },
                     onClick = {

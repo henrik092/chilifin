@@ -3,13 +3,12 @@ package app.chilifin.desktop.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.chilifin.player.PlayerPolicy
 import app.chilifin.shared.theme.PlayerTheme
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
-/**
- * All UI texts of the PC app. English is the default, German is used when the system language
- * is German (or with `--lang=de`). The wording follows the phone UI (strings_handy.xml).
- */
-sealed class Strings(lang: UiLanguage) {
+/** Desktop labels use the shared catalog, with built-in English and German defaults. */
+sealed class Strings(internal val lang: UiLanguage) {
     val home = lang.text("Home", "Start")
     val search = lang.text("Search", "Suche")
     val library = lang.text("Library", "Bibliothek")
@@ -223,8 +222,8 @@ sealed class Strings(lang: UiLanguage) {
     val subtitlesOff = lang.text("Off", "Aus")
     val forced = lang.text("forced", "erzwungen")
     val external = lang.text("external", "extern")
-    /** UI language as an ISO 639-1 code, used for language names of tracks. */
-    val code = lang.text("en", "de")
+    /** UI language as a BCP 47 tag, used for language names of tracks. */
+    val code = requireNotNull(lang.storedCode)
     val skipIntro = lang.text("Skip intro", "Intro überspringen")
     val skipRecap = lang.text("Skip recap", "Rückblick überspringen")
     val skipOutro = lang.text("Skip credits", "Abspann überspringen")
@@ -269,86 +268,97 @@ sealed class Strings(lang: UiLanguage) {
     abstract fun atTime(time: String): String
 }
 
-object EnglishStrings : Strings(UiLanguage.ENGLISH) {
-    override fun latestIn(library: String) = "New in $library"
-    override fun minutesLeft(min: Int) = "$min min left"
-    override fun durationMinutes(min: Int) = "$min min"
-    override fun durationHoursMinutes(h: Int, min: Int) = if (min == 0) "$h h" else "$h h $min min"
-    override fun seasonEpisode(season: Int, episode: Int) = "S$season · E$episode"
-    override fun episodeShort(episode: Int) = "E$episode"
-    override fun seasons(n: Int) = if (n == 1) "1 season" else "$n seasons"
-    override fun items(n: Int) = if (n == 1) "1 item" else "$n items"
-    override fun librarySortBy(sort: String) = "Sort by $sort"
-    override fun libraryWatchedStatus(status: String) = "Status · $status"
+private class CatalogStrings(lang: UiLanguage) : Strings(lang) {
+    override fun latestIn(library: String) = lang.format("New in {0}", library)
+    override fun minutesLeft(min: Int) = lang.format("{0} min left", min)
+    override fun durationMinutes(min: Int) = lang.format("{0} min", min)
+    override fun durationHoursMinutes(h: Int, min: Int) = if (min == 0) lang.format("{0} h", h) else lang.format("{0} h {1} min", h, min)
+    override fun seasonEpisode(season: Int, episode: Int) = lang.format("S{0} · E{1}", season, episode)
+    override fun episodeShort(episode: Int) = lang.format("E{0}", episode)
+    override fun seasons(n: Int) = if (n == 1) lang.text("1 season") else lang.format("{0} seasons", n)
+    override fun items(n: Int) = if (n == 1) lang.text("1 item") else lang.format("{0} items", n)
+    override fun librarySortBy(sort: String) = lang.format("Sort by {0}", sort)
+    override fun libraryWatchedStatus(status: String) = lang.format("Status · {0}", status)
 
-    override fun signInTo(server: String) = "Sign in to $server"
+    override fun signInTo(server: String) = lang.format("Sign in to {0}", server)
 
     override fun colorThemeName(theme: PlayerTheme) = when (theme) {
-        PlayerTheme.PURPLE -> "Purple"
-        PlayerTheme.BLUE -> "Blue"
-        PlayerTheme.GREEN -> "Green"
-        PlayerTheme.ORANGE -> "Orange"
-        PlayerTheme.BOLD_BLUE -> "Bold Blue"
-        PlayerTheme.OLED_BLACK -> "OLED Black"
-        PlayerTheme.RED -> "Red"
-        PlayerTheme.BROWN -> "Brown"
-        PlayerTheme.TURQUOISE -> "Turquoise"
+        PlayerTheme.PURPLE -> lang.text("Purple")
+        PlayerTheme.BLUE -> lang.text("Blue")
+        PlayerTheme.GREEN -> lang.text("Green")
+        PlayerTheme.ORANGE -> lang.text("Orange")
+        PlayerTheme.BOLD_BLUE -> lang.text("Bold Blue")
+        PlayerTheme.OLED_BLACK -> lang.text("OLED Black")
+        PlayerTheme.RED -> lang.text("Red")
+        PlayerTheme.BROWN -> lang.text("Brown")
+        PlayerTheme.TURQUOISE -> lang.text("Turquoise")
     }
-    override fun episodeLimit(count: Int) = if (count == 0) "Never" else "After $count episodes"
-    override fun delayValue(seconds: Int) = if (seconds == 0) "Immediately" else "$seconds s"
+    override fun episodeLimit(count: Int) = if (count == 0) lang.text("Never") else lang.format("After {0} episodes", count)
+    override fun delayValue(seconds: Int) = if (seconds == 0) lang.text("Immediately") else lang.format("{0} s", seconds)
     override fun segmentName(key: String) = when (key) {
-        "skip" -> "Intro"
-        "outro" -> "Credits"
-        "recap" -> "Recap"
-        "preview" -> "Preview"
-        "commercial" -> "Commercials"
+        "skip" -> lang.text("Intro")
+        "outro" -> lang.text("Credits")
+        "recap" -> lang.text("Recap")
+        "preview" -> lang.text("Preview")
+        "commercial" -> lang.text("Commercials")
         else -> key
     }
     override fun segmentMode(mode: String) = when (mode) {
-        "ask" -> "Show skip button"
-        "auto" -> "Skip automatically"
-        "off" -> "Ignore"
+        "ask" -> lang.text("Show skip button")
+        "auto" -> lang.text("Skip automatically")
+        "off" -> lang.text("Ignore")
         else -> mode
     }
     override fun subtitleModeName(mode: String) = when (mode) {
-        "auto" -> "As in your Jellyfin profile"
-        "default" -> "Default tracks"
-        "smart" -> "When the audio is in another language"
-        "off" -> "Never"
-        "forced" -> "Only forced"
-        "always" -> "Always"
+        "auto" -> lang.text("As in your Jellyfin profile")
+        "default" -> lang.text("Default tracks")
+        "smart" -> lang.text("When the audio is in another language")
+        "off" -> lang.text("Never")
+        "forced" -> lang.text("Only forced")
+        "always" -> lang.text("Always")
         else -> mode
     }
     override fun shortcutAction(action: String) = when (action) {
-        "toggle" -> "Play/pause"
-        "back" -> "Skip back"
-        "forward" -> "Skip forward"
-        "mute" -> "Mute"
-        "fullscreen" -> "Fullscreen"
-        "skip" -> "Skip intro or credits"
-        "next" -> "Next episode"
-        "previous" -> "Previous episode"
+        "toggle" -> lang.text("Play/pause")
+        "back" -> lang.text("Skip back")
+        "forward" -> lang.text("Skip forward")
+        "mute" -> lang.text("Mute")
+        "fullscreen" -> lang.text("Fullscreen")
+        "skip" -> lang.text("Skip intro or credits")
+        "next" -> lang.text("Next episode")
+        "previous" -> lang.text("Previous episode")
         else -> action
     }
 
-    override fun nothingFound(term: String) = "Nothing found for “$term”"
+    override fun nothingFound(term: String) = lang.format("Nothing found for “{0}”", term)
 
-    override fun playEpisode(season: Int, episode: Int) = "Play S$season · E$episode"
-    override fun resumeEpisode(season: Int, episode: Int) = "Resume S$season · E$episode"
+    override fun playEpisode(season: Int, episode: Int) = lang.format("Play S{0} · E{1}", season, episode)
+    override fun resumeEpisode(season: Int, episode: Int) = lang.format("Resume S{0} · E{1}", season, episode)
 
-    override fun nextEpisodeIn(seconds: Int) = "Next episode in $seconds s"
-    override fun upcomingVideo(seconds: Int?) = if (seconds == null) "Next video" else "Next video in $seconds s"
-    override fun rewind(seconds: Int) = "Back $seconds s (← / J)"
-    override fun forward(seconds: Int) = "Forward $seconds s (→ / L)"
+    override fun nextEpisodeIn(seconds: Int) = lang.format("Next episode in {0} s", seconds)
+    override fun upcomingVideo(seconds: Int?) = if (seconds == null) lang.text("Next video") else lang.format("Next video in {0} s", seconds)
+    override fun rewind(seconds: Int) = lang.format("Back {0} s (← / J)", seconds)
+    override fun forward(seconds: Int) = lang.format("Forward {0} s (→ / L)", seconds)
     override fun keyboardHelp(skipBackSeconds: Int, skipForwardSeconds: Int, shortcuts: String): String {
         val k = keys(shortcuts)
-        return "Space/${k[0]} play/pause · ←/${k[1]} −$skipBackSeconds s · →/${k[2]} +$skipForwardSeconds s · ${k[6]} next video · " +
-            "${k[7]} previous video · ${k[5]} skip segment · PgUp/PgDn chapters · ↑/↓ volume · ${k[3]} mute · ${k[4]} fullscreen · Ctrl+M minimize · Esc back"
+        return lang.format("Space/{0} play/pause · ←/{1} −{2} s · →/{3} +{4} s · {5} next video · {6} previous video · {7} skip segment · PgUp/PgDn chapters · ↑/↓ volume · {8} mute · {9} fullscreen · Ctrl+M minimize · Esc back", k[0], k[1], skipBackSeconds, k[2], skipForwardSeconds, k[6], k[7], k[5], k[3], k[4])
     }
+    private val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(lang.locale)
+    private val monthDay = if (lang === UiLanguage.ENGLISH) {
+        DateTimeFormatter.ofPattern("EEEE, MMMM d", lang.locale)
+    } else {
+        DateTimeFormatter.ofLocalizedPattern("MMMMEEEEd").withLocale(lang.locale)
+    }
+
     override fun day(date: java.time.LocalDate, withYear: Boolean): String =
-        date.format(java.time.format.DateTimeFormatter.ofPattern(if (withYear) "EEEE, MMMM d, yyyy" else "EEEE, MMMM d", Locale.ENGLISH))
+        date.format(if (withYear) fullDate else monthDay)
     override fun atTime(time: String) = time
 }
+
+private val localizedStrings = Localized<Strings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanStrings else CatalogStrings(lang)
+}
+val EnglishStrings: Strings get() = localizedStrings(UiLanguage.ENGLISH)
 
 object GermanStrings : Strings(UiLanguage.GERMAN) {
     override fun latestIn(library: String) = "Neu in $library"
@@ -437,8 +447,6 @@ private const val DEFAULT_SHORTCUTS = PlayerPolicy.DEFAULT_SHORTCUTS
 private fun keys(shortcuts: String): List<String> =
     (shortcuts.takeIf { it.length == DEFAULT_SHORTCUTS.length } ?: DEFAULT_SHORTCUTS).map { it.uppercase() }
 
-/** German if the language is German, otherwise English. */
-fun stringsFor(language: String = Locale.getDefault().language): Strings =
-    if (language.lowercase().startsWith("de")) GermanStrings else EnglishStrings
+fun stringsFor(language: String = Locale.getDefault().toLanguageTag()): Strings = localizedStrings(language)
 
 val LocalStrings = staticCompositionLocalOf<Strings> { EnglishStrings }

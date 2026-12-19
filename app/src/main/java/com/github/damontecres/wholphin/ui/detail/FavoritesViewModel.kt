@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.LibraryDisplayInfoDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.filter.FilterValueOption
@@ -26,6 +27,7 @@ import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.SlimItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.CollectionFolderState
 import com.github.damontecres.wholphin.ui.components.CollectionFolderViewActions
@@ -228,7 +230,7 @@ class FavoritesViewModel
                             } else {
                                 // This shouldn't happen
                                 it.copy(
-                                    loadingState = FavoritesLoadingState.Error("An unknown error occurred"),
+                                    loadingState = FavoritesLoadingState.Error(context.uiString(R.string.voice_error_unknown)),
                                 )
                             }
                         }
@@ -455,7 +457,7 @@ class FavoritesViewModel
                 pager?.refreshItem(position, itemId)
             } catch (ex: Exception) {
                 Timber.e(ex, "Error refreshing after mutate %s", itemId)
-                showToast(context, "Error refreshing after item mutate")
+                showToast(context, context.uiString(R.string.chili_refresh_failed))
             }
         }
 
@@ -482,7 +484,7 @@ class FavoritesViewModel
                 }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error refreshing after deleted item %s", deletedItem.id)
-                showToast(context, "Error refreshing after item deleted")
+                showToast(context, context.uiString(R.string.chili_refresh_failed))
             }
         }
 
@@ -726,7 +728,7 @@ class FavoritesViewModel
                         throw ex
                     } catch (ex: Exception) {
                         Timber.e(ex, "Error getting random")
-                        showToast(context, "Error: ${ex.localizedMessage}}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                     }
                 }
             }

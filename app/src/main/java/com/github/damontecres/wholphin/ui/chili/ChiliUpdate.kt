@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -103,7 +104,7 @@ class ChiliUpdate
         private fun checkRelease(automatic: Boolean) {
             ioScope.launch {
                 if (!check.tryLock()) {
-                    if (!automatic) showToast(context, context.getString(R.string.chili_update_check_running))
+                    if (!automatic) showToast(context, context.uiString(R.string.chili_update_check_running))
                     return@launch
                 }
                 try {
@@ -114,13 +115,13 @@ class ChiliUpdate
                             zustandFlow.compareAndSet(Zustand.Ruhe, Zustand.Angebot(release))
                         }
                     } else if (!automatic) {
-                        showToast(context, context.getString(R.string.chili_update_none, chiliVersionLabel))
+                        showToast(context, context.uiString(R.string.chili_update_none, chiliVersionLabel))
                     }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "ChiliFin update check failed")
-                    if (!automatic) showToast(context, context.getString(R.string.chili_update_check_failed))
+                    if (!automatic) showToast(context, context.uiString(R.string.chili_update_check_failed))
                 } finally {
                     check.unlock()
                 }

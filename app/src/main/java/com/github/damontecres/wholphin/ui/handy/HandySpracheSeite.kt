@@ -51,6 +51,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.ui.chili.appLanguageTags
+import com.github.damontecres.wholphin.ui.chili.nativeLanguageName
 import com.github.damontecres.wholphin.ui.launchIO
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -115,11 +116,7 @@ fun verfuegbareUiSprachen(
         gesehen.values
             .map { locale ->
                 val tag = locale.toLanguageTag()
-                val eigen =
-                    locale
-                        .getDisplayName(locale)
-                        .ifBlank { tag }
-                        .replaceFirstChar { it.titlecase(locale) }
+                val eigen = locale.nativeLanguageName()
                 val lokal =
                     locale
                         .getDisplayName(anzeigeLocale)
