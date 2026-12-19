@@ -577,6 +577,25 @@ from verified releases. Compare the signed index with the pinned fingerprint bel
 
 ## Releases
 
+### Choosing the next version
+
+TV, phone, desktop and browser share one `major.minor.patch` version. Review all
+changes since the last public release across all four clients. Use the first
+matching row, increment that part once and reset every part to its right to zero.
+
+| Level | When to use it | Example from `1.2.0` |
+|---|---|---|
+| Major | The app changes fundamentally or breaks compatibility. Examples include replacing the entire navigation model, an incompatible data migration or dropping support for a Jellyfin server version. | `2.0.0` |
+| Minor | Users gain at least one feature they can use on its own, even on a single client. A new phone gesture, setting or view qualifies. | `1.3.0` |
+| Patch | Changes only fix or improve existing behavior, or rework internals. Examples include security fixes, faster scrolling and layout corrections. | `1.2.1` |
+
+For example, adjusting the step size of an existing volume gesture is a patch.
+Adding the gesture for the first time is a minor release, even alongside 100 fixes.
+Any number of fixes alone stays a patch. The build number still counts Git commits
+independently of the public version.
+
+### Preparing and publishing a release
+
 Publishing a GitHub release from `main` is a separate manual step. Require a successful full CI run on the release commit.
 In the **Select affected checks** log, confirm that all six targets are `true`
 for that exact commit. The version bump normally selects all jobs. If any target

@@ -10,6 +10,7 @@ Henrik's yes; for visible changes he sees drafts first.
 
 | Date | Device | Wish | Status |
 |---|---|---|---|
+| 2026-12-19 | Releases | Make the rules for choosing major, minor and patch versions explicit. | The [release guide](development.md#choosing-the-next-version) applies the highest matching change across all four clients. |
 | 2026-12-18 | PC, browser | Navigate back and forward with the mouse buttons like in a browser. | [Back and Forward](decisions.md#2026-12-18--back-and-forward-on-desktop-and-web) work across tabs, details and playback. |
 | 2026-12-18 | All clients | I want every video in the same language on all devices. Prioritize, for example, German, then English, then the rest. | A [second audio language](decisions.md#2026-12-18--second-audio-language) follows the first one in the account settings. |
 | 2026-12-18 | All clients | Give home videos their own folder and recording views, including chapters. Support future libraries too. | [Home videos](decisions.md#2026-12-18--home-videos) follow the library and item types. |
