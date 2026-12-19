@@ -1,6 +1,6 @@
 # Rules for agents in this folder
 
-ChiliFin is Henrik's own Jellyfin client (Fire TV, Android phone, later PC). Chat with Henrik in
+ChiliFin is Henrik's own Jellyfin client (Fire TV, Android phones, PCs and browsers). Chat with Henrik in
 German. Everything in the repo (docs, comments in new code, commit messages, UI default strings)
 is written in English; the phone UI has German translations in values-de. Goal and status:
 `README.md`. What comes next: `docs/plan.md`. Why something was decided this way:
@@ -91,6 +91,11 @@ remains unverified. Emulator frame rates cannot establish stick performance.
 
 ## Git
 
+- When resuming an older worktree, check the main checkout's current operating and
+  approval rules first. Keep implementation work in the branch. Older sync instructions
+  do not authorize a push to `main`.
+- See [Machine setup and repository sync](docs/development.md#repository-sync)
+  when configuring a new checkout.
 - Remote `origin` = `git@github.com:henrik092/chilifin.git` (public since 2026-12-06), main branch `main`.
 - Commit email in the repo: `69328163+henrik092@users.noreply.github.com` (set it in every new
   clone before the first commit, otherwise GitHub rejects the push).
@@ -103,21 +108,3 @@ remains unverified. Emulator frame rates cannot establish stick performance.
   See prox-controll `docs/workflows.md` → „Abgleich weiterer Repos (repo-sync)“.
 - Push branches, open pull requests and publish only with Henrik's approval.
 - Do not commit secrets, keystores (`*.jks`, `*.keystore`), `local.properties` or `.env`.
-
-## Machines
-
-| Machine | Path | Status |
-|---|---|---|
-| T3 Box | `~/git/chillfin` | created 2026-12-06, T3 project "chillfin" |
-| Main PC `rik-MS-7C35` | `~/git/chillfin` | set up 2026-12-06 (sync, build tools, signing key), T3 project "chillfin" |
-
-By hand (if the automation does not kick in), on the respective machine:
-
-```bash
-"$HOME/Schreibtisch/prox controll/tools/repo-sync-install.sh" ChiliFin \
-    git@github.com:henrik092/chilifin.git git/chillfin main \
-    69328163+henrik092@users.noreply.github.com
-```
-
-This clones, sets the commit email and turns on the sync. Then add the folder as a project in
-T3 Code. The sync runs via GitHub, not via Nextcloud.
