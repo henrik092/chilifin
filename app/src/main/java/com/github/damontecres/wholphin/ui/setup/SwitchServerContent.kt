@@ -134,7 +134,7 @@ private fun SwitchServerContentInternal(
                 )
                 // Invisible subtitle placeholder to mirror the server name line on the Select User screen
                 Text(
-                    text = "Server placeholder",
+                    text = " ",
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.Transparent,
                 )
@@ -449,7 +449,7 @@ private fun AddServerDialog(
                         Text(
                             text =
                                 st.message ?: st.exception?.localizedMessage
-                                    ?: "An error occurred",
+                                    ?: stringResource(R.string.error),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }

@@ -228,7 +228,10 @@ class JsonFileSettingsStore(val dir: Path) : SettingsStore {
     /** Settings with a device id; creates and saves them on the first start. */
     @Synchronized
     fun loadOrCreateSettings(): AppSettings =
-        loadSettings() ?: AppSettings(deviceId = UUID.randomUUID().toString()).also { saveSettings(it) }
+        loadSettings() ?: AppSettings(
+            deviceId = UUID.randomUUID().toString(),
+            languageSetupPending = listOf(settingsFile, accountsFile, tokenFile).none { Files.exists(it) },
+        ).also { saveSettings(it) }
 
     private fun read(file: Path): String? = if (Files.isRegularFile(file)) Files.readString(file) else null
 

@@ -28,6 +28,7 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.IntentService
 import com.github.damontecres.wholphin.services.LatestNextUpService
 import com.github.damontecres.wholphin.ui.SlimItemFields
+import com.github.damontecres.wholphin.ui.chili.uiString
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.firstOrNull
@@ -281,7 +282,7 @@ class TvProviderWorker
                     Channel
                         .Builder()
                         .apply {
-                            setDisplayName(context.getString(R.string.recently_added))
+                            setDisplayName(context.uiString(R.string.recently_added))
                             setType(Channels.TYPE_PREVIEW)
                             setAppLinkIntent(Intent(context, MainActivity::class.java))
                         }.build()

@@ -8,6 +8,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.LocalTrailer
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.Trailer
+import com.github.damontecres.wholphin.ui.chili.uiResources
 import com.github.damontecres.wholphin.ui.nav.Destination
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jellyfin.sdk.api.client.ApiClient
@@ -34,7 +35,7 @@ class TrailerService
                                 // TODO would be nice to clean up the trailer name
 //                                                ?.replace(item.name ?: "", "")
 //                                                ?.removePrefix(" - ")
-                                ?: context.resources.getQuantityString(R.plurals.trailers, 1)
+                                ?: context.uiResources.getQuantityString(R.plurals.trailers, 1)
                         val subtitle =
                             when (url.toUri().host) {
                                 "youtube.com", "www.youtube.com" -> "YouTube"

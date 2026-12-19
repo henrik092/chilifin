@@ -6,103 +6,134 @@ import androidx.compose.runtime.setValue
 import app.chilifin.shared.runCatchingCancellable
 import app.chilifin.shared.store.SettingsStore
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.Json
 
-/**
- * UI language choice of the PC app, stored locally for this installation in AppSettings.uiLanguage
- * ("de", "en", or null for system default). Never synced to Jellyfin and independent of audio and
- * subtitle language preferences.
- */
-enum class UiLanguage(val storedCode: String?) {
-    SYSTEM(null),
-    GERMAN("de"),
-    ENGLISH("en"),
-    ;
+/** Only tags from the packaged catalog can be used as resource paths. */
+class UiLanguage private constructor(val storedCode: String?) {
+    internal val locale: Locale by lazy { Locale.forLanguageTag(requireNotNull(storedCode)) }
+    internal val nativeName: String by lazy {
+        if (storedCode == "kab") "Taqbaylit"
+        else locale.getDisplayName(locale).ifBlank { locale.toLanguageTag() }.replaceFirstChar { it.titlecase(locale) }
+    }
+    private val catalog: Map<String, String> by lazy {
+        if (this === ENGLISH || this === GERMAN) emptyMap()
+        else Json.decodeFromString<Map<String, String>>(resource(requireNotNull(storedCode)))
+    }
 
-    /** The caller already resolved SYSTEM to one of the two translations. */
-    internal fun text(english: String, german: String): String = when (this) {
-        ENGLISH -> english
-        GERMAN -> german
+    /** Existing German labels stay next to their English equivalents. */
+    internal fun text(english: String, german: String = english): String = when (this) {
         SYSTEM -> error("Expected a resolved language")
+        GERMAN -> german
+        else -> catalog[english]?.takeIf { it.isNotBlank() } ?: english
     }
 
-    /** Resolves the UI strings for this choice, using [systemLanguage] when set to [SYSTEM]. */
-    fun resolveStrings(systemLanguage: String = Locale.getDefault().language): Strings = when (this) {
-        SYSTEM -> stringsFor(systemLanguage)
-        GERMAN -> GermanStrings
-        ENGLISH -> EnglishStrings
-    }
+    /** Substitute each argument once. Braces and dollar signs in server data are literal. */
+    internal fun format(english: String, vararg args: Any): String =
+        placeholder.replace(text(english)) { match ->
+            match.groupValues[1].toIntOrNull()?.let { args.getOrNull(it) }?.toString() ?: match.value
+        }
+
+    fun resolveStrings(systemLanguage: String = Locale.getDefault().toLanguageTag()): Strings =
+        stringsFor(storedCode ?: systemLanguage)
 
     companion object {
-        /** Parses a persisted AppSettings.uiLanguage value; blank or unknown values mean [SYSTEM]. */
-        fun fromStored(value: String?): UiLanguage {
-            val normalized = value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return SYSTEM
-            return when {
-                normalized == "de" || normalized.startsWith("de-") || normalized.startsWith("de_") -> GERMAN
-                normalized == "en" || normalized.startsWith("en-") || normalized.startsWith("en_") -> ENGLISH
-                else -> SYSTEM
-            }
+        val SYSTEM = UiLanguage(null)
+        val GERMAN = UiLanguage("de")
+        val ENGLISH = UiLanguage("en")
+        private val placeholder = Regex("""\{(\d+)}""")
+
+        private fun resource(name: String): String =
+            requireNotNull(UiLanguage::class.java.getResourceAsStream("/i18n/$name.json")).bufferedReader().use { it.readText() }
+
+        val languages: List<UiLanguage> by lazy {
+            Json.decodeFromString<List<String>>(resource("languages")).map { tag ->
+                when (tag) {
+                    "en" -> ENGLISH
+                    "de" -> GERMAN
+                    else -> UiLanguage(tag)
+                }
+            }.sortedBy { it.nativeName.lowercase(Locale.ROOT) }
         }
 
-        /** Parses an explicit `--lang=...` startup option, or null when absent or blank. */
-        fun fromCliFlag(value: String?): UiLanguage? {
-            val normalized = value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-            return if (normalized.startsWith("de")) GERMAN else ENGLISH
+        val entries: List<UiLanguage> by lazy { listOf(SYSTEM) + languages }
+        private val byTag by lazy { languages.associateBy { it.storedCode } }
+
+        /** Prefer an exact regional translation, then the base language or its available variant. */
+        fun fromStored(value: String?): UiLanguage {
+            if (value.isNullOrBlank()) return SYSTEM
+            byTag[value]?.let { return it }
+            val locale = Locale.forLanguageTag(value.trim().replace('_', '-'))
+            val regional = when {
+                locale.language == "zh" && locale.script == "Hans" -> "zh-CN"
+                locale.language == "zh" && (locale.script == "Hant" || locale.country in setOf("HK", "MO", "TW")) -> "zh-TW"
+                locale.language == "zh" -> "zh-CN"
+                locale.language == "no" -> "nb-NO"
+                locale.language == "nb" -> "nb-NO"
+                else -> "${locale.language}-${locale.country}"
+            }
+            return byTag[regional] ?: byTag[locale.language] ?: SYSTEM
         }
+
+        internal fun resolve(value: String): UiLanguage = fromStored(value).takeUnless { it === SYSTEM } ?: ENGLISH
+
+        fun fromCliFlag(value: String?): UiLanguage? = value?.takeIf { it.isNotBlank() }?.let(::resolve)
     }
 }
 
+/** Cache a feature's labels once per selected language, including the built-in German translations. */
+internal class Localized<T : Any>(private val create: (UiLanguage) -> T) {
+    private val values = ConcurrentHashMap<UiLanguage, T>()
+    operator fun invoke(language: UiLanguage): T = values.computeIfAbsent(language, create)
+    operator fun invoke(code: String): T = invoke(UiLanguage.resolve(code))
+}
+
 /**
- * Holds the installation's saved UI language and an optional temporary `--lang` startup override.
- * Initial reading never writes to [store]. Selecting a language saves it to AppSettings.uiLanguage,
- * clears any temporary `--lang` override and updates [strings] immediately in the running UI.
+ * Installation-local preference. An explicit --lang bypasses first-run setup for this start only.
+ * A fresh installation keeps the prompt pending until its choice is safely on disk.
  */
 class DesktopUiLanguage(
     private val store: SettingsStore,
     initialOverride: UiLanguage? = null,
-    private val systemLanguage: () -> String = { Locale.getDefault().language },
+    private val systemLanguage: () -> String = { Locale.getDefault().toLanguageTag() },
 ) {
-    var saved by mutableStateOf(
-        UiLanguage.fromStored(runCatchingCancellable { store.loadSettings()?.uiLanguage }.getOrNull()),
-    )
+    var saved by mutableStateOf(UiLanguage.SYSTEM)
         private set
-
     var override by mutableStateOf(initialOverride)
         private set
+    var needsSetup by mutableStateOf(false)
+        private set
 
-    /** Currently active language choice: temporary `--lang` override if set, otherwise [saved]. */
-    val active: UiLanguage
-        get() = override ?: saved
+    init {
+        val initial = runCatchingCancellable { store.loadSettings() }.getOrNull()
+        saved = UiLanguage.fromStored(initial?.uiLanguage)
+        needsSetup = initial?.languageSetupPending == true && initialOverride == null && initial.server == null
+    }
 
-    /** True while a temporary `--lang` startup option is overriding the saved setting. */
-    val isOverridden: Boolean
-        get() = override != null
+    val active: UiLanguage get() = override ?: saved
+    val isOverridden: Boolean get() = override != null
+    val strings: Strings get() = active.resolveStrings(systemLanguage())
 
-    /** Resolved UI strings for the running window. */
-    val strings: Strings
-        get() = active.resolveStrings(systemLanguage())
-
-    /**
-     * Persists [choice] to AppSettings.uiLanguage and applies it immediately.
-     * Returns false if saving failed, leaving [saved] and [override] unchanged.
-     */
     fun select(choice: UiLanguage): Boolean {
         var persisted = false
         val result = runCatchingCancellable {
             store.updateSettings { settings ->
                 persisted = true
-                settings.copy(uiLanguage = choice.storedCode)
+                settings.copy(uiLanguage = choice.storedCode, languageSetupPending = false)
             }
         }
         if (result.isFailure || !persisted) return false
         saved = choice
         override = null
+        needsSetup = false
         return true
     }
 }
 
-/** Texts for the PC UI language picker; kept apart from Strings.kt. */
-internal sealed class UiLanguageStrings(lang: UiLanguage) {
+internal class UiLanguageStrings(lang: UiLanguage) {
     val heading = lang.text("Interface language", "Oberflächensprache")
+    val choose = lang.text("Choose your language", "Wähle deine Sprache")
+    val continueLabel = lang.text("Continue", "Weiter")
     val systemDefault = lang.text("System default", "Systemstandard")
     val localHint = lang.text("Applies only to this PC's interface.", "Gilt nur für die Oberfläche auf diesem PC.")
     val cliOverrideHint = lang.text(
@@ -110,17 +141,8 @@ internal sealed class UiLanguageStrings(lang: UiLanguage) {
         "Vorübergehend für diesen Start (--lang). Eine Auswahl hier wird für künftige Starts gespeichert.",
     )
 
-    fun optionName(language: UiLanguage): String = when (language) {
-        UiLanguage.SYSTEM -> systemDefault
-        UiLanguage.GERMAN -> "Deutsch"
-        UiLanguage.ENGLISH -> "English"
-    }
+    fun optionName(language: UiLanguage): String = if (language === UiLanguage.SYSTEM) systemDefault else language.nativeName
 }
 
-internal object EnglishUiLanguageStrings : UiLanguageStrings(UiLanguage.ENGLISH)
-
-internal object GermanUiLanguageStrings : UiLanguageStrings(UiLanguage.GERMAN)
-
-/** UI language picker texts in the language of [strings]. */
-internal fun uiLanguageStrings(strings: Strings): UiLanguageStrings =
-    if (strings === GermanStrings) GermanUiLanguageStrings else EnglishUiLanguageStrings
+private val pickerLabels = Localized(::UiLanguageStrings)
+internal fun uiLanguageStrings(strings: Strings): UiLanguageStrings = pickerLabels(strings.lang)

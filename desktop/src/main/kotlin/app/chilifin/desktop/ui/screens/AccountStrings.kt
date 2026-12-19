@@ -1,7 +1,7 @@
 package app.chilifin.desktop.ui.screens
 
-import app.chilifin.desktop.ui.GermanStrings
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 
 /** Texts of saved accounts, local PIN and Quick Connect approval; kept apart from Strings.kt. */
@@ -66,15 +66,19 @@ internal sealed class AccountStrings(lang: UiLanguage) {
     )
 }
 
-internal object EnglishAccountStrings : AccountStrings(UiLanguage.ENGLISH) {
-    override fun removeQuestion(name: String) = "Remove $name from this PC?"
-    override val pinHint = "Protects the saved sign-in on this PC with 4–12 digits. It is then stored only encrypted. " +
-        "Without the PIN the account can only be removed and signed in again."
+private class CatalogAccountStrings(private val lang: UiLanguage) : AccountStrings(lang) {
+    override fun removeQuestion(name: String) = lang.format("Remove {0} from this PC?", name)
+    override val pinHint = lang.text("Protects the saved sign-in on this PC with 4–12 digits. It is then stored only encrypted. Without the PIN the account can only be removed and signed in again.")
     override fun approveHint(user: String) =
-        "Only enter a code shown on a device you control. That device will be signed in as $user."
+        lang.format("Only enter a code shown on a device you control. That device will be signed in as {0}.", user)
     override fun accountsDamaged(path: String) =
-        "Some saved accounts could not be read and are not used. Their data is kept in $path"
+        lang.format("Some saved accounts could not be read and are not used. Their data is kept in {0}", path)
 }
+
+private val localizedAccountStrings = Localized<AccountStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanAccountStrings else CatalogAccountStrings(lang)
+}
+internal val EnglishAccountStrings: AccountStrings get() = localizedAccountStrings(UiLanguage.ENGLISH)
 
 internal object GermanAccountStrings : AccountStrings(UiLanguage.GERMAN) {
     override fun removeQuestion(name: String) = "$name von diesem PC entfernen?"
@@ -88,4 +92,4 @@ internal object GermanAccountStrings : AccountStrings(UiLanguage.GERMAN) {
 
 /** The account texts in the language of [strings]. */
 internal fun accountStrings(strings: Strings): AccountStrings =
-    if (strings === GermanStrings) GermanAccountStrings else EnglishAccountStrings
+    localizedAccountStrings(strings.lang)

@@ -376,11 +376,7 @@ private fun AnmeldeFormular(
         val fehler = state.switchUserState as? LoadingState.Error
         if (fehler != null) {
             Text(
-                if (fehler.message == "Invalid username or password") {
-                    stringResource(R.string.handy_wrong_credentials)
-                } else {
-                    fehler.localizedMessage
-                },
+                fehler.localizedMessage,
                 color = MaterialTheme.colorScheme.error,
             )
         } else if (hinweis != null) {

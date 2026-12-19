@@ -25,6 +25,7 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -105,7 +106,7 @@ class PreferencesViewModel
                 val externalPlayers = getExternalPlayers(context)
                 val systemDefault =
                     ExternalPlayerApp(
-                        name = context.getString(R.string.system_default),
+                        name = context.uiString(R.string.system_default),
                         icon = null,
                         identifier = "",
                     )
@@ -157,7 +158,7 @@ class PreferencesViewModel
                         if (success) {
                             LoadingState.Success
                         } else {
-                            LoadingState.Error("Authorization failed")
+                            LoadingState.Error(context.uiString(R.string.login_not_authorized))
                         }
                 } catch (e: Exception) {
                     _quickConnectStatus.value = LoadingState.Error(e)
@@ -173,7 +174,7 @@ class PreferencesViewModel
                     if (release != null) {
                         releaseNotes.update { DataLoadingState.Success(release) }
                     } else {
-                        releaseNotes.update { DataLoadingState.Error("Release not found") }
+                        releaseNotes.update { DataLoadingState.Error(context.uiString(R.string.chili_release_missing)) }
                     }
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error fetching release")

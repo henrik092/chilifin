@@ -40,7 +40,7 @@ export type Settings = PlaybackPreferences & {
   /** Manual dubs for this account in this browser only. */
   seriesAudio?: Record<string, string>
   readonly profileLanguages?: ProfileLanguages
-  language: 'de' | 'en'
+  language: string
   quality: number
   mobileQuality: number
   /** Device-only maximum picture height, 0 or missing = no limit (player-core QualityLimits). */
@@ -100,7 +100,7 @@ export type Context = {
   session: Session
   settings: Settings
   update: (s: Partial<Settings>) => void
-  t: (english: string, german: string) => string
+  t: (english: string, german: string, ...values: (string | number)[]) => string
   go: (r: Route) => void
   play: (p: Play) => void
   notify: (message: string) => void

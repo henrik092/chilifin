@@ -278,6 +278,6 @@ class BasicUiTests {
 
         Assert.assertTrue(switchServerViewModel.state.value.addServerState is LoadingState.Error)
 
-        composeTestRule.onNodeWithText("Server returned invalid response").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No Jellyfin server found at this address").assertIsDisplayed()
     }
 }

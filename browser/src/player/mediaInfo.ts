@@ -96,9 +96,12 @@ export function rangeName(range?: string | null): string | undefined {
   return safeText(range)
 }
 
-function channels(count?: number | null): string | undefined {
+function channels(t: T, count?: number | null): string | undefined {
   if (!count || count < 1) return undefined
-  return { 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' }[count] ?? `${count} ch`
+  return (
+    { 1: t('Mono', 'Mono'), 2: t('Stereo', 'Stereo'), 6: '5.1', 8: '7.1' }[count] ??
+    t('{0} ch', '{0} Kanäle', count)
+  )
 }
 
 /** Non-empty texts joined with " · "; falsy parts (missing data, false conditions, 0) are skipped. */
@@ -220,7 +223,7 @@ function trackLine(track: Track, language: string, t: T): string {
       t('Track', 'Spur') + ` ${track.Index}`,
     ),
     codecName(track.Codec),
-    channels(track.Channels),
+    channels(t, track.Channels),
     track.IsForced && t('forced', 'erzwungen'),
   )
 }
@@ -258,7 +261,7 @@ export function mediaInfoLines(input: MediaInfoInput, t: T, language: string): I
       source?.Bitrate && source.Bitrate > 0 && bitrateText(source.Bitrate, language),
     ),
   )
-  if (video) line('video', 'Video', videoLine(video, language))
+  if (video) line('video', t('Video', 'Video'), videoLine(video, language))
   if (!input.offline && input.method && input.method !== 'DirectPlay') {
     const output = transcodeOutput(source?.TranscodingUrl)
     const original = t('original', 'Original')

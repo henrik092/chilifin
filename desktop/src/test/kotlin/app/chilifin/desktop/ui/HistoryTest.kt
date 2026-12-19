@@ -1,12 +1,14 @@
 package app.chilifin.desktop.ui
 
 import app.chilifin.desktop.ui.screens.dayHeading
+import app.chilifin.desktop.ui.screens.historyTime
 import app.chilifin.desktop.ui.screens.groupHistoryByDay
 import app.chilifin.shared.model.ItemKind
 import app.chilifin.shared.model.MediaItem
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class HistoryTest {
     private fun item(id: String, at: String?) = MediaItem(id, id, ItemKind.MOVIE, lastPlayed = at)
@@ -25,6 +27,21 @@ class HistoryTest {
         assertEquals(listOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 5)), days.map { it.date })
         assertEquals(listOf("a", "b"), days[0].items.map { it.id })
         assertEquals(listOf("c"), days[1].items.map { it.id })
+    }
+
+    @Test
+    fun `history date order and clock follow the chosen UI locale`() {
+        val date = LocalDate.of(2026, 12, 5)
+        val time = date.atTime(17, 21)
+        for (language in UiLanguage.languages) {
+            val strings = language.resolveStrings()
+            assertTrue(strings.day(date, false).isNotBlank(), strings.code)
+            assertTrue(strings.day(date, true).isNotBlank(), strings.code)
+            assertTrue(strings.historyTime(time).isNotBlank(), strings.code)
+        }
+        assertTrue(stringsFor("fr").day(date, true).contains("5 décembre 2026"))
+        assertEquals("17:21 Uhr", GermanStrings.historyTime(time))
+        assertEquals("17:21", stringsFor("en-GB").historyTime(time))
     }
 
     @Test

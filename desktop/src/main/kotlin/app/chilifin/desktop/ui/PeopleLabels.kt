@@ -34,22 +34,27 @@ sealed class PeopleLabels(lang: UiLanguage) {
     abstract fun bornIn(place: String): String
 }
 
-object EnglishPeopleLabels : PeopleLabels(UiLanguage.ENGLISH) {
-    override val locale: Locale = Locale.ENGLISH
+private class CatalogPeopleLabels(private val lang: UiLanguage) : PeopleLabels(lang) {
+    override val locale: Locale = lang.locale
     override fun role(role: PersonRole) = when (role) {
-        PersonRole.ACTOR -> "Actor"
-        PersonRole.GUEST_STAR -> "Guest star"
-        PersonRole.DIRECTOR -> "Director"
-        PersonRole.WRITER -> "Writer"
-        PersonRole.PRODUCER -> "Producer"
-        PersonRole.COMPOSER -> "Composer"
-        PersonRole.CREATOR -> "Creator"
-        PersonRole.OTHER -> "Crew"
+        PersonRole.ACTOR -> lang.text("Actor")
+        PersonRole.GUEST_STAR -> lang.text("Guest star")
+        PersonRole.DIRECTOR -> lang.text("Director")
+        PersonRole.WRITER -> lang.text("Writer")
+        PersonRole.PRODUCER -> lang.text("Producer")
+        PersonRole.COMPOSER -> lang.text("Composer")
+        PersonRole.CREATOR -> lang.text("Creator")
+        PersonRole.OTHER -> lang.text("Crew")
     }
-    override fun born(date: String, age: Int?) = "Born $date" + (age?.let { " (age $it)" } ?: "")
-    override fun died(date: String, age: Int?) = "Died $date" + (age?.let { " (age $it)" } ?: "")
-    override fun bornIn(place: String) = "Born in $place"
+    override fun born(date: String, age: Int?) = lang.format("Born {0}", date) + (age?.let { lang.format(" (age {0})", it) } ?: "")
+    override fun died(date: String, age: Int?) = lang.format("Died {0}", date) + (age?.let { lang.format(" (age {0})", it) } ?: "")
+    override fun bornIn(place: String) = lang.format("Born in {0}", place)
 }
+
+private val localizedPeopleLabels = Localized<PeopleLabels> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanPeopleLabels else CatalogPeopleLabels(lang)
+}
+val EnglishPeopleLabels: PeopleLabels get() = localizedPeopleLabels(UiLanguage.ENGLISH)
 
 object GermanPeopleLabels : PeopleLabels(UiLanguage.GERMAN) {
     override val locale: Locale = Locale.GERMAN
@@ -70,7 +75,7 @@ object GermanPeopleLabels : PeopleLabels(UiLanguage.GERMAN) {
 
 /** The people texts in the language of these [Strings]. */
 val Strings.people: PeopleLabels
-    get() = if (this === GermanStrings) GermanPeopleLabels else EnglishPeopleLabels
+    get() = localizedPeopleLabels(lang)
 
 /**
  * Second line of a cast card: the character for actors, else the job; several credits of one

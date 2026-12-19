@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.preferences
 
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
+import com.github.damontecres.wholphin.ui.chili.uiString
 import org.jellyfin.sdk.model.api.BaseItemKind
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -139,15 +140,15 @@ object ScreensaverPreference {
                     }
 
                     maxAgeValues.lastIndex.toLong() -> {
-                        WholphinApplication.instance.getString(R.string.no_max)
+                        WholphinApplication.instance.uiString(R.string.no_max)
                     }
 
                     0L -> {
-                        WholphinApplication.instance.getString(R.string.for_all_ages)
+                        WholphinApplication.instance.uiString(R.string.for_all_ages)
                     }
 
                     else -> {
-                        WholphinApplication.instance.getString(
+                        WholphinApplication.instance.uiString(
                             R.string.up_to_age,
                             maxAgeValues[value.toInt()].toString(),
                         )

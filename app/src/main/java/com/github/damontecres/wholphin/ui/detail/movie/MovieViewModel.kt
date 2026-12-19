@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.detail.movie
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.ExtrasItem
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
@@ -15,6 +16,7 @@ import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.detail.video.videoBackdropUrl
 import com.github.damontecres.wholphin.services.ExtrasService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
@@ -200,7 +202,7 @@ class MovieViewModel
                 }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error updating watch status for movie %s", itemId)
-                showToast(context, "Something went wrong...")
+                showToast(context, context.uiString(R.string.error))
             }
         }
 
@@ -222,7 +224,7 @@ class MovieViewModel
                 }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error updating favorite  %s", itemId)
-                showToast(context, "Something went wrong...")
+                showToast(context, context.uiString(R.string.error))
             }
         }
 

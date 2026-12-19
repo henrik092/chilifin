@@ -262,7 +262,6 @@ class AppState(
     val store: SettingsStore,
     val playerOptions: PlayerOptions,
     val windowState: WindowState,
-    val version: String,
     initialLanguageOverride: UiLanguage? = null,
 ) {
     /** Installation-local UI language with optional temporary `--lang` startup override. */
@@ -270,6 +269,7 @@ class AppState(
 
     /** Active UI strings; reading it in Compose recomposes when the language changes. */
     val strings: Strings get() = uiLanguage.strings
+    val version: String get() = app.chilifin.desktop.AppVersion.displayLabel(strings.lang)
 
     /** Work that must finish even when the page that started it is gone (e.g. the stop report). */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

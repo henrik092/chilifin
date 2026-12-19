@@ -1,12 +1,14 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
 import android.content.Context
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.data.model.DiscoverRating
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.jellyfinIdAsString
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
@@ -57,9 +59,9 @@ suspend fun goToButtonDiscover(
         val stringId = mediaInfo?.jellyfinIdAsString
         val msg =
             if (stringId.isNotNullOrBlank()) {
-                "Unknown Jellyfin ID: $stringId"
+                "${context.uiString(R.string.handy_discover_not_in_library)} ($stringId)"
             } else {
-                "No Jellyfin ID found"
+                context.uiString(R.string.handy_discover_not_in_library)
             }
         Timber.w(
             "Unknown jellyfinId for tmdb=%s: %s/%s",

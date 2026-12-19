@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ChiliFin: own texts for TV and phone (feedback, updates), not from Wholphin. -->
 <resources>
+    <string name="chili_choose_language">Choose your language</string>
+    <string name="chili_continue">Continue</string>
     <string name="chili_feedback_title">Send feedback</string>
     <string name="chili_feedback_hint">What is wrong or what would you like?</string>
     <string name="chili_feedback_tv_hint">What is wrong or what would you like? The screenshot and the app log are sent along.</string>

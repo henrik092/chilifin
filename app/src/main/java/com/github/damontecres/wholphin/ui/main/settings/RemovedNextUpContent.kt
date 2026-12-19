@@ -32,10 +32,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LatestNextUpService
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -121,7 +123,7 @@ class RemovedNextUpContentViewModel
                                 if (newItems != null) {
                                     DataLoadingState.Success(newItems)
                                 } else {
-                                    DataLoadingState.Error("Error occurred")
+                                    DataLoadingState.Error(WholphinApplication.instance.uiString(R.string.error))
                                 }
                             _state.update {
                                 it.copy(
@@ -162,7 +164,7 @@ fun RemovedNextUpContent(
         modifier = modifier,
     ) {
         Text(
-            text = "Removed from next up",
+            text = stringResource(R.string.view_removed_next_up),
             style = MaterialTheme.typography.displaySmall,
         )
         when (val s = state.loading) {
@@ -250,7 +252,7 @@ fun RemovedListItem(
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,
-                contentDescription = "delete",
+                contentDescription = stringResource(R.string.delete),
                 modifier = Modifier,
             )
         }

@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Display
 import com.github.damontecres.wholphin.MainActivity
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -90,7 +92,7 @@ class RefreshRateService
                         }
                     if (result == null) {
                         Timber.w("Timed out waiting for display change")
-                        showToast(context, "Refresh rate switch is taking a long time")
+                        showToast(context, context.uiString(R.string.chili_refresh_rate_slow))
                     }
                 } catch (ex: Exception) {
                     Timber.w(ex, "Exception waiting for refresh rate switch")

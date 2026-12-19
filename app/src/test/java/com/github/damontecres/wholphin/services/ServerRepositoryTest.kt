@@ -357,6 +357,19 @@ class ServerRepositoryTest {
         }
 
     @Test
+    fun `only new accounts inherit the installation language`() =
+        runTest {
+            every { mockContext.getSharedPreferences(any(), any()).getString("setup.language", null) } returns "fr"
+            every { mockJellyfinServerDao.addOrUpdateServer(any()) } just Runs
+            every { mockJellyfinServerDao.addOrUpdateUser(any()) } answers { firstArg() }
+            val repo = create()
+            val fresh = user.copy(rowId = 0)
+            assertEquals("fr", repo.changeUser(server, fresh).user.uiLanguage)
+            Assert.assertNull(repo.changeUser(server, user).user.uiLanguage)
+            assertEquals("de", repo.changeUser(server, user.copy(uiLanguage = "de")).user.uiLanguage)
+        }
+
+    @Test
     fun `Test changeUser via auth`() =
         runTest {
             every { mockJellyfinServerDao.getUser(serverId, userId) } returns null

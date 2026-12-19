@@ -18,7 +18,8 @@ class DiscoverStringsTest {
     fun `German and English follow the app language`() {
         assertSame(GermanDiscoverStrings, discoverStrings(stringsFor("de")))
         assertSame(EnglishDiscoverStrings, discoverStrings(stringsFor("en")))
-        assertSame(EnglishDiscoverStrings, discoverStrings(stringsFor("fr")))
+        assertSame(EnglishDiscoverStrings, discoverStrings(stringsFor("xx")))
+        assertEquals("Découvrir", discoverStrings(stringsFor("fr")).discover)
     }
 
     @Test

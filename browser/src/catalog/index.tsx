@@ -231,9 +231,9 @@ function Browse({ ctx }: { ctx: Context }) {
     BoxSet: t('Collections', 'Sammlungen'),
     MusicAlbum: t('Albums', 'Alben'),
     Audio: t('Tracks', 'Musiktitel'),
-    Video: 'Videos',
+    Video: t('Videos', 'Videos'),
     MusicVideo: t('Music videos', 'Musikvideos'),
-    Playlist: 'Playlists',
+    Playlist: t('Playlists', 'Playlists'),
     Person: t('People', 'Personen'),
   } as Record<string, string>
   const select = (k: keyof Filter, label: string, values: Record<string, string>) =>
@@ -311,20 +311,22 @@ function Browse({ ctx }: { ctx: Context }) {
       )}
       {library && (
         <div className="chips">
-          {Object.entries({ titles: t('Titles', 'Titel'), genres: 'Genres', studios: 'Studios' }).map(
-            ([v, n]) => (
-              <button
-                className={section === v ? 'primary' : ''}
-                key={v}
-                onClick={() => {
-                  changeSection(v)
-                  more(1)
-                }}
-              >
-                {n}
-              </button>
-            ),
-          )}
+          {Object.entries({
+            titles: t('Titles', 'Titel'),
+            genres: t('Genres', 'Genres'),
+            studios: t('Studios', 'Studios'),
+          }).map(([v, n]) => (
+            <button
+              className={section === v ? 'primary' : ''}
+              key={v}
+              onClick={() => {
+                changeSection(v)
+                more(1)
+              }}
+            >
+              {n}
+            </button>
+          ))}
         </div>
       )}
       {section === 'titles' && (library || page === 'favorites' || (search && !!text)) && (
@@ -350,7 +352,7 @@ function Browse({ ctx }: { ctx: Context }) {
           </button>
           <button aria-expanded={expanded} onClick={() => toggle(!expanded)}>
             <SlidersHorizontal />
-            Filter
+            {t('Filter', 'Filter')}
           </button>
           {expanded && (
             <>
@@ -380,13 +382,17 @@ function Browse({ ctx }: { ctx: Context }) {
                   </label>
                 )}
                 {!!options?.Genres?.length &&
-                  select('genre', 'Genre', Object.fromEntries(options.Genres.map((x) => [x.Id, x.Name])))}
+                  select(
+                    'genre',
+                    t('Genre', 'Genre'),
+                    Object.fromEntries(options.Genres.map((x) => [x.Id, x.Name])),
+                  )}
                 {!!options?.Tags?.length &&
-                  select('tag', 'Tag', Object.fromEntries(options.Tags.map((x) => [x, x])))}
+                  select('tag', t('Tag', 'Tag'), Object.fromEntries(options.Tags.map((x) => [x, x])))}
                 {!!options?.AudioLanguages?.length &&
                   select(
                     'audio',
-                    'Audio',
+                    t('Audio', 'Audio'),
                     Object.fromEntries(options.AudioLanguages.map((x) => [x.Value, x.Name])),
                   )}
                 {!!options?.SubtitleLanguages?.length &&

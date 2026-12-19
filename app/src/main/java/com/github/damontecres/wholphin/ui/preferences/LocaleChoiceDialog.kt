@@ -21,6 +21,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.ui.chili.appLanguageTags
+import com.github.damontecres.wholphin.ui.chili.nativeLanguageName
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopupContent
@@ -112,7 +113,8 @@ fun LocaleChoiceDialog(
                     val dialogItems =
                         remember(state.userLocale, state.availableLocales) {
                             val userLanguage = state.userLocale?.toLanguageTag()
-                            (listOf(null) + state.availableLocales).map { locale ->
+                            val installed = (state.availableLocales + listOfNotNull(state.userLocale)).distinct()
+                            (listOf(null) + installed.sortedBy { it.nativeLanguageName().lowercase(Locale.ROOT) }).map { locale ->
                                 val tag = locale?.toLanguageTag()
                                 DialogItem(
                                     selected = tag == userLanguage,
@@ -122,10 +124,10 @@ fun LocaleChoiceDialog(
                                         }
                                     },
                                     headlineContent = {
-                                        Text(locale?.getDisplayName(locale) ?: stringResource(R.string.system_default))
+                                        Text(locale?.nativeLanguageName() ?: stringResource(R.string.system_default))
                                     },
                                     supportingContent = {
-                                        if (locale != null) Text(locale.getDisplayName(Locale.ENGLISH))
+                                        if (locale != null) Text(locale.getDisplayName(Locale.getDefault()))
                                     },
                                     dismissOnClick = true,
                                     onClick = {

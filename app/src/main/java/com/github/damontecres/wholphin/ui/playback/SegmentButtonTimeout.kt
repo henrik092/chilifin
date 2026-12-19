@@ -8,6 +8,7 @@ import com.github.damontecres.wholphin.preferences.AppSliderPreference
 import com.github.damontecres.wholphin.preferences.PlaybackPreferences
 import com.github.damontecres.wholphin.preferences.sliderSeconds
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
+import com.github.damontecres.wholphin.ui.chili.uiResources
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,7 +46,7 @@ object SegmentButtonTimeout {
             },
             summarizer = { value ->
                 value?.let {
-                    WholphinApplication.instance.resources.getQuantityString(
+                    WholphinApplication.instance.uiResources.getQuantityString(
                         R.plurals.seconds,
                         it.toInt(),
                         it.toInt(),

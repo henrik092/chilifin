@@ -92,6 +92,7 @@ import com.github.damontecres.wholphin.services.MediaManagementService
 import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.DataLoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -277,7 +278,7 @@ class HandyAktionenViewModel
             item: BaseItem,
             onFertig: () -> Unit,
         ) = ausfuehren(R.string.handy_details_removed_next_up, onFertig) {
-            val nutzer = serverRepository.currentUser?.id ?: error(context.getString(R.string.handy_no_user))
+            val nutzer = serverRepository.currentUser?.id ?: error(context.uiString(R.string.handy_no_user))
             latestNextUpService.removeFromNextUp(nutzer, item)
         }
 
@@ -364,12 +365,12 @@ class HandyAktionenViewModel
                     try {
                         aktion()
                         withContext(Dispatchers.Main) { onFertig() }
-                        context.getString(erfolg, *argumente)
+                        context.uiString(erfolg, *argumente)
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
                         Timber.e(ex, "chillfin: item action failed")
-                        context.getString(R.string.handy_details_action_failed, ex.localizedMessage ?: "")
+                        context.uiString(R.string.handy_details_action_failed, ex.localizedMessage ?: "")
                     }
                 withContext(Dispatchers.Main) { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
             }

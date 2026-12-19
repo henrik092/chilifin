@@ -3,11 +3,13 @@ package com.github.damontecres.wholphin.services
 import android.content.Context
 import android.os.Build
 import com.github.damontecres.wholphin.BuildConfig
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
 import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.chili.MAX_DOKUMENT
 import com.github.damontecres.wholphin.ui.chili.berichtBereinigen
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.chili.utf8Begrenzen
 import com.github.damontecres.wholphin.ui.detail.DebugViewModel.Companion.getLogCatLines
 import com.github.damontecres.wholphin.ui.launchIO
@@ -87,7 +89,7 @@ class ServerReportService
             body.chunked(2048).forEach { Timber.w(it) }
             Timber.w("End send media info")
             val response by api.clientLogApi.logFile(body)
-            showToast(context, "Sent! Filename=${response.fileName}")
+            showToast(context, "${context.uiString(R.string.chili_file_sent)}: ${response.fileName}")
         }
 
         fun buildLogHeader(title: String): String {
@@ -111,7 +113,7 @@ class ServerReportService
             val prefix = header + "\n\n" + ChiliVideoWatch.diagnostics() + "\n\n"
             val tail = berichtBereinigen(logcat, api.accessToken)
             val response by api.clientLogApi.logFile(prefix + utf8Begrenzen(tail, MAX_DOKUMENT - prefix.toByteArray().size, ende = true))
-            showToast(context, "Sent! Filename=${response.fileName}")
+            showToast(context, "${context.uiString(R.string.chili_file_sent)}: ${response.fileName}")
         }
     }
 

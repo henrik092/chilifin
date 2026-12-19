@@ -58,6 +58,7 @@ import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.cards.GridCard
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.GridItemDetails
 import com.github.damontecres.wholphin.ui.detail.music.addToQueue
@@ -259,7 +260,7 @@ class CollectionFolderViewModel
                 }
             } catch (ex: Exception) {
                 Timber.e(ex, "Error refreshing after deleted item %s", itemId)
-                showToast(context, "Error refreshing after item deleted")
+                showToast(context, context.uiString(R.string.chili_refresh_failed))
             }
         }
 
@@ -350,7 +351,7 @@ class CollectionFolderViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error getting random")
-                    showToast(context, "Error: ${ex.localizedMessage}}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }

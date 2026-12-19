@@ -10,6 +10,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.preferences.AppPreference.Companion.MEGA_BIT
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
 import org.jellyfin.sdk.model.ServerVersion
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -90,7 +92,7 @@ private fun formatStringWithFallback(
 ): String {
     val resources =
         try {
-            WholphinApplication.instance.resources
+            WholphinApplication.instance.uiResources
         } catch (_: UninitializedPropertyAccessException) {
             null
         }
@@ -158,7 +160,7 @@ val BaseItemDto.seriesProductionYears: String?
                 append(productionYear.toString())
                 if (status == "Continuing") {
                     append(" - ")
-                    append(WholphinApplication.instance.getString(R.string.series_continueing))
+                    append(WholphinApplication.instance.uiString(R.string.series_continueing))
                 } else if (status == "Ended") {
                     endDate?.let {
                         if (it.year != productionYear) {

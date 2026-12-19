@@ -286,7 +286,7 @@ export function SeasonDownloadButton({
             'Alle Folgen dieser Staffel sind gespeichert oder werden geladen.',
           )}
         </span>
-        <button onClick={() => ctx.go({ page: 'downloads' })}>Downloads</button>
+        <button onClick={() => ctx.go({ page: 'downloads' })}>{t('Downloads', 'Downloads')}</button>
         {close}
       </div>
     )
@@ -314,8 +314,10 @@ export function SeasonDownloadButton({
     else if (result.failed)
       ctx.notify(
         t(
-          `${result.saved} saved, ${result.failed} failed. Check space and permissions.`,
-          `${result.saved} gespeichert, ${result.failed} fehlgeschlagen. Speicherplatz und Rechte prüfen.`,
+          '{0} saved, {1} failed. Check space and permissions.',
+          '{0} gespeichert, {1} fehlgeschlagen. Speicherplatz und Rechte prüfen.',
+          result.saved,
+          result.failed,
         ),
       )
     else ctx.notify(t('Saved offline', 'Offline gespeichert') + ': ' + result.saved)
@@ -326,13 +328,11 @@ export function SeasonDownloadButton({
       <strong>
         {episodes.length === 1
           ? t('1 episode not saved yet', '1 Folge noch nicht gespeichert')
-          : t(
-              `${episodes.length} episodes not saved yet`,
-              `${episodes.length} Folgen noch nicht gespeichert`,
-            )}
+          : t('{0} episodes not saved yet', '{0} Folgen noch nicht gespeichert', episodes.length)}
       </strong>
       <button disabled={!allowed} onClick={() => void start(false)}>
-        Original{original > 0 && ' · ' + size(original)}
+        {t('Original', 'Original')}
+        {original > 0 && ' · ' + size(original)}
       </button>
       {audio.length > 1 && (
         <label>
@@ -435,7 +435,8 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
     return (
       <button onClick={() => ctx.go({ page: 'downloads' })}>
         <Download />
-        Downloads{present?.version && ' · ' + present.version}
+        {t('Downloads', 'Downloads')}
+        {present?.version && ' · ' + present.version}
       </button>
     )
   async function start(compact: boolean) {
@@ -460,7 +461,7 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
           {t('Version', 'Version')} · {version}
         </span>
       )}
-      <button onClick={() => void start(false)}>Original</button>
+      <button onClick={() => void start(false)}>{t('Original', 'Original')}</button>
       {item.MediaType !== 'Audio' && (
         <>
           {audio.length > 0 && (
@@ -510,7 +511,7 @@ export function DownloadButton({ ctx, item, sourceId }: { ctx: Context; item: It
   ) : (
     <button onClick={() => set(true)}>
       <Download />
-      Download
+      {t('Download', 'Download')}
     </button>
   )
 }
@@ -533,7 +534,7 @@ export function Downloads({ ctx }: { ctx: Context }) {
   const active = [...jobs.values()].filter((j) => j.owner === session.key)
   return (
     <section>
-      <h1>Downloads</h1>
+      <h1>{t('Downloads', 'Downloads')}</h1>
       <p className="muted">
         {t('Saved on this device for', 'Auf diesem Gerät gespeichert für')} {session.name} ·{' '}
         {size(rows.reduce((n, r) => n + r.size, 0))}
@@ -566,7 +567,7 @@ export function Downloads({ ctx }: { ctx: Context }) {
                 {version && ' · ' + version}
               </strong>
               <small>
-                {size(bytes)} · {Math.floor(seconds / 60)} min
+                {size(bytes)} · {t('{0} min', '{0} min', Math.floor(seconds / 60))}
               </small>
               {conversion && <small>{conversion}</small>}
             </div>

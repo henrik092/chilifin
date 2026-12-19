@@ -66,6 +66,8 @@ import app.chilifin.player.MediaVersions
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -252,12 +254,12 @@ class HandyDownloadWahlViewModel
                         val items = holen()
                         val angebot = downloadAngebotFuer(items, mediaSourceId)
                         if (angebot == null) {
-                            val text = "${context.getString(R.string.version)}: ${context.getString(R.string.unavailable)}"
+                            val text = "${context.uiString(R.string.version)}: ${context.uiString(R.string.unavailable)}"
                             if (ladeFolge == anfrage) _wahl.value = DataLoadingState.Error(message = text)
                             return@launchIO
                         }
                         val tonSpuren =
-                            angebot.tonStreams.map { SimpleMediaStream.from(context.resources, it, includeFlags = false) }
+                            angebot.tonStreams.map { SimpleMediaStream.from(context.uiResources, it, includeFlags = false) }
                         val ergebnis =
                             DataLoadingState.Success(
                                 DownloadWahl(

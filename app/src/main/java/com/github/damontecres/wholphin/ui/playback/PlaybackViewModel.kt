@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.ui.chili.ChiliStartJumpGuard
 import com.github.damontecres.wholphin.ui.chili.ChiliVideoWatch
 import com.github.damontecres.wholphin.ui.chili.PlaybackProfileMapping
 import com.github.damontecres.wholphin.ui.chili.forPlayback
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.DetailItemFields
@@ -426,7 +427,7 @@ class PlaybackViewModel
 
                         is PlaylistCreationResult.Success -> {
                             if (r.playlist.items.isEmpty()) {
-                                showToast(context, "Playlist is empty", Toast.LENGTH_SHORT)
+                                showToast(context, context.uiString(R.string.chili_playlist_empty), Toast.LENGTH_SHORT)
                                 navigationManager.goBack()
                                 return
                             }
@@ -553,7 +554,7 @@ class PlaybackViewModel
                 if (item.type !in supportItemKinds) {
                     showToast(
                         context,
-                        "Unsupported type '${item.type}', skipping...",
+                        "${context.uiString(R.string.chili_skip_type)}: ${item.type}",
                         Toast.LENGTH_SHORT,
                     )
                     return@withContext false
@@ -597,7 +598,7 @@ class PlaybackViewModel
                 if (mediaSource == null && !isLiveTv) {
                     showToast(
                         context,
-                        "Item has no media sources, skipping...",
+                        context.uiString(R.string.chili_skip_sources),
                         Toast.LENGTH_SHORT,
                     )
                     return@withContext false
@@ -796,7 +797,7 @@ class PlaybackViewModel
                     else response.mediaSources.firstOrNull { it.isSameSource(sourceId) }
                 if (source == null) {
                     coroutineContext.ensureActive()
-                    _state.update { it.copy(loading = LoadingState.Error(context.getString(R.string.handy_player_error))) }
+                    _state.update { it.copy(loading = LoadingState.Error(context.uiString(R.string.handy_player_error))) }
                     return@withContext
                 }
                 source.let { source ->
@@ -841,7 +842,7 @@ class PlaybackViewModel
                             it.copy(
                                 loading =
                                     LoadingState.Error(
-                                        "Unable to get media URL from the server. Do you have permission to view and/or transcode?",
+                                        context.uiString(R.string.chili_media_url),
                                     ),
                             )
                         }
@@ -1222,7 +1223,7 @@ class PlaybackViewModel
             if (playbackState == Player.STATE_ENDED) {
                 if (controllerViewState.videoWatch?.confirmedEnd() == false) {
                     Timber.w("Video ended without corresponding frame progress")
-                    _state.update { it.copy(loading = LoadingState.Error(context.getString(R.string.chili_early_end))) }
+                    _state.update { it.copy(loading = LoadingState.Error(context.uiString(R.string.chili_early_end))) }
                     return
                 }
                 Timber.v("Playback state is STATE_ENDED")
@@ -1571,7 +1572,7 @@ class PlaybackViewModel
             val failed = state.value.currentPlayback ?: return
             if (failed.playMethod == PlayMethod.TRANSCODE) {
                 _state.update {
-                    it.copy(loading = LoadingState.Error("Error during playback", error))
+                    it.copy(loading = LoadingState.Error(context.uiString(R.string.handy_player_error), error))
                 }
             } else {
                 Timber.w("Playback error during ${failed.playMethod}, falling back to transcoding")

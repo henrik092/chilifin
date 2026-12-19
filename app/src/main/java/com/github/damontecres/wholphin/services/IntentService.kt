@@ -2,7 +2,9 @@ package com.github.damontecres.wholphin.services
 
 import android.app.SearchManager
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -135,7 +137,7 @@ class IntentService
                 if (user != null) {
                     null
                 } else {
-                    IntentResult.Error("Error restoring user")
+                    IntentResult.Error("Error restoring user", R.string.chili_restore_failed)
                 }
             } else if (appPrefs.signInAutomatically) {
                 Timber.v("No current user, so restoring last")
@@ -145,19 +147,19 @@ class IntentService
                     RestoredSession.None,
                     is RestoredSession.ServerOnly,
                     -> {
-                        IntentResult.Error("Could not auto sign-in, specify a server & user")
+                        IntentResult.Error("Could not auto sign-in, specify a server & user", R.string.chili_sign_in_manually)
                     }
 
                     is RestoredSession.Success -> {
                         if (result.currentUser.user.isProtected) {
-                            IntentResult.Error("Could not auto sign-in, user is protected")
+                            IntentResult.Error("Could not auto sign-in, user is protected", R.string.chili_protected_user)
                         } else {
                             null
                         }
                     }
                 }
             } else {
-                IntentResult.Error("Auto sign-in not enabled")
+                IntentResult.Error("Auto sign-in not enabled", R.string.chili_auto_disabled)
             }
         }
 
@@ -214,6 +216,7 @@ class IntentService
 sealed interface IntentResult {
     data class Error(
         val message: String,
+        @StringRes val messageRes: Int = R.string.chili_invalid_link,
     ) : IntentResult
 
     data object NoOp : IntentResult

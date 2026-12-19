@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -376,10 +378,13 @@ fun ShelfRow(
             )
             val canBack = state.canScrollBackward
             val canForward = state.canScrollForward
-            RowArrow(hovered && canBack, ChillIcons.ChevronLeft, Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val back = if (rtl) ChillIcons.ChevronRight else ChillIcons.ChevronLeft
+            val forward = if (rtl) ChillIcons.ChevronLeft else ChillIcons.ChevronRight
+            RowArrow(hovered && canBack, back, Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
                 scope.launch { state.animateScrollBy(-state.layoutInfo.viewportSize.width * 0.8f) }
             }
-            RowArrow(hovered && canForward, ChillIcons.ChevronRight, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+            RowArrow(hovered && canForward, forward, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
                 scope.launch { state.animateScrollBy(state.layoutInfo.viewportSize.width * 0.8f) }
             }
         }

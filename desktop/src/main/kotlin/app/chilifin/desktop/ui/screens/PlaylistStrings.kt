@@ -1,6 +1,7 @@
 package app.chilifin.desktop.ui.screens
 
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.browse.PlaylistFailure
 import app.chilifin.shared.browse.PlaylistOrder
@@ -64,27 +65,32 @@ sealed class PlaylistStrings(lang: UiLanguage) {
     val chooseExisting = lang.text("Add to an existing playlist", "Zu vorhandener Playlist hinzufügen")
 }
 
-object EnglishPlaylistStrings : PlaylistStrings(UiLanguage.ENGLISH) {
+private class CatalogPlaylistStrings(private val lang: UiLanguage) : PlaylistStrings(lang) {
     override fun order(order: PlaylistOrder) = when (order) {
-        PlaylistOrder.ORIGINAL -> "Original"
-        PlaylistOrder.TITLE -> "Title"
-        PlaylistOrder.REVERSE -> "Reverse"
+        PlaylistOrder.ORIGINAL -> lang.text("Original")
+        PlaylistOrder.TITLE -> lang.text("Title")
+        PlaylistOrder.REVERSE -> lang.text("Reverse")
     }
-    override fun videos(count: Int) = if (count == 1) "1 video" else "$count videos"
-    override fun playFrom(title: String) = "Play from “$title”"
-    override fun removeEntry(title: String) = "Remove “$title” from the playlist"
+    override fun videos(count: Int) = if (count == 1) lang.text("1 video") else lang.format("{0} videos", count)
+    override fun playFrom(title: String) = lang.format("Play from “{0}”", title)
+    override fun removeEntry(title: String) = lang.format("Remove “{0}” from the playlist", title)
     override fun removeDetail(title: String, position: Int, total: Int, playlist: String) =
-        "Entry $position of $total, “$title”, is removed from “$playlist”."
-    override fun duplicateNote(count: Int) = "This title is in the playlist $count times. Only this entry is removed."
-    override fun added(title: String, playlist: String) = "“$title” added to “$playlist”."
-    override fun created(playlist: String) = "Playlist “$playlist” created."
-    override fun removed(title: String) = "“$title” removed from the playlist."
+        lang.format("Entry {0} of {1}, “{2}”, is removed from “{3}”.", position, total, title, playlist)
+    override fun duplicateNote(count: Int) = lang.format("This title is in the playlist {0} times. Only this entry is removed.", count)
+    override fun added(title: String, playlist: String) = lang.format("“{0}” added to “{1}”.", title, playlist)
+    override fun created(playlist: String) = lang.format("Playlist “{0}” created.", playlist)
+    override fun removed(title: String) = lang.format("“{0}” removed from the playlist.", title)
     override fun failed(failure: PlaylistFailure) = when (failure) {
-        PlaylistFailure.FORBIDDEN -> "Jellyfin does not allow this change. Nothing was changed."
-        PlaylistFailure.NOT_FOUND -> "The playlist or entry no longer exists. The list was reloaded."
-        PlaylistFailure.OTHER -> "The change failed. Check the connection and try again."
+        PlaylistFailure.FORBIDDEN -> lang.text("Jellyfin does not allow this change. Nothing was changed.")
+        PlaylistFailure.NOT_FOUND -> lang.text("The playlist or entry no longer exists. The list was reloaded.")
+        PlaylistFailure.OTHER -> lang.text("The change failed. Check the connection and try again.")
     }
 }
+
+private val localizedPlaylistStrings = Localized<PlaylistStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanPlaylistStrings else CatalogPlaylistStrings(lang)
+}
+val EnglishPlaylistStrings: PlaylistStrings get() = localizedPlaylistStrings(UiLanguage.ENGLISH)
 
 object GermanPlaylistStrings : PlaylistStrings(UiLanguage.GERMAN) {
     override fun order(order: PlaylistOrder) = when (order) {
@@ -108,4 +114,4 @@ object GermanPlaylistStrings : PlaylistStrings(UiLanguage.GERMAN) {
     }
 }
 
-fun playlistStrings(strings: Strings): PlaylistStrings = if (strings.code == "de") GermanPlaylistStrings else EnglishPlaylistStrings
+fun playlistStrings(strings: Strings): PlaylistStrings = localizedPlaylistStrings(strings.lang)

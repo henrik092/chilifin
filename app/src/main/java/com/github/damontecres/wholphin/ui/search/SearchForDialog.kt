@@ -241,7 +241,7 @@ fun SearchForResultsRow(
 
         is SearchResult.SuccessSeerr -> {
             Text(
-                text = "Not supported",
+                text = stringResource(R.string.unavailable),
                 color = MaterialTheme.colorScheme.error,
                 modifier = modifier,
             )

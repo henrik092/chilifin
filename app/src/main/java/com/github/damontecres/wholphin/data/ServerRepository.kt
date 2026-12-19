@@ -132,6 +132,8 @@ class ServerRepository
                     user.copy(
                         id = userDto.id,
                         name = userDto.name,
+                        // The setup language seeds new profiles only. Null on a saved profile means system default.
+                        uiLanguage = if (user.rowId == 0 && user.uiLanguage == null) setupLanguage(context) else user.uiLanguage,
                     )
                 serverDao.addOrUpdateServer(updatedServer)
                 updatedUser = serverDao.addOrUpdateUser(updatedUser)

@@ -60,6 +60,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.tvAccess
 import com.github.damontecres.wholphin.ui.chili.ChiliFeedback
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -108,7 +109,7 @@ class HandyBibliothekenViewModel
             _bibliotheken.value = DataLoadingState.Loading
             viewModelScope.launchIO {
                 try {
-                    val user = serverRepository.currentUserDto ?: error(context.getString(R.string.handy_no_user))
+                    val user = serverRepository.currentUserDto ?: error(context.uiString(R.string.handy_no_user))
                     val liste =
                         navDrawerService
                             .getAllUserLibraries(user.id, user.tvAccess)

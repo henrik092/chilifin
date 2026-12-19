@@ -59,7 +59,7 @@ function PlaylistButton({ ctx, item }: { ctx: Context; item: Item }) {
         }
       >
         <ListPlus />
-        Playlist
+        {t('Playlist', 'Playlist')}
       </button>
       {lists && (
         <div className="actions">
@@ -420,7 +420,7 @@ export function Detail({ ctx }: { ctx: Context }) {
         )}
         {trailers.map((trailer) => (
           <button key={trailer.Id} onClick={() => ctx.play({ item: trailer })}>
-            Trailer
+            {t('Trailer', 'Trailer')}
           </button>
         ))}
       </div>
@@ -463,7 +463,7 @@ export function Detail({ ctx }: { ctx: Context }) {
                     />
                   )}
                   <span>{formatTime(time)}</span>
-                  <strong>{chapter.Name?.trim() || t('Chapter ', 'Kapitel ') + (i + 1)}</strong>
+                  <strong>{chapter.Name?.trim() || t('Chapter {0}', 'Kapitel {0}', i + 1)}</strong>
                 </button>
               )
             })}
@@ -545,7 +545,7 @@ export function Detail({ ctx }: { ctx: Context }) {
             onChange={(e) => filterBy(e.target.value)}
           />
           <select value={order} onChange={(e) => sort(e.target.value)}>
-            <option value="original">Original</option>
+            <option value="original">{t('Original', 'Original')}</option>
             <option value="title">{t('Title', 'Titel')}</option>
             <option value="reverse">{t('Reverse', 'Umgekehrt')}</option>
           </select>

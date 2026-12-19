@@ -1,5 +1,5 @@
 import type { MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
-import type { Item } from './contracts'
+import type { Context, Item } from './contracts'
 import { trackName } from './player/model'
 
 // Conversion metadata lives in the same IndexedDB row as the media file. Older rows
@@ -64,7 +64,7 @@ export function readConversion(entry: unknown): Conversion | undefined {
   return { compact: true, burned }
 }
 
-type T = (english: string, german: string) => string
+type T = Context['t']
 
 /** Name of a burned-in subtitle in the UI language, e.g. "German · forced". */
 export function burnedName(burned: BurnedSubtitle, language: string, t: T): string {
@@ -88,7 +88,8 @@ export function conversionLine(conversion: Conversion | undefined, language: str
 export function burnedNote(burned: BurnedSubtitle, language: string, t: T): string {
   const name = burnedName(burned, language, t)
   return t(
-    `${name} is burned into this download. It cannot be turned off or changed.`,
-    `Der Untertitel „${name}“ ist fest im Video. Du kannst ihn weder ausschalten noch wechseln.`,
+    '{0} is burned into this download. It cannot be turned off or changed.',
+    'Der Untertitel „{0}“ ist fest im Video. Du kannst ihn weder ausschalten noch wechseln.',
+    name,
   )
 }

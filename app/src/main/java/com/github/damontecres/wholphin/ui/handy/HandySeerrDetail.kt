@@ -100,6 +100,7 @@ import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.jellyfinId
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.detail.discover.RequestSeason
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrProfile
 import com.github.damontecres.wholphin.ui.detail.discover.SeerrRequestData
@@ -301,7 +302,7 @@ class HandySeerrDetailViewModel
         }
 
         private suspend fun holen(): SeerrDetail {
-            val session = seerrServerRepository.requestSession() ?: error(context.getString(R.string.handy_discover_session_changed))
+            val session = seerrServerRepository.requestSession() ?: error(context.uiString(R.string.handy_discover_session_changed))
             val nutzer = session.user
             val nutzerId = nutzer.id
             return if (istSerie) {
@@ -382,7 +383,7 @@ class HandySeerrDetailViewModel
                         try {
                             val session = seerrServerRepository.requestSession(page.owner)
                             if (session == null) {
-                                meldung(context.getString(R.string.handy_discover_session_changed))
+                                meldung(context.uiString(R.string.handy_discover_session_changed))
                                 _blatt.value = null
                                 return@launchIO
                             }
@@ -439,16 +440,16 @@ class HandySeerrDetailViewModel
                 try {
                     send()
                     _blatt.value = null
-                    meldung(context.getString(success))
+                    meldung(context.uiString(success))
                     aenderungen.geaendert()
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (_: StaleRequest) {
                     _blatt.value = null
-                    meldung(context.getString(R.string.seerr_request_changed))
+                    meldung(context.uiString(R.string.seerr_request_changed))
                 } catch (ex: Exception) {
                     Timber.e(ex, "Seerr request for %s failed", item.id)
-                    meldung(context.getString(failure, ex.localizedMessage ?: ""))
+                    meldung(context.uiString(failure, ex.localizedMessage ?: ""))
                 } finally {
                     _sendet.value = false
                 }
@@ -465,7 +466,7 @@ class HandySeerrDetailViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "chillfin: Jellyfin item %s from Seerr not found", id)
-                    meldung(context.getString(R.string.handy_discover_not_in_library))
+                    meldung(context.uiString(R.string.handy_discover_not_in_library))
                     null
                 }
             }

@@ -19,6 +19,7 @@ import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.UpdateChecker.Companion.ASSET_NAME
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.Version
@@ -103,7 +104,7 @@ class UpdateChecker
                 } else {
                     showToast(
                         context,
-                        "Update available: $installedVersion => ${latestRelease.version}!",
+                        "${context.uiString(R.string.update_available)}: $installedVersion → ${latestRelease.version}",
                         Toast.LENGTH_LONG,
                     )
                 }
@@ -112,7 +113,7 @@ class UpdateChecker
                 if (showNegativeToast) {
                     showToast(
                         context,
-                        "No updates available, $installedVersion is the latest!",
+                        context.uiString(R.string.chili_update_none, installedVersion),
                         Toast.LENGTH_LONG,
                     )
                 }
@@ -270,7 +271,7 @@ class UpdateChecker
                         }
                     } else {
                         Timber.v("Request failed for ${release.downloadUrl}: ${it.code}")
-                        showToast(context, "Error downloading the apk: ${it.code}")
+                        showToast(context, listOfNotNull(context.uiString(R.string.handy_download_failed), it.code).joinToString(": "))
                     }
                 }
             }

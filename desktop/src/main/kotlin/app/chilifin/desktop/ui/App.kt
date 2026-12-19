@@ -38,7 +38,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,6 +124,8 @@ fun App(app: AppState, strings: Strings? = null) {
     SyncWhileVisible(app, app.playbackSettings, windowInfo, { it.requestRefresh() }) { it.refreshOnRequest() }
     CompositionLocalProvider(
         LocalStrings provides activeStrings,
+        // The player handles timeline pointer positions in left-to-right screen coordinates.
+        LocalLayoutDirection provides if (app.playRequest == null) activeStrings.direction else LayoutDirection.Ltr,
         LocalDesktopRemote provides remote,
         LocalDesktopDiscover provides discover,
         LocalWindowBack provides app.windowBack,
@@ -133,6 +137,7 @@ fun App(app: AppState, strings: Strings? = null) {
                     request != null -> PlayerScreen(app, request, app.store.loadSettings()?.volume ?: 100) { v ->
                         app.store.updateSettings { it.copy(volume = v) }
                     }
+                    app.session == null && app.uiLanguage.needsSetup -> LanguageSetup(app.uiLanguage)
                     app.session == null -> SignInScreen(app.sessions) { app.onSession(it) }
                     else -> {
                         MainScaffold(app)

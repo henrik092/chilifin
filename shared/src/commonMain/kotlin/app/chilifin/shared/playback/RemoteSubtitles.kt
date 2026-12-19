@@ -80,7 +80,7 @@ object SubtitleLanguages {
      * Jellyfin profile's, else the UI language. Never empty.
      */
     fun initial(accountSubtitle: String?, profileSubtitle: String?, uiLanguage: String): String =
-        searchCode(accountSubtitle) ?: searchCode(profileSubtitle) ?: searchCode(uiLanguage) ?: "eng"
+        searchCode(accountSubtitle) ?: searchCode(profileSubtitle) ?: searchCode(uiLanguage.substringBefore('-')) ?: "eng"
 
     /** [codes] plus [current] at the front if the list does not have it. */
     fun choices(current: String): List<String> = if (current in codes) codes else listOf(current) + codes

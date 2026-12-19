@@ -94,7 +94,7 @@ data class DiscoverDetail(
  */
 class DesktopDiscover(
     private val service: DiscoverService,
-    /** Seerr's language for titles and overviews ("de", "en"). */
+    /** BCP 47 language tag for Seerr titles and overviews. */
     private val language: String,
     /** Looks a Jellyfin id up in the signed-in account; null if it is not there. */
     private val findInLibrary: suspend (String) -> MediaItem?,

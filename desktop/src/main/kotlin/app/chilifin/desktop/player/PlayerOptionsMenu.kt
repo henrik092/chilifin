@@ -394,7 +394,7 @@ internal fun ColumnScope.OptionsPanel(
                 DropdownMenuItem(
                     text = { Text(chapterTitle(chapters, i, o), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Check(i == currentChapter) },
-                    trailingIcon = { Text(formatTime(chapter.startSeconds), color = ChillColors.text2, fontSize = 13.sp) },
+                    trailingIcon = { Text(formatTime(chapter.startSeconds, s.lang.locale), color = ChillColors.text2, fontSize = 13.sp) },
                     onClick = { onChapter(chapter) },
                     modifier = Modifier.entry(OptionEntryKeys.chapter(i)),
                 )
@@ -489,7 +489,7 @@ internal fun SeekPreview(controller: PlayerController, ui: PlayerUi, seconds: Do
     Surface(color = Color(0xE6171A1F), shape = RoundedCornerShape(8.dp)) {
         Column(Modifier.padding(6.dp).widthIn(max = 220.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (tiles != null) TrickplayThumb(controller, ui.item?.id, tiles, seconds)
-            Text(formatTime(seconds), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Text(formatTime(seconds, s.lang.locale), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
             if (chapter != null) {
                 Text(chapter, color = ChillColors.text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

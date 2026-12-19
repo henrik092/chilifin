@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.LoadingState
@@ -130,9 +131,9 @@ class SwitchServerViewModel
                 delay(500)
                 val result = internalTestServer(server)
                 if (result is ServerConnectionStatus.Success) {
-                    showToast(context, context.getString(R.string.success), Toast.LENGTH_SHORT)
+                    showToast(context, context.uiString(R.string.success), Toast.LENGTH_SHORT)
                 } else if (result is ServerConnectionStatus.Error) {
-                    showToast(context, result.message ?: "Error", Toast.LENGTH_SHORT)
+                    showToast(context, result.message ?: context.uiString(R.string.error), Toast.LENGTH_SHORT)
                 }
             }
         }
@@ -183,7 +184,7 @@ class SwitchServerViewModel
                     serverRepository.addAndChangeServer(updatedServer)
                     navigationManager.navigateTo(SetupDestination.UserList(updatedServer))
                 } else if (result is ServerConnectionStatus.Error) {
-                    showToast(context, "Error connecting: ${result.message}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.handy_server_unreachable_title), result.message).joinToString(": "))
                 }
             }
         }
@@ -217,7 +218,7 @@ class SwitchServerViewModel
                             _state.update { it.copy(addServerState = LoadingState.Success) }
                             navigationManager.navigateTo(SetupDestination.UserList(server))
                         } else {
-                            val msg = "Server returned invalid response"
+                            val msg = context.uiString(R.string.chili_no_server)
                             _state.update { it.copy(addServerState = LoadingState.Error(msg)) }
                             if (showToast) showToast(context, msg)
                         }
@@ -231,29 +232,29 @@ class SwitchServerViewModel
                                         when (it) {
                                             is RecommendedServerIssue.InvalidProductName,
                                             is RecommendedServerIssue.MissingSystemInfo,
-                                            -> "Invalid server info"
+                                            -> context.uiString(R.string.chili_no_server)
 
                                             is RecommendedServerIssue.SecureConnectionFailed,
                                             is RecommendedServerIssue.ServerUnreachable,
                                             is RecommendedServerIssue.SlowResponse,
-                                            -> "Unable to connect"
+                                            -> context.uiString(R.string.handy_server_unreachable_title)
 
                                             RecommendedServerIssue.MissingVersion,
                                             is RecommendedServerIssue.OutdatedServerVersion,
                                             is RecommendedServerIssue.UnsupportedServerVersion,
-                                            -> "Unsupported server version"
+                                            -> context.uiString(R.string.server_version_not_supported)
                                         }
                                     }
-                                "${it.address} - $issues"
+                                listOfNotNull(it.address, issues).joinToString(" - ")
                             }
-                        val message = "Error, tried addresses:\n$errors"
+                        val message = "${context.uiString(R.string.handy_discover_setup_failed)}\n$errors"
                         _state.update { it.copy(addServerState = LoadingState.Error(message)) }
                         if (showToast) showToast(context, message)
                     }
                 } catch (ex: Exception) {
                     Timber.w(ex, "Error creating API for $inputUrl")
                     _state.update { it.copy(addServerState = LoadingState.Error(exception = ex)) }
-                    if (showToast) showToast(context, "Error: ${ex.localizedMessage}")
+                    if (showToast) showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }

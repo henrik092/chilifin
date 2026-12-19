@@ -5,6 +5,7 @@ test('cross-origin reports and offline restart with both servers stopped', async
   const { api, web, reports } = await engineServers({ offline: true })
   try {
     await page.goto(web.url)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await page.getByLabel('Jellyfin Server').fill(api.url)
     await page.locator('[name=name]').fill('Alex')
     await page.locator('form button.primary').click()

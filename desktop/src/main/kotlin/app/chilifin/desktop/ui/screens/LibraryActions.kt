@@ -46,7 +46,7 @@ internal fun HomeRemovalError(app: AppState) {
         onDismissRequest = dismiss,
         title = { Text(item.seriesName ?: item.name) },
         text = { Text(LocalStrings.current.removalFailed) },
-        confirmButton = { TextButton(onClick = dismiss) { Text("OK") } },
+        confirmButton = { TextButton(onClick = dismiss) { Text(LocalStrings.current.lang.text("OK", "OK")) } },
     )
 }
 
@@ -92,8 +92,8 @@ internal fun MediaInfoButton(version: VersionOption, audio: String, subtitles: S
     val details = version.details ?: return
     val summary = listOfNotNull(
         details.container?.uppercase(),
-        version.sizeBytes?.let { "%.1f MiB".format(it / 1048576.0) },
-        details.bitrate?.let { "%.2f Mbit/s".format(it / 1e6) },
+        version.sizeBytes?.let { "%.1f MiB".format(s.lang.locale, it / 1048576.0) },
+        details.bitrate?.let { "%.2f Mbit/s".format(s.lang.locale, it / 1e6) },
     )
     if (summary.isEmpty() && details.video == null && version.audio.isEmpty() && version.subtitles.isEmpty()) return
     TextButton(onClick = { open = !open }) { Text(s.fileInfo) }
@@ -104,7 +104,7 @@ internal fun MediaInfoButton(version: VersionOption, audio: String, subtitles: S
             Text(listOfNotNull(
                 v.codec?.uppercase(), v.profile,
                 if (v.width != null && v.height != null) "${v.width} × ${v.height}" else null,
-                v.frameRate?.let { "$it fps" }, v.bitDepth?.let { "$it bit" },
+                v.frameRate?.let { java.text.NumberFormat.getInstance(s.lang.locale).format(it) + " fps" }, v.bitDepth?.let { "$it bit" },
             ).joinToString(" · "))
         }
         version.audio.mapNotNull(label).forEach { Text("$audio · $it") }

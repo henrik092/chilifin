@@ -170,6 +170,28 @@ Android and desktop read the public version from `gradle/chilifin-version.txt`. 
 `git rev-list --count HEAD` for the build number. Build from full history because a shallow
 clone counts too few commits. No tags are required (see `wholphin-base.md` → "Version number").
 
+### Interface translations
+
+The [language list](../i18n/languages.json) uses BCP 47 tags. The default is
+English. German labels live beside the original English resources. British
+English inherits the English defaults and overrides regional differences.
+All other catalogs use English text as keys. Use `{0}`, `{1}` and so on for
+values. Translators can reorder these placeholders. Keep server names, titles
+and other variable content out of the keys.
+
+- On Android add English and German resources as usual. The
+  [Gradle task](../gradle/chilifin-languages.gradle.kts) fills missing strings
+  and plural resources using the same keys, converting Android format arguments
+  such as `%1$s` to `{0}` and back. Existing localized resources take precedence.
+- On desktop use `lang.text` for literals and `lang.format` for templates. On
+  the web use `t(english, german, ...values)`. Run
+  `node tools/language-keys.mjs` in the browser directory after `npm ci`
+  to list the browser keys.
+- Run `python3 -m unittest tools.tests.test_languages` and the browser unit
+  tests to check the catalog coverage and placeholders. Check a fresh launch,
+  a restart and an existing profile. Include an RTL language and a regional
+  variant when testing layout and locale matching.
+
 ### Logo
 
 `python3 tools/logo-bauen.py` (repo root) generates the chili logo: SVG sources in
@@ -772,7 +794,7 @@ cd desktop
 
 export CHILIFIN_JAVA=~/.local/share/chillfin/jdk-21.0.13.1+2-jre/bin/java   # only on the T3 Box
 build/stage/chilifin-desktop.sh [--mute] [--renderer=auto|gl|egl|sw] [--hwdec=<mpv hwdec>] \
-    [--lang=en|de] [--size=<w>x<h>] [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
+    [--lang=<language-tag>] [--size=<w>x<h>] [--stats] [--play=<file or URL>] [--mpv-<option>=<value>]
 ```
 
 `test` alone runs the desktop tests; the shared module's JVM test task is `:shared:jvmTest`.

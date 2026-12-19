@@ -4,7 +4,7 @@ import app.chilifin.player.browse.LibraryRules
 
 /**
  * Texts of the library sort and filter controls. Kept apart from [Strings] like [BrowseLabels];
- * the language follows [Strings] (German for [GermanStrings], English otherwise). The wording
+ * the language follows [Strings]. The wording
  * follows the web client's filter bar.
  */
 sealed class LibraryFilterLabels(lang: UiLanguage) {
@@ -33,33 +33,38 @@ sealed class LibraryFilterLabels(lang: UiLanguage) {
     fun menu(name: String, value: String): String = "$name · $value"
 }
 
-object EnglishLibraryFilterLabels : LibraryFilterLabels(UiLanguage.ENGLISH) {
-    override fun filtersActive(count: Int) = "Filters ($count)"
+private class CatalogLibraryFilterLabels(private val lang: UiLanguage) : LibraryFilterLabels(lang) {
+    override fun filtersActive(count: Int) = lang.format("Filters ({0})", count)
     override fun sort(key: String) = when (key) {
-        LibraryRules.NAME -> "Name"
-        LibraryRules.DATE_ADDED -> "Date added"
-        LibraryRules.RATING -> "Rating"
-        LibraryRules.RELEASE -> "Release"
-        LibraryRules.RUNTIME -> "Runtime"
-        LibraryRules.LAST_PLAYED -> "Last played"
-        LibraryRules.PLAYS -> "Plays"
-        LibraryRules.LAST_EPISODE_ADDED -> "Last episode added"
+        LibraryRules.NAME -> lang.text("Name")
+        LibraryRules.DATE_ADDED -> lang.text("Date added")
+        LibraryRules.RATING -> lang.text("Rating")
+        LibraryRules.RELEASE -> lang.text("Release")
+        LibraryRules.RUNTIME -> lang.text("Runtime")
+        LibraryRules.LAST_PLAYED -> lang.text("Last played")
+        LibraryRules.PLAYS -> lang.text("Plays")
+        LibraryRules.LAST_EPISODE_ADDED -> lang.text("Last episode added")
         else -> key
     }
     override fun kind(key: String) = when (key) {
-        "Movie" -> "Movies"
-        "Series" -> "Series"
-        "Episode" -> "Episodes"
-        "BoxSet" -> "Collections"
-        "Video" -> "Videos"
-        "MusicVideo" -> "Music videos"
-        "MusicAlbum" -> "Albums"
-        "Audio" -> "Tracks"
-        "Playlist" -> "Playlists"
-        "Person" -> "People"
+        "Movie" -> lang.text("Movies")
+        "Series" -> lang.text("Series")
+        "Episode" -> lang.text("Episodes")
+        "BoxSet" -> lang.text("Collections")
+        "Video" -> lang.text("Videos")
+        "MusicVideo" -> lang.text("Music videos")
+        "MusicAlbum" -> lang.text("Albums")
+        "Audio" -> lang.text("Tracks")
+        "Playlist" -> lang.text("Playlists")
+        "Person" -> lang.text("People")
         else -> key
     }
 }
+
+private val localizedLibraryFilterLabels = Localized<LibraryFilterLabels> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanLibraryFilterLabels else CatalogLibraryFilterLabels(lang)
+}
+val EnglishLibraryFilterLabels: LibraryFilterLabels get() = localizedLibraryFilterLabels(UiLanguage.ENGLISH)
 
 object GermanLibraryFilterLabels : LibraryFilterLabels(UiLanguage.GERMAN) {
     override fun filtersActive(count: Int) = "Filter ($count)"
@@ -91,4 +96,4 @@ object GermanLibraryFilterLabels : LibraryFilterLabels(UiLanguage.GERMAN) {
 
 /** The library filter texts in the language of these [Strings]. */
 val Strings.filters: LibraryFilterLabels
-    get() = if (this === GermanStrings) GermanLibraryFilterLabels else EnglishLibraryFilterLabels
+    get() = localizedLibraryFilterLabels(lang)

@@ -2,15 +2,13 @@ package com.github.damontecres.wholphin.services
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.data.applyProfileLanguage
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
-import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ActivityContext
 import dagger.hilt.android.scopes.ActivityScoped
 import kotlinx.coroutines.flow.collectLatest
@@ -18,7 +16,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,17 +36,15 @@ class UserSwitchListener
         init {
             context as AppCompatActivity
             context.lifecycleScope.launchDefault {
+                var hadUser = false
                 serverRepository.currentUserFlow
                     .distinctUntilChanged { old, new ->
                         old?.rowId == new?.rowId && old?.uiLanguage == new?.uiLanguage
                     }.onEach { user ->
                         // A local language edit keeps the current account and its in-flight loads.
-                        if (user != null) {
-                            val locales = user.uiLanguage?.let(LocaleListCompat::forLanguageTags) ?: LocaleListCompat.getEmptyLocaleList()
-                            withContext(WholphinDispatchers.Main) {
-                                AppCompatDelegate.setApplicationLocales(locales)
-                            }
-                        }
+                        // The startup gate owns the initial signed-out state.
+                        if (user != null || hadUser) applyProfileLanguage(context, user)
+                        hadUser = user != null
                     }.distinctUntilChanged { old, new -> old?.rowId == new?.rowId }
                     .collectLatest { user ->
                         Timber.d("UserSwitch: %s", user?.id)

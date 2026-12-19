@@ -41,7 +41,7 @@ export function searchStatus(ui: SearchUi, t: T, language: string): string | und
         'Hinzugefügt, aber inzwischen läuft ein anderer Titel oder eine andere Version.',
       )
   }
-  const name = ui.added && trackName(ui.added, language, t('New subtitle', 'Neuer Untertitel'))
+  const name = trackName(ui.added, language, t('New subtitle', 'Neuer Untertitel'))
   switch (ui.phase) {
     case 'searching':
       return t('Searching…', 'Suche läuft …')
@@ -51,23 +51,26 @@ export function searchStatus(ui: SearchUi, t: T, language: string): string | und
         'Der Server fügt den Untertitel hinzu. Das kann einige Sekunden dauern.',
       )
     case 'switching':
-      return t(`Added: ${name}. Switching on…`, `Hinzugefügt: ${name}. Wird eingeschaltet …`)
+      return t('Added: {0}. Switching on…', 'Hinzugefügt: {0}. Wird eingeschaltet …', name)
     case 'done':
       if (ui.switched === 'on')
         return ui.burned
           ? t(
-              `${name} is on. The server burns it into the picture.`,
-              `${name} ist eingeschaltet. Der Server brennt ihn ins Bild ein.`,
+              '{0} is on. The server burns it into the picture.',
+              '{0} ist eingeschaltet. Der Server brennt ihn ins Bild ein.',
+              name,
             )
-          : t(`${name} is on.`, `${name} ist eingeschaltet.`)
+          : t('{0} is on.', '{0} ist eingeschaltet.', name)
       if (ui.switched === 'off')
         return t(
-          `${name} was added but is not on. Choose it in the subtitle list.`,
-          `${name} wurde hinzugefügt, ist aber nicht eingeschaltet. Wähle ihn in der Untertitelliste.`,
+          '{0} was added but is not on. Choose it in the subtitle list.',
+          '{0} wurde hinzugefügt, ist aber nicht eingeschaltet. Wähle ihn in der Untertitelliste.',
+          name,
         )
       return t(
-        `${name} was added. It is offered the next time playback starts.`,
-        `${name} wurde hinzugefügt. Er steht beim nächsten Start zur Auswahl.`,
+        '{0} was added. It is offered the next time playback starts.',
+        '{0} wurde hinzugefügt. Er steht beim nächsten Start zur Auswahl.',
+        name,
       )
     case 'results':
       return ui.results.length ? undefined : t('No results', 'Keine Treffer')

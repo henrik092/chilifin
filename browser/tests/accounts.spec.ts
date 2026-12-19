@@ -46,7 +46,10 @@ async function mock(target: Page | BrowserContext) {
   }
 }
 async function login(page: Page, name = 'Alex') {
-  if (!page.url().startsWith('http')) await page.goto('/')
+  if (!page.url().startsWith('http')) {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  }
   await page.getByLabel('Jellyfin Server').fill(origin)
   await page.locator('[name=name]').fill(name)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()

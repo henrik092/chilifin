@@ -41,8 +41,10 @@ data class AppSettings(
     val playbackProfiles: Map<String, String> = emptyMap(),
     /** Local navigation choices. Server and user form the key, just as for player profiles. */
     val browsing: Map<String, BrowseSettings> = emptyMap(),
-    /** Saved UI language for this installation: "de", "en", or null for the system default. */
+    /** Local UI language tag, or null for the system default. */
     val uiLanguage: String? = null,
+    /** Set on a new installation only. Legacy settings already follow the user's preference. */
+    val languageSetupPending: Boolean = false,
 )
 
 /**

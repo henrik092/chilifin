@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.LoadingState
@@ -140,7 +141,7 @@ class SwitchUserViewModel
                         401 -> {
                             Timber.w(ex, "Error switching user 401")
                             SwitchUserResult.Error(
-                                context.getString(R.string.login_credentials_expired),
+                                context.uiString(R.string.login_credentials_expired),
                                 true,
                             )
                         }
@@ -148,7 +149,7 @@ class SwitchUserViewModel
                         403 -> {
                             Timber.w(ex, "Error switching user 403")
                             SwitchUserResult.Error(
-                                context.getString(R.string.login_not_authorized),
+                                context.uiString(R.string.login_not_authorized),
                                 false,
                             )
                         }
@@ -187,9 +188,9 @@ class SwitchUserViewModel
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error logging in user")
                     if (ex is InvalidStatusException && ex.status == 401) {
-                        _state.update { it.copy(switchUserState = LoadingState.Error("Invalid username or password")) }
+                        _state.update { it.copy(switchUserState = LoadingState.Error(context.uiString(R.string.handy_wrong_credentials))) }
                     } else {
-                        setError("Error during login", ex)
+                        setError(context.uiString(R.string.chili_sign_in_failed), ex)
                     }
                 }
             }
@@ -244,7 +245,7 @@ class SwitchUserViewModel
                                 )
                             }
                         }
-                        setError("Error with Quick Connect", ex)
+                        setError(context.uiString(R.string.chili_quick_connect_unavailable), ex)
                     }
                 }
         }

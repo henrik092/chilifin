@@ -1,6 +1,7 @@
 package app.chilifin.desktop.discover
 
 import app.chilifin.desktop.ui.Strings
+import app.chilifin.desktop.ui.Localized
 import app.chilifin.desktop.ui.UiLanguage
 import app.chilifin.shared.discover.SeerrAvailability
 import app.chilifin.shared.discover.SeerrProblem
@@ -79,56 +80,61 @@ sealed class DiscoverStrings(lang: UiLanguage) {
     val requestFailed = lang.text("The request could not be sent.", "Die Anfrage konnte nicht gesendet werden.")
 }
 
-object EnglishDiscoverStrings : DiscoverStrings(UiLanguage.ENGLISH) {
-    override fun searchSeerrFor(query: String) = "Search Seerr for “$query”"
+private class CatalogDiscoverStrings(private val lang: UiLanguage) : DiscoverStrings(lang) {
+    override fun searchSeerrFor(query: String) = lang.format("Search Seerr for “{0}”", query)
     override fun row(row: SeerrRow) = when (row) {
-        SeerrRow.TRENDING -> "Trending"
-        SeerrRow.POPULAR_MOVIES -> "Popular movies"
-        SeerrRow.POPULAR_TV -> "Popular series"
-        SeerrRow.UPCOMING_MOVIES -> "Upcoming movies"
-        SeerrRow.UPCOMING_TV -> "Upcoming series"
+        SeerrRow.TRENDING -> lang.text("Trending")
+        SeerrRow.POPULAR_MOVIES -> lang.text("Popular movies")
+        SeerrRow.POPULAR_TV -> lang.text("Popular series")
+        SeerrRow.UPCOMING_MOVIES -> lang.text("Upcoming movies")
+        SeerrRow.UPCOMING_TV -> lang.text("Upcoming series")
     }
     override fun availability(a: SeerrAvailability) = when (a) {
-        SeerrAvailability.AVAILABLE -> "Available"
-        SeerrAvailability.PARTIALLY_AVAILABLE -> "Partially available"
-        SeerrAvailability.PENDING -> "Requested"
-        SeerrAvailability.PROCESSING -> "Processing"
-        SeerrAvailability.BLOCKLISTED -> "Blocked"
-        SeerrAvailability.DELETED -> "Deleted"
+        SeerrAvailability.AVAILABLE -> lang.text("Available")
+        SeerrAvailability.PARTIALLY_AVAILABLE -> lang.text("Partially available")
+        SeerrAvailability.PENDING -> lang.text("Requested")
+        SeerrAvailability.PROCESSING -> lang.text("Processing")
+        SeerrAvailability.BLOCKLISTED -> lang.text("Blocked")
+        SeerrAvailability.DELETED -> lang.text("Deleted")
         SeerrAvailability.UNKNOWN -> null
     }
     override val notConfiguredHint =
-        "Your Jellyfin server has no Seerr settings for this account. You can sign in to Seerr here; the sign-in stays only until ChiliFin is closed."
+        lang.text("Your Jellyfin server has no Seerr settings for this account. You can sign in to Seerr here; the sign-in stays only until ChiliFin is closed.")
     override fun problem(p: SeerrProblem) = when (p) {
-        SeerrProblem.UNREACHABLE -> "Seerr cannot be reached."
-        SeerrProblem.SIGN_IN -> "Seerr did not accept the sign-in."
-        SeerrProblem.ADDRESS -> "Check the Seerr address."
-        SeerrProblem.ANSWER -> "Seerr sent an unexpected answer."
+        SeerrProblem.UNREACHABLE -> lang.text("Seerr cannot be reached.")
+        SeerrProblem.SIGN_IN -> lang.text("Seerr did not accept the sign-in.")
+        SeerrProblem.ADDRESS -> lang.text("Check the Seerr address.")
+        SeerrProblem.ANSWER -> lang.text("Seerr sent an unexpected answer.")
     }
-    override fun signedInAs(name: String) = "Seerr: $name"
-    override fun season(n: Int) = "Season $n"
-    override fun episodes(n: Int) = if (n == 1) "1 episode" else "$n episodes"
-    override fun minutes(n: Int) = "$n min"
+    override fun signedInAs(name: String) = lang.format("Seerr: {0}", name)
+    override fun season(n: Int) = lang.format("Season {0}", n)
+    override fun episodes(n: Int) = if (n == 1) lang.text("1 episode") else lang.format("{0} episodes", n)
+    override fun minutes(n: Int) = lang.format("{0} min", n)
     override fun offer(o: SeerrRequestOffer) = when (o) {
-        SeerrRequestOffer.REQUEST -> "Request"
-        SeerrRequestOffer.REQUESTED -> "Already requested"
-        SeerrRequestOffer.AVAILABLE -> "Available"
-        SeerrRequestOffer.NOT_ALLOWED -> "You may not request this"
-        SeerrRequestOffer.BLOCKED -> "Blocked in Seerr"
+        SeerrRequestOffer.REQUEST -> lang.text("Request")
+        SeerrRequestOffer.REQUESTED -> lang.text("Already requested")
+        SeerrRequestOffer.AVAILABLE -> lang.text("Available")
+        SeerrRequestOffer.NOT_ALLOWED -> lang.text("You may not request this")
+        SeerrRequestOffer.BLOCKED -> lang.text("Blocked in Seerr")
     }
     override fun confirmText(title: String, user: String, seasons: List<Int>, fourK: Boolean) = buildString {
         append("“").append(title).append("”")
-        if (seasons.isNotEmpty()) append(", ").append(if (seasons.size == 1) "season " else "seasons ").append(seasons.joinToString(", "))
-        if (fourK) append(", in 4K")
-        append(". Seerr account: ").append(user).append(". A request can start a download.")
+        if (seasons.isNotEmpty()) append(", ").append(if (seasons.size == 1) lang.text("season ") else lang.text("seasons ")).append(seasons.joinToString(", "))
+        if (fourK) append(lang.text(", in 4K"))
+        append(lang.text(". Seerr account: ")).append(user).append(lang.text(". A request can start a download."))
     }
     override fun result(r: SeerrRequestResult) = when (r) {
-        SeerrRequestResult.SENT -> "Request sent."
-        SeerrRequestResult.OWNER_CHANGED -> "The Seerr account changed. Nothing was sent."
-        SeerrRequestResult.NOT_ALLOWED -> "Seerr does not allow this request. Nothing was sent."
-        SeerrRequestResult.NOTHING_LEFT -> "Already requested or available. Nothing was sent."
+        SeerrRequestResult.SENT -> lang.text("Request sent.")
+        SeerrRequestResult.OWNER_CHANGED -> lang.text("The Seerr account changed. Nothing was sent.")
+        SeerrRequestResult.NOT_ALLOWED -> lang.text("Seerr does not allow this request. Nothing was sent.")
+        SeerrRequestResult.NOTHING_LEFT -> lang.text("Already requested or available. Nothing was sent.")
     }
 }
+
+private val localizedDiscoverStrings = Localized<DiscoverStrings> { lang ->
+    if (lang === UiLanguage.GERMAN) GermanDiscoverStrings else CatalogDiscoverStrings(lang)
+}
+val EnglishDiscoverStrings: DiscoverStrings get() = localizedDiscoverStrings(UiLanguage.ENGLISH)
 
 object GermanDiscoverStrings : DiscoverStrings(UiLanguage.GERMAN) {
     override fun searchSeerrFor(query: String) = "In Seerr nach „$query“ suchen"
@@ -181,4 +187,4 @@ object GermanDiscoverStrings : DiscoverStrings(UiLanguage.GERMAN) {
     }
 }
 
-fun discoverStrings(strings: Strings): DiscoverStrings = if (strings.code == "de") GermanDiscoverStrings else EnglishDiscoverStrings
+fun discoverStrings(strings: Strings): DiscoverStrings = localizedDiscoverStrings(strings.lang)

@@ -1,12 +1,14 @@
 package com.github.damontecres.wholphin.services
 
 import android.content.Context
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerPreferencesDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.NavPinType
 import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.services.hilt.DefaultCoroutineScope
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.main.settings.Library
@@ -81,7 +83,7 @@ class NavDrawerService
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error updating nav drawer")
-                    showToast(context, "Error fetching user's views")
+                    showToast(context, context.uiString(R.string.chili_load_views_failed))
                 }
             }
 

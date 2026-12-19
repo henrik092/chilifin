@@ -143,7 +143,7 @@ fun AppScreensaverContent(
 
             is ScreensaverItem.Error -> {
                 ScreensaverPlaceholder(
-                    text = "Error connecting to Jellyfin server",
+                    text = stringResource(R.string.handy_server_unreachable_title),
                     duration = duration,
                     modifier = Modifier.fillMaxSize(),
                 )

@@ -9,6 +9,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerPluginApi
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.LoadingState
@@ -76,10 +77,10 @@ class SwitchSeerrViewModel
                     } catch (ex: Exception) {
                         // A failed commit must not try the credentials on another address.
                         Timber.w("Could not save Seerr login (%s)", ex.javaClass.simpleName)
-                        LoadingState.Error("Could not save server")
+                        LoadingState.Error(context.uiString(R.string.chili_save_server))
                     }
                 val active = serverRepository.currentUser?.rowId == owner
-                if (active && status is LoadingState.Error) showToast(context, status.message ?: "Could not connect")
+                if (active && status is LoadingState.Error) showToast(context, status.message ?: context.uiString(R.string.handy_discover_not_connected_error))
                 _state.update { it.copy(serverConnectionStatus = if (active) status else LoadingState.Pending) }
             }
         }
@@ -95,7 +96,7 @@ class SwitchSeerrViewModel
                 try {
                     createUrls(address.trim())
                 } catch (ex: IllegalArgumentException) {
-                    return LoadingState.Error("Invalid URL", ex)
+                    return LoadingState.Error(context.uiString(R.string.chili_invalid_url), ex)
                 }
             var invalidCredentials = false
             for (url in urls) {
@@ -114,7 +115,7 @@ class SwitchSeerrViewModel
                     }
                 return if (seerrServerRepository.saveServerForAccount(prepared)) LoadingState.Success else LoadingState.Pending
             }
-            return LoadingState.Error(if (invalidCredentials) "Invalid credentials" else "Could not connect")
+            return LoadingState.Error(if (invalidCredentials) context.uiString(R.string.handy_discover_setup_error_login) else context.uiString(R.string.handy_discover_not_connected_error))
         }
 
         fun removeServer() {
@@ -128,7 +129,7 @@ class SwitchSeerrViewModel
                     } catch (ex: Exception) {
                         false
                     }
-                if (!removed && serverRepository.currentUser?.rowId == owner) showToast(context, "Could not remove server")
+                if (!removed && serverRepository.currentUser?.rowId == owner) showToast(context, context.uiString(R.string.chili_remove_server))
             }
         }
 
@@ -149,7 +150,7 @@ class SwitchSeerrViewModel
                         false
                     }
                 if (!connected && serverRepository.currentUser?.rowId == owner) {
-                    showToast(context, context.getString(R.string.voice_error_server))
+                    showToast(context, context.uiString(R.string.voice_error_server))
                 }
             }
         }

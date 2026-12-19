@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrItemType
@@ -51,7 +52,7 @@ internal class DiscoverRequests(
 
     suspend fun load(): SeerrRequestSession =
         details.withLock {
-            val session = repository.requestSession() ?: error(context.getString(R.string.handy_discover_session_changed))
+            val session = repository.requestSession() ?: error(context.uiString(R.string.handy_discover_session_changed))
             reload(session)
             session
         }
@@ -81,14 +82,14 @@ internal class DiscoverRequests(
     private fun change(page: SeerrRequestPage, send: suspend () -> Unit) {
         scope.launchIO {
             if (!writing.tryLock()) {
-                showToast(context, context.getString(R.string.seerr_write_busy))
+                showToast(context, context.uiString(R.string.seerr_write_busy))
                 return@launchIO
             }
             try {
                 try {
                     send()
                 } catch (_: StaleRequest) {
-                    showToast(context, context.getString(R.string.seerr_request_changed))
+                    showToast(context, context.uiString(R.string.seerr_request_changed))
                 }
                 details.withLock {
                     repository.requestSession(page.owner)?.let { reload(it) }
@@ -97,7 +98,7 @@ internal class DiscoverRequests(
                 throw ex
             } catch (ex: Exception) {
                 Timber.e(ex, "Seerr request or refresh failed")
-                showToast(context, context.getString(R.string.seerr_request_failed))
+                showToast(context, context.uiString(R.string.seerr_request_failed))
             } finally {
                 writing.unlock()
             }

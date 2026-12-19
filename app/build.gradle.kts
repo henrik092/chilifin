@@ -22,6 +22,7 @@ plugins {
 }
 
 apply(from = "../gradle/chilifin-revision.gradle.kts")
+apply(from = "../gradle/chilifin-languages.gradle.kts")
 
 val isCI = providers.environmentVariable("CI").orElse("false").map { it.toBoolean() }
 val shouldSign =
@@ -233,6 +234,7 @@ configure<ApplicationExtension> {
     sourceSets {
         getByName("main") {
             assets.directories += layout.buildDirectory.dir("generated/chilifinRevision").get().asFile.path
+            res.directories += layout.buildDirectory.dir("generated/chilifinLanguages").get().asFile.path
             kotlin.directories += "$buildDir/generated/seerr_api/src/main/kotlin"
             // Share the portable rules with Kotlin/JS and the account transports with desktop.
             kotlin.directories += "../player-core/src/commonMain/kotlin"
@@ -262,7 +264,7 @@ configure<ApplicationExtension> {
     }
 }
 
-tasks.named("preBuild") { dependsOn("writeChiliFinRevision") }
+tasks.named("preBuild") { dependsOn("writeChiliFinRevision", "writeChiliFinLanguages") }
 
 // A checkout may still contain AARs from before the native build directory changed.
 val checkNativeBuildPaths by tasks.registering {

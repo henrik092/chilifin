@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** One day of the history: the items last played on [date], the latest first. */
 data class HistoryDay(val date: LocalDate, val items: List<MediaItem>)
@@ -89,7 +90,9 @@ fun Strings.dayHeading(date: LocalDate, today: LocalDate): String = when (date) 
     else -> day(date, withYear = date.year != today.year)
 }
 
-private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+internal fun Strings.historyTime(value: LocalDateTime): String = atTime(value.format(timeFormat.withLocale(lang.locale)))
 
 /**
  * History page: everything played, also finished titles, grouped by day, the last played first.
@@ -172,7 +175,7 @@ private fun HistoryEntry(app: AppState, item: MediaItem) {
             HistoryStatus(item, s)
         }
         playedAt(item)?.let {
-            Text(s.atTime(it.format(timeFormat)), color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(end = 12.dp))
+            Text(s.historyTime(it), color = ChillColors.text2, fontSize = 13.sp, modifier = Modifier.padding(end = 12.dp))
         }
         if (item.isPlayable) {
             FilledIconButton(

@@ -5,6 +5,11 @@ accounts and viewing history. ChiliFin provides the interface and player.
 
 ## Status on 2026-12-19
 
+On first launch, choose the interface language before connecting to Jellyfin.
+All four clients offer [the same 42 language and region choices](i18n/languages.json)
+and suggest the closest match to your device. You can change this locally later
+without changing which audio tracks or subtitles you get.
+
 - **Fire TV** runs alongside Wholphin under `app.chilifin`. Earlier builds reached 60 frames per
   second when scrolling on the Stick. In builds after 2197, go to Settings → About →
   Check for updates and choose Install now. If Fire OS asks, allow ChiliFin under
@@ -14,7 +19,7 @@ accounts and viewing history. ChiliFin provides the interface and player.
   Return to ChiliFin and check again if the app restarted.
   Confirm the update in the system installer. Your accounts and settings stay in place.
   The [device checklist](docs/development.md#device-checklist) covers playback, progress and performance.
-- **Android phones** use the same APK with a touch interface in English and German, offline
+- **Android phones** use the same APK with a touch interface, offline
   downloads, playback quality by network and a remote for the TV. The local build keeps audio
   playing when the screen is locked. Galaxy S25 Ultra testing is open.
 - **PC** uses Compose Desktop and mpv. It supports multiple accounts, a local PIN, Quick Connect,

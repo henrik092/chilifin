@@ -82,6 +82,9 @@ it('starts with the account language, then the profile, then the UI language', (
     initialSearchLanguage({ subtitle: '', profileLanguages: { subtitle: 'fra' } as never, language: 'en' }),
   ).toBe('fre')
   expect(initialSearchLanguage({ subtitle: 'und', language: 'de' })).toBe('ger')
+  expect(initialSearchLanguage({ subtitle: '', language: 'pt-BR' })).toBe('por')
+  expect(initialSearchLanguage({ subtitle: '', language: 'zh-TW' })).toBe('chi')
+  expect(initialSearchLanguage({ subtitle: 'de', language: 'pt-BR' })).toBe('ger')
 })
 
 it('allows administrators and subtitle managers only', () => {

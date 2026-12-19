@@ -55,7 +55,7 @@ export function ProtectedSignIn({
       </p>
       <p>{t(...text.pinForSignInHint)}</p>
       <label>
-        PIN
+        {t('PIN', 'PIN')}
         <input autoFocus type="password" autoComplete="off" name="pin" inputMode="numeric" required />
       </label>
       <button disabled={busy} className="primary">

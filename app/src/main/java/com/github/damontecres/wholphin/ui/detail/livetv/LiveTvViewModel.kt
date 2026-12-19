@@ -18,6 +18,8 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.AppColors
+import com.github.damontecres.wholphin.ui.chili.uiResources
+import com.github.damontecres.wholphin.ui.chili.uiString
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisode
 import com.github.damontecres.wholphin.ui.dot
@@ -341,7 +343,7 @@ class LiveTvViewModel
                                         startHours = start,
                                         endHours = start + duration,
                                         duration = (duration * 60).toInt().minutes,
-                                        name = context.getString(R.string.no_data),
+                                        name = context.uiString(R.string.no_data),
                                         subtitle = null,
                                         seasonEpisode = null,
                                         isRecording = false,
@@ -396,7 +398,7 @@ class LiveTvViewModel
                             startHours = it.toFloat(),
                             endHours = (it + 1).toFloat(),
                             duration = 60.seconds,
-                            name = context.getString(R.string.no_data),
+                            name = context.uiString(R.string.no_data),
                             subtitle = null,
                             seasonEpisode = null,
                             isRecording = false,
@@ -464,7 +466,7 @@ class LiveTvViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error canceling timer %s, series=%s", timerId, series)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }
@@ -483,7 +485,7 @@ class LiveTvViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error recording %s, series=%s", programId, series)
-                    showToast(context, "Error: ${ex.localizedMessage}")
+                    showToast(context, listOfNotNull(context.uiString(R.string.error), ex.localizedMessage).joinToString(": "))
                 }
             }
         }
@@ -631,7 +633,7 @@ data class TvProgram(
             append(time)
 
             if (!isFake) {
-                val resources = WholphinApplication.instance.resources
+                val resources = WholphinApplication.instance.uiResources
                 dot()
                 append(resources.formatDuration(duration.roundMinutes))
                 if (now.isAfter(start) && now.isBefore(end)) {
@@ -655,7 +657,7 @@ data class TvProgram(
     }
 
     companion object {
-        private val NO_DATA = WholphinApplication.instance.getString(R.string.no_data)
+        private val NO_DATA get() = WholphinApplication.instance.uiString(R.string.no_data)
 
         fun fake(
             zeroHourStart: LocalDateTime,
